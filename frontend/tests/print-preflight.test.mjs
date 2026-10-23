@@ -68,7 +68,7 @@ test('respeita o limite exclusivo de fonte abaixo de 16 px', () => {
   assert.equal(warnings.filter((warning) => warning.includes('16 px')).length, 1)
 })
 
-test('avisa para traço de um ponto no ícone manual, mas não para traço espesso', () => {
+test('avisa para traço de um ponto em ícones gerados ou compostos, mas não em imagem comum', () => {
   const width = 80
   const height = 60
   const canvasJson = JSON.stringify({ nodes: [{
@@ -80,6 +80,18 @@ test('avisa para traço de um ponto no ícone manual, mas não para traço espes
   addHorizontalLine(thinBitmap, width, 20, 32, 30)
   const thinWarnings = getPrintPreflightWarnings(options({ canvasJson, bitmap: thinBitmap, bitmapWidth: width, bitmapHeight: height }))
   assert.ok(thinWarnings.some((warning) => warning.includes('(heurística)')))
+
+  const compositionIconJson = JSON.stringify({ nodes: [{
+    type: 'image', x: 10, y: 10, width: 40, height: 40, rotation: 0,
+    compositionIcon: true,
+  }] })
+  const compositionIconWarnings = getPrintPreflightWarnings(options({
+    canvasJson: compositionIconJson,
+    bitmap: thinBitmap,
+    bitmapWidth: width,
+    bitmapHeight: height,
+  }))
+  assert.ok(compositionIconWarnings.some((warning) => warning.includes('(heurística)')))
 
   const thickBitmap = whiteBitmap(width, height)
   addHorizontalLine(thickBitmap, width, 20, 32, 29, 3)

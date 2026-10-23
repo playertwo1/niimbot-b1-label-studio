@@ -22,10 +22,10 @@ Marcação: `[ ]` falta · `[x]` data + evidência (teste, comando ou foto) · `
 
 | | |
 |---|---|
-| **Fase** | **G1 — Uma grade no papel** (G0, G2 e G3 concluídas em código em 2026-10-23; fluxo manual ChatGPT → PNG → editor) |
-| **Feito** | G0, G2 e G3.1–G3.4 validadas em código. G1.1: etiqueta em `calibration/b1-50x30-calibracao.png`. G2: pipeline e prova `icons/niimbot-caixa.png`. G3: prompt copiável, importação PNG com metadata persistida e avisos de pré-impressão. Histórico de impressão única e em lote alinhado ao bitmap B1 (janela de 384 px e metade selecionada). Regressão persistente do backend: 2/2 testes PASS. Evidência visual feita: smoke G3.1 da aba/prompt PASS. Evidências pendentes: importação visual G3.2 NOT_RUN; avisos visuais G3.4 NOT_RUN; impressão NOT_RUN. |
-| **Próximo** | G1.2 — **você** imprime a folha quando decidir; depois medir offset em G1.3 e validar um ícone no papel. G4 só depois da validação física de G3. |
-| **Bloqueio** | G4 depende de G1 e de um ícone G3 legível no papel. Ambas as verificações físicas seguem pendentes. |
+| **Fase** | **G1 — Uma grade no papel** (G0, G2 e G3 concluídas em código; G4.1 e G4.2 avançadas em código por orientação do usuário em 2026-10-23; validação física de G1 pendente) |
+| **Feito** | G0, G2, G3.1–G3.4, G4.1 e G4.2 concluídas em código. G1.1: etiqueta em `calibration/b1-50x30-calibracao.png`. G2: pipeline e prova `icons/niimbot-caixa.png`. G3: prompt copiável, importação PNG com metadata persistida e avisos de pré-impressão. G4: composição manual por JSON em objetos editáveis e aviso heurístico para ícones compostos. Histórico de impressão única e em lote alinhado ao bitmap B1 (janela de 384 px e metade selecionada). Regressão persistente do backend: 2/2 testes PASS. Evidência visual feita: smoke G3.1 da aba/prompt PASS. Evidências pendentes: importação visual G3.2 NOT_RUN; avisos visuais G3.4 NOT_RUN; smoke visual do PrintDialog NOT_RUN; impressão e validação no papel NOT_RUN. |
+| **Próximo** | G1.2 — **você** imprime a folha quando decidir; depois medir offset em G1.3 e validar um ícone no papel. G1.2, G1.3 e validação no papel continuam pendentes; G4 avançou em código por orientação do usuário, sem fechar esses gates físicos. |
+| **Bloqueio** | G1 segue aguardando impressão e medição humanas. Esse gate físico não bloqueou o avanço de G4.1/G4.2 em código por orientação do usuário; legibilidade e aceitação física continuam pendentes. |
 
 ---
 
@@ -99,10 +99,12 @@ Só começa com G0 `[x]` e G2 `[x]`. G1 pode estar pendente; a UI avisa “não 
 
 ---
 
-## G4 — Compor etiqueta com IA (depois de G3 no papel)
+## G4 — Compor etiqueta com IA (código avançado por orientação do usuário em 2026-10-23; validação física pendente)
 
-- [ ] G4.1 Pedido vira **objetos** (ícone + textos + coordenadas), não um PNG com texto.
-- [ ] G4.2 Alertas de legibilidade; template editável.
+- [x] G4.1 (2026-10-23) Composição manual: o usuário descreve a etiqueta, usa fora do app o prompt copiável no ChatGPT, cola JSON estrito e seleciona um PNG separado para cada slot de ícone. A importação cria objetos de imagem e texto editáveis com coordenadas/dimensões, preserva os nós existentes e não usa API/OAuth. Evidências: `frontend/tests/label-compose.test.mjs` 9/9; `cd frontend && npm test` 56/56; `cd frontend && npx tsc --noEmit` exit 0; `cd frontend && npm run build` exit 0. Smoke local em 2026-10-23: modal aberto, prompt habilitado após descrição e JSON validado com 2 objetos e 1 slot PNG. Não selecionamos PNG nem inserimos objetos pela UI.
+- [x] G4.2 (2026-10-23) O preflight aplica o aviso heurístico de traço fino a imagens com marcador de ícone composto e mantém imagens comuns sem esse aviso; o template segue editável. Evidências: `frontend/tests/print-preflight.test.mjs` 6/6 e `frontend/tests/label-compose.test.mjs` 9/9. Smoke visual do `PrintDialog`: NOT_RUN.
+
+**Evidências e limites de G4 (2026-10-23):** `npm run build` concluiu com avisos existentes de dados `caniuse-lite` desatualizados e chunks grandes. Não houve API/OAuth, impressão ou prova física. G1.2, G1.3 e validação no papel permanecem pendentes; importação visual G3.2 continua NOT_RUN e avisos visuais G3.4 continuam NOT_RUN.
 
 ---
 

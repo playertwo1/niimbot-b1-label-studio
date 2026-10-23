@@ -17,7 +17,13 @@ import type { LabelCanvasHandle, NodeConfig } from './components/designer/LabelC
 import { ToolSidebar } from './components/designer/ToolSidebar'
 import type { Tool } from './components/designer/ToolSidebar'
 import { IconModal } from './components/designer/IconModal'
+import { LabelComposeModal } from './components/designer/LabelComposeModal'
 import type { IconGenerationMetadata } from './lib/icon-prompt'
+import {
+  hasPngSignature,
+  parseLabelComposition,
+  toLabelCanvasNodeDrafts,
+} from './lib/label-compose'
 import { AlignPanel } from './components/designer/AlignPanel'
 import { DocAlignPanel } from './components/designer/DocAlignPanel'
 import type { AlignDocDirection } from './components/designer/DocAlignPanel'
@@ -92,6 +98,7 @@ export function App() {
   const [showHistory, setShowHistory] = useState(false)
   const [showLabelSettings, setShowLabelSettings] = useState(false)
   const [showIconModal, setShowIconModal] = useState(false)
+  const [showLabelComposeModal, setShowLabelComposeModal] = useState(false)
   const [printSuccess, setPrintSuccess] = useState<string | null>(null)
 
   // Backend / WS state
@@ -752,6 +759,45 @@ export function App() {
     setShowIconModal(false)
   }, [])
 
+  const handleLabelCompositionInsert = useCallback(async (json: string, iconFiles: File[]) => {
+    if (!selectedTemplate || !labelProfile || editorMode !== 'canvas') {
+      throw new Error('Abra uma etiqueta no modo Canvas antes de inserir a composição.')
+    }
+
+    const composition = parseLabelComposition(json, { width: dims.w, height: dims.h })
+    const expectedIconCount = composition.objects.filter((object) => object.type === 'icon').length
+    if (iconFiles.length !== expectedIconCount) {
+      throw new Error(`Selecione exatamente ${expectedIconCount} PNG${expectedIconCount === 1 ? '' : 's'}, um para cada ícone.`)
+    }
+
+    const iconDataUrls = await Promise.all(iconFiles.map(async (file, index) => {
+      if (file.size > 10 * 1024 * 1024) {
+        throw new Error(`O PNG do ícone ${index + 1} excede 10 MB. Exporte uma versão menor.`)
+      }
+      const signature = new Uint8Array(await file.slice(0, 8).arrayBuffer())
+      if (!hasPngSignature(signature)) {
+        throw new Error(`O arquivo do ícone ${index + 1} não é um PNG válido. Selecione um arquivo PNG.`)
+      }
+
+      return new Promise<string>((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onerror = () => reject(new Error(`Não foi possível ler o PNG do ícone ${index + 1}. Selecione-o novamente.`))
+        reader.onload = () => {
+          if (typeof reader.result === 'string') resolve(reader.result)
+          else reject(new Error(`Não foi possível carregar o PNG do ícone ${index + 1}. Selecione-o novamente.`))
+        }
+        reader.readAsDataURL(file.slice(0, file.size, 'image/png'))
+      })
+    }))
+
+    const nodeDrafts = toLabelCanvasNodeDrafts(composition, iconDataUrls)
+    const canvas = canvasRef.current
+    if (!canvas) throw new Error('O canvas não está disponível. Reabra o editor e tente novamente.')
+    await canvas.insertComposedNodes(nodeDrafts)
+    setShowLabelComposeModal(false)
+    showToast(`${nodeDrafts.length} objetos inseridos no canvas.`)
+  }, [dims.w, dims.h, editorMode, labelProfile, selectedTemplate, showToast])
+
 
   return (
     <div className="flex flex-col h-screen bg-[#1a1a1a] text-white overflow-hidden">
@@ -874,6 +920,16 @@ export function App() {
                   >
                     HTML
                   </button>
+                  {editorMode === 'canvas' && !isPreview && !isPrint && (
+                    <button
+                      type="button"
+                      aria-haspopup="dialog"
+                      onClick={() => setShowLabelComposeModal(true)}
+                      className="rounded border border-white/15 bg-[#333] px-2.5 py-1 text-xs text-gray-100 transition-colors hover:bg-[#444]"
+                    >
+                      Compor etiqueta com ChatGPT
+                    </button>
+                  )}
                   {modeSwitchNotice && (
                     <span className="text-xs text-yellow-400/80 ml-2">{modeSwitchNotice}</span>
                   )}
@@ -1015,6 +1071,16 @@ export function App() {
           onSelect={handleIconSelect}
           onImportPng={handleIconPngImport}
           onClose={() => setShowIconModal(false)}
+        />
+      )}
+
+      {showLabelComposeModal && selectedTemplate && labelProfile && (
+        <LabelComposeModal
+          profileName={labelProfile.name}
+          width={dims.w}
+          height={dims.h}
+          onInsert={handleLabelCompositionInsert}
+          onClose={() => setShowLabelComposeModal(false)}
         />
       )}
 

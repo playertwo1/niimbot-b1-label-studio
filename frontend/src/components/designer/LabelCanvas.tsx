@@ -31,6 +31,7 @@ import {
 } from '../../lib/canvas-utils'
 import { canvasTo1BitBitmap } from '../../lib/label-renderer'
 import type { DitherAlgorithm, ImageDitherRegion } from '../../lib/label-renderer'
+import type { LabelCanvasNodeDraft } from '../../lib/label-compose'
 import { attachIconGenerationMetadata } from '../../lib/icon-prompt'
 import type { IconGenerationMetadata } from '../../lib/icon-prompt'
 import type { Tool } from './ToolSidebar'
@@ -111,6 +112,7 @@ export type NodeConfig =
       ditherAlgorithm?: DitherAlgorithm
       ditherThreshold?: number
       iconGeneration?: IconGenerationMetadata
+      compositionIcon?: true
     }
   | {
       id: string
@@ -162,6 +164,7 @@ export interface LabelCanvasHandle {
   reorderNodes: (fromDisplayed: number, toDisplayed: number) => void
   triggerImageUpload: (manualIconUpload?: ManualIconUploadOptions) => void
   addImage: (src: string) => void
+  insertComposedNodes: (nodes: LabelCanvasNodeDraft[]) => Promise<void>
 }
 
 interface LabelCanvasProps {
@@ -1238,6 +1241,31 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
           .catch(() => {
             // swallow errors; nothing to surface here
           })
+      },
+      async insertComposedNodes(drafts: LabelCanvasNodeDraft[]) {
+        const imageDrafts = drafts.filter((node) => node.type === 'image')
+        await Promise.all(imageDrafts.map((node, index) => new Promise<void>((resolve, reject) => {
+          const image = new window.Image()
+          image.onload = () => {
+            if (!image.naturalWidth || !image.naturalHeight) {
+              reject(new Error(`O PNG do ícone ${index + 1} não tem dimensões válidas. Exporte novamente como PNG.`))
+              return
+            }
+            resolve()
+          }
+          image.onerror = () => reject(new Error(`O PNG do ícone ${index + 1} não pôde ser decodificado. Exporte novamente como PNG.`))
+          image.src = node.src
+        })))
+
+        const usedIds = new Set(nodesRef.current.map((node) => node.id))
+        const newNodes: NodeConfig[] = drafts.map((draft) => {
+          let id = genId()
+          while (usedIds.has(id)) id = genId()
+          usedIds.add(id)
+          return { ...draft, id } as NodeConfig
+        })
+        setNodes((prev) => [...prev, ...newNodes])
+        setSelectedIds(newNodes.map((node) => node.id))
       },
     }))
 
