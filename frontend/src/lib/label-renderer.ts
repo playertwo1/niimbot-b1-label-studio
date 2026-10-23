@@ -46,6 +46,43 @@ export function prepareBitmapForB1(
   return { bitmap: output, width: outputWidth, height: outputHeight }
 }
 
+/** Select the same top/bottom half used for B1 encoding after the 384-dot crop. */
+export function selectBitmapHalfForB1(
+  bitmap: Uint8Array,
+  width: number,
+  height: number,
+  printDirection: 'top' | 'left',
+  printHalf: 'top' | 'bottom'
+): { bitmap: Uint8Array; width: number; height: number } {
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) {
+    throw new RangeError('Bitmap dimensions must be positive integers')
+  }
+  if (bitmap.length !== width * height) {
+    throw new RangeError('Bitmap data length must match its dimensions')
+  }
+
+  if (printDirection === 'top') {
+    const halfHeight = Math.floor(height / 2)
+    const startRow = printHalf === 'bottom' ? halfHeight : 0
+    const output = new Uint8Array(width * halfHeight)
+    for (let row = 0; row < halfHeight; row++) {
+      const sourceStart = (startRow + row) * width
+      output.set(bitmap.slice(sourceStart, sourceStart + width), row * width)
+    }
+    return { bitmap: output, width, height: halfHeight }
+  }
+
+  const halfWidth = Math.floor(width / 2)
+  const startColumn = printHalf === 'bottom' ? halfWidth : 0
+  const output = new Uint8Array(halfWidth * height)
+  for (let row = 0; row < height; row++) {
+    for (let column = 0; column < halfWidth; column++) {
+      output[row * halfWidth + column] = bitmap[row * width + startColumn + column]
+    }
+  }
+  return { bitmap: output, width: halfWidth, height }
+}
+
 const BAYER_4X4 = [
   [ 0,  8,  2, 10],
   [12,  4, 14,  6],

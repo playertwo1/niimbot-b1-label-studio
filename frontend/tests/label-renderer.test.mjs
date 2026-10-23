@@ -234,3 +234,27 @@ test('cropping is idempotent and preserves a one-bit bitmap', () => {
 test('bitmap length must match its declared dimensions', () => {
   assert.throws(() => renderer.prepareBitmapForB1(new Uint8Array(10), 4, 4, 'top'), RangeError)
 })
+
+const halfFixture = Uint8Array.from({ length: 16 }, (_, index) => index)
+
+test('top direction selects each half by rows from the prepared bitmap', async (t) => {
+  await t.test('top rows', () => {
+    const selected = renderer.selectBitmapHalfForB1(halfFixture, 4, 4, 'top', 'top')
+    assert.deepEqual(selected, { bitmap: Uint8Array.from([0, 1, 2, 3, 4, 5, 6, 7]), width: 4, height: 2 })
+  })
+  await t.test('bottom rows', () => {
+    const selected = renderer.selectBitmapHalfForB1(halfFixture, 4, 4, 'top', 'bottom')
+    assert.deepEqual(selected, { bitmap: Uint8Array.from([8, 9, 10, 11, 12, 13, 14, 15]), width: 4, height: 2 })
+  })
+})
+
+test('left direction selects each half by columns from the prepared bitmap', async (t) => {
+  await t.test('top columns', () => {
+    const selected = renderer.selectBitmapHalfForB1(halfFixture, 4, 4, 'left', 'top')
+    assert.deepEqual(selected, { bitmap: Uint8Array.from([0, 1, 4, 5, 8, 9, 12, 13]), width: 2, height: 4 })
+  })
+  await t.test('bottom columns', () => {
+    const selected = renderer.selectBitmapHalfForB1(halfFixture, 4, 4, 'left', 'bottom')
+    assert.deepEqual(selected, { bitmap: Uint8Array.from([2, 3, 6, 7, 10, 11, 14, 15]), width: 2, height: 4 })
+  })
+})

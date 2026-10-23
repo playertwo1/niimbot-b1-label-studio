@@ -10,6 +10,7 @@ import { defaultHtmlForProfile } from './lib/defaults'
 import { printerClient } from './lib/printer-client'
 import type { PrinterStatus, PrintOptions } from './lib/printer-client'
 import { bitmapToPngBase64 } from './lib/bitmap-utils'
+import { prepareBitmapForB1, selectBitmapHalfForB1 } from './lib/label-renderer'
 import { TemplateDropdown } from './components/projects/TemplateDropdown'
 import { LabelCanvas } from './components/designer/LabelCanvas'
 import type { LabelCanvasHandle, NodeConfig } from './components/designer/LabelCanvas'
@@ -30,6 +31,20 @@ import { PrinterPanel } from './components/printer/PrinterPanel'
 import { PrintDialog } from './components/printer/PrintDialog'
 import { PrintHistory } from './components/history/PrintHistory'
 import { WsStatusDot, SettingsPanel } from './components/settings/SettingsPanel'
+
+function prepareBitmapForPrintHistory(
+  bitmap: Uint8Array,
+  width: number,
+  height: number,
+  options: PrintOptions
+): { bitmap: Uint8Array; width: number; height: number } {
+  const printDirection = options.printDirection ?? 'top'
+  const prepared = prepareBitmapForB1(bitmap, width, height, printDirection)
+  if (options.printHalf === 'top' || options.printHalf === 'bottom') {
+    return selectBitmapHalfForB1(prepared.bitmap, prepared.width, prepared.height, printDirection, options.printHalf)
+  }
+  return prepared
+}
 
 export function App() {
   const { templateId } = useParams<{ templateId?: string }>()
@@ -552,7 +567,8 @@ export function App() {
       throw e
     } finally {
       try {
-        const pngB64 = await bitmapToPngBase64(bitmap, w, h)
+        const historyBitmap = prepareBitmapForPrintHistory(bitmap, w, h, options)
+        const pngB64 = await bitmapToPngBase64(historyBitmap.bitmap, historyBitmap.width, historyBitmap.height)
         await db.savePrintJob({
           template_id: selectedTemplate.id,
           variables_used: printVariables,
@@ -618,12 +634,13 @@ export function App() {
         }, 500)
       })
 
+      const historyBitmap = prepareBitmapForPrintHistory(bmp, bw, bh, options)
       try {
         await printerClient.print(bmp, bw, bh, { ...options, quantity: 1 })
         await db.savePrintJob({
           template_id: selectedTemplate.id,
           variables_used: values,
-          bitmap_png_b64: await bitmapToPngBase64(bmp, bw, bh),
+          bitmap_png_b64: await bitmapToPngBase64(historyBitmap.bitmap, historyBitmap.width, historyBitmap.height),
           printer_name: printerName,
           printed_at: new Date().toISOString(),
           success: true,
@@ -634,7 +651,7 @@ export function App() {
           await db.savePrintJob({
             template_id: selectedTemplate.id,
             variables_used: values,
-            bitmap_png_b64: null,
+            bitmap_png_b64: await bitmapToPngBase64(historyBitmap.bitmap, historyBitmap.width, historyBitmap.height),
             printer_name: printerName,
             printed_at: new Date().toISOString(),
             success: false,

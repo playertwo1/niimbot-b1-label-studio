@@ -23,7 +23,7 @@ Marcação: `[ ]` falta · `[x]` data + evidência (teste, comando ou foto) · `
 | | |
 |---|---|
 | **Fase** | **G1 — Uma grade no papel** (G0, G2 e G3 concluídas em código em 2026-10-23; fluxo manual ChatGPT → PNG → editor) |
-| **Feito** | G0, G2 e G3.1–G3.4 validadas em código. G1.1: etiqueta em `calibration/b1-50x30-calibracao.png`. G2: pipeline e prova `icons/niimbot-caixa.png`. G3: prompt copiável, importação PNG com metadata persistida e avisos de pré-impressão. Regressão persistente do backend: 2/2 testes PASS. Evidência visual feita: smoke G3.1 da aba/prompt PASS. Evidências pendentes: importação visual G3.2 NOT_RUN; avisos visuais G3.4 NOT_RUN; impressão NOT_RUN. |
+| **Feito** | G0, G2 e G3.1–G3.4 validadas em código. G1.1: etiqueta em `calibration/b1-50x30-calibracao.png`. G2: pipeline e prova `icons/niimbot-caixa.png`. G3: prompt copiável, importação PNG com metadata persistida e avisos de pré-impressão. Histórico de impressão única e em lote alinhado ao bitmap B1 (janela de 384 px e metade selecionada). Regressão persistente do backend: 2/2 testes PASS. Evidência visual feita: smoke G3.1 da aba/prompt PASS. Evidências pendentes: importação visual G3.2 NOT_RUN; avisos visuais G3.4 NOT_RUN; impressão NOT_RUN. |
 | **Próximo** | G1.2 — **você** imprime a folha quando decidir; depois medir offset em G1.3 e validar um ícone no papel. G4 só depois da validação física de G3. |
 | **Bloqueio** | G4 depende de G1 e de um ícone G3 legível no papel. Ambas as verificações físicas seguem pendentes. |
 
@@ -53,7 +53,7 @@ Objetivo: o que a tela mostra e o que o B1 recebe são rastreáveis; a largura t
 
 **Pendências e correções fora do G0:**
 - `backend/app/main.py` `/api/print/image` — corrigido em 2026-10-23: a rota agora envia 1 byte por pixel em ordem row-major (0 = preto, 255 = branco), no formato esperado pelo frontend. Evidências: smoke check anterior cobrindo padrão/payload, redimensionamento e resposta 503 PASS; `cd backend; .\.venv\Scripts\python.exe -m unittest discover -s tests -v` — `backend/tests/test_print_image.py`, 2/2 PASS; `cd backend; .\.venv\Scripts\ruff.exe check .` — PASS.
-- `App.tsx` salva no histórico o canvas de 400 px, não o bitmap recortado que foi enviado à impressora.
+- [x] Histórico de impressão (2026-10-23): impressão única e em lote salvam a mesma janela B1 de 384 px e a metade selecionada via helpers compartilhados em `frontend/src/lib/label-renderer.ts`. Evidência: `frontend/tests/label-renderer.test.mjs` — quatro casos top/bottom nas direções top/left; `cd frontend && npm test` — 47/47 PASS; `cd frontend && npx tsc -p tsconfig.app.json --noEmit` — exit 0; `cd frontend && npm run build` — exit 0 (avisos de Browserslist desatualizado e chunks acima de 500 kB). Impressão física: NOT_RUN.
 
 **Fora:** mudar o canvas de edição para 384; botão de IA; imprimir.
 
