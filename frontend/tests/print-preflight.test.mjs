@@ -1,0 +1,110 @@
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { test } from 'node:test'
+import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
+
+const rendererSource = await readFile(new URL('../src/lib/label-renderer.ts', import.meta.url), 'utf8')
+const rendererJs = transpileModule(rendererSource, {
+  compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 },
+}).outputText
+const rendererUrl = `data:text/javascript;base64,${Buffer.from(rendererJs).toString('base64')}`
+
+const source = await readFile(new URL('../src/lib/print-preflight.ts', import.meta.url), 'utf8')
+const compiled = transpileModule(source, {
+  compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 },
+}).outputText.replace("from './label-renderer'", `from '${rendererUrl}'`)
+const { getPrintPreflightWarnings } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`)
+
+function options(overrides = {}) {
+  return {
+    canvasJson: JSON.stringify({ nodes: [] }),
+    bitmap: null,
+    bitmapWidth: 0,
+    bitmapHeight: 0,
+    printDirection: 'top',
+    profileId: 'double-30x15',
+    ...overrides,
+  }
+}
+
+function whiteBitmap(width, height) {
+  return new Uint8Array(width * height).fill(255)
+}
+
+function addHorizontalLine(bitmap, width, xStart, xEnd, y, thickness = 1) {
+  for (let row = y; row < y + thickness; row++) {
+    for (let x = xStart; x <= xEnd; x++) bitmap[row * width + x] = 0
+  }
+}
+
+test('avisa quando pixels pretos além da janela 384 são cortados na direção top', () => {
+  const bitmap = whiteBitmap(400, 12)
+  bitmap[5 * 400] = 0
+
+  const warnings = getPrintPreflightWarnings(options({ bitmap, bitmapWidth: 400, bitmapHeight: 12 }))
+  assert.ok(warnings.some((warning) => warning.includes('será cortada')))
+})
+
+test('avisa quando pixels pretos além da janela 384 são cortados na direção left', () => {
+  const bitmap = whiteBitmap(12, 400)
+  bitmap[0] = 0
+
+  const warnings = getPrintPreflightWarnings(options({
+    bitmap,
+    bitmapWidth: 12,
+    bitmapHeight: 400,
+    printDirection: 'left',
+  }))
+  assert.ok(warnings.some((warning) => warning.includes('será cortada')))
+})
+
+test('respeita o limite exclusivo de fonte abaixo de 16 px', () => {
+  const canvasJson = JSON.stringify({ nodes: [
+    { type: 'text', fontSize: 15.99 },
+    { type: 'text', fontSize: 16 },
+  ] })
+
+  const warnings = getPrintPreflightWarnings(options({ canvasJson }))
+  assert.equal(warnings.filter((warning) => warning.includes('16 px')).length, 1)
+})
+
+test('avisa para traço de um ponto no ícone manual, mas não para traço espesso', () => {
+  const width = 80
+  const height = 60
+  const canvasJson = JSON.stringify({ nodes: [{
+    type: 'image', x: 10, y: 10, width: 40, height: 40, rotation: 0,
+    iconGeneration: { description: 'ícone manual', prompt: 'ícone B1' },
+  }] })
+
+  const thinBitmap = whiteBitmap(width, height)
+  addHorizontalLine(thinBitmap, width, 20, 32, 30)
+  const thinWarnings = getPrintPreflightWarnings(options({ canvasJson, bitmap: thinBitmap, bitmapWidth: width, bitmapHeight: height }))
+  assert.ok(thinWarnings.some((warning) => warning.includes('(heurística)')))
+
+  const thickBitmap = whiteBitmap(width, height)
+  addHorizontalLine(thickBitmap, width, 20, 32, 29, 3)
+  const thickWarnings = getPrintPreflightWarnings(options({ canvasJson, bitmap: thickBitmap, bitmapWidth: width, bitmapHeight: height }))
+  assert.ok(!thickWarnings.some((warning) => warning.includes('(heurística)')))
+
+  const ordinaryImageJson = JSON.stringify({ nodes: [{
+    type: 'image', x: 10, y: 10, width: 40, height: 40, rotation: 0,
+  }] })
+  const ordinaryImageWarnings = getPrintPreflightWarnings(options({
+    canvasJson: ordinaryImageJson,
+    bitmap: thinBitmap,
+    bitmapWidth: width,
+    bitmapHeight: height,
+  }))
+  assert.ok(!ordinaryImageWarnings.some((warning) => warning.includes('(heurística)')))
+})
+
+test('canvas JSON inválido ou legado não interrompe a análise', () => {
+  assert.doesNotThrow(() => getPrintPreflightWarnings(options({ canvasJson: '{ canvas inválido' })))
+  assert.deepEqual(getPrintPreflightWarnings(options({ canvasJson: '{ canvas inválido' })), [])
+})
+
+test('avisa que o offset do perfil 50×30 ainda é apenas um ponto de partida', () => {
+  const warnings = getPrintPreflightWarnings(options({ profileId: 'simple-50x30' }))
+  assert.ok(warnings.some((warning) => warning.includes('sem calibração no papel')))
+  assert.deepEqual(getPrintPreflightWarnings(options({ profileId: 'double-30x15' })), [])
+})

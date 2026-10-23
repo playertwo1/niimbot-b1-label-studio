@@ -31,9 +31,19 @@ import {
 } from '../../lib/canvas-utils'
 import { canvasTo1BitBitmap } from '../../lib/label-renderer'
 import type { DitherAlgorithm, ImageDitherRegion } from '../../lib/label-renderer'
+import { attachIconGenerationMetadata } from '../../lib/icon-prompt'
+import type { IconGenerationMetadata } from '../../lib/icon-prompt'
 import type { Tool } from './ToolSidebar'
 import type { AlignDirection, DistributeDirection } from './AlignPanel'
 import type { AlignDocDirection } from './DocAlignPanel'
+
+const GENERAL_IMAGE_ACCEPT = '.png,.jpg,.jpeg,.svg,image/*'
+const PNG_SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10]
+
+export interface ManualIconUploadOptions {
+  source: 'chatgpt-manual'
+  iconGeneration?: IconGenerationMetadata
+}
 
 export type NodeConfig =
   | {
@@ -100,6 +110,7 @@ export type NodeConfig =
       src: string
       ditherAlgorithm?: DitherAlgorithm
       ditherThreshold?: number
+      iconGeneration?: IconGenerationMetadata
     }
   | {
       id: string
@@ -149,7 +160,7 @@ export interface LabelCanvasHandle {
   moveForward: (id: string) => void
   moveBackward: (id: string) => void
   reorderNodes: (fromDisplayed: number, toDisplayed: number) => void
-  triggerImageUpload: () => void
+  triggerImageUpload: (manualIconUpload?: ManualIconUploadOptions) => void
   addImage: (src: string) => void
 }
 
@@ -163,6 +174,7 @@ interface LabelCanvasProps {
   onBitmapUpdate: (bitmap: Uint8Array, w: number, h: number) => void
   onSelectionChange: (objs: NodeConfig[]) => void
   onToolUsed: () => void
+  onImageImportError: (message: string) => void
 }
 
 function genId(): string {
@@ -340,6 +352,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
       onBitmapUpdate,
       onSelectionChange,
       onToolUsed,
+      onImageImportError,
     },
     ref
   ) {
@@ -363,6 +376,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
     const [textareaStyle, setTextareaStyle] = useState<CSSProperties>({})
     const fileInputRef = useRef<HTMLInputElement | null>(null)
     const pendingImagePosRef = useRef<{ x: number; y: number } | null>(null)
+    const pendingManualIconUploadRef = useRef<ManualIconUploadOptions | undefined>(undefined)
 
     const stageRef = useRef<Konva.Stage | null>(null)
     const layerRef = useRef<Konva.Layer | null>(null)
@@ -805,7 +819,12 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
       return id
     }, [])
 
-    const addImageAt = useCallback(async (x: number, y: number, dataUrl: string) => {
+    const addImageAt = useCallback(async (
+      x: number,
+      y: number,
+      dataUrl: string,
+      iconGeneration?: IconGenerationMetadata,
+    ) => {
       return new Promise<string>((resolve, reject) => {
         const img = new window.Image()
         img.onload = () => {
@@ -820,7 +839,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
             h = Math.max(1, Math.round(naturalH * ratio))
           }
           const id = genId()
-          const newNode: NodeConfig = {
+          const newNode = attachIconGenerationMetadata({
             id,
             type: 'image',
             x,
@@ -829,7 +848,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
             height: h,
             rotation: 0,
             src: dataUrl,
-          }
+          }, iconGeneration) as NodeConfig
           setNodes((prev) => [...prev, newNode])
           setSelectedIds([id])
           resolve(id)
@@ -837,7 +856,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
         img.onerror = () => reject(new Error('Image failed to load'))
         img.src = dataUrl
       })
-    }, [])
+      }, [])
 
     const addBarcodeAt = useCallback(async (x: number, y: number, content: string) => {
       const dataUrl = await generateBarcodeDataURLAsync(content, 120, 40)
@@ -1170,9 +1189,15 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
           return next
         })
       },
-      triggerImageUpload() {
+      triggerImageUpload(manualIconUpload?: ManualIconUploadOptions) {
         pendingImagePosRef.current = { x: Math.round(dims.w / 2), y: Math.round(dims.h / 2) }
-        fileInputRef.current?.click()
+        pendingManualIconUploadRef.current = manualIconUpload
+        const input = fileInputRef.current
+        if (!input) return
+        input.accept = manualIconUpload?.source === 'chatgpt-manual'
+          ? 'image/png,.png'
+          : GENERAL_IMAGE_ACCEPT
+        input.click()
       },
       addImage(src: string) {
         const ICON_SIZE = 60
@@ -1385,20 +1410,52 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
     const handleImageInputChange = (e: ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0]
       const pos = pendingImagePosRef.current
+      const manualIconUpload = pendingManualIconUploadRef.current
+      const isManualIconUpload = manualIconUpload?.source === 'chatgpt-manual'
+      const iconGeneration = isManualIconUpload ? manualIconUpload.iconGeneration : undefined
       // Reset input value so same file re-selection re-fires onChange
       e.target.value = ''
+      e.target.accept = GENERAL_IMAGE_ACCEPT
       pendingImagePosRef.current = null
+      pendingManualIconUploadRef.current = undefined
       if (!file || !pos) return
-      const reader = new FileReader()
-      reader.onload = () => {
-        const result = reader.result
-        if (typeof result === 'string') {
-          void addImageAt(pos.x, pos.y, result).then(() => {
-            onToolUsedRef.current()
-          })
+
+      const readImage = () => {
+        const reader = new FileReader()
+        reader.onload = () => {
+          const result = reader.result
+          if (typeof result === 'string') {
+            void addImageAt(pos.x, pos.y, result, iconGeneration)
+              .then(() => onToolUsedRef.current())
+              .catch(() => {
+                if (isManualIconUpload) onImageImportError('O arquivo selecionado não é um PNG válido.')
+              })
+          }
         }
+        reader.onerror = () => {
+          if (isManualIconUpload) onImageImportError('Não foi possível ler o PNG selecionado.')
+        }
+        reader.readAsDataURL(file)
       }
-      reader.readAsDataURL(file)
+
+      if (!isManualIconUpload) {
+        readImage()
+        return
+      }
+
+      const signatureReader = new FileReader()
+      signatureReader.onload = () => {
+        const signature = signatureReader.result instanceof ArrayBuffer
+          ? Array.from(new Uint8Array(signatureReader.result))
+          : []
+        if (!PNG_SIGNATURE.every((byte, index) => signature[index] === byte)) {
+          onImageImportError('Selecione um arquivo PNG válido para importar o ícone.')
+          return
+        }
+        readImage()
+      }
+      signatureReader.onerror = () => onImageImportError('Não foi possível validar o PNG selecionado.')
+      signatureReader.readAsArrayBuffer(file.slice(0, PNG_SIGNATURE.length))
     }
 
     // --- Snap guides ---
@@ -1663,7 +1720,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
           ref={fileInputRef}
           type="file"
           name="image-upload"
-          accept=".png,.jpg,.jpeg,.svg,image/*"
+          accept={GENERAL_IMAGE_ACCEPT}
           style={{ display: 'none' }}
           onChange={handleImageInputChange}
         />

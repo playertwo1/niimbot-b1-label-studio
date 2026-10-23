@@ -1,0 +1,123 @@
+# ROADMAP — NIIMBOT B1 Label Studio
+
+Fonte de requisitos: [`NIIMBOT_B1_PADRAO_IA.md`](NIIMBOT_B1_PADRAO_IA.md). Este arquivo só ordena o trabalho e o critério de cada fase. Em conflito, a spec vence.
+
+**Objetivo desta trilha:** imagens e ícones que sobrevivam à cabeça térmica do B1 (203 DPI, 1 bit, **384 pontos** na largura). Texto e QR ficam objetos do editor, não pixels da IA.
+
+**Decisão de geometria (50 × 30 mm):** o canvas de edição continua **400 × 240** (8 px/mm). A saída para o B1 é uma **janela de 384 × 240** dentro desses 400, sem esticar. Ponto de partida: 8 px de cada lado, offset calibrável depois da grade no papel. Não redimensionar 400 → 384 (deforma círculo e ícone).
+
+**Como fazer uma imagem para o B1** (script, Codex ou importação):
+
+- Um conceito, silhueta ou pictograma grosso; preto `#000000` e branco `#FFFFFF` no bitmap final.
+- Sem foto, cinza, gradiente, textura, pelo fino, emoji como ícone, texto desenhado na imagem.
+- Proporção preservada, centralizado na janela útil, margem segura (partida: 16 px ≈ 2 mm **dentro dos 384**).
+- Limiar no fim; **sem dither** em ícone, letra e código. Reusar `frontend/src/lib/label-renderer.ts`.
+- Traço e vazios: preferir 3–4 pontos. Preview 1:1 em pontos reais, não a prévia bonita.
+
+Marcação: `[ ]` falta · `[x]` data + evidência (teste, comando ou foto) · `[-]` descartado com motivo. Não marcar impressão física sem papel.
+
+---
+
+## 1. Agora
+
+| | |
+|---|---|
+| **Fase** | **G1 — Uma grade no papel** (G0, G2 e G3 concluídas em código em 2026-10-23; fluxo manual ChatGPT → PNG → editor) |
+| **Feito** | G0, G2 e G3.1–G3.4 validadas em código. G1.1: etiqueta em `calibration/b1-50x30-calibracao.png`. G2: pipeline e prova `icons/niimbot-caixa.png`. G3: prompt copiável, importação PNG com metadata persistida e avisos de pré-impressão. Nova aba/avisos no navegador: NOT_RUN. Impressão: NOT_RUN. |
+| **Próximo** | G1.2 — **você** imprime a folha quando decidir; depois medir offset em G1.3 e validar um ícone no papel. G4 só depois da validação física de G3. |
+| **Bloqueio** | G4 depende de G1 e de um ícone G3 legível no papel. Ambas as verificações físicas seguem pendentes. |
+
+---
+
+## 2. Como trabalhar
+
+1. Ler `AGENTS.md`, `CLAUDE.md` e a spec. Não apagar o `CLAUDE.md`.
+2. Só a fase atual, um item por vez. Não adiantar IA no editor (G3) antes de G0 e G2.
+3. Diff pequeno. Reusar renderizador e encoder atuais.
+4. `cd frontend && npx tsc --noEmit` e `npm run build` no fechamento da fase de código.
+5. Nunca imprimir sozinho. Nunca afirmar “funciona no B1” sem foto da etiqueta.
+6. Codex/Claude/Antigravity geram **arquivo de ícone**. Não são o botão do editor (isso é G3, depois).
+
+---
+
+## G0 — Contrato de pixels (sem papel)
+
+Objetivo: o que a tela mostra e o que o B1 recebe são rastreáveis; a largura transversal **nunca** passa de 384.
+
+- [x] G0.1 (2026-10-22) `frontend/tests/label-renderer.test.mjs`: fixture 400×240 → encoder `cols=384`; retrato 240×400 com direção `left` → `cols=384, rows=240`. Recorte central sem esticar (8 px de cada lado). `printer-client.ts` ainda recusa `cols > 384`. Evidência: `cd frontend && npm test` → 14 pass, 0 fail.
+- [x] G0.2 (2026-10-22) `npm test`: tons de cinza viram só `{0,255}`; `bitmap length must match its declared dimensions` cobre o erro usado pela guarda. `BitmapPreview`, `PrintDialog` e `printer-client` usam o mesmo `prepareBitmapForB1` (preview = bitmap enviado, por construção). `App.tsx` recusa `queue:bitmap` cujo tamanho não bate com `width × height`; antes disso, o preview lançaria RangeError no render. Inspeção visual no navegador: NOT_RUN (nenhum navegador disponível na sessão).
+- [x] G0.3 (2026-10-22) `npm test`: grade, círculo, silhueta, texto, QR pela lib `qrcode` e ocupação preta alta; fundo transparente→branco, proporção, offset de 8 px e rotação `left` cobertos. Evidência: 14 pass.
+- [x] G0.4 (2026-10-22) `cd frontend && npx tsc --noEmit` → exit 0; `cd frontend && npm run build` → exit 0 (aviso de chunk > 500 kB já existia).
+
+**Checkpoint G0:** G0.1–G0.4 `[x]`. A inspeção visual de UI e a validação física seguem pendentes; isto **não** é prova no papel.
+
+**Pendências e correções fora do G0:**
+- `backend/app/main.py` `/api/print/image` — corrigido em 2026-10-23: a rota agora envia 1 byte por pixel em ordem row-major (0 = preto, 255 = branco), no formato esperado pelo frontend. Evidência no histórico da tarefa: smoke check da rota cobrindo padrão/payload, redimensionamento e resposta 503 passou; `ruff` também passou. Teste de regressão persistente: pendente.
+- `App.tsx` salva no histórico o canvas de 400 px, não o bitmap recortado que foi enviado à impressora.
+
+**Fora:** mudar o canvas de edição para 384; botão de IA; imprimir.
+
+---
+
+## G1 — Uma grade no papel
+
+Objetivo: medir o B1 de verdade. Sem isso, 8 px de lado e 16 px de margem são chute.
+
+- [x] G1.1 (2026-10-22) `frontend/src/lib/b1-calibration.ts` + `frontend/scripts/export-b1-calibration.mjs` → `calibration/b1-50x30-calibracao.png` (400×240, 8 bits, só 0/255). Bordas da janela 8..391, cruz centrada, ticks a cada 1 mm (o de 48 mm cai na borda direita), traços 1/2/3/4 px, negativo, letras em escala 2/3/4, QR de 29 módulos a 3 px. Evidência: `frontend/tests/b1-calibration.test.mjs` 5/5; `npm test` 19/19; `npm run build` exit 0; PNG inspecionado visualmente. Impressão: NOT_RUN (é a G1.2).
+- [ ] G1.2 **Você** imprime uma folha, densidade padrão, uma variável de cada vez. Anotar rolo, perfil, corte, orientação, fotos.
+- [ ] G1.3 Gravar offset/margem no perfil a partir da medida. Atualizar o ponto de partida se o papel mentir.
+
+**Checkpoint G1:** fotos + offset documentado. Agente não marca sozinho.
+
+---
+
+## G2 — Pipeline de ícone (o que importa para imagem)
+
+Objetivo: PNG/SVG grande vira bitmap B1 sem mentir na prévia.
+
+- [x] G2.1 (2026-10-22) Script ou função única (reusa `label-renderer`): entrada PNG/SVG → saída `niimbot-<nome>.png`, área útil 384×240 (canvas 400×240 com 8 px laterais vazios, ou PNG 384×240 — documentar qual), só dois tons, centralizado, margem da G1 (ou 16 px se G1 ainda não rodou), limiar, sem dither.
+- [x] G2.2 (2026-10-22) Teste de arquivo: dimensões, paleta `{#000,#FFF}`, margem vazia, proporção (círculo continua redondo).
+- [x] G2.3 (2026-10-22) Um ícone de prova **sem imprimir** (gato ou caixa). Origem fotográfica/complexa: simplificar ou recusar; não “melhorar” com dither.
+- [x] G2.4 (2026-10-22) Instrução curta no `AGENTS.md`: pedido “faz um gato” gera rascunho, roda G2.1, **para**. Não imprime. Sem personagem protegido. Sem texto no desenho.
+
+**Checkpoint G2:** teste verde + PNG de prova. Uso: arrastar no editor, olhar preview 1:1, Imprimir só se você pedir.
+
+**Evidência G2 (2026-10-22):** `frontend/src/lib/icon-b1.ts`: entrada RGBA → 400×240, conteúdo em colunas 24..375 e linhas 16..223 (margem de 16 px dentro da janela 8..391), contain com proporção, média de área, limiar 128 (igual ao `label-renderer`), sem dither. Decisão: saída 400×240 com 8 px laterais vazios, para encaixar no editor e na convenção da G1. CLI: `frontend/scripts/icon-to-b1.mjs <entrada.png> <nome>` → `icons/niimbot-<nome>.png`; só PNG. Testes: `frontend/tests/icon-b1.test.mjs` 11/11; `npm test` 30/30; `npx tsc -p tsconfig.app.json --noEmit` exit 0; `npm run build` exit 0. O PNG da G1 não mudou (sha256 igual após mover o encoder para `frontend/scripts/png.mjs`). Prova: `icons/niimbot-caixa.png` (caixa, não impressa; gato não feito). Pendências: SVG (precisa de rasterizador, dependência a decidir); traço fino pode sumir ao reduzir, e G3.4 agora mostra um aviso heurístico para ícones manuais, sem garantir legibilidade física; inspeção visual da nova aba e impressão seguem NOT_RUN.
+
+---
+
+## G3 — Ícone no editor (opcional, depois de G0+G2)
+
+Só começa com G0 `[x]` e G2 `[x]`. G1 pode estar pendente; a UI avisa “não calibrado no papel”.
+
+- [x] G3.1 (2026-10-23) `frontend/src/components/designer/IconModal.tsx` + `frontend/src/lib/icon-prompt.ts`: aba manual para descrever o objeto em PT, escolher estilo/simplificação e copiar três prompts de variação para o ChatGPT externo. Importa o PNG local pelo seletor existente; sem API, OAuth ou chave no navegador. Evidência: `frontend/tests/icon-prompt.test.mjs` 3/3; `cd frontend && npm test` 33/33; `cd frontend && npx tsc -p tsconfig.app.json --noEmit` exit 0; `cd frontend && npm run build` exit 0. Smoke test visual da nova aba: NOT_RUN.
+- [x] G3.2 (2026-10-23) PNG manual validado pela assinatura e importado pelo renderer 1-bit existente como nó editável; prompt, descrição, estilo, simplificação e variação são anexados ao nó e persistidos em `canvas_json`. Adiciona sem remover texto/outros objetos; importação comum e biblioteca não recebem metadata. Evidência: `frontend/tests/icon-prompt.test.mjs` 5/5 (inclui round-trip JSON e ausência em imports comuns); `cd frontend && npm test` 35/35; `cd frontend && npx tsc -p tsconfig.app.json --noEmit` exit 0; `cd frontend && npm run build` exit 0. Smoke test visual da aba: NOT_RUN.
+- [-] G3.3 (2026-10-23) Provedor remoto descartado neste fluxo: o usuário cria a imagem no ChatGPT fora do app e importa o PNG. A rota OAuth do plano ChatGPT não oferece a ferramenta de geração de imagens para este caso; a app não faz chamadas externas.
+- [x] G3.4 (2026-10-23) `frontend/src/lib/print-preflight.ts` + `frontend/src/components/printer/PrintDialog.tsx`: avisos não bloqueantes para pixels que serão cortados fora da janela 384 (top/left), texto abaixo de 16 px, possíveis traços de 1 ponto em ícones manuais (heurística) e perfil 50×30 ainda sem calibração no papel. Evidência: `frontend/tests/print-preflight.test.mjs` 6/6; `cd frontend && npm test` 41/41; `cd frontend && npx tsc -p tsconfig.app.json --noEmit` exit 0; `cd frontend && npm run build` exit 0. Smoke test visual: NOT_RUN; impressão: NOT_RUN.
+
+**Fora de G3:** layout inteiro gerado como uma foto com letras; impressão automática; contas; marketplace.
+
+---
+
+## G4 — Compor etiqueta com IA (depois de G3 no papel)
+
+- [ ] G4.1 Pedido vira **objetos** (ícone + textos + coordenadas), não um PNG com texto.
+- [ ] G4.2 Alertas de legibilidade; template editável.
+
+---
+
+## 3. Fora desta trilha
+
+Firmware, RFID, outras medidas de etiqueta até o 50×30 estar calibrado, redesenhar o app, impressão sozinha, chave de API no Git.
+
+---
+
+## 4. Pronto
+
+| Nível | Critério |
+|---|---|
+| Código | G0: envio ≤ 384, sem cinza, testes e build |
+| Imagem | G2: PNG no padrão, círculo redondo, um ícone reconhecível no preview 1:1 |
+| Papel | G1 + um ícone impresso legível. Só você marca |
+
+Ícones de aceite da spec (gato, caixa, cabo, ferramenta, documento) só valem no papel depois da G1.

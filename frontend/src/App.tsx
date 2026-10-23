@@ -16,6 +16,7 @@ import type { LabelCanvasHandle, NodeConfig } from './components/designer/LabelC
 import { ToolSidebar } from './components/designer/ToolSidebar'
 import type { Tool } from './components/designer/ToolSidebar'
 import { IconModal } from './components/designer/IconModal'
+import type { IconGenerationMetadata } from './lib/icon-prompt'
 import { AlignPanel } from './components/designer/AlignPanel'
 import { DocAlignPanel } from './components/designer/DocAlignPanel'
 import type { AlignDocDirection } from './components/designer/DocAlignPanel'
@@ -164,6 +165,10 @@ export function App() {
           const binary = atob(event.bitmap_b64)
           const bytes = new Uint8Array(binary.length)
           for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+          if (bytes.length !== event.width * event.height) {
+            setError(`Remote bitmap is ${bytes.length} bytes, expected ${event.width * event.height} (1 byte per pixel)`)
+            return
+          }
           setBitmap(bytes)
           setBitmapDims({ w: event.width, h: event.height })
           setShowPrintDialog(true)
@@ -725,6 +730,11 @@ export function App() {
     setShowIconModal(false)
   }, [])
 
+  const handleIconPngImport = useCallback((iconGeneration?: IconGenerationMetadata) => {
+    canvasRef.current?.triggerImageUpload({ source: 'chatgpt-manual', iconGeneration })
+    setShowIconModal(false)
+  }, [])
+
 
   return (
     <div className="flex flex-col h-screen bg-[#1a1a1a] text-white overflow-hidden">
@@ -874,6 +884,7 @@ export function App() {
                     onBitmapUpdate={handleBitmapUpdate}
                     onSelectionChange={handleSelectionChange}
                     onToolUsed={() => setActiveTool('select')}
+                    onImageImportError={showToast}
                   />
                 ) : (
                   <HtmlEditor
@@ -985,6 +996,7 @@ export function App() {
       {showIconModal && (
         <IconModal
           onSelect={handleIconSelect}
+          onImportPng={handleIconPngImport}
           onClose={() => setShowIconModal(false)}
         />
       )}

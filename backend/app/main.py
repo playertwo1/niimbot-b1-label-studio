@@ -141,9 +141,10 @@ async def queue_print_image(
         img = img.resize((w, h), Image.LANCZOS)
     img1 = img.convert("1")
     w, h = img1.width, img1.height
-    arr = np.array(img1, dtype=np.uint8)  # PIL '1' mode: 0=black, 255=white
-    packed = np.packbits(arr == 0, axis=1)  # 1 where dark pixel, packed MSB-first
-    bitmap_b64 = base64.b64encode(packed.tobytes()).decode()
+    # np.array on mode "1" is bool (True = white). Emit 1 byte per pixel,
+    # row-major: 0 = black, 255 = white (frontend requires width*height bytes).
+    arr = np.where(np.array(img1) != 0, 255, 0).astype(np.uint8)
+    bitmap_b64 = base64.b64encode(arr.tobytes()).decode()
     sent = await terminal.send(
         {
             "type": "queue:bitmap",

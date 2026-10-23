@@ -9,6 +9,43 @@ export interface ImageDitherRegion {
   threshold: number
 }
 
+export const B1_MAX_PRINT_WIDTH = 384
+
+/**
+ * Crop the non-feed axis to the B1's 384-dot printhead without scaling.
+ * `top` encodes canvas width across the head; `left` encodes canvas height.
+ */
+export function prepareBitmapForB1(
+  bitmap: Uint8Array,
+  width: number,
+  height: number,
+  printDirection: 'top' | 'left'
+): { bitmap: Uint8Array; width: number; height: number } {
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) {
+    throw new RangeError('Bitmap dimensions must be positive integers')
+  }
+  if (bitmap.length !== width * height) {
+    throw new RangeError('Bitmap data length must match its dimensions')
+  }
+
+  const transverseSize = printDirection === 'top' ? width : height
+  const cropStart = Math.max(0, Math.floor((transverseSize - B1_MAX_PRINT_WIDTH) / 2))
+  const cropSize = Math.min(transverseSize, B1_MAX_PRINT_WIDTH)
+  const outputWidth = printDirection === 'top' ? cropSize : width
+  const outputHeight = printDirection === 'left' ? cropSize : height
+  const output = new Uint8Array(outputWidth * outputHeight)
+
+  for (let y = 0; y < outputHeight; y++) {
+    const sourceY = y + (printDirection === 'left' ? cropStart : 0)
+    for (let x = 0; x < outputWidth; x++) {
+      const sourceX = x + (printDirection === 'top' ? cropStart : 0)
+      output[y * outputWidth + x] = bitmap[sourceY * width + sourceX] < 128 ? 0 : 255
+    }
+  }
+
+  return { bitmap: output, width: outputWidth, height: outputHeight }
+}
+
 const BAYER_4X4 = [
   [ 0,  8,  2, 10],
   [12,  4, 14,  6],
@@ -96,8 +133,11 @@ export function canvasTo1BitBitmap(
   const { data } = ctx.getImageData(0, 0, w, h)
 
   const gray = new Float32Array(w * h)
-  for (let i = 0; i < w * h; i++)
-    gray[i] = 0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2]
+  for (let i = 0; i < w * h; i++) {
+    const alpha = data[i * 4 + 3] / 255
+    const luminance = 0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2]
+    gray[i] = luminance * alpha + 255 * (1 - alpha)
+  }
 
   // Per-region dithering (clamp region to canvas bounds)
   for (const region of imageRegions) {

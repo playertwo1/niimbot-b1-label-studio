@@ -1,5 +1,5 @@
 import { NiimbotBluetoothClient, NiimbotSerialClient, ImageEncoder } from '@mmote/niimbluelib'
-import { bitmapToCanvas } from './label-renderer'
+import { B1_MAX_PRINT_WIDTH, bitmapToCanvas, prepareBitmapForB1 } from './label-renderer'
 
 export type ConnectionType = 'bluetooth' | 'serial'
 
@@ -95,38 +95,42 @@ class PrinterClient {
       throw new Error('Printer not connected')
     }
 
-    // Crop bitmap for half-label printing
-    let workBitmap = bitmap
-    let workWidth = bitmapWidth
-    let workHeight = bitmapHeight
+    const printDirection = options.printDirection ?? 'top'
+    const prepared = prepareBitmapForB1(bitmap, bitmapWidth, bitmapHeight, printDirection)
+    let workBitmap = prepared.bitmap
+    let workWidth = prepared.width
+    let workHeight = prepared.height
 
     if (options.printHalf === 'top' || options.printHalf === 'bottom') {
-      const isHorizontalSplit = (options.printDirection ?? 'top') === 'top'
+      const isHorizontalSplit = printDirection === 'top'
       if (isHorizontalSplit) {
-        const halfH = Math.floor(bitmapHeight / 2)
-        const cropped = new Uint8Array(bitmapWidth * halfH)
+        const halfH = Math.floor(workHeight / 2)
+        const cropped = new Uint8Array(workWidth * halfH)
         const startRow = options.printHalf === 'bottom' ? halfH : 0
         for (let row = 0; row < halfH; row++) {
-          const srcStart = (startRow + row) * bitmapWidth
-          cropped.set(bitmap.slice(srcStart, srcStart + bitmapWidth), row * bitmapWidth)
+          const srcStart = (startRow + row) * workWidth
+          cropped.set(workBitmap.slice(srcStart, srcStart + workWidth), row * workWidth)
         }
-        workBitmap = cropped; workWidth = bitmapWidth; workHeight = halfH
+        workBitmap = cropped; workHeight = halfH
       } else {
-        const halfW = Math.floor(bitmapWidth / 2)
-        const cropped = new Uint8Array(halfW * bitmapHeight)
+        const halfW = Math.floor(workWidth / 2)
+        const cropped = new Uint8Array(halfW * workHeight)
         const startCol = options.printHalf === 'bottom' ? halfW : 0
-        for (let row = 0; row < bitmapHeight; row++) {
+        for (let row = 0; row < workHeight; row++) {
           for (let col = 0; col < halfW; col++) {
-            cropped[row * halfW + col] = bitmap[row * bitmapWidth + startCol + col]
+            cropped[row * halfW + col] = workBitmap[row * workWidth + startCol + col]
           }
         }
-        workBitmap = cropped; workWidth = halfW; workHeight = bitmapHeight
+        workBitmap = cropped; workWidth = halfW
       }
     }
 
     const canvas = bitmapToCanvas(workBitmap, workWidth, workHeight)
 
-    const encoded = ImageEncoder.encodeCanvas(canvas, options.printDirection ?? 'top')
+    const encoded = ImageEncoder.encodeCanvas(canvas, printDirection)
+    if (encoded.cols > B1_MAX_PRINT_WIDTH) {
+      throw new Error(`B1 print width ${encoded.cols} exceeds ${B1_MAX_PRINT_WIDTH} dots`)
+    }
 
     const printTaskOptions: {
       totalPages: number

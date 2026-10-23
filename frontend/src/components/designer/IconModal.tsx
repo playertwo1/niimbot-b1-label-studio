@@ -1,8 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ICONS, type IconEntry } from '../../data/icon-list'
+import { buildIconPrompt, createIconGenerationMetadata } from '../../lib/icon-prompt'
+import type { IconPromptSimplification, IconPromptStyle, IconPromptVariation } from '../../lib/icon-prompt'
+import type { IconGenerationMetadata } from '../../lib/icon-prompt'
 
 export interface IconModalProps {
   onSelect: (filename: string) => void
+  onImportPng: (iconGeneration?: IconGenerationMetadata) => void
   onClose: () => void
 }
 
@@ -29,9 +33,15 @@ function groupByCategory(icons: IconEntry[]): CategoryGroup[] {
   return Array.from(map.entries()).map(([category, items]) => ({ category, items }))
 }
 
-export function IconModal({ onSelect, onClose }: IconModalProps) {
+export function IconModal({ onSelect, onImportPng, onClose }: IconModalProps) {
   const [search, setSearch] = useState(persistedSearch)
   const [activeCategory, setActiveCategory] = useState<string | null>(persistedActiveCategory)
+  const [activeTab, setActiveTab] = useState<'library' | 'chatgpt'>('library')
+  const [description, setDescription] = useState('')
+  const [style, setStyle] = useState<IconPromptStyle>('silhueta')
+  const [simplification, setSimplification] = useState<IconPromptSimplification>('alta')
+  const [variation, setVariation] = useState<IconPromptVariation>(1)
+  const [copyFeedback, setCopyFeedback] = useState('')
 
   const rightPanelRef = useRef<HTMLDivElement | null>(null)
   const scrollTopRef = useRef<number>(persistedScrollTop)
@@ -45,13 +55,21 @@ export function IconModal({ onSelect, onClose }: IconModalProps) {
 
   const groups = useMemo(() => groupByCategory(filtered), [filtered])
   const allCategories = useMemo(() => groupByCategory(ICONS).map((g) => g.category), [])
+  const prompt = useMemo(() => {
+    try {
+      return buildIconPrompt({ description, style, simplification, variation })
+    } catch {
+      return ''
+    }
+  }, [description, style, simplification, variation])
 
-  // Restore scroll position after mount
+  // Restore library scroll position when opening the modal or returning to the tab
   useEffect(() => {
+    if (activeTab !== 'library') return
     const el = rightPanelRef.current
     if (!el) return
     el.scrollTop = scrollTopRef.current
-  }, [])
+  }, [activeTab])
 
   // Track scroll position
   const handleScroll = () => {
@@ -93,6 +111,20 @@ export function IconModal({ onSelect, onClose }: IconModalProps) {
     onClose()
   }
 
+  const handleCopyPrompt = async () => {
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('Área de transferência indisponível')
+      await navigator.clipboard.writeText(prompt)
+      setCopyFeedback('Prompt copiado.')
+    } catch {
+      setCopyFeedback('Não foi possível copiar. Selecione e copie o prompt abaixo.')
+    }
+  }
+
+  const handleImportPng = () => {
+    onImportPng(createIconGenerationMetadata({ description, style, simplification, variation }))
+  }
+
   return (
     <div
       className="fixed inset-0 bg-black/70 flex items-center justify-center z-50"
@@ -100,111 +132,216 @@ export function IconModal({ onSelect, onClose }: IconModalProps) {
     >
       <div
         className="bg-[#1a1a1a] border border-white/10 rounded-lg shadow-2xl flex flex-col"
-        style={{ width: '80vw', height: '80vh' }}
+        style={activeTab === 'library'
+          ? { width: '80vw', height: '80vh' }
+          : { width: 'min(92vw, 36rem)', height: 'min(88vh, 38rem)', maxHeight: '88vh' }}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center gap-3 px-4 py-3 border-b border-white/10 bg-[#2a2a2a] rounded-t-lg shrink-0">
-          <h2 className="text-sm font-semibold text-white">Icon Picker</h2>
-          <input
-            type="text"
-            name="icon-search"
-            autoComplete="off"
-            placeholder="Search icons..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="flex-1 max-w-md text-xs bg-[#1a1a1a] border border-white/10 rounded px-2 py-1.5 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500"
-            autoFocus
-          />
-          <span className="text-xs text-gray-500">{filtered.length} icons</span>
+        <div className="flex items-center justify-between px-4 py-3 border-b border-white/10 bg-[#2a2a2a] rounded-t-lg shrink-0">
+          <h2 className="text-sm font-semibold text-white">Selecionar ícone</h2>
           <button
             onClick={onClose}
             className="text-gray-400 hover:text-white text-xl leading-none w-6 h-6 flex items-center justify-center"
-            aria-label="Close"
+            aria-label="Fechar"
           >
             ×
           </button>
         </div>
 
-        {/* Body */}
-        <div className="flex flex-1 overflow-hidden">
-          {/* Left sidebar: categories */}
-          <div className="w-48 shrink-0 border-r border-white/10 bg-[#2a2a2a] overflow-y-auto">
-            <ul className="py-1">
-              {allCategories.map((cat) => {
-                const isActive = activeCategory === cat
-                return (
-                  <li key={cat}>
-                    <button
-                      onClick={() => scrollToCategory(cat)}
-                      className={`w-full text-left text-xs px-3 py-1.5 transition-colors ${
-                        isActive
-                          ? 'bg-blue-600 text-white'
-                          : 'text-gray-300 hover:bg-[#333]'
-                      }`}
-                    >
-                      {cat}
-                    </button>
-                  </li>
-                )
-              })}
-            </ul>
-          </div>
-
-          {/* Right panel: grid */}
-          <div
-            ref={rightPanelRef}
-            className="flex-1 overflow-y-auto"
-            onScroll={handleScroll}
+        <div className="flex gap-1 px-3 pt-2 border-b border-white/10 shrink-0" role="tablist" aria-label="Origem do ícone">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'library'}
+            onClick={() => setActiveTab('library')}
+            className={`px-3 py-2 text-xs rounded-t transition-colors ${activeTab === 'library' ? 'bg-[#1a1a1a] text-white' : 'text-gray-400 hover:text-white'}`}
           >
-            {groups.length === 0 ? (
-              <div className="flex items-center justify-center h-full text-gray-500 text-xs">
-                No icons match "{search}"
-              </div>
-            ) : (
-              groups.map((group) => (
-                <div
-                  key={group.category}
-                  ref={(el) => {
-                    if (el) sectionRefs.current.set(group.category, el)
-                    else sectionRefs.current.delete(group.category)
-                  }}
-                  className="px-4 py-3"
-                >
-                  <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2 sticky top-0 bg-[#1a1a1a] py-1 z-10">
-                    {group.category}
-                    <span className="ml-2 text-gray-600 font-normal normal-case tracking-normal">
-                      {group.items.length}
-                    </span>
-                  </h3>
-                  <div
-                    className="grid gap-1"
-                    style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(48px, 1fr))' }}
-                  >
-                    {group.items.map((icon) => (
-                      <button
-                        key={icon.filename}
-                        type="button"
-                        title={icon.name}
-                        onClick={() => handleSelect(icon.filename)}
-                        className="aspect-square flex items-center justify-center rounded border border-transparent hover:border-white/20 hover:bg-[#333] transition-colors p-1.5"
-                      >
-                        <img
-                          src={`/icons/${icon.filename}`}
-                          alt={icon.name}
-                          className="w-full h-full object-contain"
-                          style={{ filter: 'invert(1)', imageRendering: 'pixelated' }}
-                          loading="lazy"
-                          draggable={false}
-                        />
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
+            Biblioteca
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'chatgpt'}
+            onClick={() => setActiveTab('chatgpt')}
+            className={`px-3 py-2 text-xs rounded-t transition-colors ${activeTab === 'chatgpt' ? 'bg-[#1a1a1a] text-white' : 'text-gray-400 hover:text-white'}`}
+          >
+            Criar ícone com ChatGPT
+          </button>
         </div>
+
+        {activeTab === 'library' ? (
+          <>
+            <div className="flex items-center gap-3 px-4 py-2 shrink-0">
+              <input
+                type="text"
+                name="icon-search"
+                autoComplete="off"
+                placeholder="Search icons..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="flex-1 max-w-md text-xs bg-[#1a1a1a] border border-white/10 rounded px-2 py-1.5 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500"
+                autoFocus
+              />
+              <span className="text-xs text-gray-500">{filtered.length} icons</span>
+            </div>
+            <div className="flex flex-1 overflow-hidden">
+              <div className="w-48 shrink-0 border-r border-white/10 bg-[#2a2a2a] overflow-y-auto">
+                <ul className="py-1">
+                  {allCategories.map((cat) => {
+                    const isActive = activeCategory === cat
+                    return (
+                      <li key={cat}>
+                        <button
+                          onClick={() => scrollToCategory(cat)}
+                          className={`w-full text-left text-xs px-3 py-1.5 transition-colors ${isActive ? 'bg-blue-600 text-white' : 'text-gray-300 hover:bg-[#333]'}`}
+                        >
+                          {cat}
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </div>
+              <div ref={rightPanelRef} className="flex-1 overflow-y-auto" onScroll={handleScroll}>
+                {groups.length === 0 ? (
+                  <div className="flex items-center justify-center h-full text-gray-500 text-xs">
+                    No icons match "{search}"
+                  </div>
+                ) : (
+                  groups.map((group) => (
+                    <div
+                      key={group.category}
+                      ref={(el) => {
+                        if (el) sectionRefs.current.set(group.category, el)
+                        else sectionRefs.current.delete(group.category)
+                      }}
+                      className="px-4 py-3"
+                    >
+                      <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2 sticky top-0 bg-[#1a1a1a] py-1 z-10">
+                        {group.category}
+                        <span className="ml-2 text-gray-600 font-normal normal-case tracking-normal">{group.items.length}</span>
+                      </h3>
+                      <div className="grid gap-1" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(48px, 1fr))' }}>
+                        {group.items.map((icon) => (
+                          <button
+                            key={icon.filename}
+                            type="button"
+                            title={icon.name}
+                            onClick={() => handleSelect(icon.filename)}
+                            className="aspect-square flex items-center justify-center rounded border border-transparent hover:border-white/20 hover:bg-[#333] transition-colors p-1.5"
+                          >
+                            <img
+                              src={`/icons/${icon.filename}`}
+                              alt={icon.name}
+                              className="w-full h-full object-contain"
+                              style={{ filter: 'invert(1)', imageRendering: 'pixelated' }}
+                              loading="lazy"
+                              draggable={false}
+                            />
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </>
+        ) : (
+          <div className="flex-1 overflow-y-auto p-4 space-y-3 text-xs">
+            <p className="text-gray-400">Este app não gera imagens. Copie o prompt, use no ChatGPT e importe o PNG salvo.</p>
+
+            <label className="block text-gray-300">
+              Objeto do ícone
+              <textarea
+                value={description}
+                maxLength={120}
+                rows={2}
+                placeholder="Ex.: uma caixa de ferramentas"
+                onChange={(event) => { setDescription(event.target.value); setCopyFeedback('') }}
+                className="mt-1 w-full resize-y rounded border border-white/10 bg-[#111] px-2 py-1.5 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500"
+              />
+              <span className="mt-1 block text-right text-[10px] text-gray-500">{description.length}/120</span>
+            </label>
+
+            <div className="grid grid-cols-2 gap-3">
+              <label className="text-gray-300">
+                Estilo
+                <select
+                  value={style}
+                  onChange={(event) => { setStyle(event.target.value as IconPromptStyle); setCopyFeedback('') }}
+                  className="mt-1 w-full rounded border border-white/10 bg-[#111] px-2 py-1.5 text-white"
+                >
+                  <option value="silhueta">Silhueta</option>
+                  <option value="contorno-grosso">Contorno grosso</option>
+                  <option value="pictograma">Pictograma</option>
+                </select>
+              </label>
+              <label className="text-gray-300">
+                Simplificação
+                <select
+                  value={simplification}
+                  onChange={(event) => { setSimplification(event.target.value as IconPromptSimplification); setCopyFeedback('') }}
+                  className="mt-1 w-full rounded border border-white/10 bg-[#111] px-2 py-1.5 text-white"
+                >
+                  <option value="maxima">Máxima</option>
+                  <option value="alta">Alta</option>
+                  <option value="moderada">Moderada</option>
+                </select>
+              </label>
+            </div>
+
+            <fieldset>
+              <legend className="mb-1 text-gray-300">Variação visual</legend>
+              <div className="flex gap-1">
+                {([1, 2, 3] as const).map((item) => (
+                  <button
+                    key={item}
+                    type="button"
+                    aria-pressed={variation === item}
+                    onClick={() => { setVariation(item); setCopyFeedback('') }}
+                    className={`min-w-9 rounded border px-3 py-1.5 ${variation === item ? 'border-blue-500 bg-blue-600 text-white' : 'border-white/10 bg-[#222] text-gray-300 hover:bg-[#333]'}`}
+                  >
+                    {item}
+                  </button>
+                ))}
+                <span className="self-center ml-2 text-[10px] text-gray-500">Muda o ângulo ou a composição, mantendo o objeto.</span>
+              </div>
+            </fieldset>
+
+            <label className="block text-gray-300">
+              Prompt em português
+              <textarea
+                readOnly
+                rows={8}
+                value={prompt}
+                placeholder="Descreva um objeto para montar o prompt."
+                className="mt-1 w-full resize-y rounded border border-white/10 bg-[#111] px-2 py-1.5 leading-relaxed text-gray-200 placeholder-gray-600 focus:outline-none"
+              />
+            </label>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={!prompt}
+                onClick={() => void handleCopyPrompt()}
+                className="rounded bg-blue-600 px-3 py-2 font-medium text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Copiar prompt
+              </button>
+              <button
+                type="button"
+                onClick={handleImportPng}
+                className="rounded border border-white/15 bg-[#333] px-3 py-2 text-gray-100 hover:bg-[#444]"
+              >
+                Importar PNG
+              </button>
+              <span role="status" aria-live="polite" className="text-gray-400">{copyFeedback}</span>
+            </div>
+            <p className="text-[11px] leading-relaxed text-gray-400">1. Cole o prompt no ChatGPT. 2. Baixe o resultado como PNG. 3. Clique em <strong className="text-gray-200">Importar PNG</strong> para inserir no canvas.</p>
+          </div>
+        )}
       </div>
     </div>
   )

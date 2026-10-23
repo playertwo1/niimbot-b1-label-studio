@@ -1,9 +1,10 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import type { Template } from '../../types/project'
 import type { PrinterStatus, PrintOptions } from '../../lib/printer-client'
 import type { LabelProfile } from '../../types/label'
 import { getEffectivePrintDirection } from '../../types/label'
-import { bitmapToImageData } from '../../lib/label-renderer'
+import { bitmapToImageData, prepareBitmapForB1 } from '../../lib/label-renderer'
+import { getPrintPreflightWarnings } from '../../lib/print-preflight'
 
 interface PrintDialogProps {
   template: Template
@@ -52,10 +53,24 @@ export function PrintDialog({
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const modalCanvasRef = useRef<HTMLCanvasElement>(null)
   const [expanded, setExpanded] = useState(false)
-  const [displayDims, setDisplayDims] = useState({ w: 0, h: 0 })
   const toggle = useCallback(() => setExpanded((v) => !v), [])
 
   const isBatchMode = printRows !== undefined && printRows.length > 0
+  const printPreflightWarnings = useMemo(() => getPrintPreflightWarnings({
+    canvasJson: template.canvas_json,
+    bitmap: currentBitmap,
+    bitmapWidth,
+    bitmapHeight,
+    printDirection: getEffectivePrintDirection(labelProfile, template.display_orientation),
+    profileId: labelProfile.id,
+  }), [
+    template.canvas_json,
+    template.display_orientation,
+    currentBitmap,
+    bitmapWidth,
+    bitmapHeight,
+    labelProfile,
+  ])
 
   // Batch mode state
   const [selectedRowIndices, setSelectedRowIndices] = useState<Set<number>>(
@@ -81,10 +96,13 @@ export function PrintDialog({
     maxH: number,
     override?: { bitmap: Uint8Array; w: number; h: number }
   ) {
-    const bmp = override?.bitmap ?? currentBitmap
-    const bw = override?.w ?? bitmapWidth
-    const bh = override?.h ?? bitmapHeight
-    if (!bmp || bw <= 0 || bh <= 0) return
+    const sourceBitmap = override?.bitmap ?? currentBitmap
+    const sourceWidth = override?.w ?? bitmapWidth
+    const sourceHeight = override?.h ?? bitmapHeight
+    if (!sourceBitmap || sourceWidth <= 0 || sourceHeight <= 0) return
+    const printDirection = getEffectivePrintDirection(labelProfile, template.display_orientation)
+    const prepared = prepareBitmapForB1(sourceBitmap, sourceWidth, sourceHeight, printDirection)
+    const { bitmap: bmp, width: bw, height: bh } = prepared
     const scale = Math.min(maxW / bw, maxH / bh, 4)
     const dw = Math.round(bw * scale)
     const dh = Math.round(bh * scale)
@@ -95,26 +113,11 @@ export function PrintDialog({
     const imageData = bitmapToImageData(bmp, bw, bh)
     const ctx = canvas.getContext('2d')!
     ctx.putImageData(imageData, 0, 0)
-    ctx.save()
-    ctx.strokeStyle = 'rgba(59, 130, 246, 0.9)'
-    ctx.lineWidth = Math.max(1, Math.round(3 / scale))
-    ctx.setLineDash([])
-    ctx.beginPath()
-    const effDir = getEffectivePrintDirection(labelProfile, template.display_orientation)
-    if (effDir === 'left') {
-      ctx.moveTo(1, 0); ctx.lineTo(1, bh)
-    } else {
-      ctx.moveTo(0, 1); ctx.lineTo(bw, 1)
-    }
-    ctx.stroke()
-    ctx.restore()
-    return { dw, dh }
   }
 
   useEffect(() => {
     if (!isBatchMode && canvasRef.current) {
-      const dims = drawOnCanvas(canvasRef.current, 440, 280)
-      if (dims) setDisplayDims({ w: dims.dw, h: dims.dh })
+      drawOnCanvas(canvasRef.current, 440, 280)
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentBitmap, bitmapWidth, bitmapHeight, isBatchMode])
@@ -151,8 +154,7 @@ export function PrintDialog({
     if (!isBatchMode || !carouselCanvasRef.current) return
     const entry = carouselBitmaps.get(carouselIndex)
     if (!entry) return
-    const dims = drawOnCanvas(carouselCanvasRef.current, 440, 280, entry)
-    if (dims) setDisplayDims({ w: dims.dw, h: dims.dh })
+    drawOnCanvas(carouselCanvasRef.current, 440, 280, entry)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [carouselBitmaps, carouselIndex, isBatchMode])
 
@@ -210,8 +212,6 @@ export function PrintDialog({
   const selectAll = () => setSelectedRowIndices(new Set((printRows ?? []).map((_, i) => i)))
   const selectNone = () => setSelectedRowIndices(new Set())
 
-  const carouselEntry = carouselBitmaps.get(carouselIndex)
-
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
       <div className="bg-[#2a2a2a] border border-white/10 rounded-lg w-[480px] max-h-[90vh] overflow-y-auto shadow-2xl">
@@ -234,6 +234,15 @@ export function PrintDialog({
               ? <span className="text-green-300">Connected to: {printerStatus.deviceName}</span>
               : <span className="text-gray-400">No printer connected</span>}
           </div>
+
+          {printPreflightWarnings.length > 0 && (
+            <div role="status" aria-label="Avisos antes de imprimir" className="flex flex-col gap-1 rounded border border-amber-500/30 bg-amber-950/30 px-3 py-2 text-xs text-amber-200">
+              <span className="font-semibold">Avisos antes de imprimir</span>
+              <ul className="list-disc pl-4">
+                {printPreflightWarnings.map((warning) => <li key={warning}>{warning}</li>)}
+              </ul>
+            </div>
+          )}
 
           {isBatchMode ? (
             <>
@@ -261,7 +270,6 @@ export function PrintDialog({
                     className="relative border border-white/10 cursor-zoom-in"
                     style={{
                       lineHeight: 0,
-                      borderRadius: template.corner_style === 'rounded' ? Math.round(12 * (displayDims.w / ((carouselEntry?.w ?? bitmapWidth) || 1))) : 4,
                       overflow: 'hidden',
                       minWidth: 80,
                       minHeight: 40,
@@ -338,7 +346,6 @@ export function PrintDialog({
                     className="border border-white/10 cursor-zoom-in"
                     style={{
                       lineHeight: 0,
-                      borderRadius: template.corner_style === 'rounded' ? Math.round(12 * (displayDims.w / bitmapWidth)) : 4,
                       overflow: 'hidden',
                     }}
                     onClick={toggle}
