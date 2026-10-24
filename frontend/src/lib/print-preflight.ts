@@ -1,4 +1,4 @@
-import type { LabelPrintDirection } from '../types/label'
+import { getProfileById, type LabelPrintDirection } from '../types/label'
 import { prepareBitmapForB1 } from './label-renderer'
 
 const SMALL_TEXT_WARNING = 'Texto abaixo de 16 px pode perder legibilidade; aumente a fonte.'
@@ -194,6 +194,7 @@ export function getPrintPreflightWarnings(options: PrintPreflightOptions): strin
     warnings.push(FINE_DETAIL_WARNING)
   }
 
-  if (options.profileId === 'simple-50x30') warnings.push(CALIBRATION_WARNING)
+  const profile = getProfileById(options.profileId)
+  if (options.profileId === 'simple-50x30' && !profile.calibration) warnings.push(CALIBRATION_WARNING)
   return warnings
 }

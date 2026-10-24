@@ -9,10 +9,19 @@ const rendererJs = transpileModule(rendererSource, {
 }).outputText
 const rendererUrl = `data:text/javascript;base64,${Buffer.from(rendererJs).toString('base64')}`
 
+const labelTypesSource = await readFile(new URL('../src/types/label.ts', import.meta.url), 'utf8')
+const labelTypesJs = transpileModule(labelTypesSource, {
+  compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 },
+}).outputText
+const labelTypesUrl = `data:text/javascript;base64,${Buffer.from(labelTypesJs).toString('base64')}`
+const { getProfileById } = await import(labelTypesUrl)
+
 const source = await readFile(new URL('../src/lib/print-preflight.ts', import.meta.url), 'utf8')
 const compiled = transpileModule(source, {
   compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 },
-}).outputText.replace("from './label-renderer'", `from '${rendererUrl}'`)
+}).outputText
+  .replace("from './label-renderer'", `from '${rendererUrl}'`)
+  .replace("from '../types/label'", `from '${labelTypesUrl}'`)
 const { getPrintPreflightWarnings } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`)
 
 function options(overrides = {}) {
@@ -115,8 +124,22 @@ test('canvas JSON inválido ou legado não interrompe a análise', () => {
   assert.deepEqual(getPrintPreflightWarnings(options({ canvasJson: '{ canvas inválido' })), [])
 })
 
-test('avisa que o offset do perfil 50×30 ainda é apenas um ponto de partida', () => {
-  const warnings = getPrintPreflightWarnings(options({ profileId: 'simple-50x30' }))
-  assert.ok(warnings.some((warning) => warning.includes('sem calibração no papel')))
+test('perfil 50×30 registra a calibração medida em pixels e milímetros', () => {
+  const profile = getProfileById('simple-50x30')
+
+  assert.deepEqual(profile.canvasSize, { w: 400, h: 240 })
+  assert.deepEqual(profile.calibration, {
+    labelSizeMm: { width: 50, height: 30 },
+    marginsMm: { left: 1, right: 1, top: 0, bottom: 0 },
+    printWindowPx: { x: 8, y: 0, width: 384, height: 240 },
+    additionalOffsetMm: { x: 0, y: 0 },
+  })
+})
+
+test('não avisa falta de calibração para simple-50x30 e mantém os demais perfis', () => {
+  const calibratedWarnings = getPrintPreflightWarnings(options({ profileId: 'simple-50x30' }))
+  assert.ok(!calibratedWarnings.some((warning) => warning.includes('sem calibração no papel')))
+
   assert.deepEqual(getPrintPreflightWarnings(options({ profileId: 'double-30x15' })), [])
+  assert.deepEqual(getPrintPreflightWarnings(options({ profileId: 'cable-40x30' })), [])
 })
