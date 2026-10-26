@@ -45,6 +45,9 @@ import { PrintHistory } from './components/history/PrintHistory'
 import { WsStatusDot, SettingsPanel } from './components/settings/SettingsPanel'
 import { BackupPanel } from './components/settings/BackupPanel'
 import { TemplateVersionsModal } from './components/projects/TemplateVersionsModal'
+import { SequenceModal } from './components/designer/SequenceModal'
+import type { SequenceApplyMode } from './types/sequence'
+import { applySequenceToRows, serializeRowsToCsv } from './lib/sequence-generator'
 
 function prepareBitmapForPrintHistory(
   bitmap: Uint8Array,
@@ -142,6 +145,8 @@ export function App() {
   const [showSettings, setShowSettings] = useState(false)
   const [showBackup, setShowBackup] = useState(false)
   const [showVersionsModal, setShowVersionsModal] = useState(false)
+  const [showSequenceModal, setShowSequenceModal] = useState(false)
+  const [varSyncNonce, setVarSyncNonce] = useState(0)
 
   const [toast, setToast] = useState<string | null>(null)
   const [isDirty, setIsDirty] = useState(false)
@@ -577,6 +582,60 @@ export function App() {
     pendingVarData.current.print_rows = rows
     flushVarSave(selectedTemplateId)
   }, [selectedTemplateId, flushVarSave])
+
+  const handleApplySequence = useCallback(
+    (
+      sequenceValues: string[],
+      targetVariable: string,
+      mode: SequenceApplyMode,
+    ) => {
+      if (!selectedTemplateId) return
+      const current = templates.find((t) => t.id === selectedTemplateId)
+      if (!current) return
+
+      let updatedVariables = [...current.variables]
+      if (!updatedVariables.some((v) => v.name === targetVariable)) {
+        updatedVariables.push({
+          name: targetVariable,
+          type: 'text',
+          default: sequenceValues[0] ?? '',
+        })
+      }
+
+      const existingRows = current.print_rows ?? []
+      const defaultOthers = Object.fromEntries(
+        updatedVariables.map((v) => [v.name, v.default]),
+      )
+      const updatedRows = applySequenceToRows(
+        existingRows,
+        sequenceValues,
+        targetVariable,
+        mode,
+        defaultOthers,
+      )
+
+      const updatedCsv = serializeRowsToCsv(
+        updatedVariables.map((v) => v.name),
+        updatedRows,
+      )
+
+      handleVariablesChange(updatedVariables)
+      handlePrintRowsChange(updatedRows)
+      handleVariableTextChange(updatedCsv)
+      setActivePrintRow(0)
+      setIsDirty(true)
+      setVarSyncNonce((n) => n + 1)
+      showToast(`Sequência de ${sequenceValues.length} etiquetas gerada para "${targetVariable}".`)
+    },
+    [
+      selectedTemplateId,
+      templates,
+      handleVariablesChange,
+      handlePrintRowsChange,
+      handleVariableTextChange,
+      showToast,
+    ],
+  )
 
   persistCurrentDraftRef.current = async () => {
     const currentId = selectedTemplateIdRef.current
@@ -1322,13 +1381,30 @@ export function App() {
 
                 {/* Variable pane */}
                 <div className="border-t border-white/10 shrink-0">
-                  <button
-                    onClick={() => setVarPaneOpen(v => !v)}
-                    className="w-full flex items-center gap-2 px-3 py-1 bg-[#222] hover:bg-[#2a2a2a] transition-colors text-xs text-gray-500"
-                  >
-                    <span>{varPaneOpen ? '▼' : '▶'}</span>
-                    <span>Variables</span>
-                  </button>
+                  <div className="flex items-center justify-between px-3 py-1 bg-[#222]">
+                    <button
+                      type="button"
+                      onClick={() => setVarPaneOpen((v) => !v)}
+                      className="flex items-center gap-2 hover:text-gray-300 transition-colors text-xs text-gray-500"
+                    >
+                      <span>{varPaneOpen ? '▼' : '▶'}</span>
+                      <span>Variables {printRows.length > 0 ? `(${printRows.length} linhas)` : ''}</span>
+                    </button>
+                    {!isPreview && !isPrint && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setVarPaneOpen(true)
+                          setShowSequenceModal(true)
+                        }}
+                        title="Gerar numeração sequencial para o lote"
+                        className="text-[11px] px-2 py-0.5 bg-[#333] hover:bg-[#444] text-blue-300 hover:text-white rounded border border-white/10 transition-colors flex items-center gap-1"
+                      >
+                        <span>🔢</span>
+                        <span>+ Sequência</span>
+                      </button>
+                    )}
+                  </div>
                   {varPaneOpen && (
                     <VariableList
                       variables={selectedTemplate.variables}
@@ -1341,7 +1417,7 @@ export function App() {
                       activePrintRow={activePrintRow}
                       onPrintRowsChange={isPreview || isPrint ? () => {} : handlePrintRowsChange}
                       onActivePrintRowChange={setActivePrintRow}
-                      syncKey={selectedTemplate.id}
+                      syncKey={`${selectedTemplate.id}:${varSyncNonce}`}
                     />
                   )}
                 </div>
@@ -1534,6 +1610,15 @@ export function App() {
             setBitmap(null)
             showToast(`Versão restaurada para "${restored.name}".`)
           }}
+        />
+      )}
+
+      {showSequenceModal && selectedTemplate && (
+        <SequenceModal
+          existingVariables={selectedTemplate.variables}
+          existingRowCount={printRows.length}
+          onClose={() => setShowSequenceModal(false)}
+          onApply={handleApplySequence}
         />
       )}
     </div>

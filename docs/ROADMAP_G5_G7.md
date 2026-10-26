@@ -282,7 +282,7 @@ Implementação integrada e validada parcialmente. `npm test` 72/72 PASS; `npx t
 
 ### G7.4 — Recuperação completa e aceite da fase
 
-**Requisito:** E07, E08, E09. **Dependência:** G7.3. **Estado:** IMPLEMENTADA; aguarda revisão e aceite humano da fase G7 (`PENDING_HUMAN`).
+**Requisito:** E07, E08, E09. **Dependência:** G7.3. **Estado:** ACEITA pelo usuário em 2026-10-26 (“faca commit e avance”).
 
 - [x] (2026-10-26) Montar banco isolado com exemplos de todas as entidades: modelos canvas/HTML, variáveis, rascunho não salvo, ícones, favoritos, categorias, versões e histórico opcional (`tests/g7-roundtrip.test.mjs`).
 - [x] (2026-10-26) Exportar, restaurar em outro banco de teste e comparar conteúdo, referências e bitmaps; depois testar adicionar cópias e substituir com recuperação.
@@ -308,9 +308,9 @@ Cada subfase entrega: arquivos alterados, itens comprovados, testes/comandos com
 | G5.3 | Implementada; typecheck/build e `npm test` 67/67 PASS; migração real v5 NOT_RUN | PASS parcial — busca, favorito após reload e duplicação; HTML NOT_RUN | NOT_RUN — capturas não arquivadas | NOT_RUN | NOT_RUN — nenhuma impressão | PASS — G5 aceito pelo usuário em 25/10 |
 | G5.4 | Rota `/print` verificada; typecheck/build e `npm test` 67/67 PASS | PASS — revisão aberta, preview conferido, botão desabilitado sem impressora | NOT_RUN — captura não arquivada | NOT_RUN adicional | NOT_RUN — nenhum envio/impressão | PASS — G5 aceito pelo usuário em 25/10 |
 | G6 | PASS — 83/83 testes; typecheck e build PASS | PASS — interface de biblioteca, modal de tratamento e integração de ícones revisados | NÃO CONFIRMADO LOCALMENTE | PASS — confirmado pelo usuário | NOT_RUN — sem impressão física | ACEITA — aceite explícito em 2026-10-26 (“APROVADO TUDO FUNCINOANDO”) |
-| G7.1–G7.4 | PASS — 111/111 testes; typecheck, build e round-trip PASS | PASS — BackupPanel com exportação/restauração, prévia de conflitos e modal de versões | NÃO CONFIRMADO LOCALMENTE | PASS — arquitetura 100% offline local | NOT_RUN — sem impressão física | PENDING_HUMAN — aguarda validação e aceite da fase G7 |
+| G7.1–G7.4 | PASS — 111/111 testes; typecheck, build e round-trip PASS | PASS — BackupPanel com exportação/restauração, prévia de conflitos e modal de versões | NÃO CONFIRMADO LOCALMENTE | PASS — arquitetura 100% offline local | NOT_RUN — sem impressão física | ACEITA — aceite explícito em 2026-10-26 (“faca commit e avance”) |
 
 **Estado de G6:** G6.1 a G6.4 implementadas e aceitas pelo usuário em 2026-10-26.
-**Estado de G7:** G7.1 a G7.4 implementadas tecnicamente; 111/111 testes automatizados PASS, typecheck/build PASS, round-trip isolado e atomicidade comprovados. Aguardando validação e aceite formal do usuário para a fase G7 antes de avançar para G8.
+**Estado de G7:** G7.1 a G7.4 implementadas e aceitas pelo usuário em 2026-10-26. Trilha avançada para a fase G8 (Produção em lote).
 
 As oito ideias adicionais foram incorporadas, por pedido explícito do usuário em 24/10/2026, ao [roadmap G8–G10](ROADMAP_G8_G10.md). Essa continuação começa depois de G7.4 e segue as regras comuns de execução/prova deste documento. Outras sugestões futuras dependem de nova priorização.

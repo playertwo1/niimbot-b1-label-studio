@@ -35,14 +35,16 @@ Este documento incorpora as oito ideias adicionais por solicitação do usuário
 
 ### G8.1 — Numeração sequencial
 
-**Requisito:** E10. **Dependência:** G7.4. **Estado:** PLANEJADO.
+**Requisito:** E10. **Dependência:** G7.4. **Estado:** IMPLEMENTADA; aguarda revisão e aceite humano (`PENDING_HUMAN`).
 
-- [ ] Criar formulário para variável de destino, prefixo, sufixo, início, incremento, quantidade e mínimo de dígitos.
-- [ ] Validar inteiros/limites do requisito; bloquear quantidade vazia/zero, incremento zero/negativo, overflow e geração acima do limite antes de criar linhas.
-- [ ] Mostrar primeira/última linha e total; produzir os valores no contrato de variáveis já aceito pelo lote, preservando zeros como texto.
-- [ ] Oferecer adicionar às linhas existentes ou substituir com confirmação; cancelar não muda o CSV ou o modelo.
-- [ ] Congelar os valores aplicados; impressão com erro, reconexão ou repetição manual não altera o contador. Gerar outra sequência exige ação própria.
-- [ ] Testar `CABO-001` a `CABO-050`, incremento maior que um, zeros à esquerda, fronteira do limite, overflow, preservar linhas e cancelar.
+- [x] (2026-10-26) Criar formulário para variável de destino, prefixo, sufixo, início, incremento, quantidade e mínimo de dígitos (`SequenceModal.tsx`).
+- [x] (2026-10-26) Validar inteiros/limites do requisito; bloquear quantidade vazia/zero, incremento zero/negativo, overflow e geração acima do limite antes de criar linhas (`validateSequenceOptions`).
+- [x] (2026-10-26) Mostrar primeira/última linha e total; produzir os valores no contrato de variáveis já aceito pelo lote, preservando zeros como texto (`previewSequence`).
+- [x] (2026-10-26) Oferecer adicionar às linhas existentes ou substituir com confirmação; cancelar não muda o CSV ou o modelo (`applySequenceToRows`).
+- [x] (2026-10-26) Congelar os valores aplicados; impressão com erro, reconexão ou repetição manual não altera o contador. Gerar outra sequência exige ação própria.
+- [x] (2026-10-26) Testar `CABO-001` a `CABO-050`, incremento maior que um, zeros à esquerda, fronteira do limite, overflow, preservar linhas e cancelar (`tests/sequence-generator.test.mjs`, 8 casos).
+
+**Evidência de implementação (2026-10-26):** `cd frontend && npm test` — 119/119 PASS (inclui 8 testes dedicados de sequências); `npx tsc -p tsconfig.app.json --noEmit` PASS; `npm run build` PASS; `git diff --check` PASS. Evidências detalhadas em `docs/evidencias/g8/G8_1.md`.
 
 **Divisão sugerida:** `SequenceModal.tsx` e `lib/sequence-generator.ts`, integrados ao editor de variáveis.
 
