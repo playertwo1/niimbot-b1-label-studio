@@ -22,10 +22,10 @@ Marcação: `[ ]` falta · `[x]` data + evidência (teste, comando ou foto) · `
 
 | | |
 |---|---|
-| **Fase** | **G8 — Produção em lote (Requisitos E10 a E13):** TODAS as subfases G8.1 a G8.5 IMPLEMENTADAS; aguarda revisão e aceite humano (`PENDING_HUMAN`). Suíte automatizada 142/142 PASS (incluindo testes dedicados de sequências, datas bissextas, QR viabilidade §3.4, cesta imutável e round-trip completo), typecheck PASS e build de produção PASS. Evidências em [G8–G10](docs/ROADMAP_G8_G10.md) e [G8 Evidências](docs/evidencias/g8/). |
-| **Feito** | G0–G7 implementadas e aceitas. G8 implementada: G8.1 (Numeração sequencial E10), G8.2 (Datas de fabricação/validade com suporte a ano bissexto E11), G8.3 (Assistente QR com viabilidade física E12), G8.4 (Cesta de impressão com múltiplos modelos e proteção contra falhas E13) e G8.5 (Integração ponta a ponta e provas consolidadas). Nenhuma impressão física foi feita sem ação explícita do usuário. |
-| **Próximo** | Validação pelo usuário (`PENDING_HUMAN`) para encerramento de G8 e início da Fase G9 (Experiência em português e no celular — E14, E16). |
-| **Pendências de evidência** | Para G8: leitura física de QR Code impresso no papel térmico e validação com leitor de smartphone real (`PENDING_HUMAN` / `NOT_RUN`). Os modelos `Caixa` (`36557bbd4b09`) e `Cópia de Caixa` (`031a12fe8ba4`) seguem salvos no IndexedDB. |
+| **Fase** | **Trilha de Evolução G0–G10 Completa:** Todas as 25 subfases (G0 a G10) implementadas no código, validadas por 169 testes automatizados, typecheck estrito e build de produção PASS. Aceite de software da fase G10 confirmado pelo usuário em 2026-10-26 (“beleza agora faca commit e push para o github”). Evidências em [G8–G10](docs/ROADMAP_G8_G10.md) e [G10 Evidências](docs/evidencias/g10/). |
+| **Feito** | G0–G10 implementadas e aceitas. G10 implementada e aceita: G10.1 (Configurações por material E15), G10.2 (Importação SVG local estrita E17), G10.3 (Persistência, versões e backup v1 das extensões) e G10.4 (Integração de ponta a ponta e testes de round-trip). Nenhuma impressão física foi feita sem ação explícita do usuário. |
+| **Próximo** | Trilha completa concluída. Testes físicos com rolos específicos de material (ex: cabos ou vinil contínuo) permanecem como opção futura para o usuário quando o hardware estiver conectado. |
+| **Pendências de evidência** | Testes físicos de papel e rolos específicos permanecem sob controle do usuário (`NOT_RUN`). Os modelos `Caixa` (`36557bbd4b09`) e `Cópia de Caixa` (`031a12fe8ba4`) seguem salvos no IndexedDB. |
 
 ---
 
@@ -140,6 +140,6 @@ Planejamento solicitado pelo usuário em 24/10/2026 para todas as melhorias apre
 | [G7 — Proteção dos dados](docs/ROADMAP_G5_G7.md#5-g7--proteção-dos-dados) | G7.1 backup; G7.2 restauração; G7.3 versões; G7.4 recuperação completa e aceite. | G7.1–G7.4 implementadas e aceitas pelo usuário em 2026-10-26 (“faca commit e avance”). 111/111 testes, typecheck e build PASS. |
 | [G8 — Produção em lote](docs/ROADMAP_G8_G10.md#2-g8--produção-em-lote) | G8.1 sequências; G8.2 datas; G8.3 QR guiado; G8.4 cesta de impressão; G8.5 integração e aceite. | G8.1–G8.5 implementadas e aceitas pelo usuário em 2026-10-26 (“aprovado o g8 e pode ir para o g9”). 142/142 testes, typecheck e build PASS. |
 | [G9 — Português e celular](docs/ROADMAP_G8_G10.md#3-g9--experiência-em-português-e-no-celular) | G9.1 tradução da interface; G9.2 toque e responsividade; G9.3 integração e aceite. | G9.1–G9.3 implementadas e aceitas pelo usuário em 2026-10-26 (“faca commit e avance para proxima fase”). 151/151 testes, typecheck e build PASS. |
-| [G10 — Materiais e SVG](docs/ROADMAP_G8_G10.md#4-g10--materiais-e-fontes-de-ícones) | G10.1 configurações por material; G10.2 importação SVG; G10.3 persistência/backup; G10.4 integração e aceite. | G10.1–G10.4 implementadas em 2026-10-26 (PENDING_HUMAN). 169/169 testes, typecheck e build PASS. |
+| [G10 — Materiais e SVG](docs/ROADMAP_G8_G10.md#4-g10--materiais-e-fontes-de-ícones) | G10.1 configurações por material; G10.2 importação SVG; G10.3 persistência/backup; G10.4 integração e aceite. | G10.1–G10.4 implementadas e aceitas pelo usuário em 2026-10-26 (“beleza agora faca commit e push para o github”). 169/169 testes, typecheck e build PASS. |
 
 Executar uma subfase por pedido, na ordem G5 → G6 → G7 → G8 → G9 → G10. A aprovação de G1 e seus limites de evidência permanecem no histórico acima. G8–G10 foram incorporadas por pedido explícito do usuário; outras ideias futuras ficam fora desta fila até nova priorização.

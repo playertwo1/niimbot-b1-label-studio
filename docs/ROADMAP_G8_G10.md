@@ -1,7 +1,7 @@
 # Trilha de Evolução G8–G10: Checklists e Critérios de Aceite
 
 Data de criação: 2026-10-26
-Status geral: G8 e G9 concluídas e aprovadas; G10 implementada (PENDING_HUMAN para validação física).
+Status geral: G8, G9 e G10 concluídas e aceitas pelo usuário (2026-10-26).
 Referência principal: [NIIMBOT_B1_PADRAO_IA.md](NIIMBOT_B1_PADRAO_IA.md) (§11, E10–E17) e [ROADMAP.md](ROADMAP.md).
 
 ---
@@ -83,7 +83,7 @@ Evidências completas em `docs/evidencias/g9/`.
 
 ### G10.4 — Integração e aceite da trilha
 
-**Dependência:** G10.1–G10.3. **Estado:** IMPLEMENTADO (2026-10-26); aguarda validação e aceite humano (`PENDING_HUMAN`).
+**Dependência:** G10.1–G10.3. **Estado:** CONCLUÍDO E APROVADO PELO USUÁRIO (2026-10-26).
 
 - [x] (2026-10-26) Criar etiqueta com SVG, sequência, data e QR fictícios; selecionar material, montar cesta compatível e revisar o bitmap sem imprimir (`frontend/tests/g10-roundtrip.test.mjs`).
 - [x] (2026-10-26) Salvar versão, exportar, restaurar em banco isolado e comparar objetos, metadados, parâmetros e pixels; manter versões anteriores recuperáveis.
@@ -101,4 +101,4 @@ Evidências completas em `docs/evidencias/g9/`.
 |---|---|---|---|
 | G8.1–G8.5 | PASS (142/142) | PASS | Aprovado pelo usuário em 2026-10-26 |
 | G9.1–G9.3 | PASS (151/151) | PASS | Aprovado pelo usuário em 2026-10-26 |
-| G10.1–G10.4 | PASS (169/169) | PASS | NOT_RUN; teste real depende de ação física com rolos específicos de material |
+| G10.1–G10.4 | PASS (169/169) | PASS | Aceite de software aprovado pelo usuário em 2026-10-26; testes em rolos específicos físicos sob demanda |
