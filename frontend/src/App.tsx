@@ -46,6 +46,12 @@ import { WsStatusDot, SettingsPanel } from './components/settings/SettingsPanel'
 import { BackupPanel } from './components/settings/BackupPanel'
 import { TemplateVersionsModal } from './components/projects/TemplateVersionsModal'
 import { SequenceModal } from './components/designer/SequenceModal'
+import { DateFieldsModal } from './components/designer/DateFieldsModal'
+import { PrintBasketModal } from './components/printer/PrintBasketModal'
+import type { BasketItem } from './types/print-basket'
+import { validateBasketCompatibility, createBasketItem } from './lib/print-basket'
+import { getPrintPreflightWarnings } from './lib/print-preflight'
+import { getEffectivePrintDirection } from './types/label'
 import type { SequenceApplyMode } from './types/sequence'
 import { applySequenceToRows, serializeRowsToCsv } from './lib/sequence-generator'
 
@@ -146,6 +152,9 @@ export function App() {
   const [showBackup, setShowBackup] = useState(false)
   const [showVersionsModal, setShowVersionsModal] = useState(false)
   const [showSequenceModal, setShowSequenceModal] = useState(false)
+  const [showDateFieldsModal, setShowDateFieldsModal] = useState(false)
+  const [basketItems, setBasketItems] = useState<BasketItem[]>([])
+  const [showPrintBasket, setShowPrintBasket] = useState(false)
   const [varSyncNonce, setVarSyncNonce] = useState(0)
 
   const [toast, setToast] = useState<string | null>(null)
@@ -637,6 +646,52 @@ export function App() {
     ],
   )
 
+  const handleApplyDateFields = useCallback(
+    (dateEntries: Record<string, string>, applyToAllRows: boolean) => {
+      if (!selectedTemplateId) return
+      const current = templates.find((t) => t.id === selectedTemplateId)
+      if (!current) return
+
+      let updatedVariables = [...current.variables]
+      for (const [varName, val] of Object.entries(dateEntries)) {
+        if (!updatedVariables.some((v) => v.name === varName)) {
+          updatedVariables.push({ name: varName, type: 'text', default: val })
+        }
+      }
+
+      let existingRows = current.print_rows ?? []
+      if (existingRows.length === 0) {
+        existingRows = [{ ...dateEntries }]
+      } else if (applyToAllRows) {
+        existingRows = existingRows.map((row) => ({ ...row, ...dateEntries }))
+      } else {
+        const targetIndex = activePrintRow >= 0 && activePrintRow < existingRows.length ? activePrintRow : 0
+        existingRows = existingRows.map((row, idx) => (idx === targetIndex ? { ...row, ...dateEntries } : row))
+      }
+
+      const updatedCsv = serializeRowsToCsv(
+        updatedVariables.map((v) => v.name),
+        existingRows,
+      )
+
+      handleVariablesChange(updatedVariables)
+      handlePrintRowsChange(existingRows)
+      handleVariableTextChange(updatedCsv)
+      setIsDirty(true)
+      setVarSyncNonce((n) => n + 1)
+      showToast('Datas aplicadas com sucesso nas variáveis do lote.')
+    },
+    [
+      selectedTemplateId,
+      templates,
+      activePrintRow,
+      handleVariablesChange,
+      handlePrintRowsChange,
+      handleVariableTextChange,
+      showToast,
+    ],
+  )
+
   persistCurrentDraftRef.current = async () => {
     const currentId = selectedTemplateIdRef.current
     if (!currentId) return
@@ -962,6 +1017,56 @@ export function App() {
     setTimeout(() => setPrintSuccess(null), 4000)
   }, [templates, printerStatus])
 
+  const handleAddToBasket = useCallback(() => {
+    if (!selectedTemplate || !bitmap || !labelProfile) {
+      showToast('Nenhum modelo ou bitmap pronto para adicionar à cesta')
+      return
+    }
+    const compat = validateBasketCompatibility(basketItems, {
+      labelProfile: selectedTemplate.label_profile,
+      displayOrientation: selectedTemplate.display_orientation,
+    })
+    if (!compat.compatible) {
+      showToast(compat.error ?? 'Material incompatível com a cesta atual')
+      return
+    }
+    const preflight = getPrintPreflightWarnings({
+      canvasJson: selectedTemplate.canvas_json,
+      bitmap,
+      bitmapWidth: bitmapDims.w || dims.w,
+      bitmapHeight: bitmapDims.h || dims.h,
+      printDirection: getEffectivePrintDirection(labelProfile, selectedTemplate.display_orientation),
+      profileId: labelProfile.id,
+    })
+    const item = createBasketItem({
+      template: selectedTemplate,
+      bitmap,
+      width: bitmapDims.w || dims.w,
+      height: bitmapDims.h || dims.h,
+      variableValues,
+      density: selectedTemplate.density,
+      quantity: 1,
+      preflightWarnings: preflight,
+    })
+    setBasketItems((prev) => [...prev, item])
+    showToast(`"${selectedTemplate.name}" adicionado à cesta`)
+  }, [selectedTemplate, bitmap, labelProfile, basketItems, bitmapDims, dims, variableValues, showToast])
+
+  const handlePrintBasketItem = useCallback(async (item: BasketItem) => {
+    const options: PrintOptions = {
+      density: item.density,
+      quantity: item.quantity,
+      printHalf: 'both',
+      printDirection: getEffectivePrintDirection(labelProfile!, item.displayOrientation),
+    }
+    await handlePrint(item.variableValues, options, {
+      templateId: item.templateId,
+      bitmap: item.bitmap,
+      width: item.bitmapWidth,
+      height: item.bitmapHeight,
+    })
+  }, [handlePrint, labelProfile])
+
   const handleRenderRow = useCallback(async (
     vars: Record<string, string>
   ): Promise<{ bitmap: Uint8Array; w: number; h: number }> => {
@@ -1270,6 +1375,23 @@ export function App() {
         >
           Backup
         </button>
+        <button
+          type="button"
+          onClick={() => setShowPrintBasket(true)}
+          className={`text-xs px-3 py-1.5 rounded transition-colors border flex items-center gap-1.5 ${
+            basketItems.length > 0
+              ? 'bg-blue-900/40 hover:bg-blue-800/40 border-blue-500/50 text-blue-200'
+              : 'bg-[#333] hover:bg-[#444] border-white/10 text-gray-300'
+          }`}
+          title="Cesta de impressão com múltiplos modelos (E13)"
+        >
+          <span>🧺 Cesta</span>
+          {basketItems.length > 0 && (
+            <span className="px-1.5 py-0.2 text-[10px] rounded-full bg-blue-600 text-white font-bold">
+              {basketItems.reduce((acc, it) => acc + it.quantity, 0)}
+            </span>
+          )}
+        </button>
         {error && (
           <span className="text-xs text-red-400 bg-red-900/20 px-2 py-0.5 rounded">
             {error}
@@ -1344,6 +1466,16 @@ export function App() {
                   )}
                   <div className="flex-1" />
                   <button
+                    type="button"
+                    onClick={handleAddToBasket}
+                    disabled={!bitmap}
+                    className="text-xs px-2.5 py-1 bg-[#333] hover:bg-[#444] text-blue-200 hover:text-white disabled:opacity-40 rounded border border-white/10 transition-colors flex items-center gap-1 font-medium mr-2"
+                    title="Adicionar snapshot deste modelo à cesta de impressão (E13)"
+                  >
+                    <span>🧺</span>
+                    <span>+ Cesta</span>
+                  </button>
+                  <button
                     onClick={() => setShowPrintDialog(true)}
                     disabled={!bitmap}
                     className="text-xs px-3 py-1 bg-green-700 hover:bg-green-600 disabled:opacity-40 disabled:cursor-not-allowed rounded transition-colors font-medium"
@@ -1391,18 +1523,32 @@ export function App() {
                       <span>Variables {printRows.length > 0 ? `(${printRows.length} linhas)` : ''}</span>
                     </button>
                     {!isPreview && !isPrint && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setVarPaneOpen(true)
-                          setShowSequenceModal(true)
-                        }}
-                        title="Gerar numeração sequencial para o lote"
-                        className="text-[11px] px-2 py-0.5 bg-[#333] hover:bg-[#444] text-blue-300 hover:text-white rounded border border-white/10 transition-colors flex items-center gap-1"
-                      >
-                        <span>🔢</span>
-                        <span>+ Sequência</span>
-                      </button>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setVarPaneOpen(true)
+                            setShowSequenceModal(true)
+                          }}
+                          title="Gerar numeração sequencial para o lote"
+                          className="text-[11px] px-2 py-0.5 bg-[#333] hover:bg-[#444] text-blue-300 hover:text-white rounded border border-white/10 transition-colors flex items-center gap-1"
+                        >
+                          <span>🔢</span>
+                          <span>+ Sequência</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setVarPaneOpen(true)
+                            setShowDateFieldsModal(true)
+                          }}
+                          title="Calcular datas de fabricação e validade"
+                          className="text-[11px] px-2 py-0.5 bg-[#333] hover:bg-[#444] text-emerald-300 hover:text-white rounded border border-white/10 transition-colors flex items-center gap-1"
+                        >
+                          <span>📅</span>
+                          <span>+ Datas</span>
+                        </button>
+                      </div>
                     )}
                   </div>
                   {varPaneOpen && (
@@ -1619,6 +1765,25 @@ export function App() {
           existingRowCount={printRows.length}
           onClose={() => setShowSequenceModal(false)}
           onApply={handleApplySequence}
+        />
+      )}
+
+      {showDateFieldsModal && selectedTemplate && (
+        <DateFieldsModal
+          existingVariables={selectedTemplate.variables}
+          existingRowsCount={printRows.length}
+          onClose={() => setShowDateFieldsModal(false)}
+          onApply={handleApplyDateFields}
+        />
+      )}
+
+      {showPrintBasket && (
+        <PrintBasketModal
+          items={basketItems}
+          printerStatus={printerStatus}
+          onUpdateItems={setBasketItems}
+          onPrintItem={handlePrintBasketItem}
+          onClose={() => setShowPrintBasket(false)}
         />
       )}
     </div>

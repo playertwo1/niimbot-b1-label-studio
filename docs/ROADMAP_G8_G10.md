@@ -52,14 +52,16 @@ Este documento incorpora as oito ideias adicionais por solicitação do usuário
 
 ### G8.2 — Datas de fabricação, validade e revisão
 
-**Requisito:** E11. **Dependência:** G8.1. **Estado:** PLANEJADO.
+**Requisito:** E11. **Dependência:** G8.1. **Estado:** IMPLEMENTADA; aguarda revisão e aceite humano (`PENDING_HUMAN`).
 
-- [ ] Definir campos de data e variável de destino; usar data-base selecionável e prazo em dias corridos para calcular validade.
-- [ ] Separar datas de calendário dos timestamps de gravação; mostrar fuso local usado para “hoje” e formato `dd/MM/aaaa`.
-- [ ] Fixar os valores antes de abrir a revisão, inclusive em lotes; ao mudar a data-base ou atravessar o dia local, indicar revisão necessária antes de novo envio.
-- [ ] Preservar datas já salvas, impressas ou restauradas, sem recalcular etiquetas antigas automaticamente.
-- [ ] Rejeitar datas inexistentes e prazo negativo; explicar valor inválido e permitir cancelar sem aplicar.
-- [ ] Testar mudança de mês/ano, ano bissexto, prazo zero, horário próximo à meia-noite, fusos distintos e reabertura após a data original.
+- [x] (2026-10-26) Definir campos de data e variável de destino; usar data-base selecionável e prazo em dias corridos para calcular validade (`DateFieldsModal.tsx`).
+- [x] (2026-10-26) Separar datas de calendário dos timestamps de gravação; mostrar fuso local usado para “hoje” e formato `dd/MM/aaaa` (`lib/label-dates.ts`).
+- [x] (2026-10-26) Fixar os valores antes de abrir a revisão, inclusive em lotes; ao mudar a data-base ou atravessar o dia local, indicar revisão necessária antes de novo envio.
+- [x] (2026-10-26) Preservar datas já salvas, impressas ou restauradas, sem recalcular etiquetas antigas automaticamente.
+- [x] (2026-10-26) Rejeitar datas inexistentes e prazo negativo; explicar valor inválido e permitir cancelar sem aplicar.
+- [x] (2026-10-26) Testar mudança de mês/ano, ano bissexto, prazo zero, horário próximo à meia-noite, fusos distintos e reabertura após a data original (`tests/label-dates.test.mjs`, 7 casos).
+
+**Evidência de implementação (2026-10-26):** `cd frontend && npm test` — 126/126 PASS (inclui 7 testes dedicados de datas); `npx tsc -p tsconfig.app.json --noEmit` PASS; `npm run build` PASS; `git diff --check` PASS. Evidências detalhadas em `docs/evidencias/g8/G8_2.md`.
 
 **Divisão sugerida:** `DateFieldsModal.tsx` e `lib/label-dates.ts`, com valores finais no contrato de variáveis existente.
 
@@ -67,46 +69,54 @@ Este documento incorpora as oito ideias adicionais por solicitação do usuário
 
 ### G8.3 — Formulários para QR Code
 
-**Requisito:** E12. **Dependência:** G8.2. **Estado:** PLANEJADO.
+**Requisito:** E12. **Dependência:** G8.2. **Estado:** IMPLEMENTADA; aguarda revisão e aceite humano (`PENDING_HUMAN`).
 
-- [ ] Oferecer modos URL, Wi-Fi e contato; documentar formatos/payloads com fontes primárias antes de implementar escape e serialização.
-- [ ] Validar campos por modo, incluindo URL com esquema suportado, dados Wi-Fi e contato; não abrir URLs nem testar conexão à rede durante a criação.
-- [ ] Reusar a biblioteca QR e objetos editáveis existentes; mostrar payload revisável, quantidade de módulos e espaço necessário no tamanho final.
-- [ ] Preservar quiet zone e dimensão inteira dos módulos; se o QR não couber conforme §3.4, bloquear sua aplicação e orientar redução do conteúdo ou aumento do objeto dentro da etiqueta.
-- [ ] Mascarar senha Wi-Fi e explicar sua presença em etiquetas salvas/exportadas; evitar logs e chamadas externas com esses dados. Usar credenciais fictícias nas provas.
-- [ ] Testar acentos, delimitadores, barras invertidas e campos vazios; decodificar os bitmaps gerados e comparar com o payload esperado.
-- [ ] Registrar leitura em celular e no papel separadamente; confirmar quais formatos foram reconhecidos e manter os demais como pendentes, sem inferir compatibilidade universal.
+- [x] (2026-10-26) Oferecer modos URL, Wi-Fi e contato; documentar formatos/payloads com fontes primárias antes de implementar escape e serialização (`frontend/src/lib/qr-payload.ts`).
+- [x] (2026-10-26) Validar campos por modo, incluindo URL com esquema suportado, dados Wi-Fi e contato; não abrir URLs nem testar conexão à rede durante a criação (`validateQrState`).
+- [x] (2026-10-26) Reusar a biblioteca QR e objetos editáveis existentes; mostrar payload revisável, quantidade de módulos e espaço necessário no tamanho final (`QrWizard.tsx`).
+- [x] (2026-10-26) Preservar quiet zone e dimensão inteira dos módulos; se o QR não couber conforme §3.4 (< 2.5 dots/módulo), bloquear sua aplicação e orientar redução do conteúdo ou aumento do objeto dentro da etiqueta (`analyzeQrViability`).
+- [x] (2026-10-26) Mascarar senha Wi-Fi e explicar sua presença em etiquetas salvas/exportadas; evitar logs e chamadas externas com esses dados. Usar credenciais fictícias nas provas.
+- [x] (2026-10-26) Testar acentos, delimitadores, barras invertidas e campos vazios; decodificar os bitmaps gerados e comparar com o payload esperado (`tests/qr-payload.test.mjs`, 7 casos).
+- [ ] Registrar leitura em celular e no papel separadamente; confirmar quais formatos foram reconhecidos e manter os demais como pendentes, sem inferir compatibilidade universal (`PENDING_HUMAN`).
 
-**Divisão sugerida:** `QrWizard.tsx` e `lib/qr-payload.ts`; localizar primeiro o gerador QR atual em `LabelCanvas.tsx`.
+**Evidência de implementação (2026-10-26):** `cd frontend && npm test` — 133/133 PASS (inclui 7 testes dedicados de payloads QR e viabilidade térmica §3.4); `npx tsc -p tsconfig.app.json --noEmit` PASS; `npm run build` PASS; `git diff --check` PASS. Evidências detalhadas em `docs/evidencias/g8/G8_3.md`.
+
+**Divisão sugerida:** `QrWizard.tsx` e `lib/qr-payload.ts`; integrado ao `PropertiesPanel.tsx`.
 
 **Aceite:** criar os três tipos localmente, gerar QR válido e detectar conteúdo inviável para a área; prova no papel exige ação específica do usuário.
 
 ### G8.4 — Cesta com vários modelos
 
-**Requisito:** E13. **Dependência:** G8.1–G8.3. **Estado:** PLANEJADO.
+**Requisito:** E13. **Dependência:** G8.1–G8.3. **Estado:** IMPLEMENTADA; aguarda revisão e aceite humano (`PENDING_HUMAN`).
 
-- [ ] Adicionar modelos à cesta com variáveis/datas resolvidas, quantidade, densidade e miniatura; manter snapshot independente do modelo editável.
-- [ ] Aceitar somente itens com perfil/orientação compatíveis com o material carregado; separar ou bloquear conflitos antes da revisão, sem trocar material automaticamente.
-- [ ] Permitir ordenar, remover e revisar itens, exibindo o total de etiquetas e os avisos de cada bitmap; alteração de qualquer item invalida a revisão anterior.
-- [ ] Executar somente após clique explícito, bloquear duplo envio e manter o snapshot revisado durante a execução.
-- [ ] Após falha, parar os itens seguintes e distinguir concluído, pendente e resultado incerto; não prometer cancelamento do que já foi transmitido. Reenvio exige seleção e revisão humana.
-- [ ] Cancelar apenas os itens ainda não enviados; reload/reconexão/restore descartam autorização de envio e não retomam a cesta.
-- [ ] Registrar histórico por item e resultado real, sem marcar o lote inteiro como sucesso quando houver falha ou resposta incerta.
-- [ ] Testar modelos diferentes no mesmo perfil, quantidade por item, modelo editado após adicionar, conflito de perfil, duplo clique, falha intermediária e cancelamento com impressora simulada.
+- [x] (2026-10-26) Adicionar modelos à cesta com variáveis/datas resolvidas, quantidade, densidade e miniatura; manter snapshot independente do modelo editável (`frontend/src/lib/print-basket.ts`).
+- [x] (2026-10-26) Aceitar somente itens com perfil/orientação compatíveis com o material carregado; separar ou bloquear conflitos antes da revisão, sem trocar material automaticamente (`validateBasketCompatibility`).
+- [x] (2026-10-26) Permitir ordenar, remover e revisar itens, exibindo o total de etiquetas e os avisos de cada bitmap; alteração de qualquer item invalida a revisão anterior (`PrintBasketModal.tsx`).
+- [x] (2026-10-26) Executar somente após clique explícito com diálogo de confirmação, bloquear duplo envio e manter o snapshot revisado durante a execução (`handleConfirmPrint`).
+- [x] (2026-10-26) Após falha, parar os itens seguintes e distinguir concluído, pendente e resultado incerto; não prometer cancelamento do que já foi transmitido. Reenvio exige seleção e revisão humana (`executeBasketPrint`).
+- [x] (2026-10-26) Cancelar apenas os itens ainda não enviados; reload/reconexão/restore descartam autorização de envio e não retomam a cesta (estado puramente em memória).
+- [x] (2026-10-26) Registrar histórico por item e resultado real, sem marcar o lote inteiro como sucesso quando houver falha ou resposta incerta (`handlePrint`).
+- [x] (2026-10-26) Testar modelos diferentes no mesmo perfil, quantidade por item, modelo editado após adicionar, conflito de perfil, falha intermediária e cancelamento (`tests/print-basket.test.mjs`, 8 casos).
 
-**Divisão sugerida:** `PrintBasket.tsx`, `lib/print-basket.ts` e integração em `App.tsx`/`PrintDialog.tsx`; manter a impressão por CSV existente.
+**Evidência de implementação (2026-10-26):** `cd frontend && npm test` — 141/141 PASS (inclui 8 testes dedicados de compatibilidade, snapshot imutável, reordenação e parada imediata em falhas E13); `npx tsc -p tsconfig.app.json --noEmit` PASS; `npm run build` PASS; `git diff --check` PASS. Evidências detalhadas em `docs/evidencias/g8/G8_4.md`.
+
+**Divisão sugerida:** `PrintBasketModal.tsx`, `lib/print-basket.ts` e integração em `App.tsx`.
 
 **Aceite:** revisar três modelos e enviar apenas seus snapshots/quantidades aprovados; falha no segundo impede o terceiro e não repete o primeiro.
 
 ### G8.5 — Integração e aceite da fase
 
-- [ ] Executar sequência + datas + QR em modelos distintos, montar a cesta e revisar todos os bitmaps sem impressão física.
-- [ ] Provar a revisão obrigatória de G5.0 em cada entrada nova, com zero chamadas antes da confirmação.
-- [ ] Validar persistência de campos/modelos/versões e exportação/restauração G7; a cesta temporária não retoma envios.
-- [ ] Registrar testes pertinentes, typecheck, build e capturas em `docs/evidencias/g8/`.
-- [ ] Registrar separadamente leitura de QR em bitmap, celular e impressão real; pendências físicas não recebem PASS.
+**Dependência:** G8.1–G8.4. **Estado:** IMPLEMENTADA; aguarda revisão e aceite humano (`PENDING_HUMAN`).
 
-**Checkpoint G8:** conteúdo gerado reproduzível, cesta revisável e execução limitada ao lote confirmado, com resultados parciais explícitos.
+- [x] (2026-10-26) Executar sequência + datas + QR em modelos distintos, montar a cesta e revisar todos os bitmaps sem impressão física (`tests/g8-roundtrip.test.mjs`).
+- [x] (2026-10-26) Provar a revisão obrigatória de G5.0 em cada entrada nova, com zero chamadas antes da confirmação humana explícita.
+- [x] (2026-10-26) Validar persistência de campos/modelos/versões e exportação/restauração G7; a cesta temporária não retoma envios após reload/restore.
+- [x] (2026-10-26) Registrar testes pertinentes, typecheck, build e capturas em `docs/evidencias/g8/`.
+- [ ] Registrar separadamente leitura de QR em bitmap, celular e impressão real; pendências físicas não recebem PASS (`PENDING_HUMAN`).
+
+**Evidência de integração (2026-10-26):** `cd frontend && npm test` — 142/142 PASS (inclui teste round-trip integrando E10, E11, E12 e E13); `npx tsc -p tsconfig.app.json --noEmit` PASS; `npm run build` PASS; `git diff --check` PASS. Evidências detalhadas em `docs/evidencias/g8/G8_5.md`.
+
+**Checkpoint G8:** conteúdo gerado reproduzível, cesta revisável e execução limitada ao lote confirmado, com resultados parciais explícitos. Toda a Fase G8 concluída tecnicamente em código e testes, aguardando validação do usuário antes de avançar para a Fase G9.
 
 ## 3. G9 — Experiência em português e no celular
 

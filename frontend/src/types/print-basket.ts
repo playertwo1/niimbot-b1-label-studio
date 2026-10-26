@@ -1,0 +1,30 @@
+import type { LabelDisplayOrientation } from './label'
+
+export type BasketItemStatus = 'pending' | 'sending' | 'completed' | 'failed' | 'uncertain'
+
+export interface BasketItem {
+  id: string
+  templateId: string
+  templateName: string
+  labelProfile: string
+  displayOrientation: LabelDisplayOrientation
+  density: number
+  quantity: number
+  variableValues: Record<string, string>
+  canvasJson?: string
+  bitmap: Uint8Array
+  bitmapWidth: number
+  bitmapHeight: number
+  preflightWarnings: string[]
+  status: BasketItemStatus
+  errorMessage?: string
+}
+
+export interface BasketSummary {
+  itemCount: number
+  totalLabels: number
+  profileId: string | null
+  displayOrientation: LabelDisplayOrientation | null
+  hasWarnings: boolean
+  allReady: boolean
+}

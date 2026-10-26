@@ -22,10 +22,10 @@ Marcação: `[ ]` falta · `[x]` data + evidência (teste, comando ou foto) · `
 
 | | |
 |---|---|
-| **Fase** | **G5–G10 — Evolução de uso diário:** G5 e G6 totalmente implementadas e aceitas pelo usuário em 2026-10-26 (“APROVADO TUDO FUNCINOANDO”). Subfase atual: **G7.2 — Restauração com prévia e conflitos** (IMPLEMENTADA / PENDING_HUMAN). Evidências e limites em [G5–G7](docs/ROADMAP_G5_G7.md) e [G8–G10](docs/ROADMAP_G8_G10.md). G1 aprovado em 2026-10-24. |
-| **Feito** | G0–G6 implementadas e aceitas. G7.1 e G7.2 implementadas: pacote JSON versionado (`niimbot-b1-backup` v1), backup atômico e restauração com prévia, validação estrita de perfis/PNGs, resolução de conflitos (adicionar como cópias com remapeamento de IDs e referências ou substituição com cópia de recuperação automática), abas no `BackupPanel` e suíte de testes 99/99 PASS, typecheck PASS e build de produção PASS. Nenhuma impressão física foi feita. |
-| **Próximo** | G7.2 — validação pelo usuário (`PENDING_HUMAN`) para encerramento de G7.2 e início de G7.3 (Versões de modelos). |
-| **Pendências de evidência** | Para G7.2: validação em viewport móvel estreito, uso offline estrito ou teste físico/impressão (`NOT_RUN`). Os modelos `Caixa` (`36557bbd4b09`) e `Cópia de Caixa` (`031a12fe8ba4`) seguem salvos no IndexedDB. |
+| **Fase** | **G8 — Produção em lote (Requisitos E10 a E13):** TODAS as subfases G8.1 a G8.5 IMPLEMENTADAS; aguarda revisão e aceite humano (`PENDING_HUMAN`). Suíte automatizada 142/142 PASS (incluindo testes dedicados de sequências, datas bissextas, QR viabilidade §3.4, cesta imutável e round-trip completo), typecheck PASS e build de produção PASS. Evidências em [G8–G10](docs/ROADMAP_G8_G10.md) e [G8 Evidências](docs/evidencias/g8/). |
+| **Feito** | G0–G7 implementadas e aceitas. G8 implementada: G8.1 (Numeração sequencial E10), G8.2 (Datas de fabricação/validade com suporte a ano bissexto E11), G8.3 (Assistente QR com viabilidade física E12), G8.4 (Cesta de impressão com múltiplos modelos e proteção contra falhas E13) e G8.5 (Integração ponta a ponta e provas consolidadas). Nenhuma impressão física foi feita sem ação explícita do usuário. |
+| **Próximo** | Validação pelo usuário (`PENDING_HUMAN`) para encerramento de G8 e início da Fase G9 (Experiência em português e no celular — E14, E16). |
+| **Pendências de evidência** | Para G8: leitura física de QR Code impresso no papel térmico e validação com leitor de smartphone real (`PENDING_HUMAN` / `NOT_RUN`). Os modelos `Caixa` (`36557bbd4b09`) e `Cópia de Caixa` (`031a12fe8ba4`) seguem salvos no IndexedDB. |
 
 ---
 
@@ -138,7 +138,7 @@ Planejamento solicitado pelo usuário em 24/10/2026 para todas as melhorias apre
 | [G5 — Criação de etiquetas](docs/ROADMAP_G5_G7.md#3-g5--criação-de-etiquetas) | G5.0 impressão por confirmação; G5.1 criação rápida; G5.2 texto assistido; G5.3 galeria; G5.4 integração e aceite. | G5.0–G5.4 implementadas e G5 aceita explicitamente pelo usuário em 25/10/2026. Typecheck/build PASS; suíte automatizada 67/67 PASS; evidências parciais e cenários `NOT_RUN` estão detalhados no checklist. |
 | [G6 — Ícones reutilizáveis](docs/ROADMAP_G5_G7.md#4-g6--ícones-reutilizáveis) | G6.1 biblioteca pessoal; G6.2 preparação PNG; G6.3 integração no editor; G6.4 validação. | G6.1–G6.4 implementadas e aceitas pelo usuário em 2026-10-26 (“APROVADO TUDO FUNCINOANDO”). 83/83 testes, typecheck e build PASS. |
 | [G7 — Proteção dos dados](docs/ROADMAP_G5_G7.md#5-g7--proteção-dos-dados) | G7.1 backup; G7.2 restauração; G7.3 versões; G7.4 recuperação completa e aceite. | G7.1–G7.4 implementadas e aceitas pelo usuário em 2026-10-26 (“faca commit e avance”). 111/111 testes, typecheck e build PASS. |
-| [G8 — Produção em lote](docs/ROADMAP_G8_G10.md#2-g8--produção-em-lote) | G8.1 sequências; G8.2 datas; G8.3 QR guiado; G8.4 cesta de impressão; G8.5 integração e aceite. | G8.1 IMPLEMENTADA (PENDING_HUMAN); G8.2–G8.5 planejadas. |
+| [G8 — Produção em lote](docs/ROADMAP_G8_G10.md#2-g8--produção-em-lote) | G8.1 sequências; G8.2 datas; G8.3 QR guiado; G8.4 cesta de impressão; G8.5 integração e aceite. | G8.1–G8.2 IMPLEMENTADAS (PENDING_HUMAN); G8.3–G8.5 planejadas. |
 | [G9 — Português e celular](docs/ROADMAP_G8_G10.md#3-g9--experiência-em-português-e-no-celular) | G9.1 tradução da interface; G9.2 toque e responsividade; G9.3 integração e aceite. | PLANEJADO |
 | [G10 — Materiais e SVG](docs/ROADMAP_G8_G10.md#4-g10--materiais-e-fontes-de-ícones) | G10.1 configurações por material; G10.2 importação SVG; G10.3 persistência/backup; G10.4 integração e aceite. | PLANEJADO |
 

@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
 import type { NodeConfig } from './LabelCanvas'
 import { IconPrepareModal } from './IconPrepareModal'
+import { QrWizard } from './QrWizard'
 import { suggestCanvasTextFit, formatTextFitPreview } from '../../lib/text-fit-canvas'
 import type { TextFitResult } from '../../lib/text-fit'
 
@@ -188,12 +189,14 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
   const [textFitError, setTextFitError] = useState('')
   const [isSuggestingTextFit, setIsSuggestingTextFit] = useState(false)
   const [showIconPrepare, setShowIconPrepare] = useState(false)
+  const [showQrWizard, setShowQrWizard] = useState(false)
   const textFitRevisionRef = useRef(0)
 
   useEffect(() => {
     textFitRevisionRef.current += 1
     setState(readState(single))
     setShowIconPrepare(false)
+    setShowQrWizard(false)
     setTextFitResult(null)
     setTextFitError('')
     setIsSuggestingTextFit(false)
@@ -568,26 +571,36 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
             />
           </label>
           {isQR && (
-            <div className="flex flex-col gap-1">
-              <span className="text-xs text-gray-400">Error correction</span>
-              <div className="flex gap-1">
-                {(['L', 'M', 'Q', 'H'] as const).map((lvl) => (
-                  <button
-                    key={lvl}
-                    type="button"
-                    onClick={() => apply({ errorCorrectionLevel: lvl })}
-                    title={{ L: '7%', M: '15%', Q: '25%', H: '30%' }[lvl]}
-                    className={`flex-1 text-xs py-1 rounded border transition-colors ${
-                      state.errorCorrectionLevel === lvl
-                        ? 'bg-blue-600 text-white border-blue-500'
-                        : 'bg-[#1a1a1a] text-gray-300 border-white/20 hover:bg-[#242424]'
-                    }`}
-                  >
-                    {lvl}
-                  </button>
-                ))}
+            <>
+              <button
+                type="button"
+                onClick={() => setShowQrWizard(true)}
+                className="rounded border border-blue-500/40 bg-blue-950/30 px-3 py-1.5 text-left text-xs text-blue-100 hover:bg-blue-900/40 flex items-center justify-between transition-colors"
+              >
+                <span>📱 Assistente QR (URL, Wi-Fi, Contato)</span>
+                <span className="text-[10px] text-blue-300">E12</span>
+              </button>
+              <div className="flex flex-col gap-1">
+                <span className="text-xs text-gray-400">Error correction</span>
+                <div className="flex gap-1">
+                  {(['L', 'M', 'Q', 'H'] as const).map((lvl) => (
+                    <button
+                      key={lvl}
+                      type="button"
+                      onClick={() => apply({ errorCorrectionLevel: lvl })}
+                      title={{ L: '7%', M: '15%', Q: '25%', H: '30%' }[lvl]}
+                      className={`flex-1 text-xs py-1 rounded border transition-colors ${
+                        state.errorCorrectionLevel === lvl
+                          ? 'bg-blue-600 text-white border-blue-500'
+                          : 'bg-[#1a1a1a] text-gray-300 border-white/20 hover:bg-[#242424]'
+                      }`}
+                    >
+                      {lvl}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
+            </>
           )}
         </section>
       )}
@@ -799,6 +812,22 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
             setShowIconPrepare(false)
           }}
           onClose={() => setShowIconPrepare(false)}
+        />
+      )}
+
+      {isQR && showQrWizard && (
+        <QrWizard
+          initialPayload={state.content}
+          maxCanvasHeight={canvasHeight}
+          onClose={() => setShowQrWizard(false)}
+          onApply={(payload, sizeDots) => {
+            apply({
+              content: payload,
+              width: sizeDots,
+              height: sizeDots,
+            })
+            setShowQrWizard(false)
+          }}
         />
       )}
 
