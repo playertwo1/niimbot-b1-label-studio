@@ -26,6 +26,17 @@ Note: A vibe coded project but it get's the job done!
 | 2× 30×15mm | 2 × 30 × 15 mm (dual) | Small paired labels |
 | Cable 40×30mm | 40 × 30 mm (wrap) | Cable and wire labels |
 
+## Backup & Data Protection (G7)
+
+All templates, drafts, personal icons, and version history are stored locally in your browser (IndexedDB). No cloud account or external database required.
+
+- **Full Local Backup (JSON v1):** Export all canvas/HTML templates, active drafts, personal icons with custom B1 adjustments, immutable version snapshots, and preferences (`niimbot-b1-backup` schema v1). Print history and relay connection URL are optional selections.
+- **Preview & Conflict Resolution:** Inspect incoming file contents, version counts, and name collisions before committing any change to the database.
+- **Safe Restore Modes:**
+  - *Add as new copies (default):* Generates fresh IDs and automatically disambiguates names with `(Cópia N)` suffixes, preserving existing work. Remaps draft, version, and print history references consistently.
+  - *Replace all:* Replaces current data inside an all-or-nothing atomic transaction, automatically saving an immediate recovery snapshot in local settings.
+- **Template Versioning:** Every explicit Save creates an immutable snapshot with content deduplication. Restore previous versions with a single click, or delete older versions to manage storage.
+
 ## Getting Started
 
 ### Browser only

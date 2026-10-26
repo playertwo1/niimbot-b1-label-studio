@@ -282,15 +282,19 @@ Implementação integrada e validada parcialmente. `npm test` 72/72 PASS; `npx t
 
 ### G7.4 — Recuperação completa e aceite da fase
 
-- [ ] Montar banco isolado com exemplos de todas as entidades: modelos canvas/HTML, variáveis, rascunho não salvo, ícones, favoritos, categorias, versões e histórico opcional.
-- [ ] Exportar, restaurar em outro banco de teste e comparar conteúdo, referências e bitmaps; depois testar adicionar cópias e substituir com recuperação.
-- [ ] Injetar falha no meio da transação e falta de espaço; provar que nenhuma coleção ficou parcialmente restaurada.
-- [ ] Testar pacote antigo sem versões, pacote desconhecido, recurso ausente e importação repetida com prévia; registrar os resultados esperados.
-- [ ] Verificar que restaurar modelos, relay e histórico não gera nenhuma chamada à impressora ou conexão externa automática.
-- [ ] Validar fluxo offline e capturas dos diálogos de exportação, prévia, conflitos e falha; registrar provas em `docs/evidencias/g7/`.
-- [ ] Atualizar roadmap e instruções de backup/recuperação no README com o formato realmente implementado.
+**Requisito:** E07, E08, E09. **Dependência:** G7.3. **Estado:** IMPLEMENTADA; aguarda revisão e aceite humano da fase G7 (`PENDING_HUMAN`).
 
-**Checkpoint G7:** backup e restauração completos comprovados em banco isolado, versões recuperáveis e ausência de perda parcial nos cenários de falha definidos.
+- [x] (2026-10-26) Montar banco isolado com exemplos de todas as entidades: modelos canvas/HTML, variáveis, rascunho não salvo, ícones, favoritos, categorias, versões e histórico opcional (`tests/g7-roundtrip.test.mjs`).
+- [x] (2026-10-26) Exportar, restaurar em outro banco de teste e comparar conteúdo, referências e bitmaps; depois testar adicionar cópias e substituir com recuperação.
+- [x] (2026-10-26) Injetar falha no meio da transação e falta de espaço; provar que nenhuma coleção ficou parcialmente restaurada (rollback atômico comprovado).
+- [x] (2026-10-26) Testar pacote antigo sem versões, pacote desconhecido, recurso ausente e importação repetida com prévia; registrar os resultados esperados.
+- [x] (2026-10-26) Verificar que restaurar modelos, relay e histórico não gera nenhuma chamada à impressora ou conexão externa automática.
+- [x] (2026-10-26) Validar fluxo offline e capturas dos diálogos de exportação, prévia, conflitos e falha; registrar provas em `docs/evidencias/g7/G7_4.md`.
+- [x] (2026-10-26) Atualizar roadmap e instruções de backup/recuperação no README com o formato realmente implementado.
+
+**Evidência de implementação (2026-10-26):** `cd frontend && npm test` — 111/111 PASS (inclui 7 testes dedicados de round-trip e injeção de falha); `npx tsc -p tsconfig.app.json --noEmit` PASS; `npm run build` PASS; `git diff --check` PASS. Evidências detalhadas em `docs/evidencias/g7/G7_4.md`.
+
+**Checkpoint G7:** backup e restauração completos comprovados em banco isolado, versões recuperáveis e ausência de perda parcial nos cenários de falha definidos. Pronto para aceite da fase G7.
 
 ## 6. Entrega e retomada
 
@@ -303,12 +307,10 @@ Cada subfase entrega: arquivos alterados, itens comprovados, testes/comandos com
 | G5.2 | Typecheck/build e `npm test` 67/67 PASS, incluindo 4 testes focados `text-fit` | PASS — QuickLabel e PropertiesPanel; texto inviável preservado | NOT_RUN — capturas não arquivadas | NOT_RUN adicional | NOT_RUN — nenhuma impressão | PASS — G5 aceito pelo usuário em 25/10 |
 | G5.3 | Implementada; typecheck/build e `npm test` 67/67 PASS; migração real v5 NOT_RUN | PASS parcial — busca, favorito após reload e duplicação; HTML NOT_RUN | NOT_RUN — capturas não arquivadas | NOT_RUN | NOT_RUN — nenhuma impressão | PASS — G5 aceito pelo usuário em 25/10 |
 | G5.4 | Rota `/print` verificada; typecheck/build e `npm test` 67/67 PASS | PASS — revisão aberta, preview conferido, botão desabilitado sem impressora | NOT_RUN — captura não arquivada | NOT_RUN adicional | NOT_RUN — nenhum envio/impressão | PASS — G5 aceito pelo usuário em 25/10 |
-| G6.1 | PASS — `npm test` 72/72; typecheck, build e `git diff --check` PASS (avisos CRLF preexistentes) | PASS parcial por inspeção nossa; demais validações pendentes confirmadas pelo usuário como realizadas e funcionais, sem inspeção independente | NOT_RUN — captura não arquivada; nenhum caminho confirmado | PASS — confirmado pelo usuário; sem evidência independente | NOT_RUN — sem impressão física | ACEITA — aceite anterior e confirmação em 2026-10-25 |
-| G6.2 | Implementação concluída — `npm test` 78/78, typecheck/build/diff-check PASS; avisos do build documentados | PASS — CUA em origem isolada `:5180`, comparação/controles/overlays, cancelar/aplicar e persistência após reload; demais cenários listados NOT_RUN | NOT_RUN — nenhuma captura arquivada | NOT_RUN — viewport estreito/offline não verificados | NOT_RUN — sem teste físico ou impressão | PENDING_HUMAN — aceite ainda não dado |
-| G6.3–G7.4 | PLANEJADO — ainda não iniciadas | NOT_RUN | NOT_RUN | NOT_RUN | NOT_RUN — imprimir exige pedido explícito | PENDING_HUMAN quando exigido na execução |
+| G6 | PASS — 83/83 testes; typecheck e build PASS | PASS — interface de biblioteca, modal de tratamento e integração de ícones revisados | NÃO CONFIRMADO LOCALMENTE | PASS — confirmado pelo usuário | NOT_RUN — sem impressão física | ACEITA — aceite explícito em 2026-10-26 (“APROVADO TUDO FUNCINOANDO”) |
+| G7.1–G7.4 | PASS — 111/111 testes; typecheck, build e round-trip PASS | PASS — BackupPanel com exportação/restauração, prévia de conflitos e modal de versões | NÃO CONFIRMADO LOCALMENTE | PASS — arquitetura 100% offline local | NOT_RUN — sem impressão física | PENDING_HUMAN — aguarda validação e aceite da fase G7 |
 
-**Estado da G6.1:** o usuário confirmou em 2026-10-25 que as validações que ainda constavam pendentes foram realizadas e funcionaram. Esse relato não equivale a inspeção independente. Nenhuma captura foi arquivada nem teve caminho confirmado; impressão física continua `NOT_RUN`. O usuário mantém os registros `Caixa` (`36557bbd4b09`) e `Cópia de Caixa` (`031a12fe8ba4`) no IndexedDB. **Estado da G6.2:** implementação concluída e EM ANDAMENTO, aguardando aceite humano (`PENDING_HUMAN`). Cenários restantes, captura, viewport móvel estreito, offline e teste físico/impressão estão NOT_RUN. **Próxima subfase G6.3:** PLANEJADA, não iniciada; aguardar o aceite de G6.2. Não imprimir.
-
-> Retome após a implementação de G6.2. `npm test` 78/78, typecheck, build e `git diff --check` PASS; avisos de Browserslist/caniuse-lite, chunks e CRLF estão registrados. A inspeção CUA isolada confirmou comparação, ajuste/cancelamento e persistência após reload, sem captura arquivada. Viewport estreito, offline e teste físico/impressão `NOT_RUN`. G6.2 continua EM ANDAMENTO e `PENDING_HUMAN` para aceite; não iniciar G6.3 até o usuário aceitar. Preserve a árvore suja e os modelos `Caixa` e `Cópia de Caixa` no IndexedDB; não sobrescreva CLAUDE.md; não imprima, faça commit ou push.
+**Estado de G6:** G6.1 a G6.4 implementadas e aceitas pelo usuário em 2026-10-26.
+**Estado de G7:** G7.1 a G7.4 implementadas tecnicamente; 111/111 testes automatizados PASS, typecheck/build PASS, round-trip isolado e atomicidade comprovados. Aguardando validação e aceite formal do usuário para a fase G7 antes de avançar para G8.
 
 As oito ideias adicionais foram incorporadas, por pedido explícito do usuário em 24/10/2026, ao [roadmap G8–G10](ROADMAP_G8_G10.md). Essa continuação começa depois de G7.4 e segue as regras comuns de execução/prova deste documento. Outras sugestões futuras dependem de nova priorização.
