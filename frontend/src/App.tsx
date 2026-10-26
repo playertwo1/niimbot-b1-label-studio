@@ -749,6 +749,15 @@ export function App() {
     setIsDirty(false)
   }, [selectedTemplateId])
 
+  const handleRestoreSuccess = useCallback(async () => {
+    const loadedTemplates = await db.listTemplates()
+    setTemplates(loadedTemplates)
+    if (loadedTemplates.length > 0 && !loadedTemplates.some((t) => t.id === selectedTemplateId)) {
+      setSelectedTemplateId(loadedTemplates[0].id)
+    }
+    showToast('Restauração concluída. Modelos e biblioteca atualizados.')
+  }, [selectedTemplateId, showToast])
+
   // Printer handlers
   const handleConnectBLE = useCallback(async () => {
     setConnecting(true)
@@ -1494,6 +1503,7 @@ export function App() {
       {showBackup && (
         <BackupPanel
           onClose={() => setShowBackup(false)}
+          onRestoreSuccess={handleRestoreSuccess}
         />
       )}
     </div>

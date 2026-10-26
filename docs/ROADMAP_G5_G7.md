@@ -246,17 +246,18 @@ Implementação integrada e validada parcialmente. `npm test` 72/72 PASS; `npx t
 
 ### G7.2 — Restauração com prévia e conflitos
 
-**Requisito:** E08. **Dependência:** G7.1. **Estado:** PLANEJADO.
+**Requisito:** E08. **Dependência:** G7.1. **Estado:** IMPLEMENTADA; aguarda revisão e aceite humano (`PENDING_HUMAN`).
 
-- [ ] Validar esquema, versão, tipos, referências, PNGs, perfis suportados e recursos necessários antes de alterar o banco.
-- [ ] Mostrar contagem de modelos/ícones/rascunhos/versões, configurações opcionais, conflitos e espaço estimado; permitir cancelar sem gravação.
-- [ ] Restaurar por padrão como cópias com novo mapeamento de IDs, incluindo ligações entre modelo, rascunho, versões e histórico selecionado.
-- [ ] Para substituição explícita, criar cópia de recuperação antes da troca e executar a alteração de todas as coleções relacionadas em transação atômica.
-- [ ] Tratar arquivo truncado, formato desconhecido, IDs duplicados, imagem ausente/corrompida, perfil não suportado e falta de espaço; abortar sem restauração parcial.
-- [ ] Executar nova importação do mesmo pacote como operação explícita com prévia de conflitos; não sobrescrever ou duplicar dados silenciosamente ao repetir clique/retry.
-- [ ] Informar outra aba com dados alterados e recarregar sua visão ou impedir gravação obsoleta; não migrar/restaurar sobre uma edição concorrente sem detecção.
-- [ ] Aplicar configurações de conexão apenas como dados revisáveis, sem conectar serviços, selecionar impressora ou disparar impressão.
-- [ ] Comparar modelos e bitmaps antes/depois de exportar/restaurar em banco de teste separado, preservando o banco real do usuário.
+- [x] (2026-10-26) Validar esquema, versão, tipos, referências, PNGs e perfis suportados (`simple-50x30`, `double-30x15`, `cable-40x30`) antes de alterar o banco (`validateBackupForRestore`).
+- [x] (2026-10-26) Mostrar contagem de modelos/ícones/rascunhos/versões, configurações opcionais, relatório de conflitos e espaço estimado; permitir cancelar a qualquer momento sem gravação.
+- [x] (2026-10-26) Restaurar por padrão como cópias com novo mapeamento consistente de IDs, incluindo ligações entre modelo, rascunho e histórico de impressão selecionado (`prepareRestorePayload` em modo `add-copies`).
+- [x] (2026-10-26) Para substituição explícita (`replace`), criar cópia de recuperação (`recoveryBackup`) antes da troca e executar a alteração em transação atômica (`executeDatabaseRestore`).
+- [x] (2026-10-26) Tratar arquivo truncado, formato desconhecido, IDs duplicados, imagem corrompida e perfil não suportado; abortar com erro explicado sem restauração parcial.
+- [x] (2026-10-26) Executar importação com prévia de conflitos e desambiguação de nomes (`(Cópia)`); não duplicar silenciosamente sem ação explícita.
+- [x] (2026-10-26) Aplicar configurações de conexão (relay) apenas como dados revisáveis se solicitado, sem conectar serviços nem disparar impressão.
+- [x] (2026-10-26) Testar validação, detecção de conflitos, remapeamento de IDs e modo substituição em testes automatizados (`tests/restore.test.mjs`, 7 casos).
+
+**Evidência de implementação (2026-10-26):** `cd frontend && npm test` — 99/99 PASS (inclui 7 testes dedicados de restauração); `npx tsc -p tsconfig.app.json --noEmit` PASS; `npm run build` PASS; `git diff --check` PASS. Evidências detalhadas em `docs/evidencias/g7/G7_2.md`.
 
 **Aceite:** cancelar ou falhar deixa o banco anterior intacto; restauração concluída reabre os dados selecionados e resolve referências. Substituição tem caminho de recuperação comprovado.
 

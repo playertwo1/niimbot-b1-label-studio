@@ -1,0 +1,277 @@
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { test } from 'node:test'
+import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
+
+const source = await readFile(new URL('../src/lib/restore.ts', import.meta.url), 'utf8')
+const compiled = transpileModule(source, {
+  compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 },
+}).outputText
+const {
+  SUPPORTED_BACKUP_PROFILES,
+  analyzeRestoreConflicts,
+  executeRestore,
+  genRestoreId,
+  prepareRestorePayload,
+  validateBackupForRestore,
+} = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`)
+
+const sampleIconPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+
+function makeValidPackage() {
+  return {
+    format: 'niimbot-b1-backup',
+    version: 1,
+    exportedAt: '2026-10-26T12:00:00.000Z',
+    app: 'niimbot-b1-label-studio',
+    templates: [
+      {
+        id: 'tpl-1',
+        name: 'Caixa de Ferramentas',
+        label_profile: 'simple-50x30',
+        mode: 'canvas',
+        display_orientation: 'landscape',
+        density: 3,
+        corner_style: 'rect',
+        canvas_json: '[]',
+        variables: [],
+        created_at: '2026-10-26T10:00:00.000Z',
+        updated_at: '2026-10-26T10:00:00.000Z',
+      },
+    ],
+    drafts: [
+      {
+        id: 'tpl-1',
+        data: { name: 'Caixa de Ferramentas (rascunho)' },
+        updated_at: '2026-10-26T10:05:00.000Z',
+      },
+    ],
+    personalIcons: [
+      {
+        id: 'icon-1',
+        name: 'Martelo',
+        categories: ['Ferramentas'],
+        favorite: true,
+        originalPng: sampleIconPng,
+        width: 64,
+        height: 64,
+        source: 'upload-png',
+        createdAt: '2026-10-26T09:00:00.000Z',
+        updatedAt: '2026-10-26T09:00:00.000Z',
+      },
+    ],
+    templateVersions: [],
+    settings: {
+      favoriteStarterKeys: ['caixa'],
+      backendUrl: 'http://127.0.0.1:8000',
+    },
+    printHistory: [
+      {
+        id: 'job-1',
+        template_id: 'tpl-1',
+        printed_at: '2026-10-26T10:30:00.000Z',
+        variables_used: {},
+        bitmap_png_b64: null,
+        printer_name: 'NIIMBOT B1',
+        success: true,
+        error: null,
+      },
+    ],
+  }
+}
+
+test('perfis suportados incluem simple-50x30, double-30x15 e cable-40x30', () => {
+  assert.ok(SUPPORTED_BACKUP_PROFILES.includes('simple-50x30'))
+  assert.ok(SUPPORTED_BACKUP_PROFILES.includes('double-30x15'))
+  assert.ok(SUPPORTED_BACKUP_PROFILES.includes('cable-40x30'))
+})
+
+test('valida pacote íntegro com sucesso', () => {
+  const pkg = makeValidPackage()
+  const res = validateBackupForRestore(pkg)
+  assert.equal(res.valid, true)
+  assert.equal(res.package.format, 'niimbot-b1-backup')
+  assert.equal(res.package.version, 1)
+})
+
+test('rejeita arquivo com perfil de etiqueta desconhecido', () => {
+  const pkg = makeValidPackage()
+  pkg.templates[0].label_profile = 'perfil-desconhecido-100x100'
+  const res = validateBackupForRestore(pkg)
+  assert.equal(res.valid, false)
+  assert.match(res.error, /perfil de etiqueta não suportado/)
+})
+
+test('rejeita ícone com imagem PNG corrompida ou sem assinatura data URL', () => {
+  const pkg = makeValidPackage()
+  pkg.personalIcons[0].originalPng = 'imagem-corrompida-sem-base64'
+  const res = validateBackupForRestore(pkg)
+  assert.equal(res.valid, false)
+  assert.match(res.error, /dados de imagem PNG corrompidos/)
+})
+
+test('analisa conflitos de nomes e IDs contra o banco atual', () => {
+  const pkg = makeValidPackage()
+  const snapshot = {
+    templates: [
+      {
+        id: 'tpl-existing-other-id',
+        name: ' caixa de ferramentas ', // mesma grafia, outro ID
+        label_profile: 'simple-50x30',
+        mode: 'canvas',
+        display_orientation: 'landscape',
+        density: 3,
+        corner_style: 'rect',
+        created_at: '',
+        updated_at: '',
+      },
+      {
+        id: 'tpl-1', // mesmo ID, outro nome
+        name: 'Outra Etiqueta',
+        label_profile: 'simple-50x30',
+        mode: 'canvas',
+        display_orientation: 'landscape',
+        density: 3,
+        corner_style: 'rect',
+        created_at: '',
+        updated_at: '',
+      },
+    ],
+    drafts: [],
+    personalIcons: [
+      {
+        id: 'icon-existing',
+        name: 'martelo',
+        categories: [],
+        favorite: false,
+        originalPng: sampleIconPng,
+        width: 1,
+        height: 1,
+        source: 'upload-png',
+        createdAt: '',
+        updatedAt: '',
+      },
+    ],
+    settings: [],
+    printHistory: [],
+  }
+
+  const preview = analyzeRestoreConflicts(pkg, snapshot)
+  assert.equal(preview.valid, true)
+  assert.equal(preview.templatesCount, 1)
+  assert.equal(preview.personalIconsCount, 1)
+  assert.equal(preview.hasRelayUrl, true)
+  assert.equal(preview.relayUrl, 'http://127.0.0.1:8000')
+
+  assert.equal(preview.conflicts.templateIdCollisions.length, 1)
+  assert.equal(preview.conflicts.templateIdCollisions[0], 'tpl-1')
+
+  assert.equal(preview.conflicts.templateNameCollisions.length, 1)
+  assert.equal(preview.conflicts.templateNameCollisions[0].originalName, 'Caixa de Ferramentas')
+
+  assert.equal(preview.conflicts.personalIconNameCollisions.length, 1)
+  assert.equal(preview.conflicts.personalIconNameCollisions[0].originalName, 'Martelo')
+})
+
+test('modo add-copies gera novos IDs e remapeia referências de rascunhos e histórico', () => {
+  const pkg = makeValidPackage()
+  const snapshot = {
+    templates: [
+      {
+        id: 'tpl-1',
+        name: 'Caixa de Ferramentas',
+        label_profile: 'simple-50x30',
+        mode: 'canvas',
+        created_at: '',
+        updated_at: '',
+      },
+    ],
+    drafts: [],
+    personalIcons: [
+      {
+        id: 'icon-1',
+        name: 'Martelo',
+        categories: [],
+        favorite: false,
+        originalPng: sampleIconPng,
+        width: 1,
+        height: 1,
+        source: 'upload-png',
+        createdAt: '',
+        updatedAt: '',
+      },
+    ],
+    settings: [{ key: 'starter_favorite_template_keys', value: JSON.stringify(['cabo']) }],
+    printHistory: [],
+  }
+
+  const payload = prepareRestorePayload(pkg, snapshot, {
+    mode: 'add-copies',
+    includePrintHistory: true,
+    includeRelayUrl: true,
+  })
+
+  assert.equal(payload.mode, 'add-copies')
+  assert.equal(payload.templates.length, 1)
+  const newTpl = payload.templates[0]
+  assert.notEqual(newTpl.id, 'tpl-1')
+  assert.equal(newTpl.name, 'Caixa de Ferramentas (Cópia 1)')
+
+  // Rascunho teve o ID remapeado para o novo ID do template
+  assert.equal(payload.drafts.length, 1)
+  assert.equal(payload.drafts[0].id, newTpl.id)
+
+  // Ícone pessoal teve novo ID e nome renomeado para evitar conflito
+  assert.equal(payload.personalIcons.length, 1)
+  const newIcon = payload.personalIcons[0]
+  assert.notEqual(newIcon.id, 'icon-1')
+  assert.equal(newIcon.name, 'Martelo (Cópia 1)')
+
+  // Histórico de impressão teve template_id remapeado para o novo template
+  assert.equal(payload.printHistory?.length, 1)
+  assert.equal(payload.printHistory[0].template_id, newTpl.id)
+  assert.notEqual(payload.printHistory[0].id, 'job-1')
+
+  // Favoritos starter foram mesclados (cabo + caixa)
+  const favSetting = payload.settingsToSet.find((s) => s.key === 'starter_favorite_template_keys')
+  assert.ok(favSetting)
+  const mergedFavs = JSON.parse(favSetting.value)
+  assert.deepEqual(mergedFavs.sort(), ['cabo', 'caixa'].sort())
+
+  // Relay URL foi incluído
+  const relaySetting = payload.settingsToSet.find((s) => s.key === 'backendUrl')
+  assert.equal(relaySetting?.value, 'http://127.0.0.1:8000')
+})
+
+test('modo replace cria cópia de recuperação dos dados atuais', () => {
+  const pkg = makeValidPackage()
+  const snapshot = {
+    templates: [
+      {
+        id: 'tpl-old-current',
+        name: 'Modelo Antigo Atual',
+        label_profile: 'simple-50x30',
+        mode: 'canvas',
+        created_at: '',
+        updated_at: '',
+      },
+    ],
+    drafts: [],
+    personalIcons: [],
+    settings: [{ key: 'lastTemplateId', value: 'tpl-old-current' }],
+    printHistory: [],
+  }
+
+  const payload = prepareRestorePayload(pkg, snapshot, {
+    mode: 'replace',
+    includePrintHistory: false,
+    includeRelayUrl: false,
+  })
+
+  assert.equal(payload.mode, 'replace')
+  assert.ok(payload.recoveryBackup)
+  assert.equal(payload.recoveryBackup.templates.length, 1)
+  assert.equal(payload.recoveryBackup.templates[0].id, 'tpl-old-current')
+  assert.equal(payload.templates.length, 1)
+  assert.equal(payload.templates[0].id, 'tpl-1')
+})

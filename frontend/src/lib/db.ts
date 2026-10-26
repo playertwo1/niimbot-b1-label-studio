@@ -1,5 +1,7 @@
 import type { Template } from '../types/project'
 import type { PersonalIcon } from '../types/icon'
+import type { PreparedRestoreData } from '../types/restore'
+import { executeRestore } from './restore'
 
 const DB_NAME = 'niimbot-designer'
 const DB_VERSION = 7
@@ -436,4 +438,8 @@ export async function getBackupSnapshot(): Promise<RawDbSnapshot> {
     transaction.onerror = () => reject(transaction.error ?? new Error('Falha ao ler dados do banco para o backup.'))
     transaction.onabort = () => reject(transaction.error ?? new Error('A transação de leitura do backup foi abortada.'))
   })
+}
+
+export async function executeDatabaseRestore(payload: PreparedRestoreData): Promise<{ templatesRestored: number; iconsRestored: number }> {
+  return executeRestore(payload, openDb)
 }
