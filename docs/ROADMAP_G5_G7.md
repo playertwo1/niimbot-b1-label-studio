@@ -228,15 +228,17 @@ Implementação integrada e validada parcialmente. `npm test` 72/72 PASS; `npx t
 
 ### G7.1 — Backup completo local
 
-**Requisito:** E07. **Dependência:** G6.4 (aceita). **Estado:** EM ANDAMENTO.
+**Requisito:** E07. **Dependência:** G6.4 (aceita). **Estado:** IMPLEMENTADA; aguarda revisão e aceite humano (`PENDING_HUMAN`).
 
-- [ ] Definir pacote JSON com identificação do formato, versão de esquema, data de exportação e coleções tipadas; aceitar coleção de versões vazia até G7.3.
-- [ ] Exportar modelos canvas/HTML, PNGs incorporados/originais, rascunhos, favoritos, categorias, biblioteca e configurações elegíveis com referências verificadas.
-- [ ] Oferecer inclusão opcional de histórico de impressão e endereço do relay; mostrar o conteúdo selecionado antes de baixar.
-- [ ] Produzir uma visão consistente dos registros durante a exportação; sinalizar mudanças concorrentes ou usar uma transação de leitura comum às coleções.
-- [ ] Exibir tamanho do pacote, progresso quando necessário e falha explicada; gerar o arquivo integral antes de indicar sucesso.
-- [ ] Manter exportação individual compatível, validar presença das imagens necessárias e não exportar permissões, chaves ou dados de conexão não selecionados.
-- [ ] Testar ambiente vazio, modelo com variáveis, HTML, rascunho, ícone com original/ajustes e seleção de histórico/configurações.
+- [x] (2026-10-26) Definir pacote JSON com identificação do formato (`niimbot-b1-backup`), versão de esquema (`1`), data de exportação e coleções tipadas; aceitar coleção de versões vazia até G7.3.
+- [x] (2026-10-26) Exportar modelos canvas/HTML, PNGs incorporados/originais, rascunhos, favoritos, categorias, biblioteca e configurações elegíveis com referências verificadas.
+- [x] (2026-10-26) Oferecer inclusão opcional de histórico de impressão e endereço do relay; mostrar o conteúdo selecionado antes de baixar.
+- [x] (2026-10-26) Produzir uma visão consistente dos registros durante a exportação; transação atômica readonly comum a todas as coleções do IndexedDB (`getBackupSnapshot`).
+- [x] (2026-10-26) Exibir tamanho do pacote, progresso quando necessário e falha explicada; gerar o arquivo integral antes de indicar sucesso.
+- [x] (2026-10-26) Manter exportação individual compatível, validar presença das imagens necessárias e não exportar permissões, chaves ou dados de conexão não selecionados.
+- [x] (2026-10-26) Testar ambiente vazio, modelo com variáveis, HTML, rascunho, ícone com original/ajustes e seleção de histórico/configurações (`tests/backup.test.mjs`, 9 testes dedicados).
+
+**Evidência de implementação (2026-10-26):** `cd frontend && npm test` — 92/92 PASS (inclui 9 testes dedicados de backup); `npx tsc -p tsconfig.app.json --noEmit` PASS; `npm run build` PASS; `git diff --check` PASS. Evidências detalhadas em `docs/evidencias/g7/G7_1.md`.
 
 **Divisão sugerida:** `lib/backup.ts`, `types/backup.ts` e `components/settings/BackupPanel.tsx`; pacote JSON inicial evita dependência nova de compactação. ZIP pode ser discutido depois.
 

@@ -405,3 +405,35 @@ export function getBitmapDataUrl(job: PrintJobRecord): string | null {
   if (!job.bitmap_png_b64) return null
   return `data:image/png;base64,${job.bitmap_png_b64}`
 }
+
+export interface RawDbSnapshot {
+  templates: Template[]
+  drafts: DraftRecord[]
+  personalIcons: PersonalIcon[]
+  settings: Array<{ key: string; value: string }>
+  printHistory: PrintJobRecord[]
+}
+
+export async function getBackupSnapshot(): Promise<RawDbSnapshot> {
+  const db = await openDb()
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(['templates', 'drafts', 'personal_icons', 'settings', 'print_history'], 'readonly')
+    const templatesReq = transaction.objectStore('templates').getAll() as IDBRequest<Template[]>
+    const draftsReq = transaction.objectStore('drafts').getAll() as IDBRequest<DraftRecord[]>
+    const iconsReq = transaction.objectStore('personal_icons').getAll() as IDBRequest<PersonalIcon[]>
+    const settingsReq = transaction.objectStore('settings').getAll() as IDBRequest<Array<{ key: string; value: string }>>
+    const historyReq = transaction.objectStore('print_history').getAll() as IDBRequest<PrintJobRecord[]>
+
+    transaction.oncomplete = () => {
+      resolve({
+        templates: templatesReq.result ?? [],
+        drafts: draftsReq.result ?? [],
+        personalIcons: iconsReq.result ?? [],
+        settings: settingsReq.result ?? [],
+        printHistory: historyReq.result ?? [],
+      })
+    }
+    transaction.onerror = () => reject(transaction.error ?? new Error('Falha ao ler dados do banco para o backup.'))
+    transaction.onabort = () => reject(transaction.error ?? new Error('A transação de leitura do backup foi abortada.'))
+  })
+}

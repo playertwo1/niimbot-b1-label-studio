@@ -9,6 +9,7 @@ interface SettingsPanelProps {
   wsStatus: WsStatus
   onSave: (url: string) => void
   onClose: () => void
+  onOpenBackup?: () => void
 }
 
 const STATUS_DOT: Record<WsStatus, string> = {
@@ -36,7 +37,7 @@ export function WsStatusDot({ status, onClick }: { status: WsStatus; onClick: ()
   )
 }
 
-export function SettingsPanel({ backendUrl, wsStatus, onSave, onClose }: SettingsPanelProps) {
+export function SettingsPanel({ backendUrl, wsStatus, onSave, onClose, onOpenBackup }: SettingsPanelProps) {
   const [url, setUrl] = useState(backendUrl)
 
   return (
@@ -61,7 +62,26 @@ export function SettingsPanel({ backendUrl, wsStatus, onSave, onClose }: Setting
           <span className="text-gray-400">{STATUS_LABEL[wsStatus]}</span>
         </div>
 
-        <div className="flex gap-2 justify-end">
+        {onOpenBackup && (
+          <div className="pt-3 border-t border-white/10 flex items-center justify-between">
+            <div>
+              <span className="text-xs font-semibold text-gray-200 block">Backup dos Dados</span>
+              <span className="text-[11px] text-gray-400 block">Exportar pacote com modelos, ícones e rascunhos</span>
+            </div>
+            <Button
+              variant="ghost"
+              className="text-xs border border-white/10"
+              onClick={() => {
+                onClose()
+                onOpenBackup()
+              }}
+            >
+              Abrir Backup
+            </Button>
+          </div>
+        )}
+
+        <div className="flex gap-2 justify-end pt-2 border-t border-white/10">
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
           <Button onClick={() => onSave(url.trim())}>Save & Connect</Button>
         </div>

@@ -43,6 +43,7 @@ import { PrinterPanel } from './components/printer/PrinterPanel'
 import { PrintDialog } from './components/printer/PrintDialog'
 import { PrintHistory } from './components/history/PrintHistory'
 import { WsStatusDot, SettingsPanel } from './components/settings/SettingsPanel'
+import { BackupPanel } from './components/settings/BackupPanel'
 
 function prepareBitmapForPrintHistory(
   bitmap: Uint8Array,
@@ -138,6 +139,7 @@ export function App() {
   const [wsStatus, setWsStatus] = useState<WsStatus>('disconnected')
   const [backendUrl, setBackendUrl] = useState('')
   const [showSettings, setShowSettings] = useState(false)
+  const [showBackup, setShowBackup] = useState(false)
 
   const [toast, setToast] = useState<string | null>(null)
   const [isDirty, setIsDirty] = useState(false)
@@ -1177,6 +1179,12 @@ export function App() {
         >
           History
         </button>
+        <button
+          onClick={() => setShowBackup(true)}
+          className="text-xs px-3 py-1.5 bg-[#333] hover:bg-[#444] rounded transition-colors border border-white/10"
+        >
+          Backup
+        </button>
         {error && (
           <span className="text-xs text-red-400 bg-red-900/20 px-2 py-0.5 rounded">
             {error}
@@ -1479,6 +1487,13 @@ export function App() {
           wsStatus={wsStatus}
           onSave={handleSaveBackendUrl}
           onClose={() => setShowSettings(false)}
+          onOpenBackup={() => setShowBackup(true)}
+        />
+      )}
+
+      {showBackup && (
+        <BackupPanel
+          onClose={() => setShowBackup(false)}
         />
       )}
     </div>
