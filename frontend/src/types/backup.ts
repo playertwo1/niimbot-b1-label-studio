@@ -1,6 +1,7 @@
 import type { Template } from './project'
 import type { PersonalIcon } from './icon'
 import type { DraftRecord, PrintJobRecord } from '../lib/db'
+import type { TemplateVersion } from './template-version'
 import { BACKUP_FORMAT_ID, BACKUP_SCHEMA_VERSION } from '../lib/backup'
 
 export { BACKUP_FORMAT_ID, BACKUP_SCHEMA_VERSION }
@@ -19,7 +20,7 @@ export interface BackupPackage {
   templates: Template[]
   drafts: DraftRecord[]
   personalIcons: PersonalIcon[]
-  templateVersions: unknown[]
+  templateVersions: TemplateVersion[]
   settings: BackupSettings
   printHistory?: PrintJobRecord[]
 }
@@ -33,6 +34,7 @@ export interface BackupSummary {
   templatesCount: number
   personalIconsCount: number
   draftsCount: number
+  versionsCount: number
   hasRelayUrl: boolean
   relayUrl?: string
   printHistoryCount: number

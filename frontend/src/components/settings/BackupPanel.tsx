@@ -235,8 +235,8 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
                   <span className="font-mono font-bold text-white">{exportSummary.draftsCount}</span>
                 </div>
                 <div className="flex justify-between bg-[#1a1a1a] px-2 py-1.5 rounded">
-                  <span className="text-gray-400">Versões (G7.3):</span>
-                  <span className="font-mono font-bold text-gray-500">0</span>
+                  <span className="text-gray-400">Versões:</span>
+                  <span className="font-mono font-bold text-white">{exportSummary.versionsCount}</span>
                 </div>
               </div>
             </div>
@@ -359,7 +359,7 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
                       Exportado em: {new Date(restorePreview.exportedAt).toLocaleDateString()}
                     </span>
                   </div>
-                  <div className="grid grid-cols-2 gap-2 text-gray-300">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-gray-300">
                     <div className="flex justify-between bg-[#1a1a1a] px-2 py-1.5 rounded">
                       <span className="text-gray-400">Modelos:</span>
                       <span className="font-mono font-bold text-white">{restorePreview.templatesCount}</span>
@@ -371,6 +371,10 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
                     <div className="flex justify-between bg-[#1a1a1a] px-2 py-1.5 rounded">
                       <span className="text-gray-400">Rascunhos:</span>
                       <span className="font-mono font-bold text-white">{restorePreview.draftsCount}</span>
+                    </div>
+                    <div className="flex justify-between bg-[#1a1a1a] px-2 py-1.5 rounded">
+                      <span className="text-gray-400">Versões:</span>
+                      <span className="font-mono font-bold text-white">{restorePreview.versionsCount}</span>
                     </div>
                     <div className="flex justify-between bg-[#1a1a1a] px-2 py-1.5 rounded">
                       <span className="text-gray-400">Histórico:</span>

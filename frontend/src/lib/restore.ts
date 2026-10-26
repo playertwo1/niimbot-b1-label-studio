@@ -1,6 +1,7 @@
 import type { BackupPackage } from '../types/backup'
 import type { Template } from '../types/project'
 import type { PersonalIcon } from '../types/icon'
+import type { TemplateVersion } from '../types/template-version'
 import type { DraftRecord, PrintJobRecord, RawDbSnapshot } from './db'
 import type {
   PreparedRestoreData,
@@ -159,6 +160,7 @@ export function analyzeRestoreConflicts(
     templatesCount: (pkg.templates || []).length,
     personalIconsCount: (pkg.personalIcons || []).length,
     draftsCount: (pkg.drafts || []).length,
+    versionsCount: (pkg.templateVersions || []).length,
     printHistoryCount: (pkg.printHistory || []).length,
     hasRelayUrl: Boolean(relayUrl),
     relayUrl,
@@ -192,7 +194,7 @@ export function prepareRestorePayload(
       templates: currentSnapshot.templates || [],
       drafts: currentSnapshot.drafts || [],
       personalIcons: currentSnapshot.personalIcons || [],
-      templateVersions: [],
+      templateVersions: currentSnapshot.templateVersions || [],
       settings: {},
       printHistory: currentSnapshot.printHistory || [],
     }
@@ -219,6 +221,7 @@ export function prepareRestorePayload(
       templates: pkg.templates || [],
       drafts: pkg.drafts || [],
       personalIcons: pkg.personalIcons || [],
+      templateVersions: pkg.templateVersions || [],
       printHistory: options.includePrintHistory && Array.isArray(pkg.printHistory) ? pkg.printHistory : undefined,
       settingsToSet,
       recoveryBackup,
@@ -301,6 +304,18 @@ export function prepareRestorePayload(
     }))
   }
 
+  const newVersions: TemplateVersion[] = []
+  for (const vs of pkg.templateVersions || []) {
+    const remappedTemplateId = idRemapping.templates[vs.template_id]
+    if (remappedTemplateId) {
+      newVersions.push({
+        ...vs,
+        id: genRestoreId(),
+        template_id: remappedTemplateId,
+      })
+    }
+  }
+
   const settingsToSet: Array<{ key: string; value: string }> = []
   if (options.includeRelayUrl && pkg.settings?.backendUrl) {
     settingsToSet.push({ key: 'backendUrl', value: pkg.settings.backendUrl })
@@ -329,6 +344,7 @@ export function prepareRestorePayload(
     templates: newTemplates,
     drafts: newDrafts,
     personalIcons: newIcons,
+    templateVersions: newVersions,
     printHistory: newPrintHistory,
     settingsToSet,
     idRemapping,
@@ -344,7 +360,7 @@ export async function executeRestore(
   return new Promise((resolve, reject) => {
     let settled = false
     const tx = db.transaction(
-      ['templates', 'drafts', 'personal_icons', 'settings', 'print_history'],
+      ['templates', 'drafts', 'personal_icons', 'settings', 'print_history', 'template_versions'],
       'readwrite',
     )
 
@@ -372,6 +388,7 @@ export async function executeRestore(
     const tplStore = tx.objectStore('templates')
     const draftStore = tx.objectStore('drafts')
     const iconStore = tx.objectStore('personal_icons')
+    const vsStore = tx.objectStore('template_versions')
     const settingsStore = tx.objectStore('settings')
     const historyStore = tx.objectStore('print_history')
 
@@ -385,6 +402,7 @@ export async function executeRestore(
       tplStore.clear()
       draftStore.clear()
       iconStore.clear()
+      vsStore.clear()
       if (payload.printHistory) {
         historyStore.clear()
       }
@@ -400,6 +418,12 @@ export async function executeRestore(
 
     for (const icon of payload.personalIcons) {
       iconStore.put(icon)
+    }
+
+    if (payload.templateVersions) {
+      for (const vs of payload.templateVersions) {
+        vsStore.put(vs)
+      }
     }
 
     if (payload.printHistory) {

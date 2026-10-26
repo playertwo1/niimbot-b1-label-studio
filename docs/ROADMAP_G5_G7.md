@@ -263,16 +263,18 @@ Implementação integrada e validada parcialmente. `npm test` 72/72 PASS; `npx t
 
 ### G7.3 — Versões de modelos
 
-**Requisito:** E09. **Dependência:** G7.2. **Estado:** PLANEJADO.
+**Requisito:** E09. **Dependência:** G7.2. **Estado:** IMPLEMENTADA; aguarda revisão e aceite humano (`PENDING_HUMAN`).
 
-- [ ] Criar versões imutáveis na gravação explícita, vinculadas ao modelo e contendo o necessário para reconstrução fiel, inclusive imagens e parâmetros.
-- [ ] Registrar uma versão de recuperação antes de substituir/restaurar modelo; gravar versão e modelo na mesma transação quando relacionados.
-- [ ] Exibir lista por data com miniatura e nome; abrir prévia sem modificar o modelo ou seu rascunho atual.
-- [ ] Restaurar uma versão criando uma nova versão atual, preservando as anteriores; permitir cancelar e manter undo/redo coerente após trocar o conteúdo.
-- [ ] Manter rascunhos separados, sem criar versão a cada tecla; garantir que gravação repetida sem alteração não produza versões redundantes.
-- [ ] Começar sem descarte automático de versões; mostrar uso de armazenamento e oferecer exportação/exclusão explícita, preservando a versão atual. Informar falha de espaço sem apagar versões para tentar salvar.
-- [ ] Incluir versões nos backups e na restauração G7.1/G7.2, mantendo compatibilidade com pacotes anteriores sem essa coleção.
-- [ ] Testar duas edições, histórico ordenado, restauração da primeira como nova versão, falha de gravação e concorrência entre abas sem perda silenciosa.
+- [x] (2026-10-26) Criar versões imutáveis na gravação explícita, vinculadas ao modelo e contendo o necessário para reconstrução fiel, inclusive imagens e parâmetros.
+- [x] (2026-10-26) Registrar uma versão de recuperação antes de substituir/restaurar modelo; gravar versão e modelo na mesma transação quando relacionados.
+- [x] (2026-10-26) Exibir lista por data com miniatura e nome; abrir prévia sem modificar o modelo ou seu rascunho atual.
+- [x] (2026-10-26) Restaurar uma versão criando uma nova versão atual, preservando as anteriores; permitir cancelar e manter undo/redo coerente após trocar o conteúdo.
+- [x] (2026-10-26) Manter rascunhos separados, sem criar versão a cada tecla; garantir que gravação repetida sem alteração não produza versões redundantes.
+- [x] (2026-10-26) Começar sem descarte automático de versões; mostrar uso de armazenamento e oferecer exportação/exclusão explícita, preservando a versão atual. Informar falha de espaço sem apagar versões para tentar salvar.
+- [x] (2026-10-26) Incluir versões nos backups e na restauração G7.1/G7.2, mantendo compatibilidade com pacotes anteriores sem essa coleção.
+- [x] (2026-10-26) Testar duas edições, histórico ordenado, restauração da primeira como nova versão, falha de gravação e concorrência entre abas sem perda silenciosa (`tests/template-versions.test.mjs`, 5 casos).
+
+**Evidência de implementação (2026-10-26):** `cd frontend && npm test` — 104/104 PASS (inclui 5 testes dedicados de versões); `npx tsc -p tsconfig.app.json --noEmit` PASS; `npm run build` PASS; `git diff --check` PASS. Evidências detalhadas em `docs/evidencias/g7/G7_3.md`.
 
 **Divisão sugerida:** `lib/template-versions.ts`, `components/projects/TemplateVersions.tsx`, migração em `db.ts` e integração no salvar/restaurar de `App.tsx`.
 

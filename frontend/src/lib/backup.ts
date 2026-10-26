@@ -67,7 +67,7 @@ export function createBackupPackage(
     templates: Array.isArray(raw.templates) ? raw.templates : [],
     drafts: Array.isArray(raw.drafts) ? raw.drafts : [],
     personalIcons: Array.isArray(raw.personalIcons) ? raw.personalIcons : [],
-    templateVersions: [],
+    templateVersions: Array.isArray(raw.templateVersions) ? raw.templateVersions : [],
     settings: settingsObj,
   }
 
@@ -95,6 +95,7 @@ export function calculateBackupSummary(
     templatesCount: (raw.templates ?? []).length,
     personalIconsCount: (raw.personalIcons ?? []).length,
     draftsCount: (raw.drafts ?? []).length,
+    versionsCount: (raw.templateVersions ?? []).length,
     hasRelayUrl: Boolean(relayUrl),
     relayUrl,
     printHistoryCount: (raw.printHistory ?? []).length,

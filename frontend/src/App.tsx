@@ -44,6 +44,7 @@ import { PrintDialog } from './components/printer/PrintDialog'
 import { PrintHistory } from './components/history/PrintHistory'
 import { WsStatusDot, SettingsPanel } from './components/settings/SettingsPanel'
 import { BackupPanel } from './components/settings/BackupPanel'
+import { TemplateVersionsModal } from './components/projects/TemplateVersionsModal'
 
 function prepareBitmapForPrintHistory(
   bitmap: Uint8Array,
@@ -140,6 +141,7 @@ export function App() {
   const [backendUrl, setBackendUrl] = useState('')
   const [showSettings, setShowSettings] = useState(false)
   const [showBackup, setShowBackup] = useState(false)
+  const [showVersionsModal, setShowVersionsModal] = useState(false)
 
   const [toast, setToast] = useState<string | null>(null)
   const [isDirty, setIsDirty] = useState(false)
@@ -680,8 +682,15 @@ export function App() {
       corner_style: selectedTemplate.corner_style,
       mode: selectedTemplate.mode,
     }
-    await db.updateTemplate(selectedTemplateId, patch)
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Failed to save'))
+    const saved = await db.updateTemplate(selectedTemplateId, patch)
+      .catch((e: unknown) => {
+        setError(e instanceof Error ? e.message : 'Failed to save')
+        return null
+      })
+    if (saved) {
+      await db.createTemplateVersion(saved, 'save')
+        .catch(() => { /* non-fatal version snapshot failure */ })
+    }
     await db.deleteDraft(selectedTemplateId)
       .catch(() => { /* non-fatal */ })
     setIsDirty(false)
@@ -1155,6 +1164,14 @@ export function App() {
             >
               Save file
             </button>
+            <button
+              type="button"
+              onClick={() => setShowVersionsModal(true)}
+              title="Histórico de versões deste modelo"
+              className="text-xs px-3 py-1.5 bg-[#333] hover:bg-[#444] text-gray-300 rounded border border-white/10 transition-colors"
+            >
+              Versões
+            </button>
             {isDirty && (
               <button
                 onClick={handleRevertTemplate}
@@ -1504,6 +1521,19 @@ export function App() {
         <BackupPanel
           onClose={() => setShowBackup(false)}
           onRestoreSuccess={handleRestoreSuccess}
+        />
+      )}
+
+      {showVersionsModal && selectedTemplate && (
+        <TemplateVersionsModal
+          template={selectedTemplate}
+          onClose={() => setShowVersionsModal(false)}
+          onRestore={(restored) => {
+            setTemplates((prev) => prev.map((t) => (t.id === restored.id ? restored : t)))
+            setIsDirty(false)
+            setBitmap(null)
+            showToast(`Versão restaurada para "${restored.name}".`)
+          }}
         />
       )}
     </div>
