@@ -1,3 +1,4 @@
+import type { MaterialConfig } from '../../types/material'
 import { LABEL_PROFILES } from '../../types/label'
 import type { LabelDisplayOrientation, LabelProfile } from '../../types/label'
 import { ptBR } from '../../i18n/pt-BR'
@@ -7,8 +8,11 @@ interface LabelSettingsProps {
   displayOrientation: LabelDisplayOrientation
   density: number
   cornerStyle: 'rect' | 'rounded'
+  materialConfigId?: string | null
+  materials?: MaterialConfig[]
   onProfileChange: (presetId: string) => void
-  onChange: (patch: Partial<Pick<{ display_orientation: LabelDisplayOrientation; density: number; corner_style: 'rect' | 'rounded' }, 'display_orientation' | 'density' | 'corner_style'>>) => void
+  onChange: (patch: Partial<Pick<{ display_orientation: LabelDisplayOrientation; density: number; corner_style: 'rect' | 'rounded'; material_config_id?: string | null }, 'display_orientation' | 'density' | 'corner_style' | 'material_config_id'>>) => void
+  onOpenMaterialModal?: () => void
 }
 
 const TYPE_LABELS: Record<string, string> = {
@@ -22,10 +26,14 @@ export function LabelSettings({
   displayOrientation,
   density,
   cornerStyle,
+  materialConfigId,
+  materials = [],
   onProfileChange,
   onChange,
+  onOpenMaterialModal,
 }: LabelSettingsProps) {
   const groups = ['simple', 'double', 'cable'] as const
+  const activeMaterial = materials.find((m) => m.id === materialConfigId)
 
   return (
     <div className="flex flex-col gap-3 p-4">
@@ -119,6 +127,52 @@ export function LabelSettings({
           className="w-full"
         />
       </label>
+
+      {/* Configuração por Material (E15 - G10.1) */}
+      <div className="flex flex-col gap-1 border-t border-white/10 pt-3">
+        <div className="flex items-center justify-between">
+          <span className="text-xs text-gray-400">Material / Calibração</span>
+          {onOpenMaterialModal && (
+            <button
+              type="button"
+              onClick={onOpenMaterialModal}
+              className="text-[11px] text-blue-400 hover:text-blue-300 underline"
+            >
+              Gerenciar...
+            </button>
+          )}
+        </div>
+        <select
+          name="material-config"
+          className="bg-[#1a1a1a] border border-white/20 rounded px-2 py-1.5 text-xs text-white focus:outline-none focus:border-accent"
+          value={materialConfigId ?? ''}
+          onChange={(e) => {
+            const val = e.target.value || null
+            onChange({ material_config_id: val })
+          }}
+        >
+          <option value="">Padrão (Sem calibração específica)</option>
+          {materials.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.name} ({m.test_status === 'tested_ok' ? 'Aprovado' : m.test_status === 'tested_failed' ? 'Falhou' : 'Não testado'})
+            </option>
+          ))}
+        </select>
+        {activeMaterial && (
+          <div className="text-[10px] text-gray-400 mt-1 flex flex-col gap-0.5 bg-black/20 p-2 rounded border border-white/5">
+            <div className="flex justify-between">
+              <span>Status:</span>
+              <span className={activeMaterial.test_status === 'tested_ok' ? 'text-emerald-400' : 'text-gray-400'}>
+                {activeMaterial.test_status === 'tested_ok' ? '✓ Aprovado em teste físico' : activeMaterial.test_status === 'tested_failed' ? '✕ Falhou em teste' : '⚪ Não testado neste aparelho'}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span>Deslocamento:</span>
+              <span>X: {activeMaterial.offset_x_dots > 0 ? `+${activeMaterial.offset_x_dots}` : activeMaterial.offset_x_dots} pt | Y: {activeMaterial.offset_y_dots > 0 ? `+${activeMaterial.offset_y_dots}` : activeMaterial.offset_y_dots} pt</span>
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   )
 }

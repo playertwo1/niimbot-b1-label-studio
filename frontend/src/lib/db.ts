@@ -2,6 +2,8 @@ import type { Template } from '../types/project'
 import type { PersonalIcon } from '../types/icon'
 import type { PreparedRestoreData } from '../types/restore'
 import type { TemplateVersion } from '../types/template-version'
+import type { MaterialConfig } from '../types/material'
+import { DEFAULT_MATERIAL_CONFIGS } from '../types/material'
 import {
   createVersionSnapshot,
   isSameVersionContent,
@@ -10,7 +12,7 @@ import {
 import { executeRestore } from './restore'
 
 const DB_NAME = 'niimbot-designer'
-const DB_VERSION = 8
+const DB_VERSION = 9
 
 export interface PrintJobRecord {
   id: string
@@ -112,6 +114,12 @@ function openDb(): Promise<IDBDatabase> {
           const vs = db.createObjectStore('template_versions', { keyPath: 'id' })
           vs.createIndex('template_id', 'template_id', { unique: false })
           vs.createIndex('created_at', 'created_at', { unique: false })
+        }
+        // v8 → v9: add material configs store with indices for profile_id and updated_at
+        if (!db.objectStoreNames.contains('material_configs')) {
+          const ms = db.createObjectStore('material_configs', { keyPath: 'id' })
+          ms.createIndex('profile_id', 'profile_id', { unique: false })
+          ms.createIndex('updated_at', 'updated_at', { unique: false })
         }
 
         const tx = (e.target as IDBOpenDBRequest).transaction
@@ -427,21 +435,24 @@ export interface RawDbSnapshot {
   templateVersions: TemplateVersion[]
   settings: Array<{ key: string; value: string }>
   printHistory: PrintJobRecord[]
+  materialConfigs: MaterialConfig[]
 }
 
 export async function getBackupSnapshot(): Promise<RawDbSnapshot> {
   const db = await openDb()
   return new Promise((resolve, reject) => {
-    const transaction = db.transaction(
-      ['templates', 'drafts', 'personal_icons', 'settings', 'print_history', 'template_versions'],
-      'readonly',
-    )
+    const stores = ['templates', 'drafts', 'personal_icons', 'settings', 'print_history', 'template_versions']
+    const hasMaterials = db.objectStoreNames.contains('material_configs')
+    if (hasMaterials) stores.push('material_configs')
+
+    const transaction = db.transaction(stores, 'readonly')
     const templatesReq = transaction.objectStore('templates').getAll() as IDBRequest<Template[]>
     const draftsReq = transaction.objectStore('drafts').getAll() as IDBRequest<DraftRecord[]>
     const iconsReq = transaction.objectStore('personal_icons').getAll() as IDBRequest<PersonalIcon[]>
     const versionsReq = transaction.objectStore('template_versions').getAll() as IDBRequest<TemplateVersion[]>
     const settingsReq = transaction.objectStore('settings').getAll() as IDBRequest<Array<{ key: string; value: string }>>
     const historyReq = transaction.objectStore('print_history').getAll() as IDBRequest<PrintJobRecord[]>
+    const materialsReq = hasMaterials ? (transaction.objectStore('material_configs').getAll() as IDBRequest<MaterialConfig[]>) : null
 
     transaction.oncomplete = () => {
       resolve({
@@ -451,6 +462,7 @@ export async function getBackupSnapshot(): Promise<RawDbSnapshot> {
         templateVersions: versionsReq.result ?? [],
         settings: settingsReq.result ?? [],
         printHistory: historyReq.result ?? [],
+        materialConfigs: materialsReq?.result ?? [],
       })
     }
     transaction.onerror = () => reject(transaction.error ?? new Error('Falha ao ler dados do banco para o backup.'))
@@ -584,4 +596,40 @@ export async function restoreTemplateVersion(
 
 export async function executeDatabaseRestore(payload: PreparedRestoreData): Promise<{ templatesRestored: number; iconsRestored: number }> {
   return executeRestore(payload, openDb)
+}
+
+// Material Configurations (E15 - G10.1)
+export async function listMaterialConfigs(): Promise<MaterialConfig[]> {
+  const db = await openDb()
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction('material_configs', 'readwrite')
+    const store = transaction.objectStore('material_configs')
+    const req = store.getAll() as IDBRequest<MaterialConfig[]>
+    req.onsuccess = () => {
+      let items = req.result ?? []
+      if (items.length === 0) {
+        for (const def of DEFAULT_MATERIAL_CONFIGS) {
+          store.put(def)
+        }
+        items = [...DEFAULT_MATERIAL_CONFIGS]
+      }
+      resolve(items)
+    }
+    req.onerror = () => reject(req.error)
+  })
+}
+
+export async function getMaterialConfig(id: string): Promise<MaterialConfig | null> {
+  const item = await tx<MaterialConfig | undefined>('material_configs', 'readonly', (store) =>
+    store.get(id) as IDBRequest<MaterialConfig | undefined>
+  )
+  return item ?? null
+}
+
+export async function saveMaterialConfig(config: MaterialConfig): Promise<void> {
+  await tx<IDBValidKey>('material_configs', 'readwrite', (store) => store.put(config))
+}
+
+export async function deleteMaterialConfig(id: string): Promise<void> {
+  await tx<undefined>('material_configs', 'readwrite', (store) => store.delete(id) as IDBRequest<undefined>)
 }

@@ -10,6 +10,7 @@ export interface TemplateVersion {
   display_orientation: 'landscape' | 'portrait'
   density: number
   corner_style: 'rect' | 'rounded'
+  material_config_id?: string | null
   canvas_json?: string | null
   html_content?: string | null
   variables?: Variable[]
@@ -29,6 +30,7 @@ export function isSameVersionContent(
   if (a.display_orientation !== b.display_orientation) return false
   if (a.density !== b.density) return false
   if (a.corner_style !== b.corner_style) return false
+  if ((a.material_config_id ?? null) !== (b.material_config_id ?? null)) return false
   if ((a.canvas_json ?? '[]') !== (b.canvas_json ?? '[]')) return false
 
   const htmlA = a.html ?? (a as unknown as { html_content?: string | null }).html_content ?? ''
@@ -48,7 +50,7 @@ export function createVersionSnapshot(
   template: Template,
   versionNumber: number,
   reason: 'save' | 'restore' | 'manual' = 'save',
-  id: string = crypto.randomUUID().replace(/-/g, '').slice(0, 12),
+  id: string = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID().replace(/-/g, '').slice(0, 12) : Math.random().toString(36).slice(2, 14),
 ): TemplateVersion {
   return {
     id,
@@ -60,6 +62,7 @@ export function createVersionSnapshot(
     display_orientation: template.display_orientation,
     density: template.density,
     corner_style: template.corner_style,
+    material_config_id: template.material_config_id ?? null,
     canvas_json: template.canvas_json,
     html_content: template.html,
     variables: template.variables ? JSON.parse(JSON.stringify(template.variables)) : [],
@@ -83,6 +86,7 @@ export function reconstructTemplateFromVersion(
     display_orientation: version.display_orientation,
     density: version.density,
     corner_style: version.corner_style,
+    material_config_id: version.material_config_id ?? null,
     canvas_json: version.canvas_json ?? '[]',
     html: version.html_content ?? null,
     variables: version.variables ? JSON.parse(JSON.stringify(version.variables)) : [],

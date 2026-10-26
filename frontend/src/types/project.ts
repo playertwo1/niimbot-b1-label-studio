@@ -23,6 +23,7 @@ export interface Template {
   category?: string
   /** Persistent gallery favorite state; defaults to false for existing records. */
   favorite?: boolean
+  material_config_id?: string | null
   created_at: string
   updated_at: string
 }

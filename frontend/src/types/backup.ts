@@ -1,5 +1,6 @@
 import type { Template } from './project'
 import type { PersonalIcon } from './icon'
+import type { MaterialConfig } from './material'
 import type { DraftRecord, PrintJobRecord } from '../lib/db'
 import type { TemplateVersion } from './template-version'
 import { BACKUP_FORMAT_ID, BACKUP_SCHEMA_VERSION } from '../lib/backup'
@@ -23,6 +24,8 @@ export interface BackupPackage {
   templateVersions: TemplateVersion[]
   settings: BackupSettings
   printHistory?: PrintJobRecord[]
+  /** Configurações de materiais vinculadas aos perfis (E15, G10.3) */
+  materialConfigs?: MaterialConfig[]
 }
 
 export interface BackupExportOptions {
@@ -35,6 +38,7 @@ export interface BackupSummary {
   personalIconsCount: number
   draftsCount: number
   versionsCount: number
+  materialConfigsCount: number
   hasRelayUrl: boolean
   relayUrl?: string
   printHistoryCount: number

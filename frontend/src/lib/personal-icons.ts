@@ -1,4 +1,5 @@
 export const MAX_PERSONAL_ICON_FILE_BYTES = 10 * 1024 * 1024
+export const MAX_PERSONAL_ICON_SVG_BYTES = 2 * 1024 * 1024
 
 const PNG_SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10]
 
@@ -40,6 +41,15 @@ export function validatePersonalIconPng(size: number, signature: Uint8Array): vo
   if (signature.length < PNG_SIGNATURE.length ||
     !PNG_SIGNATURE.every((byte, index) => signature[index] === byte)) {
     throw new Error('O arquivo selecionado não tem uma assinatura PNG válida.')
+  }
+}
+
+export function validatePersonalIconSvg(size: number, text: string): void {
+  if (!Number.isSafeInteger(size) || size <= 0 || size > MAX_PERSONAL_ICON_SVG_BYTES) {
+    throw new Error('O arquivo SVG deve ter entre 1 byte e 2 MB.')
+  }
+  if (!text.toLowerCase().includes('<svg')) {
+    throw new Error('O arquivo selecionado não contém uma tag <svg> válida.')
   }
 }
 

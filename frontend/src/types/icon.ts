@@ -13,6 +13,10 @@ export interface PersonalIcon {
   categories: string[]
   favorite: boolean
   originalPng: string
+  /** Código fonte SVG original sanitizado, preservado como dado inerte (E17 - G10.2). */
+  originalSvg?: string
+  /** Formato de origem do ícone. */
+  sourceFormat?: 'png' | 'svg'
   width: number
   height: number
   source: 'local' | 'chatgpt-manual'

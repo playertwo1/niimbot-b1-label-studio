@@ -1,6 +1,7 @@
 import type { BackupPackage } from './backup'
 import type { Template } from './project'
 import type { PersonalIcon } from './icon'
+import type { MaterialConfig } from './material'
 import type { TemplateVersion } from './template-version'
 import type { DraftRecord, PrintJobRecord } from '../lib/db'
 
@@ -23,6 +24,7 @@ export interface RestorePreview {
   personalIconsCount: number
   draftsCount: number
   versionsCount: number
+  materialConfigsCount?: number
   printHistoryCount: number
   hasRelayUrl: boolean
   relayUrl?: string
@@ -42,6 +44,7 @@ export interface PreparedRestoreData {
   drafts: DraftRecord[]
   personalIcons: PersonalIcon[]
   templateVersions?: TemplateVersion[]
+  materialConfigs?: MaterialConfig[]
   printHistory?: PrintJobRecord[]
   settingsToSet: Array<{ key: string; value: string }>
   recoveryBackup?: BackupPackage

@@ -7,6 +7,16 @@ import type {
 } from '../types/backup'
 import type { Template } from '../types/project'
 import type { PersonalIcon } from '../types/icon'
+import type { MaterialConfig } from '../types/material'
+
+function isValidBackupSvg(svg: string): boolean {
+  if (typeof svg !== 'string' || !svg.toLowerCase().includes('<svg')) return false
+  if (/\b(script|animate|foreignobject|iframe|embed|object)\b/i.test(svg)) return false
+  if (/\bon[a-z]+\s*=/i.test(svg)) return false
+  const clean = svg.replace(/xmlns[^=]*=["']https?:\/\/www\.w3\.org\/[^"']+["']/gi, '')
+  if (/https?:\/\/|javascript:|\/\//i.test(clean)) return false
+  return true
+}
 
 export const BACKUP_FORMAT_ID = 'niimbot-b1-backup' as const
 export const BACKUP_SCHEMA_VERSION = 1 as const
@@ -68,6 +78,7 @@ export function createBackupPackage(
     drafts: Array.isArray(raw.drafts) ? raw.drafts : [],
     personalIcons: Array.isArray(raw.personalIcons) ? raw.personalIcons : [],
     templateVersions: Array.isArray(raw.templateVersions) ? raw.templateVersions : [],
+    materialConfigs: Array.isArray(raw.materialConfigs) ? raw.materialConfigs : [],
     settings: settingsObj,
   }
 
@@ -96,6 +107,7 @@ export function calculateBackupSummary(
     personalIconsCount: (raw.personalIcons ?? []).length,
     draftsCount: (raw.drafts ?? []).length,
     versionsCount: (raw.templateVersions ?? []).length,
+    materialConfigsCount: (raw.materialConfigs ?? []).length,
     hasRelayUrl: Boolean(relayUrl),
     relayUrl,
     printHistoryCount: (raw.printHistory ?? []).length,
@@ -168,6 +180,11 @@ export function validateBackupPackage(
     if (typeof icon.originalPng !== 'string' || !icon.originalPng.startsWith('data:image/png;base64,')) {
       return { valid: false, error: `Ícone "${icon.name}" não possui imagem PNG válida em base64.` }
     }
+    if (icon.originalSvg !== undefined) {
+      if (typeof icon.originalSvg !== 'string' || !isValidBackupSvg(icon.originalSvg)) {
+        return { valid: false, error: `Ícone "${icon.name}" possui dados SVG inválidos ou não suportados.` }
+      }
+    }
   }
 
   if (!Array.isArray(record.drafts)) {
@@ -176,6 +193,18 @@ export function validateBackupPackage(
 
   if (!Array.isArray(record.templateVersions)) {
     return { valid: false, error: 'A coleção de versões ("templateVersions") deve ser uma lista.' }
+  }
+
+  if (record.materialConfigs !== undefined) {
+    if (!Array.isArray(record.materialConfigs)) {
+      return { valid: false, error: 'A coleção de configurações de material ("materialConfigs") deve ser uma lista quando presente.' }
+    }
+    for (let i = 0; i < record.materialConfigs.length; i++) {
+      const mat = record.materialConfigs[i] as Partial<MaterialConfig>
+      if (!mat || typeof mat !== 'object' || typeof mat.name !== 'string' || !mat.name.trim()) {
+        return { valid: false, error: `Configuração de material no índice ${i} é inválida.` }
+      }
+    }
   }
 
   if (record.printHistory !== undefined && !Array.isArray(record.printHistory)) {

@@ -6,7 +6,9 @@ import {
   normalizePersonalIconCategories,
   normalizePersonalIconName,
   validatePersonalIconPng,
+  validatePersonalIconSvg,
 } from '../../lib/personal-icons'
+import { sanitizeSvgIcon, rasterizeSvgToPng } from '../../lib/svg-icon'
 import type { PersonalIcon } from '../../types/icon'
 import type { IconGenerationMetadata } from '../../lib/icon-prompt'
 
@@ -94,7 +96,7 @@ export function MyIconsPanel({ generationForNextImport, onGenerationConsumed, on
     setStatus('')
     if (!file) return
     setSelectedFile(file)
-    if (!name.trim()) setName(file.name.replace(/\.png$/i, ''))
+    if (!name.trim()) setName(file.name.replace(/\.(png|svg)$/i, ''))
   }
 
   const handleSave = async () => {
@@ -103,19 +105,39 @@ export function MyIconsPanel({ generationForNextImport, onGenerationConsumed, on
     setError('')
     setStatus('')
     try {
-      const signature = new Uint8Array(await selectedFile.slice(0, 8).arrayBuffer())
-      validatePersonalIconPng(selectedFile.size, signature)
+      const isSvg = selectedFile.name.toLowerCase().endsWith('.svg') || selectedFile.type === 'image/svg+xml'
+      let originalPng: string
+      let originalSvg: string | undefined = undefined
+      let dimensions: { width: number; height: number }
+
+      if (isSvg) {
+        const svgText = await selectedFile.text()
+        validatePersonalIconSvg(selectedFile.size, svgText)
+        const sanitizeResult = sanitizeSvgIcon(svgText)
+        if (!sanitizeResult.valid) {
+          throw new Error(sanitizeResult.error ?? 'Arquivo SVG incompatível ou inválido.')
+        }
+        originalSvg = sanitizeResult.sanitizedSvg
+        const raster = await rasterizeSvgToPng(sanitizeResult.sanitizedSvg)
+        originalPng = raster.pngDataUrl
+        dimensions = { width: raster.width, height: raster.height }
+      } else {
+        const signature = new Uint8Array(await selectedFile.slice(0, 8).arrayBuffer())
+        validatePersonalIconPng(selectedFile.size, signature)
+        originalPng = await fileToDataUrl(selectedFile)
+        dimensions = await readImageDimensions(originalPng)
+      }
+
       const normalizedName = normalizePersonalIconName(name)
       const normalizedCategories = normalizePersonalIconCategories(categories)
       assertUniquePersonalIconName(normalizedName, icons)
-      const originalPng = await fileToDataUrl(selectedFile)
-      const dimensions = await readImageDimensions(originalPng)
       const generation = generationForNextImport ?? undefined
       const created = await createPersonalIcon({
         name: normalizedName,
         categories: normalizedCategories,
         favorite: false,
         originalPng,
+        ...(originalSvg ? { originalSvg, sourceFormat: 'svg' } : { sourceFormat: 'png' }),
         ...dimensions,
         source: generation ? 'chatgpt-manual' : 'local',
         ...(generation ? { generation } : {}),
@@ -190,11 +212,11 @@ export function MyIconsPanel({ generationForNextImport, onGenerationConsumed, on
 
       <section className="grid gap-2 rounded border border-white/10 bg-[#222] p-3 md:grid-cols-[minmax(12rem,1fr)_minmax(10rem,1fr)_auto_auto] md:items-end" aria-label="Adicionar ícone pessoal">
         <label className="text-gray-300">
-          Arquivo PNG (até {Math.round(MAX_PERSONAL_ICON_FILE_BYTES / (1024 * 1024))} MB)
+          Arquivo PNG ou SVG (até {Math.round(MAX_PERSONAL_ICON_FILE_BYTES / (1024 * 1024))} MB)
           <input
             ref={fileInputRef}
             type="file"
-            accept=".png,image/png"
+            accept=".png,image/png,.svg,image/svg+xml"
             onChange={(event) => handleFile(event.target.files?.[0])}
             className="mt-1 block w-full text-[11px] text-gray-300 file:mr-2 file:rounded file:border-0 file:bg-[#444] file:px-2 file:py-1 file:text-gray-100"
           />

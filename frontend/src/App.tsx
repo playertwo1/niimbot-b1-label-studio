@@ -36,6 +36,8 @@ import type { AlignDocDirection } from './components/designer/DocAlignPanel'
 import { PropertiesPanel } from './components/designer/PropertiesPanel'
 import { LayerPanel } from './components/designer/LayerPanel'
 import { LabelSettings } from './components/designer/LabelSettings'
+import { MaterialSettingsModal } from './components/settings/MaterialSettingsModal'
+import type { MaterialConfig } from './types/material'
 import { VariableList } from './components/designer/VariableList'
 import { BitmapPreview } from './components/designer/BitmapPreview'
 import { ptBR } from './i18n/pt-BR'
@@ -128,6 +130,10 @@ export function App() {
   const [canvasSelectedIds, setCanvasSelectedIds] = useState<string[]>([])
   const [varPaneOpen, setVarPaneOpen] = useState(true)
 
+  useEffect(() => {
+    void db.listMaterialConfigs().then(setMaterialConfigs).catch(() => {})
+  }, [])
+
   // Printer state
   const [printerStatus, setPrinterStatus] = useState<PrinterStatus>({
     connected: false,
@@ -141,6 +147,8 @@ export function App() {
   const routeInitDoneRef = useRef(false)
   const [showHistory, setShowHistory] = useState(false)
   const [showLabelSettings, setShowLabelSettings] = useState(false)
+  const [showMaterialModal, setShowMaterialModal] = useState(false)
+  const [materialConfigs, setMaterialConfigs] = useState<MaterialConfig[]>([])
   const [showIconModal, setShowIconModal] = useState(false)
   const [showLabelComposeModal, setShowLabelComposeModal] = useState(false)
   const [showQuickLabelModal, setShowQuickLabelModal] = useState(false)
@@ -712,6 +720,11 @@ export function App() {
   }
 
   const selectedTemplate = templates.find((t) => t.id === selectedTemplateId) ?? null
+
+  const activeMaterialConfig = useMemo(() => {
+    if (!selectedTemplate?.material_config_id) return null
+    return materialConfigs.find((m) => m.id === selectedTemplate.material_config_id) ?? null
+  }, [materialConfigs, selectedTemplate?.material_config_id])
   const labelProfile: LabelProfile | null = selectedTemplate ? getProfileById(selectedTemplate.label_profile) : null
   const dims = labelProfile && selectedTemplate
     ? getCanvasDims(labelProfile, selectedTemplate.display_orientation)
@@ -756,7 +769,7 @@ export function App() {
   }, [selectedTemplateId])
 
   const handleProjectSettingsChange = useCallback(async (
-    patch: Partial<Pick<Template, 'display_orientation' | 'density' | 'corner_style'>>
+    patch: Partial<Pick<Template, 'display_orientation' | 'density' | 'corner_style' | 'material_config_id'>>
   ) => {
     if (!selectedTemplateId) return
     setTemplates((prev) =>
@@ -1358,12 +1371,21 @@ export function App() {
           onDisconnect={handleDisconnect}
         />
         {selectedTemplate && (
-          <button
-            onClick={() => setShowLabelSettings(true)}
-            className="text-xs px-3 py-1.5 bg-[#333] hover:bg-[#444] rounded transition-colors border border-white/10"
-          >
-            {ptBR.header.labelSettings}
-          </button>
+          <>
+            <button
+              onClick={() => setShowLabelSettings(true)}
+              className="text-xs px-3 py-1.5 bg-[#333] hover:bg-[#444] rounded transition-colors border border-white/10"
+            >
+              {ptBR.header.labelSettings}
+            </button>
+            <button
+              onClick={() => setShowMaterialModal(true)}
+              className="text-xs px-3 py-1.5 bg-[#333] hover:bg-[#444] rounded transition-colors border border-white/10"
+              title="Configurações de Materiais e Calibração (E15)"
+            >
+              Materiais
+            </button>
+          </>
         )}
         <button
           onClick={() => setShowHistory(true)}
@@ -1664,6 +1686,7 @@ export function App() {
           bitmapHeight={remotePrintReview?.kind === 'bitmap' ? remotePrintReview.height : (bitmapDims.h || dims.h)}
           printerStatus={printerStatus}
           labelProfile={labelProfile!}
+          activeMaterial={activeMaterialConfig}
           printRows={remotePrintReview?.kind === 'variables'
             ? remotePrintReview.rows
             : isPreview || isPrint ? [] : printRows}
@@ -1746,6 +1769,21 @@ export function App() {
         />
       )}
 
+      {showMaterialModal && (
+        <MaterialSettingsModal
+          currentProfileId={labelProfile?.id ?? 'simple-50x30'}
+          selectedMaterialId={selectedTemplate?.material_config_id}
+          onSelectMaterial={(mat) => {
+            void handleProjectSettingsChange({ material_config_id: mat.id, density: mat.density })
+            void db.listMaterialConfigs().then(setMaterialConfigs).catch(() => {})
+          }}
+          onClose={() => {
+            setShowMaterialModal(false)
+            void db.listMaterialConfigs().then(setMaterialConfigs).catch(() => {})
+          }}
+        />
+      )}
+
       {showLabelSettings && (
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50" onClick={() => setShowLabelSettings(false)}>
           <div className="bg-[#2a2a2a] border border-white/10 rounded-lg w-80 shadow-2xl" onClick={(e) => e.stopPropagation()}>
@@ -1758,8 +1796,11 @@ export function App() {
               displayOrientation={selectedTemplate!.display_orientation}
               density={selectedTemplate!.density}
               cornerStyle={selectedTemplate!.corner_style}
+              materialConfigId={selectedTemplate!.material_config_id}
+              materials={materialConfigs.filter((m) => m.profile_id === labelProfile?.id)}
               onProfileChange={handleProfileChange}
               onChange={handleProjectSettingsChange}
+              onOpenMaterialModal={() => setShowMaterialModal(true)}
             />
           </div>
         </div>

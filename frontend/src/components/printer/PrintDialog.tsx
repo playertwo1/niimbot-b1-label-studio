@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import type { Template } from '../../types/project'
 import type { PrinterStatus, PrintOptions } from '../../lib/printer-client'
 import type { LabelProfile } from '../../types/label'
+import type { MaterialConfig } from '../../types/material'
 import { getEffectivePrintDirection } from '../../types/label'
 import { bitmapToImageData, prepareBitmapForB1 } from '../../lib/label-renderer'
 import { getPrintPreflightWarnings } from '../../lib/print-preflight'
@@ -13,6 +14,7 @@ interface PrintDialogProps {
   bitmapHeight: number
   printerStatus: PrinterStatus
   labelProfile: LabelProfile
+  activeMaterial?: MaterialConfig | null
   printRows?: Record<string, string>[]
   initialVariableValues?: Record<string, string>
   onPrint: (
@@ -52,6 +54,7 @@ export function PrintDialog({
   bitmapHeight,
   printerStatus,
   labelProfile,
+  activeMaterial,
   printRows,
   initialVariableValues,
   onPrint,
@@ -668,6 +671,26 @@ export function PrintDialog({
 
           {/* Print options */}
           <div className="flex flex-col gap-3">
+            {activeMaterial && (
+              <div className="flex flex-col gap-1 p-2 bg-[#1a1a1a] border border-white/10 rounded text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-gray-400">Material configurado:</span>
+                  <span className={`text-[10px] px-1.5 py-0.5 rounded border ${
+                    activeMaterial.test_status === 'tested_ok'
+                      ? 'text-emerald-300 border-emerald-500/40 bg-emerald-950/40'
+                      : activeMaterial.test_status === 'tested_failed'
+                      ? 'text-red-300 border-red-500/40 bg-red-950/40'
+                      : 'text-gray-400 border-gray-600/40 bg-gray-800/40'
+                  }`}>
+                    {activeMaterial.test_status === 'tested_ok' ? '✓ Aprovado em teste' : activeMaterial.test_status === 'tested_failed' ? '✕ Falhou em teste' : 'Não testado'}
+                  </span>
+                </div>
+                <div className="text-white font-medium">{activeMaterial.name}</div>
+                <div className="text-[11px] text-gray-400">
+                  Deslocamento X: {activeMaterial.offset_x_dots > 0 ? `+${activeMaterial.offset_x_dots}` : activeMaterial.offset_x_dots} pt | Y: {activeMaterial.offset_y_dots > 0 ? `+${activeMaterial.offset_y_dots}` : activeMaterial.offset_y_dots} pt
+                </div>
+              </div>
+            )}
             <span className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Opções</span>
             <div className="flex items-center gap-3">
               <label className="text-xs text-gray-300 w-24 shrink-0">Densidade ({density})</label>

@@ -11,15 +11,22 @@ export interface ImageDitherRegion {
 
 export const B1_MAX_PRINT_WIDTH = 384
 
+export interface B1PrepareOptions {
+  offsetTransverseDots?: number
+  offsetFeedDots?: number
+}
+
 /**
  * Crop the non-feed axis to the B1's 384-dot printhead without scaling.
- * `top` encodes canvas width across the head; `left` encodes canvas height.
+ * 	op encodes canvas width across the head; left encodes canvas height.
+ * Supports calibrated material offsets (E15 - G10.1).
  */
 export function prepareBitmapForB1(
   bitmap: Uint8Array,
   width: number,
   height: number,
-  printDirection: 'top' | 'left'
+  printDirection: 'top' | 'left',
+  options?: B1PrepareOptions
 ): { bitmap: Uint8Array; width: number; height: number } {
   if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) {
     throw new RangeError('Bitmap dimensions must be positive integers')
@@ -28,18 +35,26 @@ export function prepareBitmapForB1(
     throw new RangeError('Bitmap data length must match its dimensions')
   }
 
+  const offsetTransverse = options?.offsetTransverseDots ?? 0
+  const offsetFeed = options?.offsetFeedDots ?? 0
+
   const transverseSize = printDirection === 'top' ? width : height
-  const cropStart = Math.max(0, Math.floor((transverseSize - B1_MAX_PRINT_WIDTH) / 2))
+  const baseCropStart = Math.max(0, Math.floor((transverseSize - B1_MAX_PRINT_WIDTH) / 2))
+  const cropStart = baseCropStart + offsetTransverse
   const cropSize = Math.min(transverseSize, B1_MAX_PRINT_WIDTH)
   const outputWidth = printDirection === 'top' ? cropSize : width
   const outputHeight = printDirection === 'left' ? cropSize : height
   const output = new Uint8Array(outputWidth * outputHeight)
 
   for (let y = 0; y < outputHeight; y++) {
-    const sourceY = y + (printDirection === 'left' ? cropStart : 0)
+    const rawSourceY = y + (printDirection === 'left' ? cropStart : offsetFeed)
     for (let x = 0; x < outputWidth; x++) {
-      const sourceX = x + (printDirection === 'top' ? cropStart : 0)
-      output[y * outputWidth + x] = bitmap[sourceY * width + sourceX] < 128 ? 0 : 255
+      const rawSourceX = x + (printDirection === 'top' ? cropStart : offsetFeed)
+      if (rawSourceX < 0 || rawSourceX >= width || rawSourceY < 0 || rawSourceY >= height) {
+        output[y * outputWidth + x] = 255
+      } else {
+        output[y * outputWidth + x] = bitmap[rawSourceY * width + rawSourceX] < 128 ? 0 : 255
+      }
     }
   }
 
