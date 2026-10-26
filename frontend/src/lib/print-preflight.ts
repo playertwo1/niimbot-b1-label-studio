@@ -186,7 +186,7 @@ export function getPrintPreflightWarnings(options: PrintPreflightOptions): strin
   if (
     bitmapIsValid
     && nodes.some((node) => {
-      if (node.type !== 'image' || (node.compositionIcon !== true && !isRecord(node.iconGeneration))) return false
+      if (node.type !== 'image' || (node.compositionIcon !== true && !isRecord(node.iconGeneration) && !isRecord(node.b1Preparation))) return false
       const bounds = getImageBounds(node, options.bitmapWidth, options.bitmapHeight)
       return bounds !== null && hasLikelyOneDotStroke(bitmap, options.bitmapWidth, bounds)
     })

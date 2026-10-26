@@ -19,6 +19,10 @@ export interface Template {
   density: number
   print_rows: Record<string, string>[]
   variable_text: string | null
+  /** User-assigned gallery category; omitted only by older/imported records. */
+  category?: string
+  /** Persistent gallery favorite state; defaults to false for existing records. */
+  favorite?: boolean
   created_at: string
   updated_at: string
 }

@@ -4,14 +4,21 @@ import { getProfileById } from '../../types/label'
 import { htmlTo1BitBitmap } from '../../lib/html-renderer'
 
 interface HtmlEditorProps {
+  templateId: string
   html: string
   profileId: string
   variableValues: Record<string, string>
   onChange: (html: string) => void
-  onBitmapUpdate: (bitmap: Uint8Array, w: number, h: number) => void
+  onBitmapUpdate: (
+    bitmap: Uint8Array,
+    w: number,
+    h: number,
+    renderContext: { templateId: string; variableValues: Record<string, string> }
+  ) => void
 }
 
 export function HtmlEditor({
+  templateId,
   html,
   profileId,
   variableValues,
@@ -31,7 +38,7 @@ export function HtmlEditor({
       setRendering(true)
       try {
         const result = await htmlTo1BitBitmap(value, w, h, vars)
-        onBitmapUpdate(result.bitmap, result.width, result.height)
+        onBitmapUpdate(result.bitmap, result.width, result.height, { templateId, variableValues: { ...vars } })
       } catch (e) {
         console.error('html render error', e)
       } finally {

@@ -165,3 +165,20 @@ test('recognizes PNG files by their signature rather than extension or MIME type
   assert.equal(hasPngSignature(Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 0])), false)
   assert.equal(hasPngSignature(Uint8Array.from([137, 80, 78])), false)
 })
+
+test('anexa preparação B1 e metadados de ícone pessoal nos drafts de imagem da composição', () => {
+  const composition = parseLabelComposition(JSON.stringify(validLayout), dimensions)
+  const b1Preparation = { crop: { x: 0, y: 0, width: 1, height: 1 }, threshold: 130, thickening: 1 }
+  const iconGeneration = { description: 'Raio', prompt: 'raio', style: 'silhueta', simplification: 'alta', variation: 1 }
+  const nodes = toLabelCanvasNodeDrafts(
+    composition,
+    ['data:image/png;base64,UE5H'],
+    [{ b1Preparation, iconGeneration }],
+  )
+
+  const imageNode = nodes.find((n) => n.type === 'image')
+  assert.ok(imageNode)
+  assert.deepEqual(imageNode.b1Preparation, b1Preparation)
+  assert.deepEqual(imageNode.iconGeneration, iconGeneration)
+  assert.equal(imageNode.compositionIcon, true)
+})

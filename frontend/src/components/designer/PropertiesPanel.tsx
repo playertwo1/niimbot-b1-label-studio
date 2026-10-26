@@ -1,5 +1,8 @@
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useRef } from 'react'
 import type { NodeConfig } from './LabelCanvas'
+import { IconPrepareModal } from './IconPrepareModal'
+import { suggestCanvasTextFit, formatTextFitPreview } from '../../lib/text-fit-canvas'
+import type { TextFitResult } from '../../lib/text-fit'
 
 declare global {
   interface Window {
@@ -10,6 +13,7 @@ declare global {
 interface PropertiesPanelProps {
   selectedObject: NodeConfig | NodeConfig[] | null
   onUpdate: (patch: Partial<NodeConfig>) => void
+  canvasHeight: number
 }
 
 interface ObjState {
@@ -170,7 +174,7 @@ function readState(node: NodeConfig | null): ObjState {
   }
 }
 
-export function PropertiesPanel({ selectedObject, onUpdate }: PropertiesPanelProps) {
+export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: PropertiesPanelProps) {
   const isArray = Array.isArray(selectedObject)
   const single = !isArray ? (selectedObject as NodeConfig | null) : null
 
@@ -180,10 +184,20 @@ export function PropertiesPanel({ selectedObject, onUpdate }: PropertiesPanelPro
     typeof window !== 'undefined' && typeof window.queryLocalFonts === 'function'
   )
   const [fontsAttempted, setFontsAttempted] = useState(false)
+  const [textFitResult, setTextFitResult] = useState<TextFitResult | null>(null)
+  const [textFitError, setTextFitError] = useState('')
+  const [isSuggestingTextFit, setIsSuggestingTextFit] = useState(false)
+  const [showIconPrepare, setShowIconPrepare] = useState(false)
+  const textFitRevisionRef = useRef(0)
 
   useEffect(() => {
+    textFitRevisionRef.current += 1
     setState(readState(single))
-  }, [single])
+    setShowIconPrepare(false)
+    setTextFitResult(null)
+    setTextFitError('')
+    setIsSuggestingTextFit(false)
+  }, [single, canvasHeight])
 
   useEffect(() => {
     if (fontsAttempted) return
@@ -211,6 +225,10 @@ export function PropertiesPanel({ selectedObject, onUpdate }: PropertiesPanelPro
   const apply = useCallback(
     (patch: Partial<ObjState>) => {
       if (!single) return
+      textFitRevisionRef.current += 1
+      setTextFitResult(null)
+      setTextFitError('')
+      setIsSuggestingTextFit(false)
       const next = { ...state, ...patch }
       setState(next)
 
@@ -278,6 +296,40 @@ export function PropertiesPanel({ selectedObject, onUpdate }: PropertiesPanelPro
     [single, onUpdate, state]
   )
 
+  const handleSuggestTextFit = async () => {
+    if (!single || single.type !== 'text') return
+    const requestRevision = textFitRevisionRef.current + 1
+    textFitRevisionRef.current = requestRevision
+    if (/\{\{[^}]+\}\}/u.test(state.text)) {
+      setTextFitResult(null)
+      setTextFitError('Este texto contém variáveis. Substitua por um valor real antes de medir.')
+      setIsSuggestingTextFit(false)
+      return
+    }
+    const height = state.heightMode === 'manual'
+      ? state.height
+      : Math.max(0, canvasHeight - Math.max(0, state.y))
+    const fontStyle = composeFontStyle(state.fontWeight === 'bold', state.fontStyle === 'italic')
+    setIsSuggestingTextFit(true)
+    setTextFitResult(null)
+    setTextFitError('')
+    try {
+      const result = await suggestCanvasTextFit(state.text, { width: state.width, height }, {
+        fontSize: state.fontSize,
+        fontFamily: state.fontFamily,
+        fontStyle,
+        lineHeightMultiplier: 1,
+      }, localFonts ?? undefined)
+      if (textFitRevisionRef.current === requestRevision) setTextFitResult(result)
+    } catch (error) {
+      if (textFitRevisionRef.current === requestRevision) {
+        setTextFitError(error instanceof Error ? error.message : 'Não foi possível medir o texto.')
+      }
+    } finally {
+      if (textFitRevisionRef.current === requestRevision) setIsSuggestingTextFit(false)
+    }
+  }
+
   // Nothing selected
   if (!selectedObject || (Array.isArray(selectedObject) && selectedObject.length === 0)) {
     return (
@@ -328,6 +380,50 @@ export function PropertiesPanel({ selectedObject, onUpdate }: PropertiesPanelPro
               onChange={(e) => apply({ text: e.target.value })}
             />
           </label>
+
+          <div className="rounded border border-white/10 bg-[#222] p-3">
+            <p className="text-xs font-medium text-gray-200">Ajuste assistido</p>
+            <p className="mt-1 text-[10px] text-gray-500">Mede com a fonte atual e preserva o texto original. A sugestão só é aplicada quando você confirmar.</p>
+            <button
+              type="button"
+              onClick={() => void handleSuggestTextFit()}
+              disabled={isSuggestingTextFit || !state.text.trim()}
+              className="mt-2 rounded border border-white/20 px-2 py-1 text-[11px] text-gray-200 hover:bg-white/10 disabled:opacity-50"
+            >
+              {isSuggestingTextFit ? 'Medindo…' : 'Sugerir tamanho e quebra'}
+            </button>
+            {textFitError && <p role="alert" className="mt-2 text-[11px] text-amber-200">{textFitError}</p>}
+            {textFitResult?.status === 'fit' && (
+              <div className="mt-2 space-y-2">
+                <p className="text-[11px] text-gray-200">
+                  {textFitResult.fontSize !== state.fontSize
+                    ? `Sugestão: ${textFitResult.fontSize} px · ${textFitResult.lineCount} linha(s).`
+                    : `O tamanho atual cabe em ${textFitResult.lineCount} linha(s).`}
+                </p>
+                <p className="whitespace-pre-wrap break-words rounded bg-[#111] p-2 text-[11px] text-gray-300" style={{ fontFamily: state.fontFamily, fontSize: `${Math.min(textFitResult.fontSize, 18)}px`, fontWeight: state.fontWeight, fontStyle: state.fontStyle }}>
+                  {formatTextFitPreview(state.text, textFitResult.lineBreakOffsets)}
+                </p>
+                {textFitResult.fontSize !== state.fontSize && (
+                  <button
+                    type="button"
+                    onClick={() => apply({ fontSize: textFitResult.fontSize })}
+                    className="rounded bg-blue-600 px-2 py-1 text-[11px] text-white hover:bg-blue-500"
+                  >
+                    Aplicar {textFitResult.fontSize} px
+                  </button>
+                )}
+              </div>
+            )}
+            {textFitResult?.status === 'impossible' && (
+              <p role="alert" className="mt-2 text-[11px] text-amber-200">Não cabe nem a 16 px. Simplifique o conteúdo; o texto será mantido integralmente.</p>
+            )}
+            {textFitResult?.status === 'measurement-error' && (
+              <p role="alert" className="mt-2 text-[11px] text-amber-200">{textFitResult.message}</p>
+            )}
+            {textFitResult?.status === 'invalid-input' && (
+              <p role="alert" className="mt-2 text-[11px] text-amber-200">{textFitResult.message}</p>
+            )}
+          </div>
 
           <label className="flex flex-col gap-1">
             <span className="text-xs text-gray-400">Font size</span>
@@ -633,6 +729,28 @@ export function PropertiesPanel({ selectedObject, onUpdate }: PropertiesPanelPro
       )}
 
       {isImage && (
+        <section className="flex flex-col gap-2">
+          <p className="text-xs text-gray-500 uppercase tracking-wider">Preparação NIIMBOT B1</p>
+          <button type="button" onClick={() => setShowIconPrepare(true)} className="rounded border border-blue-500/40 bg-blue-950/30 px-3 py-2 text-left text-xs text-blue-100 hover:bg-blue-900/40">
+            {node.b1Preparation ? 'Ajustar preparação B1' : 'Preparar imagem para B1'}
+          </button>
+          {node.b1Preparation && <p className="text-[11px] text-green-300">Aplicado: limiar {node.b1Preparation.threshold}, engrossamento {node.b1Preparation.thickening} ponto(s). A prévia reprocessa o PNG original.</p>}
+        </section>
+      )}
+
+      {isImage && node.iconGeneration && (
+        <section className="flex flex-col gap-1.5 rounded border border-white/10 bg-[#222] p-2.5">
+          <p className="text-xs text-gray-500 uppercase tracking-wider">Metadados ChatGPT</p>
+          <p className="text-[11px] text-gray-300"><strong className="text-white">Descrição:</strong> {node.iconGeneration.description}</p>
+          <p className="text-[10px] text-gray-400">Estilo: <span className="text-gray-300 capitalize">{node.iconGeneration.style}</span> · Simplificação: <span className="text-gray-300 capitalize">{node.iconGeneration.simplification}</span> · Variação: <span className="text-gray-300">{node.iconGeneration.variation}</span></p>
+          <details className="mt-1">
+            <summary className="cursor-pointer text-[10px] text-blue-400 hover:text-blue-300">Ver prompt utilizado</summary>
+            <p className="mt-1 text-[10px] leading-relaxed text-gray-400 bg-[#161616] p-2 rounded border border-white/5 font-mono select-all">{node.iconGeneration.prompt}</p>
+          </details>
+        </section>
+      )}
+
+      {isImage && !node.b1Preparation && (
         <section className="flex flex-col gap-3">
           <p className="text-xs text-gray-500 uppercase tracking-wider">Dithering</p>
           <div className="flex flex-col gap-1">
@@ -670,6 +788,18 @@ export function PropertiesPanel({ selectedObject, onUpdate }: PropertiesPanelPro
             />
           </label>
         </section>
+      )}
+
+      {isImage && showIconPrepare && (
+        <IconPrepareModal
+          key={node.id}
+          node={node as Extract<NodeConfig, { type: 'image' }>}
+          onApply={(b1Preparation) => {
+            onUpdate({ b1Preparation })
+            setShowIconPrepare(false)
+          }}
+          onClose={() => setShowIconPrepare(false)}
+        />
       )}
 
       {isLine && (

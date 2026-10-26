@@ -12,7 +12,7 @@ const source = await readFile(resolve(here, '../src/lib/icon-b1.ts'), 'utf8')
 const js = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 }).outputText
-const { iconToB1Bitmap } = await import(`data:text/javascript;base64,${Buffer.from(js).toString('base64')}`)
+const { iconToB1Bitmap, processIconForB1 } = await import(`data:text/javascript;base64,${Buffer.from(js).toString('base64')}`)
 
 const WIDTH = 400
 const HEIGHT = 240
@@ -36,15 +36,15 @@ const disc = (size) => {
   return data
 }
 
-function blackBox(bitmap) {
+function blackBox(bitmap, width = WIDTH) {
   let minX = Infinity
   let minY = Infinity
   let maxX = -1
   let maxY = -1
   for (let i = 0; i < bitmap.length; i++) {
     if (bitmap[i] !== 0) continue
-    const x = i % WIDTH
-    const y = Math.floor(i / WIDTH)
+    const x = i % width
+    const y = Math.floor(i / width)
     minX = Math.min(minX, x)
     minY = Math.min(minY, y)
     maxX = Math.max(maxX, x)
@@ -222,4 +222,141 @@ test('threshold is 128: grey 127 composites to black and grey 129 to white', () 
   assert.equal(dark.filter((v) => v === 0).length, 352 * 208)
   assert.equal(new Set(light).size, 1)
   assert.equal(light[120 * WIDTH + 200], 255)
+})
+
+test('PNG transparente mantém a área sem imagem transparente e bitmap com somente 0/255', () => {
+  const rgba = new Uint8Array(2 * 2 * 4)
+  rgba.set([0, 0, 0, 255], 0)
+  const result = processIconForB1(rgba, 2, 2, {
+    crop: { x: 0, y: 0, width: 1, height: 1 }, objectWidth: 4, objectHeight: 2,
+    threshold: 128, thickening: 0,
+  })
+
+  assert.deepEqual([...result.rgba.slice(0, 4)], [255, 255, 255, 0])
+  assert.deepEqual([...result.rgba.slice(12, 16)], [255, 255, 255, 0])
+  assert.equal(result.rgba[(0 * 4 + 1) * 4 + 3], 255)
+  assert.deepEqual([...new Set(result.bitmap)].sort((a, b) => a - b), [0, 255])
+})
+
+test('recorte normalizado é proporcional, centralizado e exclui pixels fora da região', () => {
+  const rgba = solid(4, 2, 255, 255, 255)
+  for (let y = 0; y < 2; y++) {
+    for (let x = 0; x < 2; x++) rgba.set([0, 0, 0, 255], (y * 4 + x) * 4)
+  }
+  const result = processIconForB1(rgba, 4, 2, {
+    crop: { x: 0, y: 0, width: 0.5, height: 1 }, objectWidth: 8, objectHeight: 4,
+    threshold: 128, thickening: 0,
+  })
+  const box = blackBox(result.bitmap, 8)
+
+  assert.equal(box.width, 4)
+  assert.equal(box.height, 4)
+  assert.equal(box.cx, 3.5)
+  assert.equal(box.cy, 1.5)
+  assert.equal(result.diagnostics.inkTouchesCropEdge, true)
+})
+
+test('limiar personalizado separa 127 de 128 sem dithering', () => {
+  const rgba = Uint8Array.from([127, 127, 127, 255, 128, 128, 128, 255])
+  const result = processIconForB1(rgba, 2, 1, {
+    crop: { x: 0, y: 0, width: 1, height: 1 }, objectWidth: 2, objectHeight: 1,
+    threshold: 128, thickening: 0,
+  })
+  assert.deepEqual([...result.bitmap], [0, 255])
+})
+
+test('engrossamento usa sempre o original e cresce 0, 1 ou 2 pontos de saída', () => {
+  const rgba = solid(5, 5, 255, 255, 255)
+  rgba.set([0, 0, 0, 255], (2 * 5 + 2) * 4)
+  const process = (thickening) => processIconForB1(rgba, 5, 5, {
+    crop: { x: 0, y: 0, width: 1, height: 1 }, objectWidth: 5, objectHeight: 5,
+    threshold: 128, thickening,
+  })
+  const thin = process(0)
+  const oneDot = process(1)
+  const twoDots = process(2)
+
+  assert.equal(thin.bitmap.filter((value) => value === 0).length, 1)
+  assert.equal(oneDot.bitmap.filter((value) => value === 0).length, 9)
+  assert.equal(twoDots.bitmap.filter((value) => value === 0).length, 25)
+})
+
+test('diagnósticos contam redução e fechamento de vazio e detectam tinta na borda', () => {
+  const rgba = solid(3, 3, 0, 0, 0)
+  rgba.set([255, 255, 255, 255], (1 * 3 + 1) * 4)
+  const result = processIconForB1(rgba, 3, 3, {
+    crop: { x: 0, y: 0, width: 1, height: 1 }, objectWidth: 3, objectHeight: 3,
+    threshold: 128, thickening: 1,
+  })
+
+  assert.equal(result.diagnostics.hasInk, true)
+  assert.equal(result.diagnostics.inkTouchesCropEdge, true)
+  assert.equal(result.diagnostics.inkTouchesOutputEdge, true)
+  assert.equal(result.diagnostics.enclosedVoidsBefore, 1)
+  assert.equal(result.diagnostics.enclosedVoidPixelsBefore, 1)
+  assert.equal(result.diagnostics.enclosedVoidsAfter, 0)
+  assert.equal(result.diagnostics.closedVoids, 1)
+  assert.equal(result.diagnostics.reducedVoidPixels, 1)
+})
+
+test('diagnósticos de arte vazia e totalmente opaca são definidos e finitos', () => {
+  const empty = processIconForB1(new Uint8Array(3 * 3 * 4), 3, 3, {
+    crop: { x: 0, y: 0, width: 1, height: 1 }, objectWidth: 3, objectHeight: 3,
+    threshold: 128, thickening: 2,
+  })
+  const opaque = processIconForB1(solid(3, 3, 0, 0, 0), 3, 3, {
+    crop: { x: 0, y: 0, width: 1, height: 1 }, objectWidth: 3, objectHeight: 3,
+    threshold: 128, thickening: 0,
+  })
+
+  assert.equal(empty.diagnostics.hasInk, false)
+  assert.equal(empty.diagnostics.inkTouchesCropEdge, false)
+  assert.equal(empty.diagnostics.enclosedVoidsBefore, 0)
+  assert.equal(empty.rgba.every((value) => Number.isFinite(value)), true)
+  assert.equal(opaque.diagnostics.hasInk, true)
+  assert.equal(opaque.diagnostics.inkTouchesCropEdge, true)
+  assert.equal(opaque.diagnostics.inkTouchesOutputEdge, true)
+  assert.equal(opaque.diagnostics.enclosedVoidsAfter, 0)
+})
+
+test('disco preto preserva proporção 1:1 circular dentro de caixa retangular', () => {
+  const d = disc(40)
+  const result = processIconForB1(d, 40, 40, {
+    crop: { x: 0, y: 0, width: 1, height: 1 }, objectWidth: 80, objectHeight: 40,
+    threshold: 128, thickening: 0,
+  })
+  const box = blackBox(result.bitmap, 80)
+  assert.equal(box.width, box.height)
+  assert.deepEqual([...new Set(result.bitmap)].sort((a, b) => a - b), [0, 255])
+})
+
+test('reprocessamento repetido a partir do original é idempotente e não-cumulativo', () => {
+  const rgba = solid(10, 10, 255, 255, 255)
+  rgba.set([0, 0, 0, 255], (5 * 10 + 5) * 4)
+  const opt0 = { crop: { x: 0, y: 0, width: 1, height: 1 }, objectWidth: 10, objectHeight: 10, threshold: 128, thickening: 0 }
+  const opt1 = { ...opt0, thickening: 1 }
+  const opt2 = { ...opt0, thickening: 2 }
+
+  const run1 = processIconForB1(rgba, 10, 10, opt1)
+  const run2 = processIconForB1(rgba, 10, 10, opt2)
+  const runReset = processIconForB1(rgba, 10, 10, opt0)
+  const run1Again = processIconForB1(rgba, 10, 10, opt1)
+
+  assert.deepEqual([...run1.bitmap], [...run1Again.bitmap])
+  assert.equal(runReset.bitmap.filter((v) => v === 0).length, 1)
+  assert.equal(run1.bitmap.filter((v) => v === 0).length, 9)
+  assert.equal(run2.bitmap.filter((v) => v === 0).length, 25)
+})
+
+test('dimensões do raster e bitmap são exatamente iguais a objectWidth e objectHeight sem extravasar', () => {
+  const rgba = solid(20, 20, 0, 0, 0)
+  const result = processIconForB1(rgba, 20, 20, {
+    crop: { x: 0, y: 0, width: 1, height: 1 }, objectWidth: 35, objectHeight: 17,
+    threshold: 128, thickening: 1,
+  })
+  assert.equal(result.width, 35)
+  assert.equal(result.height, 17)
+  assert.equal(result.bitmap.length, 35 * 17)
+  assert.equal(result.rgba.length, 35 * 17 * 4)
+  assert.ok(result.bitmap.every((v) => v === 0 || v === 255))
 })

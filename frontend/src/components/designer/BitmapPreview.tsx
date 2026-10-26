@@ -78,10 +78,15 @@ export function BitmapPreview({
   useEffect(() => {
     if (!expanded) return
     const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setExpanded(false)
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        setExpanded(false)
+      }
     }
-    window.addEventListener('keydown', handler)
-    return () => window.removeEventListener('keydown', handler)
+    // Capture Escape before an enclosing dialog can handle it.
+    document.addEventListener('keydown', handler, true)
+    return () => document.removeEventListener('keydown', handler, true)
   }, [expanded])
 
   const toggle = useCallback(() => setExpanded((v) => !v), [])

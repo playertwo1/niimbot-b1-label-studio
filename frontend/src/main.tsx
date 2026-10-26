@@ -13,6 +13,7 @@ createRoot(root).render(
       <Route path="/edit/:templateId" element={<App />} />
       <Route path="/edit/:templateId/preview" element={<App />} />
       <Route path="/edit/:templateId/print" element={<App />} />
+      <Route path="/print" element={<App />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   </BrowserRouter>

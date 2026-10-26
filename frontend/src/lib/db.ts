@@ -1,7 +1,8 @@
 import type { Template } from '../types/project'
+import type { PersonalIcon } from '../types/icon'
 
 const DB_NAME = 'niimbot-designer'
-const DB_VERSION = 5
+const DB_VERSION = 7
 
 export interface PrintJobRecord {
   id: string
@@ -48,13 +49,35 @@ let dbPromise: Promise<IDBDatabase> | null = null
 
 function openDb(): Promise<IDBDatabase> {
   if (!dbPromise) {
-    dbPromise = new Promise((resolve, reject) => {
+    let opening: Promise<IDBDatabase>
+    opening = new Promise((resolve, reject) => {
+      let settled = false
       const req = indexedDB.open(DB_NAME, DB_VERSION)
       req.onerror = () => {
-        dbPromise = null
-        reject(req.error)
+        if (settled) return
+        settled = true
+        if (dbPromise === opening) dbPromise = null
+        reject(req.error ?? new Error('Não foi possível abrir o armazenamento local.'))
       }
-      req.onsuccess = () => resolve(req.result)
+      req.onblocked = () => {
+        if (settled) return
+        settled = true
+        if (dbPromise === opening) dbPromise = null
+        reject(new Error('A atualização do armazenamento está bloqueada por outra aba. Feche ou recarregue as outras abas do NIIMBOT e tente novamente.'))
+      }
+      req.onsuccess = () => {
+        const db = req.result
+        if (settled) {
+          db.close()
+          return
+        }
+        db.onversionchange = () => {
+          db.close()
+          if (dbPromise === opening) dbPromise = null
+        }
+        settled = true
+        resolve(db)
+      }
       req.onupgradeneeded = (e) => {
         const db = (e.target as IDBOpenDBRequest).result
         const oldVersion = e.oldVersion
@@ -71,6 +94,10 @@ function openDb(): Promise<IDBDatabase> {
         }
         if (!db.objectStoreNames.contains('drafts')) {
           db.createObjectStore('drafts', { keyPath: 'id' })
+        }
+        // v6 → v7: add the personal icon store without changing existing records.
+        if (!db.objectStoreNames.contains('personal_icons')) {
+          db.createObjectStore('personal_icons', { keyPath: 'id' })
         }
 
         const tx = (e.target as IDBOpenDBRequest).transaction
@@ -146,8 +173,33 @@ function openDb(): Promise<IDBDatabase> {
         }
 
         // v4 → v5: drafts store created above; no data migration needed
+        // v5 → v6: add neutral gallery metadata without replacing existing fields
+        if (oldVersion < 6) {
+          const store = tx.objectStore('templates')
+          const cursorReq = store.openCursor()
+          cursorReq.onsuccess = (ce) => {
+            const cursor = (ce.target as IDBRequest<IDBCursorWithValue>).result
+            if (!cursor) return
+            const record = cursor.value as Record<string, unknown>
+            const category = record['category']
+            let dirty = false
+
+            if (typeof category !== 'string' || !category.trim()) {
+              record['category'] = 'Outros'
+              dirty = true
+            }
+            if (typeof record['favorite'] !== 'boolean') {
+              record['favorite'] = false
+              dirty = true
+            }
+
+            if (dirty) cursor.update(record)
+            cursor.continue()
+          }
+        }
       }
     })
+    dbPromise = opening
   }
   return dbPromise
 }
@@ -183,7 +235,14 @@ export async function createTemplate(
   data: Omit<Template, 'id' | 'created_at' | 'updated_at'>
 ): Promise<Template> {
   const now = new Date().toISOString()
-  const template: Template = { ...data, id: genId(), created_at: now, updated_at: now }
+  const template: Template = {
+    ...data,
+    category: data.category?.trim() || 'Outros',
+    favorite: data.favorite ?? false,
+    id: genId(),
+    created_at: now,
+    updated_at: now,
+  }
   await tx('templates', 'readwrite', (store) => store.put(template))
   return template
 }
@@ -198,6 +257,73 @@ export async function updateTemplate(id: string, data: Partial<Template>): Promi
 
 export async function deleteTemplate(id: string): Promise<void> {
   await tx<undefined>('templates', 'readwrite', (store) => store.delete(id) as IDBRequest<undefined>)
+}
+
+function personalIconWrite<T>(start: (
+  store: IDBObjectStore,
+  setResult: (result: T) => void,
+  fail: (error: Error) => void,
+) => void): Promise<T> {
+  return openDb().then((db) => new Promise<T>((resolve, reject) => {
+    const transaction = db.transaction('personal_icons', 'readwrite')
+    let result: T
+    let hasResult = false
+    let writeError: Error | null = null
+    transaction.oncomplete = () => {
+      if (hasResult) resolve(result)
+      else reject(transaction.error ?? new Error('Não foi possível concluir a gravação do ícone.'))
+    }
+    transaction.onabort = () => reject(writeError ?? transaction.error ?? new Error('A gravação do ícone foi cancelada.'))
+    transaction.onerror = () => reject(writeError ?? transaction.error ?? new Error('Não foi possível gravar o ícone.'))
+    start(transaction.objectStore('personal_icons'), (value) => {
+      result = value
+      hasResult = true
+    }, (error) => {
+      writeError = error
+      try { transaction.abort() } catch { reject(error) }
+    })
+  }))
+}
+
+export async function listPersonalIcons(): Promise<PersonalIcon[]> {
+  return tx<PersonalIcon[]>('personal_icons', 'readonly', (store) => store.getAll())
+}
+
+export async function createPersonalIcon(
+  data: Omit<PersonalIcon, 'id' | 'createdAt' | 'updatedAt'>,
+): Promise<PersonalIcon> {
+  const now = new Date().toISOString()
+  const icon: PersonalIcon = { ...data, id: genId(), createdAt: now, updatedAt: now }
+  return personalIconWrite((store, setResult) => {
+    const request = store.add(icon)
+    request.onsuccess = () => setResult(icon)
+  })
+}
+
+export async function updatePersonalIcon(
+  id: string,
+  patch: Partial<Pick<PersonalIcon, 'name' | 'categories' | 'favorite' | 'generation' | 'processingParameters'>>,
+): Promise<PersonalIcon> {
+  return personalIconWrite((store, setResult, fail) => {
+    const request = store.get(id)
+    request.onsuccess = () => {
+      const existing = request.result as PersonalIcon | undefined
+      if (!existing) {
+        fail(new Error(`Ícone pessoal ${id} não encontrado.`))
+        return
+      }
+      const updated: PersonalIcon = { ...existing, ...patch, id, updatedAt: new Date().toISOString() }
+      const updateRequest = store.put(updated)
+      updateRequest.onsuccess = () => setResult(updated)
+    }
+  })
+}
+
+export async function deletePersonalIcon(id: string): Promise<void> {
+  return personalIconWrite((store, setResult) => {
+    const request = store.delete(id)
+    request.onsuccess = () => setResult(undefined)
+  })
 }
 
 // Drafts

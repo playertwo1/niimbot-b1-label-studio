@@ -117,6 +117,26 @@ test('avisa para traço de um ponto em ícones gerados ou compostos, mas não em
     bitmapHeight: height,
   }))
   assert.ok(!ordinaryImageWarnings.some((warning) => warning.includes('(heurística)')))
+
+  const preparedIconJson = JSON.stringify({ nodes: [{
+    type: 'image', x: 10, y: 10, width: 40, height: 40, rotation: 0,
+    b1Preparation: { crop: { x: 0, y: 0, width: 1, height: 1 }, threshold: 128, thickening: 0 },
+  }] })
+  const preparedThinWarnings = getPrintPreflightWarnings(options({
+    canvasJson: preparedIconJson,
+    bitmap: thinBitmap,
+    bitmapWidth: width,
+    bitmapHeight: height,
+  }))
+  assert.ok(preparedThinWarnings.some((warning) => warning.includes('(heurística)')))
+
+  const preparedThickWarnings = getPrintPreflightWarnings(options({
+    canvasJson: preparedIconJson,
+    bitmap: thickBitmap,
+    bitmapWidth: width,
+    bitmapHeight: height,
+  }))
+  assert.ok(!preparedThickWarnings.some((warning) => warning.includes('(heurística)')))
 })
 
 test('canvas JSON inválido ou legado não interrompe a análise', () => {

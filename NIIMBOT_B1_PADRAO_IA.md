@@ -1,6 +1,6 @@
 # NIIMBOT B1 — Padrão Mestre de IA, Design e Impressão
 
-> **Versão:** 1.0 · **Data:** 17/10/2026 · **Status:** especificação e prompts; **nenhuma implementação realizada**.
+> **Versão:** 2.7 · **Data:** 25/10/2026 · **Status:** G0–G4 implementadas em código e G1 aprovado pelo usuário; G4.1 solicita JSON + PNGs por slot na mesma interação manual externa, sem comprovação de geração ou importação real. G5.0–G5.4 implementadas e G5 aceito pelo usuário em 25/10/2026. G6.1 implementada e aceita pelo usuário; ele confirmou textualmente que as validações pendentes foram feitas e funcionaram, sem inspeção independente nossa nem captura arquivada confirmada. `npm test` 78/78, typecheck/build/diff-check PASS. G6.2 implementada e visualmente verificada em origem isolada; aguarda aceite humano (`PENDING_HUMAN`), sem captura arquivada, viewport móvel estreito, offline ou validação física. Impressão física permanece `NOT_RUN`. G6.3 segue PLANEJADO. Os modelos `Caixa` e `Cópia de Caixa` permanecem no IndexedDB conforme pedido. Evidências e limites em ROADMAP.md e docs/ROADMAP_G5_G7.md.
 > **Agentes-alvo:** OpenAI Codex, Claude Code e Google Antigravity.
 > **Projeto-base:** https://github.com/albznw/niimbot-label-designer (licença MIT).
 > **Objetivo:** evoluir o editor existente para criação de **ícones e etiquetas assistida por IA**, garantindo que o resultado realmente fique legível no **NIIMBOT B1**. Este documento é a fonte única de requisitos de produto e impressão.
@@ -209,17 +209,35 @@ se esse formato for realmente suportado pela ferramenta.
 **Solicitar composição de etiqueta (depois da Fase 2):**
 
 ```text
-Prepare uma etiqueta 50x30 mm para NIIMBOT B1 com:
+Prepare uma composição editável para etiqueta NIIMBOT B1, usando o perfil e as dimensões do canvas informados pelo editor, com:
 - título exato: "[TEXTO]"
 - símbolo: [OBJETO]
 - complemento (se houver): "[TEXTO]"
 
-Siga NIIMBOT_B1_PADRAO_IA.md. Proponha objetos separados editáveis
-(texto + ícone), hierarquia forte, margens seguras e bitmap final 1-bit.
-Não invente texto na imagem do ícone, não estique elementos e não encolha
-fontes abaixo da faixa recomendada para encaixar conteúdo excessivo.
-Mostre o preview real de impressão e explique cortes/alertas antes de imprimir.
+Siga NIIMBOT_B1_PADRAO_IA.md. Planeje objetos de texto editáveis e slots de
+ícone separados, com hierarquia forte e margens seguras. Cada slot de ícone
+deve ter uma descrição curta e dimensões próprias. Não desenhe texto nos
+ícones e não crie a etiqueta como imagem completa.
+Use em `canvas.width` e `canvas.height` as dimensões exatas informadas pelo editor; os números abaixo são apenas ilustrativos.
+
+Na mesma resposta, entregue dois resultados independentes:
+1. Um bloco JSON puro e válido com o layout, seguindo a estrutura abaixo. O usuário copiará somente esse bloco para o editor; não inclua imagens, anexos, URLs, base64 ou dados PNG dentro do JSON.
+2. Para cada objeto `type=icon` descrito nesse JSON, gere de verdade e anexe um arquivo PNG separado, identificado claramente pela ordem e pela descrição do slot. Não substitua a geração da imagem por uma descrição textual. Se não conseguir gerar ou anexar algum PNG, informe qual slot ficou sem imagem; o usuário poderá usar o prompt alternativo individual do app.
+
+A NIIMBOT B1 é térmica, 203 DPI (aproximadamente 8 dots/mm), e recebe bitmap 1-bit preto/branco; a área útil pode chegar a 384 × 240 dots. Para cada PNG, respeite as dimensões e a proporção do respectivo slot e simplifique a forma para que seja legível no tamanho final. Use alto contraste, símbolo preto puro sobre fundo branco puro, centralize-o com margem branca e mantenha traços importantes e vazios internos de pelo menos 3–4 dots quando possível. Não use dithering, cinza, sombra, gradiente, transparência ou detalhes finos. Cada PNG é somente o ícone, nunca a etiqueta completa, e não deve conter texto.
+
+Entregue primeiro o objeto JSON cru e independente, sem cercas Markdown nem texto ao redor; em seguida, anexe os PNGs separados, na ordem dos slots. Identifique cada anexo somente fora do objeto JSON, pela ordem e pela descrição do slot. Nunca embuta os PNGs ou suas identificações dentro do JSON. Use JSON válido nesta estrutura:
+{"version":1,"canvas":{"width":400,"height":240},"objects":[{"type":"icon","description":"[OBJETO]","x":16,"y":16,"width":64,"height":64},{"type":"text","x":96,"y":24,"width":288,"height":48,"text":"[TEXTO]","fontSize":28,"fontStyle":"bold","align":"left"}]}
 ```
+
+**Fluxo manual G4 — layout JSON e PNGs por slot na mesma interação:**
+
+1. No modal de composição, descreva a etiqueta e copie o prompt completo. `buildLabelCompositionPrompt` solicita, na mesma interação externa do ChatGPT, um bloco JSON independente e um PNG real anexado para cada objeto `type=icon`; o bloco JSON não contém os PNGs.
+2. Cole o prompt no ChatGPT externo. Copie somente o bloco JSON puro de layout, sem cercas Markdown ou texto ao redor, e cole-o no modal para validação e identificação dos slots.
+3. Salve manualmente cada PNG anexado na resposta e importe-o no slot correspondente, conferindo a ordem e a descrição. Cada imagem deve ser um único ícone original, adequado à conversão B1: térmica 203 DPI (~8 dots/mm), bitmap 1-bit preto/branco, área útil até 384 × 240 dots, proporção e dimensões do slot, forma legível em tamanho final, alto contraste, centralização, margem branca e traços/vazios de pelo menos 3–4 dots quando possível. Sem dithering, cinza, sombra, texto, detalhes finos ou etiqueta completa.
+4. Se o ChatGPT não gerar ou anexar uma imagem para algum slot, use o prompt individual de PNG disponível no modal como alternativa manual; gere/salve o PNG no ChatGPT externo e importe-o no slot correspondente.
+
+O prompt principal pede JSON e anexos de imagem na mesma resposta, mas cada PNG permanece separado do bloco JSON para que o parser receba somente o layout. A geração, os anexos e o salvamento são manuais no ChatGPT externo; o editor não chama serviços de imagem e não usa API/OAuth. Este fluxo não comprova geração/importação real, legibilidade física ou impressão.
 
 ---
 
@@ -265,6 +283,81 @@ Mostre o preview real de impressão e explique cortes/alertas antes de imprimir.
 
 ---
 
-## 9. Próxima ação definida
+## 9. Próxima ação original — registro de 17/10/2026
 
 Executar **somente a Fase 0 — auditoria sem implementação**, usando o prompt pronto da seção 6 no clone do projeto-base. Após validar a geometria e o caminho de impressão, implementar a Fase 1 em uma alteração pequena e verificável.
+
+Esta seção preserva a orientação inicial. Para retomar o projeto, consultar o estado atual e a próxima subfase no [ROADMAP.md](ROADMAP.md).
+
+---
+
+## 10. Evolução de uso diário — G5 a G7
+
+**Origem:** em 24/10/2026, o usuário pediu um roadmap com fases, subfases e checklists para as seis melhorias propostas e a correção da rota de impressão. O pedido autoriza o planejamento documental. A implementação de cada subfase e qualquer impressão física dependem de pedido próprio. Ordem e provas: [roadmap detalhado G5–G7](docs/ROADMAP_G5_G7.md).
+
+### 10.1 Requisitos de produto
+
+| ID | Requisito |
+|---|---|
+| E01 — Impressão por ação humana | Abrir `/print`, receber uma solicitação remota, conectar/reconectar a impressora ou restaurar dados prepara a revisão. O envio físico ocorre pelo botão de impressão, com arte, quantidade, densidade e perfil visíveis. O clique para um lote vale somente para as linhas e quantidades revisadas. Falha ou reconexão exige nova ação; não repetir envio automaticamente. |
+| E02 — Criação rápida | No perfil `simple-50x30`, preencher título, complemento opcional e ícone opcional; comparar três composições locais: ícone à esquerda, ícone acima e somente texto. Criar objetos separados e editáveis. A prévia não altera o modelo aberto; aplicar requer ação explícita e respeita o rascunho existente. |
+| E03 — Texto assistido | Sugerir quebra de linha e tamanho segundo §3.2, medindo a fonte efetivamente carregada. Preservar o texto exato, acentos e intenção do usuário. Nas sugestões automáticas, o piso é 16 px; se não couber, avisar e pedir simplificação. Alterações sugeridas só entram ao aplicar. A edição manual e o aviso de tamanho pequeno continuam disponíveis. |
+| E04 — Galeria de etiquetas | Miniaturas, busca por nome/categoria, favoritos e duplicação. Catálogo inicial com carregador, cabo, caixa, ferramenta e documento; modelos locais, editáveis e com recursos de licença compatível e atribuição quando necessária. Selecionar um exemplo cria cópia independente; atualizar o catálogo não sobrescreve modelos do usuário. |
+| E05 — Meus ícones | Biblioteca local persistente de PNGs importados: nome, categorias, favoritos, original, parâmetros de tratamento e prompt/metadados quando fornecidos. Buscar e inserir em qualquer modelo compatível como objeto editável. Ícones usados permanecem incorporados ao modelo; excluir o item da biblioteca não apaga imagens de etiquetas existentes. Não declarar que um PNG foi gerado pelo ChatGPT sem essa informação. |
+| E06 — Preparação de PNG | Comparar original e resultado B1 no tamanho final do objeto. Oferecer recorte, enquadramento proporcional, limiar existente e engrossamento opcional de 0, 1 ou 2 pontos de saída, com original preservado e opção de restaurar ajustes. Reprocessar sempre a partir do original: fundo branco → escala proporcional → limiar único → engrossamento opcional na máscara binária. Engrossar apenas o ícone selecionado; não aplicar a texto, QR ou código de barras. Mostrar quando vazios se fecham ou conteúdo alcança o limite. Reusar o renderizador e o contrato G0/G2, sem dither para ícones. Preview 1:1 significa pontos da saída, não tamanho físico garantido na tela. |
+| E07 — Backup completo | Exportar um pacote local JSON versionado com modelos canvas/HTML, PNGs originais e tratados, rascunhos, biblioteca pessoal, metadados, versões e configurações locais elegíveis. Histórico de impressão e endereço do relay são opções explícitas. Não exportar segredos nem permissões de dispositivo. A exportação individual de modelos continua disponível. |
+| E08 — Restauração | Validar integralmente o pacote antes da gravação, mostrar conteúdo e conflitos e permitir cancelar. Padrão: adicionar cópias com remapeamento consistente de IDs e referências; substituir exige escolha explícita com cópia de recuperação. Usar transação atômica para evitar restauração parcial. Versão desconhecida, recurso ausente, perfil não suportado ou falta de espaço resulta em erro explicado e preservação dos dados atuais. Importar configuração não conecta relay ou impressora nem imprime. A calibração importada preserva origem e estado, sem receber aceite físico novo. |
+| E09 — Versões de modelos | Criar uma versão na gravação explícita e antes de restaurar/substituir um modelo. Guardar objetos, imagens e parâmetros necessários à reabertura; comparar por data, miniatura e nome. Restaurar cria uma nova versão e preserva a anterior. Rascunhos não geram uma versão por tecla. Retenção e limites de armazenamento precisam ser definidos e exibidos em G7.3 antes de qualquer descarte automático. |
+
+### 10.2 Limites e aceite
+
+- Aplicam-se a geometria do §2, a qualidade do §3 e os critérios do §5. A nova trilha inicia no perfil 50×30 mm; demais perfis existentes devem continuar abrindo sem regressão, mas não recebem novas alegações de calibração.
+- Os recursos novos funcionam localmente e offline após carregar a aplicação. O fluxo ChatGPT permanece externo e manual: copiar prompt, gerar no ChatGPT e importar PNG. Composição rápida e texto assistido não chamam IA ou serviços externos.
+- A interface preserva o tema escuro. Novos textos de interface são em português; papel e bitmap final permanecem branco/preto. Cada formulário mostra estados vazio, inválido, em processamento, falha e sucesso, com operação por teclado e foco nos diálogos.
+- Aprovação G1 permanece registrada como foi fornecida. Legibilidade física de ícones, fotos e verificações ainda ausentes continuam com seu estado real; uma nova fase não as marca como realizadas.
+- Cada subfase só fecha com checklist, provas automatizadas pertinentes, revisão do diff e evidência visual da interface alterada. Testes no papel são separados e controlados pelo usuário.
+- Contas, nuvem, API/OAuth de imagem, impressão automática, alteração de firmware/RFID, novos tamanhos de rolo e redesenho geral ficam fora de G5–G7.
+
+### 10.3 Registro de revisão
+
+| Versão | Data | Alteração |
+|---|---|---|
+| 1.0 | 17/10/2026 | Contrato original de hardware, desenho, rasterização e MVP. |
+| 1.1 | 24/10/2026 | Requisitos E01–E09 para criação rápida, galeria, texto, biblioteca pessoal, preparação PNG, backup, restauração e versões. Atualização do status documental; nenhuma implementação nova nesta revisão. |
+| 1.2 | 24/10/2026 | Requisitos E10–E17 e roadmap G8–G10 para as oito ideias adicionais solicitadas pelo usuário; planejamento, sem implementação. |
+| 1.3 | 24/10/2026 | Registro de G5.0 implementada: `/print` e solicitações remotas abrem revisão, cujo envio depende de ação humana. Testes de código concluídos; validação offline e captura local arquivada permanecem `NOT_RUN`. Capturas visuais foram inspecionadas, mas não arquivadas. Nenhum critério técnico de E01–E09 foi alterado. |
+| 1.4 | 25/10/2026 | O usuário confirmou literalmente “funcinou mesmo offline” após abrir o app e ativar Offline no navegador. Estado offline atualizado para confirmado pelo usuário; não há captura independente. As capturas visuais desktop e 390×844 continuam sem arquivo/caminho persistente, e são o próximo passo antes de G5.1. Nenhum critério técnico foi alterado. |
+| 1.5 | 25/10/2026 | Esclarecido o fluxo manual G4: prompt de composição retorna somente JSON puro; depois do parse, cada slot recebe prompt separado para gerar e importar manualmente um PNG original no ChatGPT externo. Sem API/OAuth, sem alegação de geração/importação comprovada ou impressão física. |
+| 1.6 | 25/10/2026 | Corrigido o prompt principal G4 para pedir, na mesma resposta externa, JSON puro independente e um PNG real anexado por slot de ícone. O modal orienta a copiar somente JSON, salvar/importar os anexos na ordem/descrição correspondente e usar o prompt individual como fallback; sem comprovação de geração/importação real, inspeção visual ou impressão. |
+| 1.7 | 25/10/2026 | Registrado o aceite explícito do usuário para G5.0 (“já fizemos essa etapa pode dar o aceite”). Capturas desktop e 390×844 foram inspecionadas anteriormente; arquivos/caminhos não foram confirmados localmente e não se afirma que estejam arquivados. G5.1 passa a ser o próximo item. Nenhum critério técnico foi alterado. |
+| 1.8 | 25/10/2026 | Registrada a implementação em código de G5.1 — criação rápida — e os resultados typecheck/build/diff-check PASS. Testes não foram adicionados nem executados; inspeção visual NOT_RUN por bloqueio CUA/Firefox; geração/prévia manual e aceite humano seguem pendentes. G5.2 não começa até validação e aceite de G5.1. G5.0 permanece aceita; os caminhos das capturas anteriores não foram confirmados localmente. Nenhum critério técnico foi alterado. |
+| 1.9 | 25/10/2026 | Registrado aceite visual de G5.1 pelo usuário (“ficou bom pode avançar”) e implementação da G5.2. Typecheck focado PASS; typecheck global bloqueado por campo `name` ausente na preparação concorrente G5.3; QuickLabel visual PASS; PropertiesPanel visual/build/testes/offline NOT_RUN; aceite G5.2 pendente. Evidência em `docs/evidencias/g5/G5_2.md`. Nenhum requisito técnico foi alterado. |
+| 2.0 | 25/10/2026 | Fechamento de implementação G5.2–G5.4: typecheck global e build PASS; propriedades, galeria, favorito após reload e rota `/print` revisados manualmente. Migração real v5, preview HTML visual, captura arquivada, offline adicional e impressão física não comprovados. Aceite humano do G5 como conjunto permanece pendente. Dois modelos de demonstração de validação permanecem no IndexedDB; não removidos. Nenhum requisito técnico foi alterado. |
+| 2.1 | 25/10/2026 | Atualizada evidência de G5: `npm test` PASS 67/67, incluindo 4 testes focados de `text-fit`; typecheck/build e `git diff --check` PASS (avisos LF/CRLF e bundle existentes). Mantidos NOT_RUN para migração real v5, preview HTML visual, fluxo completo QuickLabel, capturas arquivadas, validação offline adicional e impressão física. Aceite humano do checkpoint G5 pendente; modelos de demonstração continuam no IndexedDB. Nenhum requisito técnico foi alterado. |
+| 2.2 | 25/10/2026 | Registrado o aceite explícito do usuário para o G5 completo (“aprovado, salve esses templates”) e a decisão de manter os modelos `Caixa` e `Cópia de Caixa` no IndexedDB. Pendências de evidência e limites físicos seguem NOT_RUN, sem invalidar o aceite; G6.1 é próxima, ainda não iniciada. Nenhum requisito técnico foi alterado. |
+| 2.3 | 25/10/2026 | Registrada a implementação de G6.1 com validação parcial: `npm test` 72/72, typecheck/build/diff-check PASS e inspeção funcional isolada documentada no roadmap. Migração v6→v7, falha transacional, estado de erro do armazenamento, metadata ChatGPT salva, viewport estreito, offline e captura arquivada permanecem não comprovados; aceite humano PENDING_HUMAN. G6.2 não iniciada. Nenhum requisito técnico foi alterado. |
+| 2.4 | 25/10/2026 | Complementada a evidência de G6.1: o fluxo manual “Criar ícone com ChatGPT” → “Salvar PNG na biblioteca” → importar fixture exibiu corretamente a origem no cartão. A inspeção independente da persistência de prompt, estilo, simplificação e variação após reload segue NOT_RUN. Nenhum requisito técnico foi alterado. |
+| 2.5 | 25/10/2026 | Registrado o aceite humano explícito de G6.1 pelo usuário (“aprovado”). Validação parcial e pendências técnicas, offline, captura e impressão física permanecem como antes; G6.2 passa a ser a próxima subfase planejada, ainda não iniciada. Nenhum requisito técnico foi alterado. |
+| 2.6 | 25/10/2026 | O usuário confirmou que as validações pendentes de G6.1 foram feitas e funcionaram, e autorizou avançar. A confirmação é textual e não é apresentada como inspeção independente; nenhuma captura foi inventada. Impressão física permanece `NOT_RUN`. G6.2 passa a `EM ANDAMENTO`, sem item técnico concluído; requisitos mantidos. |
+| 2.7 | 25/10/2026 | Registrado o fechamento da implementação de G6.2: `npm test` 78/78 (helpers cobrem transparência/área, recorte proporcional com borda, threshold sem dithering e engrossamento 0/1/2 a partir do original), typecheck/build/diff-check PASS; CUA em origem isolada exibiu dimensões 60×38 e zoom 2×, controles e sobreposições, cancelamento (129/2 reabriu em 128/0), aplicação 129/1, diagnóstico de fechamento de 292 pixels vazios e persistência após reload com recorte 100%. Proporção de círculo no pipeline novo, reset/reprocessamento repetidos pela UI, isolamento de vizinhos, overlays fora do bitmap integrado e caminho final preview/envio permanecem NOT_RUN. Sem captura arquivada, viewport móvel estreito, offline ou impressão física. G6.2 segue EM ANDAMENTO e PENDING_HUMAN para aceite; G6.3 PLANEJADO. Nenhum requisito técnico foi alterado. |
+| 2.8 | 26/10/2026 | Complementadas as evidências automatizadas de G6.2: 81/81 testes PASS (proporção circular 1:1 no novo pipeline, reprocessamento não-cumulativo partindo do original e isolamento estrito de dimensões). Aceite humano de G6.2 confirmado pelo usuário (“APROVADO TUDO FUNCINOANDO”). G6.3 passa a EM ANDAMENTO. |
+| 2.9 | 26/10/2026 | Implementação de G6.3 — reutilização no editor e QuickLabel: seleção de ícone de Meus ícones no editor, formulário rápido e slots de composição ChatGPT; persistência autônoma de parâmetros B1 (`b1Preparation`) e metadados (`iconGeneration`) nos nós do modelo sem acoplamento a ID da biblioteca; metadados ChatGPT exibidos no PropertiesPanel; preflight atualizado para avaliar traço fino em bitmap tratado no tamanho final. Suíte 83/83 PASS, typecheck e build PASS; PENDING_HUMAN para aceite. |
+
+---
+
+## 11. Ampliação planejada — G8 a G10
+
+**Origem:** em 24/10/2026, após receber as oito ideias adicionais, o usuário pediu que todas fossem acrescentadas ao roadmap. O pedido amplia o planejamento; execução de código e impressão seguem as regras dos §§1 e 10. Ordem, subfases e provas: [roadmap detalhado G8–G10](docs/ROADMAP_G8_G10.md). Aplicam-se os limites do §10.2, com as extensões explícitas abaixo.
+
+| ID | Requisito |
+|---|---|
+| E10 — Numeração sequencial | Formulário local com prefixo, sufixo, início, incremento positivo, quantidade e mínimo de dígitos; produzir linhas de variáveis para o lote existente. Aceitar inteiros não negativos seguros para início e inteiros positivos seguros para incremento/quantidade; rejeitar overflow. Limite inicial do gerador: 1.000 linhas por geração, sem impor esse novo limite aos CSVs existentes. Mostrar primeira/última linha e total antes de aplicar. Substituir linhas existentes exige confirmação. A sequência fica congelada na revisão e não avança por impressão, erro ou reconexão. |
+| E11 — Datas | Campos de fabricação, validade e revisão; data-base e prazo inicial em dias corridos. Mostrar datas em `dd/MM/aaaa`, preservando valores de calendário sem deslocamento por conversão UTC. “Hoje” usa o fuso local exibido ao usuário; calcular e fixar os valores antes da revisão de impressão. Mudança da data-base ou do dia local pede nova revisão, sem atualizar silenciosamente um lote já revisado. Dados antigos não são recalculados ao reabrir ou restaurar. |
+| E12 — QR guiado | Formulários locais para URL, Wi-Fi e contato; produzir payload por formato documentado e usar a biblioteca QR existente. Escapar delimitadores, validar campos e mostrar conteúdo e tamanho final. Respeitar §3.4; se módulos/quiet zone não couberem, avisar e impedir a aplicação daquele QR inviável, sem reduzir silenciosamente. Senha Wi-Fi mascarada por padrão, sem logs ou envio externo; indicar que salvar/exportar a etiqueta pode guardar credenciais. Compatibilidade de leitura exige prova separada com celular e no papel. |
+| E13 — Cesta de impressão | Agrupar cópias revisáveis de modelos diferentes com o mesmo perfil, orientação e material carregado, informando quantidade e densidade por item. Guardar snapshot de objetos, variáveis, parâmetros e bitmap revisado para evitar alterações durante o envio. Um clique explícito autoriza apenas a cesta exibida. Permitir ordenar/remover/cancelar pendentes; falha interrompe o envio e exibe itens concluídos, pendentes e resultado incerto, sem reenvio automático. A cesta é temporária de sessão e não é retomada por reload, backup, restore ou reconexão. |
+| E14 — Edição móvel | Adaptar os fluxos existentes ao toque: alvos interativos de pelo menos 44×44 CSS px, painéis recolhíveis, seleção/arraste e zoom com gestos, mantendo coordenadas da etiqueta. Preservar edição por teclado/mouse, desktop, tema escuro e objetos editáveis. Iniciar a validação em viewport de 360×800 CSS px e desktop de 1366×768; registrar testes de toque em dispositivo real separadamente da emulação. Edição móvel não implica suporte a transporte de impressão em todo navegador. |
+| E15 — Configuração por material | Salvar nome/referência do material, perfil existente, densidade, ajustes de alinhamento e observações; indicar quais valores foram informados/testados pelo usuário. Iniciar no perfil 50×30, preservando a janela máxima de 384 pontos e escala de 8 pontos/mm. Ativar configuração requer escolha explícita e nova revisão. Troca de material não herda automaticamente o aceite físico de outro. Guardar configurações elegíveis no backup com sua origem; não introduzir novos tamanhos, firmware ou RFID. |
+| E16 — Interface em português | Traduzir menus, propriedades, diálogos, mensagens e erros apresentados pela aplicação, incluindo os fluxos novos e existentes. Centralizar textos de interface e formatação de data/número. Preservar nomes/conteúdo do usuário, payloads QR, dados CSV, IDs e contratos de importação/API. Tratar erros conhecidos em português e deixar detalhe técnico disponível quando útil, sem prometer tradução de mensagens arbitrárias de terceiros. |
+| E17 — Ícones SVG locais | Estender a biblioteca de G6 com fonte SVG e PNG derivado, preservando ambos. Validar um subconjunto documentado de formas/atributos geométricos, cores e transformações; rejeitar scripts, eventos, animação, texto, `foreignObject`, imagens embutidas e referências externas. Não inserir SVG bruto no DOM. Rasterizar localmente o conteúdo validado e encaminhar ao pipeline B1 existente; o resultado incorporado ao modelo é PNG. Arquivos incompatíveis recebem motivo claro e alternativa de importar PNG. Extensões de backup incluem o SVG como dado inerte e validado, sem execução ao restaurar. |
+
+**Dependências:** G7.4 → G8.1–G8.5 → G9.1–G9.3 → G10.1–G10.4. Os recursos seguem offline, sem API/OAuth de imagem e sem impressão automática. Todas as etapas começam como PLANEJADAS; a aprovação G1 permanece como registrada.

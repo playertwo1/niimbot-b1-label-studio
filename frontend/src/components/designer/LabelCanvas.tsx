@@ -31,6 +31,7 @@ import {
 } from '../../lib/canvas-utils'
 import { canvasTo1BitBitmap } from '../../lib/label-renderer'
 import type { DitherAlgorithm, ImageDitherRegion } from '../../lib/label-renderer'
+import { processIconForB1 } from '../../lib/icon-b1'
 import type { LabelCanvasNodeDraft } from '../../lib/label-compose'
 import { attachIconGenerationMetadata } from '../../lib/icon-prompt'
 import type { IconGenerationMetadata } from '../../lib/icon-prompt'
@@ -44,6 +45,12 @@ const PNG_SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10]
 export interface ManualIconUploadOptions {
   source: 'chatgpt-manual'
   iconGeneration?: IconGenerationMetadata
+}
+
+export interface ImageB1Preparation {
+  crop: { x: number; y: number; width: number; height: number }
+  threshold: number
+  thickening: 0 | 1 | 2
 }
 
 export type NodeConfig =
@@ -111,6 +118,7 @@ export type NodeConfig =
       src: string
       ditherAlgorithm?: DitherAlgorithm
       ditherThreshold?: number
+      b1Preparation?: ImageB1Preparation
       iconGeneration?: IconGenerationMetadata
       compositionIcon?: true
     }
@@ -163,7 +171,7 @@ export interface LabelCanvasHandle {
   moveBackward: (id: string) => void
   reorderNodes: (fromDisplayed: number, toDisplayed: number) => void
   triggerImageUpload: (manualIconUpload?: ManualIconUploadOptions) => void
-  addImage: (src: string) => void
+  addImage: (src: string, options?: { b1Preparation?: ImageB1Preparation; iconGeneration?: IconGenerationMetadata }) => void
   insertComposedNodes: (nodes: LabelCanvasNodeDraft[]) => Promise<void>
 }
 
@@ -174,7 +182,12 @@ interface LabelCanvasProps {
   labelProfile: LabelProfile
   displayOrientation: LabelDisplayOrientation
   onCanvasChange: (json: string) => void
-  onBitmapUpdate: (bitmap: Uint8Array, w: number, h: number) => void
+  onBitmapUpdate: (
+    bitmap: Uint8Array,
+    w: number,
+    h: number,
+    renderContext: { templateId: string; variableValues: Record<string, string> }
+  ) => void
   onSelectionChange: (objs: NodeConfig[]) => void
   onToolUsed: () => void
   onImageImportError: (message: string) => void
@@ -182,6 +195,44 @@ interface LabelCanvasProps {
 
 function genId(): string {
   return crypto.randomUUID()
+}
+
+async function createB1PreparedImage(node: Extract<NodeConfig, { type: 'image' }>): Promise<HTMLImageElement> {
+  const original = new window.Image()
+  original.crossOrigin = 'anonymous'
+  await new Promise<void>((resolve, reject) => {
+    original.onload = () => resolve()
+    original.onerror = () => reject(new Error('A imagem original não pôde ser carregada para a prévia B1.'))
+    original.src = node.src
+  })
+  const sourceCanvas = document.createElement('canvas')
+  sourceCanvas.width = original.naturalWidth
+  sourceCanvas.height = original.naturalHeight
+  const sourceContext = sourceCanvas.getContext('2d', { willReadFrequently: true })
+  if (!sourceContext) throw new Error('Não foi possível ler a imagem original para a prévia B1.')
+  sourceContext.drawImage(original, 0, 0)
+  const pixels = sourceContext.getImageData(0, 0, sourceCanvas.width, sourceCanvas.height)
+  const settings = node.b1Preparation!
+  const raster = processIconForB1(pixels.data, sourceCanvas.width, sourceCanvas.height, {
+    crop: settings.crop,
+    objectWidth: Math.max(1, Math.round(node.width)),
+    objectHeight: Math.max(1, Math.round(node.height)),
+    threshold: settings.threshold,
+    thickening: settings.thickening,
+  })
+  const outputCanvas = document.createElement('canvas')
+  outputCanvas.width = raster.width
+  outputCanvas.height = raster.height
+  const outputContext = outputCanvas.getContext('2d')
+  if (!outputContext) throw new Error('Não foi possível montar a imagem processada para a prévia B1.')
+  outputContext.putImageData(new ImageData(new Uint8ClampedArray(raster.rgba), raster.width, raster.height), 0, 0)
+  const processed = new window.Image()
+  await new Promise<void>((resolve, reject) => {
+    processed.onload = () => resolve()
+    processed.onerror = () => reject(new Error('A imagem processada não pôde ser exibida na prévia B1.'))
+    processed.src = outputCanvas.toDataURL('image/png')
+  })
+  return processed
 }
 
 interface CanvasData {
@@ -387,6 +438,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
     const overlayLayerRef = useRef<Konva.Layer | null>(null)
     const backgroundLayerRef = useRef<Konva.Layer | null>(null)
     const renderingRef = useRef(false)
+    const renderQueuedRef = useRef(false)
     const transformerRef = useRef<Konva.Transformer | null>(null)
     const nodeRefs = useRef<Map<string, Konva.Node>>(new Map())
     const copiedNodesRef = useRef<NodeConfig[]>([])
@@ -405,6 +457,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
     const onBitmapUpdateRef = useRef(onBitmapUpdate)
     const onSelectionChangeRef = useRef(onSelectionChange)
     const onToolUsedRef = useRef(onToolUsed)
+    const onImageImportErrorRef = useRef(onImageImportError)
 
     useEffect(() => {
       nodesRef.current = nodes
@@ -444,6 +497,9 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
     useEffect(() => {
       onToolUsedRef.current = onToolUsed
     }, [onToolUsed])
+    useEffect(() => {
+      onImageImportErrorRef.current = onImageImportError
+    }, [onImageImportError])
 
     // Reload nodes when template id changes (new template loaded)
     useEffect(() => {
@@ -477,9 +533,12 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
     const renderBitmap = useCallback(async () => {
       const stage = stageRef.current
       if (!stage) return
-      if (renderingRef.current) return
+      if (renderingRef.current) {
+        renderQueuedRef.current = true
+        return
+      }
       renderingRef.current = true
-      const vars = variableValuesRef.current
+      const vars = { ...variableValuesRef.current }
       const w = dims.w
       const h = dims.h
 
@@ -538,11 +597,23 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
           imgRestores.push({ node: konvaNode, original: konvaNode.image() as CanvasImageSource | undefined })
           konvaNode.image(img)
         })
-      await Promise.all(qrBarcodeSwaps)
-
-      stage.batchDraw()
+      const preparedImageSwaps = nodesRef.current
+        .filter((n): n is Extract<NodeConfig, { type: 'image' }> => n.type === 'image' && !!n.b1Preparation)
+        .map(async (n) => {
+          const konvaNode = nodeRefs.current.get(n.id)
+          if (!(konvaNode instanceof Konva.Image)) return
+          try {
+            const processed = await createB1PreparedImage(n)
+            imgRestores.push({ node: konvaNode, original: konvaNode.image() as CanvasImageSource | undefined })
+            konvaNode.image(processed)
+          } catch (error) {
+            onImageImportErrorRef.current(error instanceof Error ? error.message : 'Não foi possível preparar a imagem para a prévia B1.')
+          }
+        })
 
       try {
+        await Promise.all([...qrBarcodeSwaps, ...preparedImageSwaps])
+        stage.batchDraw()
         const srcCanvas = await konvaStageToCanvas(stage, w, h, STAGE_PAD, STAGE_PAD)
 
         // Composite onto a white canvas so transparent areas (e.g. cable label notch) become white, not black
@@ -555,19 +626,19 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
         whiteCtx.drawImage(srcCanvas, 0, 0)
 
         const imageRegions: ImageDitherRegion[] = nodesRef.current
-          .filter((n) => n.type === 'image')
+          .filter((n): n is Extract<NodeConfig, { type: 'image' }> => n.type === 'image' && !n.b1Preparation)
           .map((n) => ({
             x: n.x,
             y: n.y,
-            w: (n as Extract<typeof n, { type: 'image' }>).width,
-            h: (n as Extract<typeof n, { type: 'image' }>).height,
-            algorithm: (n as Extract<typeof n, { type: 'image' }>).ditherAlgorithm ?? 'threshold',
-            threshold: (n as Extract<typeof n, { type: 'image' }>).ditherThreshold ?? 128,
+            w: n.width,
+            h: n.height,
+            algorithm: n.ditherAlgorithm ?? 'threshold',
+            threshold: n.ditherThreshold ?? 128,
           }))
           .filter((r) => r.algorithm !== 'threshold' || r.threshold !== 128)
         const { bitmap } = canvasTo1BitBitmap(whiteCanvas, w, h, imageRegions)
 
-        onBitmapUpdateRef.current(bitmap, w, h)
+        onBitmapUpdateRef.current(bitmap, w, h, { templateId: template.id, variableValues: vars })
       } finally {
         // Restore
         restores.forEach(({ node, original, fill }) => { node.text(original); node.fill(fill) })
@@ -582,8 +653,12 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
         if (bgLayer) bgLayer.visible(bgWasVisible)
         renderingRef.current = false
         stage.batchDraw()
+        if (renderQueuedRef.current) {
+          renderQueuedRef.current = false
+          void renderBitmap()
+        }
       }
-    }, [dims, labelProfile.id, displayOrientation])
+    }, [dims, labelProfile.id, displayOrientation, template.id])
 
     const scheduleUpdate = useCallback(() => {
       if (debounceRef.current) clearTimeout(debounceRef.current)
@@ -1202,7 +1277,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
           : GENERAL_IMAGE_ACCEPT
         input.click()
       },
-      addImage(src: string) {
+      addImage(src: string, options?: { b1Preparation?: ImageB1Preparation; iconGeneration?: IconGenerationMetadata }) {
         const ICON_SIZE = 60
         const x = Math.round(dims.w / 2 - ICON_SIZE / 2)
         const y = Math.round(dims.h / 2 - ICON_SIZE / 2)
@@ -1230,6 +1305,8 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
                   height: h,
                   rotation: 0,
                   src: result,
+                  ...(options?.b1Preparation ? { b1Preparation: options.b1Preparation } : {}),
+                  ...(options?.iconGeneration ? { iconGeneration: options.iconGeneration } : {}),
                 }
                 setNodes((prev) => [...prev, newNode])
                 setSelectedIds([id])

@@ -1,14 +1,27 @@
 import { useEffect, useMemo, useState, type ChangeEvent } from 'react'
+import { listPersonalIcons } from '../../lib/db'
+import type { PersonalIcon, ImageB1Preparation } from '../../types/icon'
+import type { IconGenerationMetadata } from '../../lib/icon-prompt'
 import {
+  buildLabelCompositionIconPrompt,
   buildLabelCompositionPrompt,
   parseLabelComposition,
 } from '../../lib/label-compose'
+
+export type ComposeIconInput =
+  | File
+  | {
+      dataUrl: string
+      name: string
+      b1Preparation?: ImageB1Preparation
+      iconGeneration?: IconGenerationMetadata
+    }
 
 interface LabelComposeModalProps {
   profileName: string
   width: number
   height: number
-  onInsert: (json: string, iconFiles: File[]) => Promise<void>
+  onInsert: (json: string, iconInputs: ComposeIconInput[]) => Promise<void>
   onClose: () => void
 }
 
@@ -21,10 +34,16 @@ export function LabelComposeModal({
 }: LabelComposeModalProps) {
   const [description, setDescription] = useState('')
   const [json, setJson] = useState('')
-  const [iconFiles, setIconFiles] = useState<Array<File | null>>([])
+  const [iconInputs, setIconInputs] = useState<Array<ComposeIconInput | null>>([])
+  const [personalIcons, setPersonalIcons] = useState<PersonalIcon[]>([])
   const [feedback, setFeedback] = useState('')
+  const [iconPromptFeedback, setIconPromptFeedback] = useState<Record<number, string>>({})
   const [actionError, setActionError] = useState('')
   const [isInserting, setIsInserting] = useState(false)
+
+  useEffect(() => {
+    void listPersonalIcons().then(setPersonalIcons).catch(() => {})
+  }, [])
 
   useEffect(() => {
     const handleEscape = (event: KeyboardEvent) => {
@@ -55,10 +74,10 @@ export function LabelComposeModal({
   }, [json, width, height])
 
   const iconCount = validation.composition?.objects.filter((object) => object.type === 'icon').length ?? 0
-  const selectedFiles = iconFiles.slice(0, iconCount)
+  const selectedInputs = iconInputs.slice(0, iconCount)
   const canInsert = !!validation.composition
-    && selectedFiles.length === iconCount
-    && selectedFiles.every((file) => file !== null)
+    && selectedInputs.length === iconCount
+    && selectedInputs.every((input) => input !== null)
     && !isInserting
 
   const handleCopyPrompt = async () => {
@@ -71,16 +90,33 @@ export function LabelComposeModal({
     }
   }
 
+  const handleCopyIconPrompt = async (iconPrompt: string, index: number) => {
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('clipboard indisponível')
+      await navigator.clipboard.writeText(iconPrompt)
+      setIconPromptFeedback((previous) => ({
+        ...previous,
+        [index]: 'Prompt do PNG copiado. Cole-o no ChatGPT fora do app.',
+      }))
+    } catch {
+      setIconPromptFeedback((previous) => ({
+        ...previous,
+        [index]: 'Cópia indisponível. Abra “Ver prompt do PNG” para selecionar e copiar manualmente.',
+      }))
+    }
+  }
+
   const handleJsonChange = (event: ChangeEvent<HTMLTextAreaElement>) => {
     setJson(event.target.value)
-    setIconFiles([])
+    setIconInputs([])
+    setIconPromptFeedback({})
     setActionError('')
   }
 
   const handleFileChange = (index: number, event: ChangeEvent<HTMLInputElement>) => {
     const file = event.currentTarget.files?.[0] ?? null
     event.currentTarget.value = ''
-    setIconFiles((previous) => {
+    setIconInputs((previous) => {
       const next = Array.from({ length: iconCount }, (_, slot) => previous[slot] ?? null)
       next[index] = file
       return next
@@ -88,13 +124,32 @@ export function LabelComposeModal({
     setActionError('')
   }
 
+  const handlePersonalIconChange = (index: number, iconId: string) => {
+    const selected = personalIcons.find((item) => item.id === iconId)
+    setIconInputs((previous) => {
+      const next = Array.from({ length: iconCount }, (_, slot) => previous[slot] ?? null)
+      next[index] = selected ? {
+        dataUrl: selected.originalPng,
+        name: selected.name,
+        b1Preparation: {
+          crop: { x: 0, y: 0, width: 1, height: 1 },
+          threshold: selected.processingParameters?.threshold ?? 128,
+          thickening: selected.processingParameters?.thickening ?? 0,
+        },
+        iconGeneration: selected.generation,
+      } : null
+      return next
+    })
+    setActionError('')
+  }
+
   const handleInsert = async () => {
     if (!canInsert) return
-    const files = selectedFiles.filter((file): file is File => file !== null)
+    const inputs = selectedInputs.filter((input): input is ComposeIconInput => input !== null)
     setIsInserting(true)
     setActionError('')
     try {
-      await onInsert(json, files)
+      await onInsert(json, inputs)
       onClose()
     } catch (error) {
       setActionError(error instanceof Error
@@ -132,7 +187,14 @@ export function LabelComposeModal({
         </header>
 
         <div className="flex-1 space-y-4 overflow-y-auto p-4 text-xs">
-          <p className="text-gray-300">Descreva a etiqueta, copie o prompt para usar no ChatGPT fora do app e cole aqui o JSON retornado. O app não chama serviços externos.</p>
+          <ol className="list-decimal space-y-1 pl-5 text-gray-300">
+            <li>Descreva a etiqueta e copie o prompt completo de composição.</li>
+            <li>Cole-o uma vez no ChatGPT fora do app. Ele deve retornar um bloco JSON puro de layout e anexar um PNG gerado para cada slot de ícone, identificados pela ordem e descrição.</li>
+            <li>Copie somente o bloco JSON puro (sem cercas Markdown ou texto ao redor) e cole-o aqui; o app valida o layout e identifica os slots de PNG. Os anexos nunca fazem parte do JSON.</li>
+            <li>Salve manualmente cada PNG anexado na resposta e importe-o no slot correspondente, conferindo a ordem/descrição indicada.</li>
+            <li>Se o ChatGPT não gerar ou anexar algum PNG, use o prompt alternativo desse slot para pedir a imagem, salve-a e importe-a aqui.</li>
+          </ol>
+          <p className="text-gray-500">O app não chama o ChatGPT nem qualquer serviço externo. O prompt principal solicita JSON e PNGs no mesmo uso; geração, anexos e salvamento acontecem manualmente no ChatGPT externo.</p>
 
           <label className="block text-gray-300">
             Descrição da etiqueta
@@ -152,9 +214,11 @@ export function LabelComposeModal({
               type="button"
               disabled={!prompt}
               onClick={() => void handleCopyPrompt()}
+              aria-label="Copiar prompt de composição e geração de PNGs"
+              title="Copiar prompt de composição e geração de PNGs"
               className="rounded bg-blue-600 px-3 py-2 font-medium text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-40"
             >
-              Copiar prompt
+              Copiar prompt completo
             </button>
             {feedback && <span role="status" aria-live="polite" className="ml-2 text-gray-300">{feedback}</span>}
             {prompt && (
@@ -189,20 +253,86 @@ export function LabelComposeModal({
             </p>
           )}
 
-          {validation.composition?.objects.filter((object) => object.type === 'icon').map((object, index) => (
-            <label key={`${index}-${object.x}-${object.y}-${object.width}-${object.height}`} className="block text-gray-300">
-              PNG para o ícone {index + 1}: {object.description}
-              <input
-                type="file"
-                accept="image/png,.png"
-                onChange={(event) => handleFileChange(index, event)}
-                className="mt-1 block w-full rounded border border-white/10 bg-[#111] p-2 text-[11px] text-gray-200 file:mr-3 file:rounded file:border-0 file:bg-[#333] file:px-2 file:py-1 file:text-gray-100"
-              />
-              <span className="mt-1 block text-[10px] text-gray-500">
-                {iconFiles[index]?.name ?? 'Selecione um PNG separado para este slot.'}
-              </span>
-            </label>
-          ))}
+          {validation.composition?.objects.filter((object) => object.type === 'icon').map((object, index) => {
+            const slotId = `label-icon-png-${index}`
+            const iconPrompt = buildLabelCompositionIconPrompt({
+              description: object.description,
+              width: object.width,
+              height: object.height,
+            })
+            return (
+              <section
+                key={`${index}-${object.x}-${object.y}-${object.width}-${object.height}`}
+                role="group"
+                aria-label={`Slot ${index + 1} de PNG: ${object.description}`}
+                className="space-y-2 rounded border border-white/10 bg-[#222] p-3"
+              >
+                <div>
+                  <p className="font-medium text-gray-200">Slot de PNG {index + 1}: {object.description}</p>
+                  <p className="mt-1 text-[10px] text-gray-500">Área do ícone no layout: {object.width} × {object.height} px.</p>
+                </div>
+
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyIconPrompt(iconPrompt, index)}
+                    aria-label={`Copiar prompt alternativo do PNG para ${object.description}`}
+                    title={`Prompt alternativo para gerar o PNG do slot ${index + 1}: ${object.description}`}
+                    className="rounded border border-white/15 bg-[#333] px-3 py-2 font-medium text-gray-100 hover:bg-[#444]"
+                  >
+                    Copiar prompt alternativo do PNG
+                  </button>
+                  {iconPromptFeedback[index] && (
+                    <p role="status" aria-live="polite" className="mt-1 text-[10px] text-gray-400">
+                      {iconPromptFeedback[index]}
+                    </p>
+                  )}
+                  <details className="mt-2">
+                    <summary className="cursor-pointer text-[10px] text-gray-400">Ver prompt do PNG para cópia manual</summary>
+                    <textarea
+                      readOnly
+                      rows={6}
+                      value={iconPrompt}
+                      aria-label={`Prompt manual do PNG para ${object.description}`}
+                      className="mt-2 w-full rounded border border-white/10 bg-[#111] px-2 py-1.5 font-mono text-[10px] leading-relaxed text-gray-200"
+                    />
+                  </details>
+                </div>
+
+                <div className="space-y-2">
+                  <div>
+                    <label htmlFor={slotId} className="block text-gray-300">Importar PNG local para este slot</label>
+                    <input
+                      id={slotId}
+                      type="file"
+                      accept="image/png,.png"
+                      onChange={(event) => handleFileChange(index, event)}
+                      className="mt-1 block w-full rounded border border-white/10 bg-[#111] p-2 text-[11px] text-gray-200 file:mr-3 file:rounded file:border-0 file:bg-[#333] file:px-2 file:py-1 file:text-gray-100"
+                    />
+                  </div>
+                  {personalIcons.length > 0 && (
+                    <div>
+                      <label htmlFor={`${slotId}-personal`} className="block text-[11px] text-gray-400">Ou escolher de Meus ícones</label>
+                      <select
+                        id={`${slotId}-personal`}
+                        value={iconInputs[index] && !(iconInputs[index] instanceof File) ? (personalIcons.find((item) => item.originalPng === (iconInputs[index] as { dataUrl: string }).dataUrl)?.id ?? '') : ''}
+                        onChange={(event) => handlePersonalIconChange(index, event.target.value)}
+                        className="mt-1 block w-full rounded border border-white/10 bg-[#111] px-2 py-1.5 text-xs text-white"
+                      >
+                        <option value="">Selecionar ícone da biblioteca…</option>
+                        {personalIcons.map((pi) => (
+                          <option key={pi.id} value={pi.id}>{pi.name} ({pi.width}×{pi.height} px)</option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                  <span className="mt-1 block text-[10px] text-gray-400">
+                    {iconInputs[index] ? `Selecionado: ${iconInputs[index]?.name}` : 'Depois de salvar o PNG manualmente ou selecionar da biblioteca, defina o ícone deste slot.'}
+                  </span>
+                </div>
+              </section>
+            )
+          })}
 
           {actionError && <p role="alert" className="rounded border border-red-500/40 bg-red-950/30 p-2 text-red-200">{actionError}</p>}
           {json.trim() && !validation.error && validation.composition && iconCount > 0 && (

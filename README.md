@@ -55,9 +55,9 @@ docker compose up --build
 
 Enter the backend URL in Settings to connect.
 
-The backend relay acts as a shared print queue. Your browser (with the printer connected) stays open and listens for incoming jobs via WebSocket. Other devices or scripts on your network can submit print jobs to the backend over HTTP, and the frontend picks them up and prints them automatically.
+The backend relay acts as a shared print queue. Your browser (with the printer connected) stays open and listens for incoming jobs via WebSocket. Other devices or scripts on your network can submit print jobs to the backend over HTTP. The frontend opens the print review; a person must review the job and press the print button before anything is sent. Opening `/print`, receiving a remote job, or connecting/reconnecting the printer only prepares the review and never prints by itself.
 
-**Example:** the label designer is open on your desktop with the printer connected. From a script on another machine, POST a print job to `http://192.168.1.50:8000/queue`. The frontend receives it over WebSocket and prints without any manual intervention.
+**Example:** the label designer is open on your desktop with the printer connected. From a script on another machine, POST a print job to `http://192.168.1.50:8000/queue`. The frontend displays it for review; the operator checks the details and explicitly presses Print to send it.
 
 ## Container images
 

@@ -1,3 +1,6 @@
+import type { ImageB1Preparation } from '../types/icon'
+import type { IconGenerationMetadata } from './icon-prompt'
+
 export interface LabelCompositionDimensions {
   width: number
   height: number
@@ -6,6 +9,10 @@ export interface LabelCompositionDimensions {
 export interface LabelCompositionPromptOptions extends LabelCompositionDimensions {
   description: string
   profileName: string
+}
+
+export interface LabelCompositionIconPromptOptions extends LabelCompositionDimensions {
+  description: string
 }
 
 export interface LabelCompositionIcon {
@@ -49,6 +56,8 @@ export type LabelCanvasNodeDraft =
       ditherAlgorithm: 'threshold'
       ditherThreshold: 128
       compositionIcon: true
+      b1Preparation?: ImageB1Preparation
+      iconGeneration?: IconGenerationMetadata
     }
   | {
       type: 'text'
@@ -130,15 +139,35 @@ export function buildLabelCompositionPrompt(options: LabelCompositionPromptOptio
     `Prepare uma composição editável de etiqueta para o perfil ${options.profileName}.`,
     `Descrição do usuário: ${JSON.stringify(description)}`,
     `O canvas ativo mede exatamente ${options.width} × ${options.height} px.`,
-    'Entregue somente JSON válido, sem Markdown, com a estrutura do exemplo abaixo.',
+    'Na mesma resposta, entregue dois resultados separados nesta ordem: (1) comece a resposta pelo primeiro caractere { de um único objeto JSON bruto e válido e termine o bloco no } final desse objeto, usando a estrutura do exemplo abaixo; não envolva esse JSON em cercas Markdown nem escreva cabeçalho, rótulo de anexo ou prosa antes dele. Inclua no objeto somente os campos de layout do schema, sem comentários, prosa, rótulos de anexos ou conteúdo de imagem; o objeto deve poder ser copiado sozinho para o parser. (2) depois do objeto JSON, gere/anexe uma imagem PNG real para cada objeto type=icon, sempre fora do JSON.',
     'Use coordenadas e dimensões em pixels inteiros, com origem (0, 0) no canto superior esquerdo.',
     `Inclua de 1 a ${MAX_OBJECTS} objetos e no máximo ${MAX_ICONS} ícones. Todos devem caber inteiramente no canvas.`,
-    `Cada objeto type=icon deve ter description curta de 1 a ${MAX_ICON_DESCRIPTION_LENGTH} caracteres para identificar seu slot (ex.: "Raio"). O usuário escolherá um PNG separado para cada descrição; não inclua arquivo, URL, dados PNG ou texto desenhado no ícone.`,
+    `Cada objeto type=icon define um slot de imagem e deve ter description curta de 1 a ${MAX_ICON_DESCRIPTION_LENGTH} caracteres para identificar o ícone (ex.: "Raio"). Para cada slot, gere/anexe um PNG separado, identificado claramente pelo número e pela description do objeto (ex.: "PNG do slot 1 — Raio"). Os PNGs nunca devem ser embutidos no JSON como URL, base64, dados ou qualquer outro campo; mantenha o bloco JSON independente e próprio para o parser.`,
+    `A NIIMBOT B1 é uma impressora térmica de 203 DPI (aproximadamente 8 dots/mm); o bitmap final é 1-bit, somente preto e branco, e a área útil pode chegar a 384 × 240 dots. Para cada ícone, respeite as dimensões e a proporção do slot definidos no JSON e simplifique sua forma para que permaneça reconhecível nesse tamanho final. Gere o PNG real usando a capacidade de geração de imagem, não apenas uma descrição textual. Use alto contraste, símbolo preto puro (#000000) sobre fundo branco puro (#FFFFFF), centralizado com margem branca; mantenha traços importantes e vazios internos com pelo menos 3–4 dots quando possível. Não use dithering, cinza, sombra, gradiente, transparência ou detalhes finos.`,
     'Cada trecho escrito deve ser um objeto text independente e editável. Não gere uma imagem completa da etiqueta e não desenhe texto dentro ou sobre nenhum ícone. Não inclua outros tipos de objeto.',
     'Para objetos text, use fontStyle normal, bold, italic ou bold italic; align left, center ou right; fontSize inteiro entre 8 e a altura do canvas. O editor aplicará texto preto e fonte Arial.',
     'Não inclua IDs. O editor criará IDs novos e preservará os objetos que já existem.',
     'Estrutura e valores ilustrativos; substitua as posições e os textos para atender à descrição:',
     JSON.stringify(example, null, 2),
+    'Após o objeto JSON isolado, anexe um PNG gerado separadamente para cada slot type=icon, com identificação fora do objeto pela ordem e description correspondentes. Nunca embuta PNGs no JSON como URL, base64, dados, rótulos ou qualquer outro campo. Se não conseguir gerar/anexar algum PNG, não coloque explicação dentro do JSON; deixe claro fora dele qual slot ficou sem imagem, para o usuário usar o prompt alternativo individual daquele slot.',
+  ].join('\n\n')
+}
+
+export function buildLabelCompositionIconPrompt(options: LabelCompositionIconPromptOptions): string {
+  const description = options.description.trim()
+  if (!description) throw new Error('O slot do ícone precisa ter uma descrição.')
+  if (description.length > MAX_ICON_DESCRIPTION_LENGTH) {
+    throw new Error(`A descrição do ícone deve ter no máximo ${MAX_ICON_DESCRIPTION_LENGTH} caracteres.`)
+  }
+  assertPositiveCanvasDimensions(options)
+
+  const aspectRatio = (options.width / options.height).toFixed(2)
+  return [
+    `Gere uma imagem PNG real, não apenas uma descrição, com um único ícone original que represente ${JSON.stringify(description)} para um slot de etiqueta NIIMBOT B1.`,
+    `A NIIMBOT B1 é uma impressora térmica de 203 DPI (aproximadamente 8 dots/mm); o bitmap final é 1-bit (somente preto e branco) e a área útil da etiqueta pode chegar a 384 × 240 dots. O slot deste layout mede ${options.width} × ${options.height} px, com proporção largura/altura ${aspectRatio}:1. Respeite exatamente essa proporção e simplifique a forma para continuar imediatamente reconhecível quando reduzida ao tamanho final desse slot.`,
+    'Use um símbolo preto puro (#000000) sobre fundo branco puro (#FFFFFF), com alto contraste. Prefira silhueta ou formas preenchidas simples, sem detalhes finos; mantenha traços importantes e vazios internos com pelo menos 3–4 dots quando possível. Centralize o símbolo e deixe margem branca ao redor.',
+    'Não crie a etiqueta completa, moldura, painel, cenário ou colagem. Não inclua texto, letras, números, palavras, logotipos, marcas, personagens protegidos ou marca-d’água. Não use cores, cinza, transparência, dithering, gradientes, sombras, textura, fotografia ou detalhes finos.',
+    'Este é um prompt de imagem separado do prompt de composição JSON. Gere e entregue somente o arquivo PNG do ícone do slot, sem retornar JSON, descrição textual ou instruções.',
   ].join('\n\n')
 }
 
@@ -250,9 +279,15 @@ export function parseLabelComposition(
   }
 }
 
+export interface LabelCompositionIconOption {
+  b1Preparation?: ImageB1Preparation
+  iconGeneration?: IconGenerationMetadata
+}
+
 export function toLabelCanvasNodeDrafts(
   composition: LabelComposition,
   iconPngDataUrls: readonly string[],
+  iconOptions?: readonly (LabelCompositionIconOption | undefined)[],
 ): LabelCanvasNodeDraft[] {
   const iconCount = composition.objects.filter((object) => object.type === 'icon').length
   if (iconPngDataUrls.length !== iconCount) {
@@ -263,6 +298,7 @@ export function toLabelCanvasNodeDrafts(
   return composition.objects.map((object): LabelCanvasNodeDraft => {
     if (object.type === 'icon') {
       const src = iconPngDataUrls[iconIndex]
+      const options = iconOptions?.[iconIndex]
       if (typeof src !== 'string' || !src.startsWith(PNG_DATA_URL_PREFIX) || src.length <= PNG_DATA_URL_PREFIX.length) {
         throw new Error(`O PNG do ícone ${iconIndex + 1} não foi carregado. Selecione um arquivo PNG válido.`)
       }
@@ -271,6 +307,8 @@ export function toLabelCanvasNodeDrafts(
         type: 'image', x: object.x, y: object.y, width: object.width, height: object.height,
         rotation: 0, src, ditherAlgorithm: 'threshold', ditherThreshold: 128,
         compositionIcon: true,
+        ...(options?.b1Preparation ? { b1Preparation: options.b1Preparation } : {}),
+        ...(options?.iconGeneration ? { iconGeneration: options.iconGeneration } : {}),
       }
     }
 

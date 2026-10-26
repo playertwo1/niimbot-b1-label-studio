@@ -4,6 +4,7 @@ import { LABEL_PROFILES, DEFAULT_PROFILE_ID } from '../../types/label'
 import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
 import { Modal } from '../ui/Modal'
+import { TemplateGallery } from './TemplateGallery'
 
 interface TemplateDropdownProps {
   templates: Template[]
@@ -46,6 +47,7 @@ export function TemplateDropdown({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [renameValue, setRenameValue] = useState('')
+  const [showGallery, setShowGallery] = useState(false)
 
   const containerRef = useRef<HTMLDivElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -142,6 +144,8 @@ export function TemplateDropdown({
         print_rows: raw.print_rows as Record<string, string>[],
         variable_text: raw.variable_text as string | null,
         corner_style: (raw.corner_style as Template['corner_style']) ?? 'rect',
+        category: typeof raw.category === 'string' && raw.category.trim() ? raw.category.trim() : 'Outros',
+        favorite: raw.favorite === true,
       }
 
       await onImport(data)
@@ -268,6 +272,15 @@ export function TemplateDropdown({
                 <div className="border-t border-white/10">
                   <button
                     onClick={() => {
+                      setShowGallery(true)
+                      setOpen(false)
+                    }}
+                    className="w-full text-left px-3 py-2 text-xs text-gray-200 hover:text-white hover:bg-white/5 transition-colors"
+                  >
+                    Abrir galeria de etiquetas
+                  </button>
+                  <button
+                    onClick={() => {
                       setShowCreate(true)
                       setOpen(false)
                     }}
@@ -384,6 +397,17 @@ export function TemplateDropdown({
             </div>
           </div>
         </Modal>
+      )}
+
+      {showGallery && (
+        <TemplateGallery
+          templates={templates}
+          selectedTemplateId={selectedTemplateId}
+          loading={loading}
+          onOpenTemplate={onSelectTemplate}
+          onCreateCopy={onImport}
+          onClose={() => setShowGallery(false)}
+        />
       )}
     </>
   )
