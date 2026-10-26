@@ -204,13 +204,13 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
                 type="text"
                 name="icon-search"
                 autoComplete="off"
-                placeholder="Search icons..."
+                placeholder="Buscar ícones…"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="flex-1 max-w-md text-xs bg-[#1a1a1a] border border-white/10 rounded px-2 py-1.5 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500"
                 autoFocus
               />
-              <span className="text-xs text-gray-500">{filtered.length} icons</span>
+              <span className="text-xs text-gray-500">{filtered.length} ícones</span>
             </div>
             <div className="flex flex-1 overflow-hidden">
               <div className="w-48 shrink-0 border-r border-white/10 bg-[#2a2a2a] overflow-y-auto">
@@ -233,7 +233,7 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
               <div ref={rightPanelRef} className="flex-1 overflow-y-auto" onScroll={handleScroll}>
                 {groups.length === 0 ? (
                   <div className="flex items-center justify-center h-full text-gray-500 text-xs">
-                    No icons match "{search}"
+                    Nenhum ícone corresponde a "{search}"
                   </div>
                 ) : (
                   groups.map((group) => (

@@ -9,6 +9,7 @@ import {
   mdiDistributeHorizontalCenter,
   mdiDistributeVerticalCenter,
 } from '@mdi/js'
+import { ptBR } from '../../i18n/pt-BR'
 
 export type AlignDirection = 'left' | 'center-h' | 'right' | 'top' | 'middle-v' | 'bottom'
 export type DistributeDirection = 'horizontal' | 'vertical'
@@ -19,23 +20,23 @@ interface AlignPanelProps {
 }
 
 const ALIGN_ENTRIES = [
-  { id: 'left' as AlignDirection, title: 'Align left edges', icon: mdiAlignHorizontalLeft },
-  { id: 'center-h' as AlignDirection, title: 'Align horizontal centers', icon: mdiAlignHorizontalCenter },
-  { id: 'right' as AlignDirection, title: 'Align right edges', icon: mdiAlignHorizontalRight },
-  { id: 'top' as AlignDirection, title: 'Align top edges', icon: mdiAlignVerticalTop },
-  { id: 'middle-v' as AlignDirection, title: 'Align vertical middles', icon: mdiAlignVerticalCenter },
-  { id: 'bottom' as AlignDirection, title: 'Align bottom edges', icon: mdiAlignVerticalBottom },
+  { id: 'left' as AlignDirection, title: ptBR.align.left, icon: mdiAlignHorizontalLeft },
+  { id: 'center-h' as AlignDirection, title: ptBR.align.centerH, icon: mdiAlignHorizontalCenter },
+  { id: 'right' as AlignDirection, title: ptBR.align.right, icon: mdiAlignHorizontalRight },
+  { id: 'top' as AlignDirection, title: ptBR.align.top, icon: mdiAlignVerticalTop },
+  { id: 'middle-v' as AlignDirection, title: ptBR.align.middleV, icon: mdiAlignVerticalCenter },
+  { id: 'bottom' as AlignDirection, title: ptBR.align.bottom, icon: mdiAlignVerticalBottom },
 ]
 
 const DISTRIBUTE_ENTRIES = [
-  { id: 'horizontal' as DistributeDirection, title: 'Distribute horizontally', icon: mdiDistributeHorizontalCenter },
-  { id: 'vertical' as DistributeDirection, title: 'Distribute vertically', icon: mdiDistributeVerticalCenter },
+  { id: 'horizontal' as DistributeDirection, title: ptBR.align.distributeH, icon: mdiDistributeHorizontalCenter },
+  { id: 'vertical' as DistributeDirection, title: ptBR.align.distributeV, icon: mdiDistributeVerticalCenter },
 ]
 
 export function AlignPanel({ onAlign, onDistribute }: AlignPanelProps) {
   return (
     <div className="flex flex-col gap-2 px-4 pt-4">
-      <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Align</p>
+      <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">{ptBR.align.alignSelection}</p>
       <div className="grid grid-cols-3 gap-1">
         {ALIGN_ENTRIES.map((e) => (
           <button
@@ -49,7 +50,7 @@ export function AlignPanel({ onAlign, onDistribute }: AlignPanelProps) {
           </button>
         ))}
       </div>
-      <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider mt-1">Distribute</p>
+      <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider mt-1">{ptBR.align.distributeSelection}</p>
       <div className="grid grid-cols-2 gap-1">
         {DISTRIBUTE_ENTRIES.map((e) => (
           <button

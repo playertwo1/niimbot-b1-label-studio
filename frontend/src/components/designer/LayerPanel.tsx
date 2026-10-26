@@ -13,6 +13,7 @@ import {
   mdiDragVertical,
 } from '@mdi/js'
 import type { NodeConfig } from './LabelCanvas'
+import { ptBR } from '../../i18n/pt-BR'
 
 interface LayerPanelProps {
   nodes: NodeConfig[]
@@ -49,16 +50,16 @@ function iconForNode(node: NodeConfig): string {
 function labelForNode(node: NodeConfig): string {
   if (node.type === 'text') {
     const t = (node.text ?? '').trim()
-    if (t.length === 0) return 'Text'
+    if (t.length === 0) return 'Texto'
     return t.length > 20 ? `${t.slice(0, 20)}…` : t
   }
-  if (node.type === 'qr') return 'QR code'
-  if (node.type === 'barcode') return 'Barcode'
-  if (node.type === 'image') return 'Image'
-  if (node.type === 'rect') return 'Rectangle'
-  if (node.type === 'circle') return 'Circle'
-  if (node.type === 'line') return 'Line'
-  return 'Element'
+  if (node.type === 'qr') return 'QR Code'
+  if (node.type === 'barcode') return 'Código de Barras'
+  if (node.type === 'image') return 'Imagem'
+  if (node.type === 'rect') return 'Retângulo'
+  if (node.type === 'circle') return 'Círculo'
+  if (node.type === 'line') return 'Linha'
+  return 'Objeto'
 }
 
 export function LayerPanel({
@@ -103,20 +104,17 @@ export function LayerPanel({
 
   function handleDrop(e: React.DragEvent, targetIndex: number) {
     e.preventDefault()
-    if (draggedIndex === null) return
-
-    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
-    const midY = rect.top + rect.height / 2
-    const position: 'top' | 'bottom' = e.clientY < midY ? 'top' : 'bottom'
-
-    let toIndex = position === 'top' ? targetIndex : targetIndex + 1
-    // Adjust for the removal of the dragged item
-    if (draggedIndex < toIndex) toIndex--
-
-    if (toIndex !== draggedIndex) {
-      onReorder(draggedIndex, toIndex)
+    if (draggedIndex === null || draggedIndex === targetIndex) {
+      setDropIndicator(null)
+      return
     }
 
+    // Convert display indices to actual node array indices
+    // displayed[0] is nodes[nodes.length - 1]
+    const actualFrom = nodes.length - 1 - draggedIndex
+    const actualTo = nodes.length - 1 - targetIndex
+
+    onReorder(actualFrom, actualTo)
     setDraggedIndex(null)
     setDropIndicator(null)
     dragCounter.current = 0
@@ -130,9 +128,9 @@ export function LayerPanel({
 
   return (
     <div className="flex flex-col gap-2 p-4 border-t border-white/10">
-      <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Layers</p>
+      <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">{ptBR.layerPanel.title}</p>
       {displayed.length === 0 ? (
-        <p className="text-xs text-gray-500">No elements yet</p>
+        <p className="text-xs text-gray-500">{ptBR.layerPanel.empty}</p>
       ) : (
         <div className="flex flex-col gap-1">
           {displayed.map((node, index) => {
@@ -168,7 +166,7 @@ export function LayerPanel({
                 <span className="text-xs flex-1 truncate">{labelForNode(node)}</span>
                 <button
                   type="button"
-                  title="Move forward"
+                  title={ptBR.layerPanel.moveUp}
                   onClick={(e) => {
                     e.stopPropagation()
                     onMoveForward(node.id)
@@ -179,7 +177,7 @@ export function LayerPanel({
                 </button>
                 <button
                   type="button"
-                  title="Move backward"
+                  title={ptBR.layerPanel.moveDown}
                   onClick={(e) => {
                     e.stopPropagation()
                     onMoveBackward(node.id)

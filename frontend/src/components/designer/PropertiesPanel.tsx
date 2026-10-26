@@ -4,6 +4,7 @@ import { IconPrepareModal } from './IconPrepareModal'
 import { QrWizard } from './QrWizard'
 import { suggestCanvasTextFit, formatTextFitPreview } from '../../lib/text-fit-canvas'
 import type { TextFitResult } from '../../lib/text-fit'
+import { ptBR } from '../../i18n/pt-BR'
 
 declare global {
   interface Window {
@@ -367,14 +368,14 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
 
   return (
     <div className="flex flex-col gap-4 p-4">
-      <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Properties</p>
+      <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">{ptBR.properties.title}</p>
 
       {isText && (
         <section className="flex flex-col gap-3">
-          <p className="text-xs text-gray-500 uppercase tracking-wider">Text</p>
+          <p className="text-xs text-gray-500 uppercase tracking-wider">{ptBR.properties.text.title}</p>
 
           <label className="flex flex-col gap-1">
-            <span className="text-xs text-gray-400">Content</span>
+            <span className="text-xs text-gray-400">{ptBR.properties.text.content}</span>
             <textarea
               name="text-content"
               className="bg-[#1a1a1a] border border-white/20 rounded px-2 py-1.5 text-xs text-white resize-none focus:outline-none focus:border-accent"
@@ -429,7 +430,7 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
           </div>
 
           <label className="flex flex-col gap-1">
-            <span className="text-xs text-gray-400">Font size</span>
+            <span className="text-xs text-gray-400">{ptBR.properties.text.fontSize}</span>
             <input
               type="number"
               name="font-size"
@@ -443,7 +444,7 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
           </label>
 
           <label className="flex flex-col gap-1">
-            <span className="text-xs text-gray-400">Font family</span>
+            <span className="text-xs text-gray-400">{ptBR.properties.text.fontFamily}</span>
             {fontApiAvailable && localFonts ? (
               <select
                 name="font-family"
@@ -471,7 +472,7 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
                 className="bg-[#1a1a1a] border border-white/20 rounded px-2 py-1 text-xs text-white w-full focus:outline-none focus:border-accent"
                 value={state.fontFamily}
                 onChange={(e) => apply({ fontFamily: e.target.value })}
-                placeholder="e.g. Arial"
+                placeholder="Ex.: Arial"
                 style={{ fontFamily: state.fontFamily }}
               />
             )}
@@ -479,7 +480,7 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
               className="text-[11px] text-gray-500 mt-0.5"
               style={{ fontFamily: state.fontFamily }}
             >
-              Preview: {state.fontFamily}
+              Prévia: {state.fontFamily}
             </span>
           </label>
 
@@ -488,30 +489,34 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
               className={`flex-1 py-1 rounded text-xs border transition-colors ${state.fontWeight === 'bold' ? 'border-accent bg-accent/20 text-white' : 'border-white/20 text-gray-400 hover:border-white/40'}`}
               onClick={() => apply({ fontWeight: state.fontWeight === 'bold' ? 'normal' : 'bold' })}
             >
-              B Bold
+              B {ptBR.properties.text.bold}
             </button>
             <button
               className={`flex-1 py-1 rounded text-xs border transition-colors italic ${state.fontStyle === 'italic' ? 'border-accent bg-accent/20 text-white' : 'border-white/20 text-gray-400 hover:border-white/40'}`}
               onClick={() => apply({ fontStyle: state.fontStyle === 'italic' ? 'normal' : 'italic' })}
             >
-              I Italic
+              I {ptBR.properties.text.italic}
             </button>
           </div>
 
           <div className="flex gap-1">
-            {(['left', 'center', 'right'] as const).map((a) => (
+            {([
+              ['left', ptBR.properties.text.alignLeft],
+              ['center', ptBR.properties.text.alignCenter],
+              ['right', ptBR.properties.text.alignRight],
+            ] as const).map(([a, label]) => (
               <button
                 key={a}
                 className={`flex-1 py-1 rounded text-xs border transition-colors ${state.textAlign === a ? 'border-accent bg-accent/20 text-white' : 'border-white/20 text-gray-400 hover:border-white/40'}`}
                 onClick={() => apply({ textAlign: a })}
               >
-                {a[0].toUpperCase() + a.slice(1)}
+                {label}
               </button>
             ))}
           </div>
 
           <div className="flex flex-col gap-1">
-            <span className="text-xs text-gray-400">Height</span>
+            <span className="text-xs text-gray-400">{ptBR.properties.text.heightMode}</span>
             <div className="flex gap-1">
               {(['auto', 'manual'] as const).map((mode) => (
                 <button
@@ -519,7 +524,7 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
                   className={`flex-1 py-1 rounded text-xs border transition-colors ${state.heightMode === mode ? 'border-accent bg-accent/20 text-white' : 'border-white/20 text-gray-400 hover:border-white/40'}`}
                   onClick={() => apply({ heightMode: mode })}
                 >
-                  {mode[0].toUpperCase() + mode.slice(1)}
+                  {mode === 'auto' ? ptBR.properties.text.heightAuto : ptBR.properties.text.heightManual}
                 </button>
               ))}
             </div>
@@ -528,7 +533,7 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
           {state.heightMode === 'manual' && (
             <>
               <label className="flex flex-col gap-1">
-                <span className="text-xs text-gray-400">Height</span>
+                <span className="text-xs text-gray-400">Altura manual</span>
                 <input
                   type="number"
                   name="text-height"
@@ -540,13 +545,17 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
                 />
               </label>
               <div className="flex gap-1">
-                {(['top', 'middle', 'bottom'] as const).map((a) => (
+                {([
+                  ['top', ptBR.properties.text.valignTop],
+                  ['middle', ptBR.properties.text.valignMiddle],
+                  ['bottom', ptBR.properties.text.valignBottom],
+                ] as const).map(([a, label]) => (
                   <button
                     key={a}
                     className={`flex-1 py-1 rounded text-xs border transition-colors ${state.verticalAlign === a ? 'border-accent bg-accent/20 text-white' : 'border-white/20 text-gray-400 hover:border-white/40'}`}
                     onClick={() => apply({ verticalAlign: a })}
                   >
-                    {a[0].toUpperCase() + a.slice(1)}
+                    {label}
                   </button>
                 ))}
               </div>
@@ -558,10 +567,10 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
       {(isQR || isBarcode) && (
         <section className="flex flex-col gap-3">
           <p className="text-xs text-gray-500 uppercase tracking-wider">
-            {isQR ? 'QR Code' : 'Barcode'}
+            {isQR ? ptBR.properties.qrBarcode.qrTitle : ptBR.properties.qrBarcode.barcodeTitle}
           </p>
           <label className="flex flex-col gap-1">
-            <span className="text-xs text-gray-400">Content</span>
+            <span className="text-xs text-gray-400">{ptBR.properties.qrBarcode.content}</span>
             <textarea
               name="qr-content"
               className="bg-[#1a1a1a] border border-white/20 rounded px-2 py-1.5 text-xs text-white resize-none focus:outline-none focus:border-accent"
@@ -577,11 +586,11 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
                 onClick={() => setShowQrWizard(true)}
                 className="rounded border border-blue-500/40 bg-blue-950/30 px-3 py-1.5 text-left text-xs text-blue-100 hover:bg-blue-900/40 flex items-center justify-between transition-colors"
               >
-                <span>📱 Assistente QR (URL, Wi-Fi, Contato)</span>
-                <span className="text-[10px] text-blue-300">E12</span>
+                <span>{ptBR.properties.qrBarcode.wizardBtn}</span>
+                <span className="text-[10px] text-blue-300">{ptBR.properties.qrBarcode.wizardTag}</span>
               </button>
               <div className="flex flex-col gap-1">
-                <span className="text-xs text-gray-400">Error correction</span>
+                <span className="text-xs text-gray-400">{ptBR.properties.qrBarcode.errorCorrection}</span>
                 <div className="flex gap-1">
                   {(['L', 'M', 'Q', 'H'] as const).map((lvl) => (
                     <button
@@ -606,7 +615,7 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
       )}
 
       <section className="flex flex-col gap-3">
-        <p className="text-xs text-gray-500 uppercase tracking-wider">Transform</p>
+        <p className="text-xs text-gray-500 uppercase tracking-wider">{ptBR.properties.transform.title}</p>
         <div className="grid grid-cols-2 gap-2">
           {([['x', 'X'], ['y', 'Y']] as const).map(([key, label]) => (
             <label key={key} className="flex flex-col gap-1">
@@ -624,7 +633,7 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
           {!isCircle && !isLine && !isText && (
             <>
               <label className="flex flex-col gap-1">
-                <span className="text-xs text-gray-400">W</span>
+                <span className="text-xs text-gray-400">Largura (W)</span>
                 <input
                   type="number"
                   name="width"
@@ -635,7 +644,7 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
                 />
               </label>
               <label className="flex flex-col gap-1">
-                <span className="text-xs text-gray-400">H</span>
+                <span className="text-xs text-gray-400">Altura (H)</span>
                 <input
                   type="number"
                   name="height"
@@ -649,7 +658,7 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
           )}
           {!isCircle && !isLine && isText && (
             <label className="flex flex-col gap-1">
-              <span className="text-xs text-gray-400">W</span>
+              <span className="text-xs text-gray-400">Largura (W)</span>
               <input
                 type="number"
                 name="width"
@@ -663,7 +672,7 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
           {isCircle && (
             <>
               <label className="flex flex-col gap-1">
-                <span className="text-xs text-gray-400">RX</span>
+                <span className="text-xs text-gray-400">Raio X</span>
                 <input
                   type="number"
                   name="radius-x"
@@ -674,7 +683,7 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
                 />
               </label>
               <label className="flex flex-col gap-1">
-                <span className="text-xs text-gray-400">RY</span>
+                <span className="text-xs text-gray-400">Raio Y</span>
                 <input
                   type="number"
                   name="radius-y"
@@ -687,7 +696,7 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
             </>
           )}
           <label className="flex flex-col gap-1 col-span-2">
-            <span className="text-xs text-gray-400">Rotation</span>
+            <span className="text-xs text-gray-400">{ptBR.properties.transform.rotation}</span>
             <input
               type="number"
               name="rotation"
@@ -704,9 +713,9 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
 
       {(isRectObj || isCircle) && (
         <section className="flex flex-col gap-3">
-          <p className="text-xs text-gray-500 uppercase tracking-wider">Style</p>
+          <p className="text-xs text-gray-500 uppercase tracking-wider">{ptBR.properties.style.title}</p>
           <label className="flex flex-col gap-1">
-            <span className="text-xs text-gray-400">Fill</span>
+            <span className="text-xs text-gray-400">{ptBR.properties.style.fill}</span>
             <input
               type="color"
               name="fill-color"
@@ -716,7 +725,7 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
             />
           </label>
           <label className="flex flex-col gap-1">
-            <span className="text-xs text-gray-400">Stroke</span>
+            <span className="text-xs text-gray-400">{ptBR.properties.style.stroke}</span>
             <input
               type="color"
               name="stroke-color"
@@ -726,7 +735,7 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
             />
           </label>
           <label className="flex flex-col gap-1">
-            <span className="text-xs text-gray-400">Stroke width</span>
+            <span className="text-xs text-gray-400">{ptBR.properties.style.strokeWidth}</span>
             <input
               type="number"
               name="stroke-width"
@@ -765,9 +774,9 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
 
       {isImage && !node.b1Preparation && (
         <section className="flex flex-col gap-3">
-          <p className="text-xs text-gray-500 uppercase tracking-wider">Dithering</p>
+          <p className="text-xs text-gray-500 uppercase tracking-wider">{ptBR.properties.image.ditherTitle}</p>
           <div className="flex flex-col gap-1">
-            <span className="text-xs text-gray-400">Algorithm</span>
+            <span className="text-xs text-gray-400">{ptBR.properties.image.algorithm}</span>
             <div className="grid grid-cols-2 gap-1">
               {(['threshold', 'floyd-steinberg', 'atkinson', 'ordered'] as const).map((alg) => (
                 <button
@@ -789,7 +798,7 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
             </div>
           </div>
           <label className="flex flex-col gap-1">
-            <span className="text-xs text-gray-400">Threshold ({state.ditherThreshold})</span>
+            <span className="text-xs text-gray-400">{ptBR.properties.image.threshold} ({state.ditherThreshold})</span>
             <input
               type="range"
               name="dither-threshold"
@@ -833,10 +842,10 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
 
       {isLine && (
         <section className="flex flex-col gap-3">
-          <p className="text-xs text-gray-500 uppercase tracking-wider">Line</p>
+          <p className="text-xs text-gray-500 uppercase tracking-wider">{ptBR.properties.line.title}</p>
           <div className="grid grid-cols-2 gap-2">
             <label className="flex flex-col gap-1">
-              <span className="text-xs text-gray-400">Length</span>
+              <span className="text-xs text-gray-400">{ptBR.properties.line.length}</span>
               <input
                 type="number"
                 name="line-length"
@@ -848,7 +857,7 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
               />
             </label>
             <label className="flex flex-col gap-1">
-              <span className="text-xs text-gray-400">Angle °</span>
+              <span className="text-xs text-gray-400">{ptBR.properties.line.angle}</span>
               <input
                 type="number"
                 name="line-angle"
@@ -862,7 +871,7 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
             </label>
           </div>
           <label className="flex flex-col gap-1">
-            <span className="text-xs text-gray-400">Color</span>
+            <span className="text-xs text-gray-400">{ptBR.properties.line.color}</span>
             <input
               type="color"
               name="line-color"
@@ -872,7 +881,7 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
             />
           </label>
           <label className="flex flex-col gap-1">
-            <span className="text-xs text-gray-400">Thickness</span>
+            <span className="text-xs text-gray-400">{ptBR.properties.line.thickness}</span>
             <input
               type="number"
               name="stroke-width"

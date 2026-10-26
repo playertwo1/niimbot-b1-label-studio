@@ -1,5 +1,6 @@
 import { LABEL_PROFILES } from '../../types/label'
 import type { LabelDisplayOrientation, LabelProfile } from '../../types/label'
+import { ptBR } from '../../i18n/pt-BR'
 
 interface LabelSettingsProps {
   labelProfile: LabelProfile
@@ -11,9 +12,9 @@ interface LabelSettingsProps {
 }
 
 const TYPE_LABELS: Record<string, string> = {
-  simple: 'Simple',
-  double: 'Double',
-  cable: 'Cable',
+  simple: 'Padrão / Simples',
+  double: 'Dupla',
+  cable: 'Cabo / Envelopamento',
 }
 
 export function LabelSettings({
@@ -29,7 +30,7 @@ export function LabelSettings({
   return (
     <div className="flex flex-col gap-3 p-4">
       <label className="flex flex-col gap-1">
-        <span className="text-xs text-gray-400">Label profile</span>
+        <span className="text-xs text-gray-400">{ptBR.labelSettings.profile}</span>
         <select
           name="label-profile"
           className="bg-[#1a1a1a] border border-white/20 rounded px-2 py-1.5 text-xs text-white focus:outline-none focus:border-accent"
@@ -49,7 +50,7 @@ export function LabelSettings({
       </label>
 
       <div className="flex flex-col gap-1">
-        <span className="text-xs text-gray-400">Corner style</span>
+        <span className="text-xs text-gray-400">{ptBR.labelSettings.cornerStyle}</span>
         <div className="flex gap-2">
           <button
             type="button"
@@ -60,7 +61,7 @@ export function LabelSettings({
                 : 'bg-[#1a1a1a] text-gray-300 border-white/20 hover:bg-[#242424]'
             }`}
           >
-            Rect
+            {ptBR.labelSettings.cornerRect}
           </button>
           <button
             type="button"
@@ -71,13 +72,13 @@ export function LabelSettings({
                 : 'bg-[#1a1a1a] text-gray-300 border-white/20 hover:bg-[#242424]'
             }`}
           >
-            Rounded
+            {ptBR.labelSettings.cornerRounded}
           </button>
         </div>
       </div>
 
       <div className="flex flex-col gap-1">
-        <span className="text-xs text-gray-400">Orientation</span>
+        <span className="text-xs text-gray-400">{ptBR.labelSettings.orientation}</span>
         <div className="flex gap-2">
           <button
             type="button"
@@ -88,7 +89,7 @@ export function LabelSettings({
                 : 'bg-[#1a1a1a] text-gray-300 border-white/20 hover:bg-[#242424]'
             }`}
           >
-            Landscape ↔
+            Paisagem ↔
           </button>
           <button
             type="button"
@@ -99,13 +100,15 @@ export function LabelSettings({
                 : 'bg-[#1a1a1a] text-gray-300 border-white/20 hover:bg-[#242424]'
             }`}
           >
-            Portrait ↕
+            Retrato ↕
           </button>
         </div>
       </div>
 
       <label className="flex flex-col gap-1">
-        <span className="text-xs text-gray-400">Density ({density})</span>
+        <span className="text-xs text-gray-400">
+          {ptBR.labelSettings.defaultDensity}: {density}
+        </span>
         <input
           type="range"
           name="density"

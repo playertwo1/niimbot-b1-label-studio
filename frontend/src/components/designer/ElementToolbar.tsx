@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { LabelCanvasHandle } from './LabelCanvas'
 import { Button } from '../ui/Button'
+import { ptBR } from '../../i18n/pt-BR'
 
 interface ElementToolbarProps {
   canvasRef: React.RefObject<LabelCanvasHandle | null>
@@ -26,9 +27,9 @@ export function ElementToolbar({ canvasRef, hasSelection }: ElementToolbarProps)
         size="sm"
         disabled={busy}
         onClick={() => run(() => canvasRef.current?.addText())}
-        title="Add text"
+        title={ptBR.tools.text.title}
       >
-        T Text
+        T {ptBR.tools.text.label}
       </Button>
 
       <Button
@@ -36,9 +37,9 @@ export function ElementToolbar({ canvasRef, hasSelection }: ElementToolbarProps)
         size="sm"
         disabled={busy}
         onClick={() => run(() => canvasRef.current?.addRect())}
-        title="Add rectangle"
+        title={ptBR.tools.rect.title}
       >
-        ▭ Rect
+        ▭ {ptBR.tools.rect.label}
       </Button>
 
       <Button
@@ -46,13 +47,13 @@ export function ElementToolbar({ canvasRef, hasSelection }: ElementToolbarProps)
         size="sm"
         disabled={busy}
         onClick={() => {
-          const content = window.prompt('QR code content', '{{url}}')
+          const content = window.prompt('Conteúdo do QR code', '{{url}}')
           if (content == null) return
           run(() => canvasRef.current?.addQR(content) ?? Promise.resolve())
         }}
-        title="Add QR code"
+        title={ptBR.tools.qr.title}
       >
-        ⬛ QR
+        ⬛ {ptBR.tools.qr.label}
       </Button>
 
       <Button
@@ -60,13 +61,13 @@ export function ElementToolbar({ canvasRef, hasSelection }: ElementToolbarProps)
         size="sm"
         disabled={busy}
         onClick={() => {
-          const content = window.prompt('Barcode content', '{{barcode}}')
+          const content = window.prompt('Conteúdo do código de barras', '{{barcode}}')
           if (content == null) return
           run(() => canvasRef.current?.addBarcode(content) ?? Promise.resolve())
         }}
-        title="Add barcode"
+        title={ptBR.tools.barcode.title}
       >
-        ▦ Barcode
+        ▦ {ptBR.tools.barcode.label}
       </Button>
 
       <div className="w-px h-5 bg-white/10 mx-1" />
@@ -76,9 +77,9 @@ export function ElementToolbar({ canvasRef, hasSelection }: ElementToolbarProps)
         size="sm"
         disabled={!hasSelection || busy}
         onClick={() => canvasRef.current?.deleteSelected()}
-        title="Delete selected element"
+        title={ptBR.tools.delete.title}
       >
-        🗑 Delete
+        🗑 {ptBR.tools.delete.label}
       </Button>
     </div>
   )

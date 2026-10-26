@@ -5,6 +5,7 @@ import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
 import { Modal } from '../ui/Modal'
 import { TemplateGallery } from './TemplateGallery'
+import { ptBR } from '../../i18n/pt-BR'
 
 interface TemplateDropdownProps {
   templates: Template[]
@@ -177,14 +178,14 @@ export function TemplateDropdown({
           className="flex items-center gap-2 text-xs px-3 py-1.5 bg-[#333] hover:bg-[#444] rounded transition-colors border border-white/10 max-w-[320px]"
         >
           <span className="truncate">
-            {loading ? 'Loading...' : (selectedTemplate?.name ?? 'Select template')}
+            {loading ? ptBR.templateDropdown.loading : (selectedTemplate?.name ?? ptBR.templateDropdown.selectTemplate)}
           </span>
           <span className="shrink-0 text-gray-400">▾</span>
         </button>
         {selectedTemplate && (
           <button
             className={"text-xs font-mono transition-colors select-all " + (copied ? 'text-green-400' : 'text-gray-500 hover:text-gray-300')}
-            title="Click to copy ID"
+            title={ptBR.templateDropdown.clickToCopy}
             onClick={() => {
               navigator.clipboard.writeText(selectedTemplate.id).then(() => {
                 setCopied(true)
@@ -192,20 +193,20 @@ export function TemplateDropdown({
               }).catch(() => {})
             }}
           >
-            {copied ? 'copied!' : selectedTemplate.id}
+            {copied ? ptBR.templateDropdown.copied : selectedTemplate.id}
           </button>
         )}
 
         {open && (
           <div className="absolute top-full left-0 mt-1 z-50 min-w-[320px] bg-[#2a2a2a] border border-white/10 rounded-lg shadow-2xl overflow-hidden">
             {loading ? (
-              <div className="px-4 py-3 text-xs text-gray-400">Loading...</div>
+              <div className="px-4 py-3 text-xs text-gray-400">{ptBR.templateDropdown.loading}</div>
             ) : (
               <>
                 <div className="max-h-72 overflow-y-auto">
                   {templates.length === 0 ? (
                     <div className="px-4 py-4 text-xs text-gray-500 text-center">
-                      No templates yet.
+                      {ptBR.templateDropdown.noTemplates}
                     </div>
                   ) : (
                     templates.map((template) => (
@@ -237,7 +238,7 @@ export function TemplateDropdown({
                           <button
                             className="text-gray-500 hover:text-green-400 transition-colors text-xs px-1"
                             onClick={(e) => handleExport(template, e)}
-                            title="Export template"
+                            title={ptBR.templateDropdown.export}
                           >
                             ↓
                           </button>
@@ -249,7 +250,7 @@ export function TemplateDropdown({
                               setRenameValue(template.name)
                               setOpen(false)
                             }}
-                            title="Rename template"
+                            title={ptBR.templateDropdown.rename}
                           >
                             ✎
                           </button>
@@ -260,7 +261,7 @@ export function TemplateDropdown({
                               setConfirmDeleteId(template.id)
                               setOpen(false)
                             }}
-                            title="Delete template"
+                            title={ptBR.templateDropdown.delete}
                           >
                             ×
                           </button>
@@ -286,13 +287,13 @@ export function TemplateDropdown({
                     }}
                     className="w-full text-left px-3 py-2 text-xs text-gray-400 hover:text-white hover:bg-white/5 transition-colors"
                   >
-                    + New Template
+                    {ptBR.templateDropdown.newTemplate}
                   </button>
                   <button
                     onClick={() => fileInputRef.current?.click()}
                     className="w-full text-left px-3 py-2 text-xs text-gray-400 hover:text-white hover:bg-white/5 transition-colors border-t border-white/5"
                   >
-                    ↑ Import Template
+                    {ptBR.templateDropdown.importTemplate}
                   </button>
                 </div>
               </>
@@ -302,20 +303,20 @@ export function TemplateDropdown({
       </div>
 
       {showCreate && (
-        <Modal title="New Template" onClose={() => { setShowCreate(false); setNewName('') }}>
+        <Modal title={ptBR.templateDropdown.modalNewTitle} onClose={() => { setShowCreate(false); setNewName('') }}>
           <div className="flex flex-col gap-4">
             <Input
               id="template-name"
-              label="Template name"
+              label={ptBR.templateDropdown.nameLabel}
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') handleCreate() }}
               autoFocus
-              placeholder="Part Label"
+              placeholder="Ex.: Caixa 50×30"
             />
 
             <div className="flex flex-col gap-1">
-              <label className="text-sm text-gray-300">Label profile</label>
+              <label className="text-sm text-gray-300">{ptBR.templateDropdown.profileLabel}</label>
               <select
                 value={newProfileId}
                 onChange={(e) => setNewProfileId(e.target.value)}
@@ -328,7 +329,7 @@ export function TemplateDropdown({
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="text-sm text-gray-300">Mode</label>
+              <label className="text-sm text-gray-300">{ptBR.templateDropdown.modeLabel}</label>
               <div className="flex gap-2">
                 {(['canvas', 'html'] as const).map((mode) => (
                   <button
@@ -348,10 +349,10 @@ export function TemplateDropdown({
 
             <div className="flex gap-2 justify-end">
               <Button variant="ghost" onClick={() => { setShowCreate(false); setNewName('') }}>
-                Cancel
+                {ptBR.common.cancel}
               </Button>
               <Button onClick={handleCreate} disabled={saving || !newName.trim()}>
-                {saving ? 'Creating...' : 'Create'}
+                {saving ? ptBR.common.saving : ptBR.common.confirm}
               </Button>
             </div>
           </div>
@@ -359,17 +360,17 @@ export function TemplateDropdown({
       )}
 
       {confirmTarget && (
-        <Modal title="Delete Template" onClose={() => setConfirmDeleteId(null)}>
+        <Modal title={ptBR.templateDropdown.modalDeleteTitle} onClose={() => setConfirmDeleteId(null)}>
           <div className="flex flex-col gap-4">
             <p className="text-sm text-gray-300">
-              Delete <span className="text-white font-semibold">{confirmTarget.name}</span>? This cannot be undone.
+              Deseja excluir <span className="text-white font-semibold">{confirmTarget.name}</span>? Esta ação não pode ser desfeita.
             </p>
             <div className="flex gap-2 justify-end">
               <Button variant="ghost" onClick={() => setConfirmDeleteId(null)}>
-                Cancel
+                {ptBR.common.cancel}
               </Button>
               <Button variant="danger" onClick={() => handleDelete(confirmTarget.id)}>
-                Delete
+                {ptBR.common.delete}
               </Button>
             </div>
           </div>
@@ -377,11 +378,11 @@ export function TemplateDropdown({
       )}
 
       {renameTarget && (
-        <Modal title="Rename Template" onClose={() => { setRenamingId(null); setRenameValue('') }}>
+        <Modal title={ptBR.templateDropdown.modalRenameTitle} onClose={() => { setRenamingId(null); setRenameValue('') }}>
           <div className="flex flex-col gap-4">
             <Input
               id="rename-template"
-              label="Template name"
+              label={ptBR.templateDropdown.nameLabel}
               value={renameValue}
               onChange={(e) => setRenameValue(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') void handleRename() }}
@@ -389,10 +390,10 @@ export function TemplateDropdown({
             />
             <div className="flex gap-2 justify-end">
               <Button variant="ghost" onClick={() => { setRenamingId(null); setRenameValue('') }}>
-                Cancel
+                {ptBR.common.cancel}
               </Button>
               <Button onClick={() => void handleRename()} disabled={!renameValue.trim()}>
-                Rename
+                {ptBR.templateDropdown.rename}
               </Button>
             </div>
           </div>

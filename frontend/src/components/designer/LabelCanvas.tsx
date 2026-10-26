@@ -1785,6 +1785,8 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
     }, [dims.h, dims.w])
 
     const containerRef = useRef<HTMLDivElement>(null)
+    const zoomRef = useRef(zoom)
+    useEffect(() => { zoomRef.current = zoom }, [zoom])
     useEffect(() => {
       const el = containerRef.current
       if (!el) return
@@ -1794,7 +1796,50 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
         setZoom((z) => Math.max(0.25, Math.min(8, z * factor)))
       }
       el.addEventListener('wheel', onWheel, { passive: false })
-      return () => el.removeEventListener('wheel', onWheel)
+
+      // Multi-touch pinch-to-zoom (E14)
+      let initialDist = 0
+      let baseZoom = 1
+
+      const onTouchStart = (e: TouchEvent) => {
+        if (e.touches.length === 2) {
+          initialDist = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY
+          )
+          baseZoom = zoomRef.current
+        }
+      }
+
+      const onTouchMove = (e: TouchEvent) => {
+        if (e.touches.length === 2 && initialDist > 0) {
+          e.preventDefault()
+          const dist = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY
+          )
+          const scale = dist / initialDist
+          setZoom(Math.max(0.25, Math.min(8, baseZoom * scale)))
+        }
+      }
+
+      const onTouchEnd = (e: TouchEvent) => {
+        if (e.touches.length < 2) {
+          initialDist = 0
+        }
+      }
+
+      el.addEventListener('touchstart', onTouchStart, { passive: true })
+      el.addEventListener('touchmove', onTouchMove, { passive: false })
+      el.addEventListener('touchend', onTouchEnd, { passive: true })
+      el.addEventListener('touchcancel', onTouchEnd, { passive: true })
+      return () => {
+        el.removeEventListener('wheel', onWheel)
+        el.removeEventListener('touchstart', onTouchStart)
+        el.removeEventListener('touchmove', onTouchMove)
+        el.removeEventListener('touchend', onTouchEnd)
+        el.removeEventListener('touchcancel', onTouchEnd)
+      }
     }, [])
 
     const handleDrop = useCallback((e: React.DragEvent<HTMLDivElement>) => {

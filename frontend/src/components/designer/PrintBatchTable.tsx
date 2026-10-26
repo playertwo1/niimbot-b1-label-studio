@@ -65,7 +65,7 @@ export function PrintBatchTable({
   return (
     <div className="flex flex-col gap-2">
       <p className="text-xs text-gray-500">
-        Paste CSV or TSV — first row must be variable names as headers
+        Cole CSV ou TSV — a primeira linha deve conter os nomes das variáveis como cabeçalho
       </p>
       <textarea
         name="print-batch-csv"
@@ -79,9 +79,9 @@ export function PrintBatchTable({
       />
       {rows.length > 0 && (
         <div className="flex items-center gap-2 text-xs text-gray-400">
-          <span>{rows.length} row{rows.length !== 1 ? 's' : ''}</span>
+          <span>{rows.length} linha{rows.length !== 1 ? 's' : ''}</span>
           <span className="text-gray-600">·</span>
-          <span>Preview:</span>
+          <span>Prévia:</span>
           <button
             disabled={activeRow === 0}
             onClick={() => onActiveRowChange(activeRow - 1)}

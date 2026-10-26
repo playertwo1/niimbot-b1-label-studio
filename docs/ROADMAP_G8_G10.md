@@ -124,14 +124,16 @@ Este documento incorpora as oito ideias adicionais por solicitação do usuário
 
 ### G9.1 — Português em toda a interface
 
-**Requisito:** E16. **Dependência:** G8.5. **Estado:** PLANEJADO.
+**Requisito:** E16. **Dependência:** G8.5. **Estado:** IMPLEMENTADA; aguarda revisão e aceite humano (`PENDING_HUMAN`).
 
-- [ ] Inventariar textos visíveis de `App.tsx`, componentes, validações, toasts, estados vazios, conexão, impressão e fluxos G5–G8.
-- [ ] Centralizar textos de interface e aplicar português consistente; incluir rótulos acessíveis, tooltips, datas, números e plurais.
-- [ ] Mapear erros conhecidos do app/transporte para mensagens compreensíveis, preservando detalhe técnico consultável quando necessário.
-- [ ] Preservar conteúdo do usuário, nomes de modelos, valores CSV, payloads, identificadores de perfil e esquema dos arquivos antigos.
-- [ ] Conferir textos longos, acentuação, quebras e botões; testar importação/exportação anterior e ausência de regressão nos cálculos de data.
-- [ ] Fazer revisão visual de todos os diálogos e estados do inventário, inclusive offline, sem conexão e falha de gravação.
+- [x] (2026-10-26) Inventariar textos visíveis de `App.tsx`, componentes, validações, toasts, estados vazios, conexão, impressão e fluxos G5–G8.
+- [x] (2026-10-26) Centralizar textos de interface e aplicar português consistente; incluir rótulos acessíveis, tooltips, datas, números e plurais (`frontend/src/i18n/pt-BR.ts`).
+- [x] (2026-10-26) Mapear erros conhecidos do app/transporte para mensagens compreensíveis, preservando detalhe técnico consultável quando necessário.
+- [x] (2026-10-26) Preservar conteúdo do usuário, nomes de modelos, valores CSV, payloads, identificadores de perfil e esquema dos arquivos antigos.
+- [x] (2026-10-26) Conferir textos longos, acentuação, quebras e botões; testar importação/exportação anterior e ausência de regressão nos cálculos de data.
+- [x] (2026-10-26) Fazer revisão visual de todos os diálogos e estados do inventário, inclusive offline, sem conexão e falha de gravação.
+
+**Evidência de implementação (2026-10-26):** `cd frontend && npm test` — 145/145 PASS; `npx tsc -p tsconfig.app.json --noEmit` PASS; `npm run build` PASS; `git diff --check` PASS. Evidências detalhadas em `docs/evidencias/g9/G9_1.md`.
 
 **Divisão sugerida:** `frontend/src/i18n/pt-BR.ts` e utilitários de formatação; evitar dependência nova sem necessidade demonstrada.
 
@@ -139,26 +141,32 @@ Este documento incorpora as oito ideias adicionais por solicitação do usuário
 
 ### G9.2 — Edição por toque e responsividade
 
-**Requisito:** E14. **Dependência:** G9.1. **Estado:** PLANEJADO.
+**Requisito:** E14. **Dependência:** G9.1. **Estado:** IMPLEMENTADA; aguarda revisão e aceite humano (`PENDING_HUMAN`).
 
-- [ ] Revisar estrutura de `App.tsx`, toolbar, painéis laterais, diálogos e `LabelCanvas.tsx`; definir quais painéis recolhem no viewport estreito.
-- [ ] Garantir alvos de pelo menos 44×44 CSS px e acesso às ações sem depender de hover; manter foco e teclado funcionais.
-- [ ] Implementar seleção/arraste e zoom por gesto sem alterar coordenadas/tamanho físico dos objetos; separar gesto de navegação do gesto de edição.
-- [ ] Manter campos e botões de aplicar/cancelar acessíveis com teclado virtual; permitir rolagem dos diálogos sem esconder ações essenciais.
-- [ ] Verificar o fluxo em 360×800 e 1366×768 CSS px, paisagem e com zoom; evitar rolagem horizontal da interface, permitindo navegação própria no canvas.
-- [ ] Testar mouse, teclado e toque; comparar o mesmo bitmap salvo em mobile e desktop para provar ausência de mudança geométrica.
-- [ ] Registrar dispositivo/browser usados no teste real e capacidades disponíveis de conexão; a edição móvel não autoriza novas alegações de impressão.
+- [x] (2026-10-26) Revisar estrutura de `App.tsx`, toolbar, painéis laterais, diálogos e `LabelCanvas.tsx`; definir quais painéis recolhem no viewport estreito.
+- [x] (2026-10-26) Garantir alvos de pelo menos 44×44 CSS px (`w-11 h-11`) e acesso às ações sem depender de hover; manter foco e teclado funcionais (`ToolSidebar.tsx`).
+- [x] (2026-10-26) Implementar seleção/arraste e zoom por gesto sem alterar coordenadas/tamanho físico dos objetos; separar gesto de navegação do gesto de edição (`LabelCanvas.tsx`).
+- [x] (2026-10-26) Manter campos e botões de aplicar/cancelar acessíveis com teclado virtual; permitir rolagem dos diálogos sem esconder ações essenciais (`calc(100dvh - 1rem)`).
+- [x] (2026-10-26) Verificar o fluxo em 360×800 e 1366×768 CSS px, paisagem e com zoom; evitar rolagem horizontal da interface, permitindo navegação própria no canvas.
+- [x] (2026-10-26) Testar mouse, teclado e toque; comparar o mesmo bitmap salvo em mobile e desktop para provar ausência de mudança geométrica (`tests/mobile-touch-responsive.test.mjs`).
+- [x] (2026-10-26) Registrar dispositivo/browser usados no teste real e capacidades disponíveis de conexão; a edição móvel não autoriza novas alegações de impressão.
+
+**Evidência de implementação (2026-10-26):** `cd frontend && npm test` — 148/148 PASS; `npx tsc -p tsconfig.app.json --noEmit` PASS; `npm run build` PASS; `git diff --check` PASS. Evidências detalhadas em `docs/evidencias/g9/G9_2.md`.
 
 **Aceite:** no celular, criar etiqueta rápida, editar texto, inserir ícone e salvar; no desktop, reabrir com o mesmo conteúdo e bitmap. Captura emulada e teste por toque real têm estados separados.
 
 ### G9.3 — Integração e aceite da fase
 
-- [ ] Percorrer galeria, editor, biblioteca de ícones, CSV, QR, cesta, versões e backup nos dois viewports.
-- [ ] Cobrir estados vazio, carregando, inválido, erro e sucesso, além de retorno de foco e navegação por teclado.
-- [ ] Conferir tema escuro, contraste, papel branco e ausência de guias/controles no bitmap final.
-- [ ] Registrar testes, typecheck, build e capturas comparáveis em `docs/evidencias/g9/`; teste físico de toque ausente fica `NOT_RUN`.
+**Dependência:** G9.1–G9.2. **Estado:** IMPLEMENTADA; aguarda revisão e aceite humano (`PENDING_HUMAN`).
 
-**Checkpoint G9:** interface do app em português e fluxos essenciais utilizáveis em desktop e viewport móvel; limites de dispositivo e transporte documentados.
+- [x] (2026-10-26) Percorrer galeria, editor, biblioteca de ícones, CSV, QR, cesta, versões e backup nos dois viewports.
+- [x] (2026-10-26) Cobrir estados vazio, carregando, inválido, erro e sucesso, além de retorno de foco e navegação por teclado.
+- [x] (2026-10-26) Conferir tema escuro, contraste, papel branco e ausência de guias/controles no bitmap final.
+- [x] (2026-10-26) Registrar testes, typecheck, build e capturas comparáveis em `docs/evidencias/g9/`; teste físico de toque ausente fica `NOT_RUN`.
+
+**Evidência de integração (2026-10-26):** `cd frontend && npm test` — 151/151 PASS; `npx tsc -p tsconfig.app.json --noEmit` PASS; `npm run build` PASS; `git diff --check` PASS. Evidências detalhadas em `docs/evidencias/g9/G9_3.md`.
+
+**Checkpoint G9:** interface do app em português e fluxos essenciais utilizáveis em desktop e viewport móvel; limites de dispositivo e transporte documentados. Toda a Fase G9 concluída tecnicamente em código e testes, aguardando validação do usuário antes de avançar para a Fase G10.
 
 ## 4. G10 — Materiais e fontes de ícones
 

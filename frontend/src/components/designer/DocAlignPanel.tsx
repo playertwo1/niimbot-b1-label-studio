@@ -7,6 +7,7 @@ import {
   mdiAlignVerticalCenter,
   mdiAlignVerticalBottom,
 } from '@mdi/js'
+import { ptBR } from '../../i18n/pt-BR'
 
 export type AlignDocDirection =
   | 'left'
@@ -27,18 +28,18 @@ interface AlignEntry {
 }
 
 const ENTRIES: AlignEntry[] = [
-  { id: 'left', title: 'Align to left edge', icon: mdiAlignHorizontalLeft },
-  { id: 'center-h', title: 'Center horizontally', icon: mdiAlignHorizontalCenter },
-  { id: 'right', title: 'Align to right edge', icon: mdiAlignHorizontalRight },
-  { id: 'top', title: 'Align to top edge', icon: mdiAlignVerticalTop },
-  { id: 'middle-v', title: 'Center vertically', icon: mdiAlignVerticalCenter },
-  { id: 'bottom', title: 'Align to bottom edge', icon: mdiAlignVerticalBottom },
+  { id: 'left', title: 'Alinhar à borda esquerda', icon: mdiAlignHorizontalLeft },
+  { id: 'center-h', title: 'Centralizar na etiqueta', icon: mdiAlignHorizontalCenter },
+  { id: 'right', title: 'Alinhar à borda direita', icon: mdiAlignHorizontalRight },
+  { id: 'top', title: 'Alinhar ao topo da etiqueta', icon: mdiAlignVerticalTop },
+  { id: 'middle-v', title: 'Centralizar verticalmente na etiqueta', icon: mdiAlignVerticalCenter },
+  { id: 'bottom', title: 'Alinhar à base da etiqueta', icon: mdiAlignVerticalBottom },
 ]
 
 export function DocAlignPanel({ onAlign }: DocAlignPanelProps) {
   return (
     <div className="flex flex-col gap-2 px-4 pt-4">
-      <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Align to Document</p>
+      <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">{ptBR.align.alignToDoc}</p>
       <div className="grid grid-cols-3 gap-1">
         {ENTRIES.map((e) => (
           <button

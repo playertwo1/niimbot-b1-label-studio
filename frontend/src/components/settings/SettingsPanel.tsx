@@ -3,6 +3,7 @@ import type { WsStatus } from '../../lib/ws-client'
 import { Modal } from '../ui/Modal'
 import { Input } from '../ui/Input'
 import { Button } from '../ui/Button'
+import { ptBR } from '../../i18n/pt-BR'
 
 interface SettingsPanelProps {
   backendUrl: string
@@ -19,9 +20,9 @@ const STATUS_DOT: Record<WsStatus, string> = {
 }
 
 const STATUS_LABEL: Record<WsStatus, string> = {
-  connected: 'Connected',
-  connecting: 'Connecting...',
-  disconnected: 'Disconnected',
+  connected: 'Conectado',
+  connecting: 'Conectando…',
+  disconnected: 'Desconectado',
 }
 
 export function WsStatusDot({ status, onClick }: { status: WsStatus; onClick: () => void }) {
@@ -41,19 +42,19 @@ export function SettingsPanel({ backendUrl, wsStatus, onSave, onClose, onOpenBac
   const [url, setUrl] = useState(backendUrl)
 
   return (
-    <Modal title="Settings" onClose={onClose}>
+    <Modal title="Configurações" onClose={onClose}>
       <div className="flex flex-col gap-4">
         <div>
           <Input
             id="backend-url"
-            label="Backend URL"
+            label="URL do Backend"
             value={url}
             onChange={(e) => setUrl(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') onSave(url.trim()) }}
             placeholder="http://192.168.1.100:8000"
           />
           <p className="mt-1 text-xs text-gray-500">
-            Leave empty to run standalone. The frontend will connect via WebSocket for remote print jobs.
+            Deixe em branco para rodar de forma independente. O navegador se conectará via WebSocket apenas se configurado.
           </p>
         </div>
 
@@ -82,8 +83,8 @@ export function SettingsPanel({ backendUrl, wsStatus, onSave, onClose, onOpenBac
         )}
 
         <div className="flex gap-2 justify-end pt-2 border-t border-white/10">
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button onClick={() => onSave(url.trim())}>Save & Connect</Button>
+          <Button variant="ghost" onClick={onClose}>{ptBR.common.cancel}</Button>
+          <Button onClick={() => onSave(url.trim())}>Salvar e Conectar</Button>
         </div>
       </div>
     </Modal>

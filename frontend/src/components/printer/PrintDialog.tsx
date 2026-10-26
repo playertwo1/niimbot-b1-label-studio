@@ -401,7 +401,7 @@ export function PrintDialog({
         await onBatchPrint(reviewedRows, frozenOptions, template.id)
       } else {
         if (!reviewBitmap || !singlePreviewMatches) {
-          throw new Error('Wait for the exact label preview before confirming print')
+          throw new Error('Aguarde a prévia exata da etiqueta antes de confirmar o envio')
         }
         const reviewedContent = {
           templateId: template.id,
@@ -416,7 +416,7 @@ export function PrintDialog({
       }
       onClose()
     } catch (e) {
-      const msg = e instanceof Error ? e.message : 'Print failed'
+      const msg = e instanceof Error ? e.message : 'Falha na impressão'
       setInternalPrintError(msg)
       onPrintError?.(msg)
     } finally {
@@ -547,7 +547,7 @@ export function PrintDialog({
                       minHeight: 40,
                     }}
                     onClick={toggle}
-                    title="Click to expand"
+                    title="Clique para expandir"
                   >
                     <canvas ref={carouselCanvasRef} style={{ imageRendering: 'pixelated', display: 'block' }} />
                     {carouselLoading && (
@@ -624,7 +624,7 @@ export function PrintDialog({
                       overflow: 'hidden',
                     }}
                     onClick={toggle}
-                    title="Click to expand"
+                    title="Clique para expandir"
                   >
                     <canvas ref={canvasRef} style={{ imageRendering: 'pixelated', display: 'block' }} />
                   </div>

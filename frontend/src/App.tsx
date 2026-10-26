@@ -38,6 +38,7 @@ import { LayerPanel } from './components/designer/LayerPanel'
 import { LabelSettings } from './components/designer/LabelSettings'
 import { VariableList } from './components/designer/VariableList'
 import { BitmapPreview } from './components/designer/BitmapPreview'
+import { ptBR } from './i18n/pt-BR'
 import { HtmlEditor } from './components/designer/HtmlEditor'
 import { PrinterPanel } from './components/printer/PrinterPanel'
 import { PrintDialog } from './components/printer/PrintDialog'
@@ -156,6 +157,7 @@ export function App() {
   const [basketItems, setBasketItems] = useState<BasketItem[]>([])
   const [showPrintBasket, setShowPrintBasket] = useState(false)
   const [varSyncNonce, setVarSyncNonce] = useState(0)
+  const [mobilePanelOpen, setMobilePanelOpen] = useState(false)
 
   const [toast, setToast] = useState<string | null>(null)
   const [isDirty, setIsDirty] = useState(false)
@@ -1284,7 +1286,7 @@ export function App() {
   return (
     <div className="flex flex-col h-screen bg-[#1a1a1a] text-white overflow-hidden">
       {/* Top bar */}
-      <header className="flex items-center gap-3 px-5 py-3 border-b border-white/10 bg-[#2a2a2a] shrink-0">
+      <header className="flex items-center gap-2 px-3 py-2 border-b border-white/10 bg-[#2a2a2a] shrink-0 overflow-x-auto scrollbar-none whitespace-nowrap">
         <h1 className="text-sm font-semibold tracking-wide">Niimbot Label Designer</h1>
         <span className="text-xs bg-accent/20 text-accent px-1.5 py-0.5 rounded font-mono">M4</span>
         <TemplateDropdown
@@ -1317,31 +1319,31 @@ export function App() {
               }`}
             >
               {isDirty && <span className="w-1.5 h-1.5 rounded-full bg-white inline-block" />}
-              Save
+              {ptBR.common.save}
             </button>
             <button
               type="button"
               onClick={handleSaveTemplateFile}
-              title="Save the current template as a JSON file"
-              aria-label="Save current template to a JSON file"
+              title={ptBR.header.saveFileTitle}
+              aria-label={ptBR.header.saveFileTitle}
               className="text-xs px-3 py-1.5 bg-[#333] hover:bg-[#444] text-gray-300 rounded border border-white/10 transition-colors"
             >
-              Save file
+              {ptBR.header.saveFile}
             </button>
             <button
               type="button"
               onClick={() => setShowVersionsModal(true)}
-              title="Histórico de versões deste modelo"
+              title={ptBR.header.versionsTitle}
               className="text-xs px-3 py-1.5 bg-[#333] hover:bg-[#444] text-gray-300 rounded border border-white/10 transition-colors"
             >
-              Versões
+              {ptBR.header.versions}
             </button>
             {isDirty && (
               <button
                 onClick={handleRevertTemplate}
                 className="text-xs px-3 py-1.5 bg-[#333] hover:bg-[#444] text-gray-400 hover:text-gray-200 rounded border border-white/10 transition-colors"
               >
-                Revert
+                {ptBR.common.revert}
               </button>
             )}
           </div>
@@ -1360,14 +1362,14 @@ export function App() {
             onClick={() => setShowLabelSettings(true)}
             className="text-xs px-3 py-1.5 bg-[#333] hover:bg-[#444] rounded transition-colors border border-white/10"
           >
-            Label Settings
+            {ptBR.header.labelSettings}
           </button>
         )}
         <button
           onClick={() => setShowHistory(true)}
           className="text-xs px-3 py-1.5 bg-[#333] hover:bg-[#444] rounded transition-colors border border-white/10"
         >
-          History
+          {ptBR.header.history}
         </button>
         <button
           onClick={() => setShowBackup(true)}
@@ -1414,7 +1416,7 @@ export function App() {
         <div className="flex-1 flex overflow-hidden">
           {!selectedTemplate ? (
             <div className="flex-1 flex items-center justify-center text-gray-500">
-              <p className="text-sm">Select a template to open the designer</p>
+              <p className="text-sm">{ptBR.header.emptyWorkspace}</p>
             </div>
           ) : (
             <div className="flex flex-1 overflow-hidden">
@@ -1430,7 +1432,7 @@ export function App() {
               <div className="flex flex-col flex-1 overflow-hidden">
                 {/* Mode toggle + print toolbar */}
                 <div className="flex items-center gap-3 px-3 py-1.5 border-b border-white/10 bg-[#252525] shrink-0">
-                  <span className="text-xs text-gray-400">Mode:</span>
+                  <span className="text-xs text-gray-400">{ptBR.header.mode}</span>
                   <button
                     onClick={handleSwitchMode}
                     className={`text-xs px-2.5 py-1 rounded font-mono transition-colors ${
@@ -1458,13 +1460,26 @@ export function App() {
                       onClick={() => setShowLabelComposeModal(true)}
                       className="rounded border border-white/15 bg-[#333] px-2.5 py-1 text-xs text-gray-100 transition-colors hover:bg-[#444]"
                     >
-                      Compor etiqueta com ChatGPT
+                      {ptBR.header.composeGpt}
                     </button>
                   )}
                   {modeSwitchNotice && (
                     <span className="text-xs text-yellow-400/80 ml-2">{modeSwitchNotice}</span>
                   )}
                   <div className="flex-1" />
+                  <button
+                    type="button"
+                    onClick={() => setMobilePanelOpen((v) => !v)}
+                    className={`lg:hidden text-xs px-2.5 py-1 rounded border transition-colors flex items-center gap-1 mr-2 ${
+                      mobilePanelOpen
+                        ? 'bg-accent text-white border-accent'
+                        : 'bg-[#333] hover:bg-[#444] text-gray-200 border-white/10'
+                    }`}
+                    title="Alternar painel lateral no celular (E14)"
+                    aria-label="Alternar painel lateral de propriedades e camadas"
+                  >
+                    <span>{mobilePanelOpen ? '✕ Fechar' : '⚙ Painel'}</span>
+                  </button>
                   <button
                     type="button"
                     onClick={handleAddToBasket}
@@ -1480,7 +1495,7 @@ export function App() {
                     disabled={!bitmap}
                     className="text-xs px-3 py-1 bg-green-700 hover:bg-green-600 disabled:opacity-40 disabled:cursor-not-allowed rounded transition-colors font-medium"
                   >
-                    Print
+                    {ptBR.header.print}
                   </button>
                 </div>
 
@@ -1520,7 +1535,7 @@ export function App() {
                       className="flex items-center gap-2 hover:text-gray-300 transition-colors text-xs text-gray-500"
                     >
                       <span>{varPaneOpen ? '▼' : '▶'}</span>
-                      <span>Variables {printRows.length > 0 ? `(${printRows.length} linhas)` : ''}</span>
+                      <span>{ptBR.variables.title} {printRows.length > 0 ? `(${printRows.length} linhas)` : ''}</span>
                     </button>
                     {!isPreview && !isPrint && (
                       <div className="flex items-center gap-1.5">
@@ -1570,7 +1585,28 @@ export function App() {
               </div>
 
               {/* Right sidebar */}
-              <div className="w-[280px] shrink-0 border-l border-white/10 flex flex-col overflow-hidden bg-[#2a2a2a]">
+              {mobilePanelOpen && (
+                <div
+                  className="fixed inset-0 bg-black/60 z-30 lg:hidden"
+                  onClick={() => setMobilePanelOpen(false)}
+                />
+              )}
+              <div
+                className={`${
+                  mobilePanelOpen
+                    ? 'fixed inset-y-0 right-0 z-40 w-[300px] shadow-2xl flex'
+                    : 'hidden'
+                } lg:flex lg:static lg:w-[280px] shrink-0 border-l border-white/10 flex-col overflow-hidden bg-[#2a2a2a]`}
+              >
+                <div className="lg:hidden flex items-center justify-between px-3 py-2 border-b border-white/10 bg-[#222]">
+                  <span className="text-xs font-semibold text-gray-300">Ajustes & Propriedades</span>
+                  <button
+                    onClick={() => setMobilePanelOpen(false)}
+                    className="text-gray-400 hover:text-white text-base leading-none px-2 py-1"
+                  >
+                    ✕
+                  </button>
+                </div>
                 <BitmapPreview
                   bitmap={bitmap}
                   width={bitmapDims.w || dims.w}
@@ -1714,7 +1750,7 @@ export function App() {
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50" onClick={() => setShowLabelSettings(false)}>
           <div className="bg-[#2a2a2a] border border-white/10 rounded-lg w-80 shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between px-4 py-3 border-b border-white/10">
-              <h2 className="text-sm font-semibold">Label Settings</h2>
+              <h2 className="text-sm font-semibold">{ptBR.labelSettings.title}</h2>
               <button onClick={() => setShowLabelSettings(false)} className="text-gray-400 hover:text-white text-lg leading-none">×</button>
             </div>
             <LabelSettings

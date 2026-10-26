@@ -12,6 +12,7 @@ import {
   mdiImageMultipleOutline,
   mdiTrashCanOutline,
 } from '@mdi/js'
+import { ptBR } from '../../i18n/pt-BR'
 
 export type Tool = 'select' | 'text' | 'rect' | 'circle' | 'line' | 'qr' | 'barcode' | 'image' | 'icon'
 
@@ -31,20 +32,20 @@ interface ToolEntry {
 }
 
 const TOOLS: ToolEntry[] = [
-  { id: 'select', label: 'Select', title: 'Select (V)', icon: <Icon path={mdiCursorDefault} size={0.8} /> },
-  { id: 'text', label: 'Text', title: 'Text (T)', icon: <Icon path={mdiFormatText} size={0.8} /> },
-  { id: 'rect', label: 'Rectangle', title: 'Rectangle (R)', icon: <Icon path={mdiRectangleOutline} size={0.8} /> },
-  { id: 'circle', label: 'Circle', title: 'Circle (C)', icon: <Icon path={mdiCircleOutline} size={0.8} /> },
-  { id: 'line', label: 'Line', title: 'Line (L)', icon: <Icon path={mdiVectorLine} size={0.8} /> },
-  { id: 'qr', label: 'QR', title: 'QR Code (Q)', icon: <Icon path={mdiQrcode} size={0.8} /> },
-  { id: 'barcode', label: 'Barcode', title: 'Barcode (B)', icon: <Icon path={mdiBarcode} size={0.8} /> },
-  { id: 'image', label: 'Image', title: 'Image (I)', icon: <Icon path={mdiImageOutline} size={0.8} /> },
-  { id: 'icon', label: 'Icon', title: 'Icon picker', icon: <Icon path={mdiImageMultipleOutline} size={0.8} /> },
+  { id: 'select', label: ptBR.tools.select.label, title: ptBR.tools.select.title, icon: <Icon path={mdiCursorDefault} size={0.85} /> },
+  { id: 'text', label: ptBR.tools.text.label, title: ptBR.tools.text.title, icon: <Icon path={mdiFormatText} size={0.85} /> },
+  { id: 'rect', label: ptBR.tools.rect.label, title: ptBR.tools.rect.title, icon: <Icon path={mdiRectangleOutline} size={0.85} /> },
+  { id: 'circle', label: ptBR.tools.circle.label, title: ptBR.tools.circle.title, icon: <Icon path={mdiCircleOutline} size={0.85} /> },
+  { id: 'line', label: ptBR.tools.line.label, title: ptBR.tools.line.title, icon: <Icon path={mdiVectorLine} size={0.85} /> },
+  { id: 'qr', label: ptBR.tools.qr.label, title: ptBR.tools.qr.title, icon: <Icon path={mdiQrcode} size={0.85} /> },
+  { id: 'barcode', label: ptBR.tools.barcode.label, title: ptBR.tools.barcode.title, icon: <Icon path={mdiBarcode} size={0.85} /> },
+  { id: 'image', label: ptBR.tools.image.label, title: ptBR.tools.image.title, icon: <Icon path={mdiImageOutline} size={0.85} /> },
+  { id: 'icon', label: ptBR.tools.icon.label, title: ptBR.tools.icon.title, icon: <Icon path={mdiImageMultipleOutline} size={0.85} /> },
 ]
 
 export function ToolSidebar({ activeTool, onToolChange, hasSelection, onDelete, onImageUpload }: ToolSidebarProps) {
   return (
-    <div className="w-12 shrink-0 flex flex-col items-center gap-1 py-2 bg-[#2a2a2a] border-r border-white/10">
+    <div className="w-14 shrink-0 flex flex-col items-center gap-1.5 py-2 bg-[#2a2a2a] border-r border-white/10 overflow-y-auto">
       {TOOLS.map((tool) => {
         const isActive = activeTool === tool.id
         return (
@@ -54,7 +55,7 @@ export function ToolSidebar({ activeTool, onToolChange, hasSelection, onDelete, 
             title={tool.title}
             aria-label={tool.label}
             onClick={() => tool.id === 'image' && onImageUpload ? onImageUpload() : onToolChange(tool.id)}
-            className={`w-9 h-9 flex items-center justify-center rounded border transition-colors ${
+            className={`min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center rounded border transition-colors touch-manipulation ${
               isActive
                 ? 'border-accent bg-accent/20 text-white'
                 : 'border-transparent text-gray-300 hover:bg-white/10 hover:text-white'
@@ -65,21 +66,21 @@ export function ToolSidebar({ activeTool, onToolChange, hasSelection, onDelete, 
         )
       })}
 
-      <div className="h-px w-6 bg-white/10 my-1" />
+      <div className="h-px w-8 bg-white/10 my-1" />
 
       <button
         type="button"
-        title="Delete selected (Del)"
-        aria-label="Delete"
+        title={ptBR.tools.delete.title}
+        aria-label={ptBR.tools.delete.label}
         disabled={!hasSelection}
         onClick={onDelete}
-        className={`w-9 h-9 flex items-center justify-center rounded border transition-colors ${
+        className={`min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center rounded border transition-colors touch-manipulation ${
           hasSelection
             ? 'border-red-600/60 bg-red-600/20 text-red-300 hover:bg-red-600/40 hover:text-white'
             : 'border-transparent text-gray-600 cursor-not-allowed'
         }`}
       >
-        <Icon path={mdiTrashCanOutline} size={0.8} />
+        <Icon path={mdiTrashCanOutline} size={0.85} />
       </button>
     </div>
   )

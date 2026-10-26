@@ -1,4 +1,5 @@
 import type { PrinterStatus } from '../../lib/printer-client'
+import { ptBR } from '../../i18n/pt-BR'
 
 interface PrinterPanelProps {
   status: PrinterStatus
@@ -26,10 +27,10 @@ export function PrinterPanel({
       <span className={`w-2 h-2 rounded-full shrink-0 ${dotColor}`} />
       <span className="text-xs text-gray-300 min-w-[120px] truncate">
         {connecting
-          ? 'Connecting...'
+          ? ptBR.printer.connecting
           : status.connected && status.deviceName
           ? status.deviceName
-          : 'Not connected'}
+          : ptBR.printer.disconnected}
       </span>
       {!status.connected && (
         <>
@@ -37,6 +38,7 @@ export function PrinterPanel({
             onClick={onConnectBLE}
             disabled={connecting}
             className="text-xs px-2 py-0.5 bg-blue-700 hover:bg-blue-600 disabled:opacity-50 disabled:cursor-not-allowed rounded transition-colors"
+            title="Conectar via Bluetooth Low Energy (BLE)"
           >
             BLE
           </button>
@@ -44,6 +46,7 @@ export function PrinterPanel({
             onClick={onConnectSerial}
             disabled={connecting}
             className="text-xs px-2 py-0.5 bg-purple-700 hover:bg-purple-600 disabled:opacity-50 disabled:cursor-not-allowed rounded transition-colors"
+            title="Conectar via WebUSB / Serial"
           >
             USB
           </button>
@@ -54,7 +57,7 @@ export function PrinterPanel({
           onClick={onDisconnect}
           className="text-xs px-2 py-0.5 bg-red-800 hover:bg-red-700 rounded transition-colors"
         >
-          Disconnect
+          {ptBR.printer.disconnect}
         </button>
       )}
     </div>

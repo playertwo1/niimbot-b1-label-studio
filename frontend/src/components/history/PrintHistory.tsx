@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import * as db from '../../lib/db'
 import type { PrintJobRecord, PrintHistoryResponse } from '../../lib/db'
+import { ptBR } from '../../i18n/pt-BR'
 
 interface PrintHistoryProps {
   onClose: () => void
@@ -9,15 +10,15 @@ interface PrintHistoryProps {
 function formatRelative(dateStr: string): string {
   const diff = Date.now() - new Date(dateStr).getTime()
   const mins = Math.floor(diff / 60000)
-  if (mins < 1) return 'just now'
-  if (mins < 60) return `${mins}m ago`
+  if (mins < 1) return 'agora mesmo'
+  if (mins < 60) return `há ${mins} min`
   const hrs = Math.floor(mins / 60)
-  if (hrs < 24) return `${hrs}h ago`
-  return `${Math.floor(hrs / 24)}d ago`
+  if (hrs < 24) return `há ${hrs} h`
+  return `há ${Math.floor(hrs / 24)} d`
 }
 
 function formatAbsolute(dateStr: string): string {
-  return new Date(dateStr).toLocaleString()
+  return new Date(dateStr).toLocaleString('pt-BR')
 }
 
 export function PrintHistory({ onClose }: PrintHistoryProps) {
@@ -37,7 +38,7 @@ export function PrintHistory({ onClose }: PrintHistoryProps) {
       setTotal(res.total)
       setPage(p)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to load history')
+      setError(e instanceof Error ? e.message : 'Falha ao carregar o histórico de impressão')
     } finally {
       setLoading(false)
     }
@@ -57,7 +58,7 @@ export function PrintHistory({ onClose }: PrintHistoryProps) {
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
       <div className="relative bg-[#2a2a2a] border-l border-white/10 w-[400px] h-full flex flex-col shadow-2xl">
         <div className="flex items-center justify-between px-5 py-3 border-b border-white/10 shrink-0">
-          <h2 className="text-sm font-semibold">Print History</h2>
+          <h2 className="text-sm font-semibold">{ptBR.history.title}</h2>
           <button onClick={onClose} className="text-gray-400 hover:text-white text-lg leading-none">×</button>
         </div>
 
@@ -69,11 +70,11 @@ export function PrintHistory({ onClose }: PrintHistoryProps) {
 
         <div className="flex-1 overflow-y-auto">
           {loading && jobs.length === 0 ? (
-            <div className="flex items-center justify-center h-32 text-gray-500 text-sm">Loading...</div>
+            <div className="flex items-center justify-center h-32 text-gray-500 text-sm">{ptBR.common.loading}</div>
           ) : error ? (
             <div className="flex items-center justify-center h-32 text-red-400 text-sm">{error}</div>
           ) : jobs.length === 0 ? (
-            <div className="flex items-center justify-center h-32 text-gray-500 text-sm">No print jobs yet</div>
+            <div className="flex items-center justify-center h-32 text-gray-500 text-sm">{ptBR.history.noJobs}</div>
           ) : (
             <ul className="divide-y divide-white/5">
               {jobs.map((job) => (
@@ -82,12 +83,12 @@ export function PrintHistory({ onClose }: PrintHistoryProps) {
                     {job.bitmap_png_b64 ? (
                       <img
                         src={db.getBitmapDataUrl(job) ?? ''}
-                        alt="label"
+                        alt="etiqueta"
                         className="w-full h-full object-contain"
                         style={{ imageRendering: 'pixelated' }}
                       />
                     ) : (
-                      <span className="text-gray-600 text-[10px]">no img</span>
+                      <span className="text-gray-600 text-[10px]">{ptBR.history.noImg}</span>
                     )}
                   </div>
 
@@ -101,7 +102,7 @@ export function PrintHistory({ onClose }: PrintHistoryProps) {
                             : 'bg-red-900/50 text-red-300'
                         }`}
                       >
-                        {job.success ? 'OK' : 'Error'}
+                        {job.success ? 'OK' : ptBR.common.error}
                       </span>
                     </div>
                     <div className="flex items-center gap-2 text-[11px] text-gray-500">
@@ -113,10 +114,10 @@ export function PrintHistory({ onClose }: PrintHistoryProps) {
                       <p className="text-[11px] text-red-400 truncate">{job.error}</p>
                     )}
                     <button
-                      onClick={() => showToast('Reprint not yet implemented')}
+                      onClick={() => showToast(ptBR.history.reprintNotice)}
                       className="self-start text-[11px] px-2 py-0.5 bg-[#333] hover:bg-[#444] rounded transition-colors mt-0.5"
                     >
-                      Reprint
+                      {ptBR.history.reprint}
                     </button>
                   </div>
                 </li>
@@ -130,13 +131,13 @@ export function PrintHistory({ onClose }: PrintHistoryProps) {
                 onClick={() => loadPage(page + 1)}
                 className="w-full text-xs py-2 bg-[#333] hover:bg-[#444] rounded transition-colors"
               >
-                Load more ({total - jobs.length} remaining)
+                {ptBR.history.loadMore(total - jobs.length)}
               </button>
             </div>
           )}
 
           {loading && jobs.length > 0 && (
-            <div className="p-4 text-center text-xs text-gray-500">Loading...</div>
+            <div className="p-4 text-center text-xs text-gray-500">{ptBR.common.loading}</div>
           )}
         </div>
       </div>
