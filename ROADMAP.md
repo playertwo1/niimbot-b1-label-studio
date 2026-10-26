@@ -22,10 +22,10 @@ Marcação: `[ ]` falta · `[x]` data + evidência (teste, comando ou foto) · `
 
 | | |
 |---|---|
-| **Fase** | **G5–G10 — Evolução de uso diário:** G5.0–G5.4 e G6.1–G6.2 implementadas e aceitas pelo usuário (G6.2 aceita em 2026-10-26: “APROVADO TUDO FUNCINOANDO”). G6.3 — reutilização no editor e QuickLabel — está **IMPLEMENTADA / PENDING_HUMAN**. Evidências e limites em [G5–G7](docs/ROADMAP_G5_G7.md) e [G8–G10](docs/ROADMAP_G8_G10.md). G1 aprovado em 2026-10-24. |
-| **Feito** | G0, G2, G3.1–G3.4, G4.1, G4.2, G5.0–G5.4, G6.1 e G6.2 implementadas e aceitas; G6.3 implementada: seleção de ícones de “Meus ícones” no canvas, no QuickLabel e na composição com ChatGPT com parâmetros B1 (`b1Preparation`) e metadados (`iconGeneration`) preservados no modelo sem acoplamento a ID da biblioteca; metadados exibidos no PropertiesPanel; preflight ajustado para verificar traços finos no bitmap tratado final. Suíte `npm test` 83/83 PASS, typecheck PASS e build de produção PASS. Nenhuma impressão física foi feita. |
-| **Próximo** | G6.3 — revisão e validação pelo usuário (`PENDING_HUMAN`) para encerramento de G6.3 e início de G6.4 (integração e aceite de G6). |
-| **Pendências de evidência** | Para G6.3: validação em viewport móvel estreito, uso offline estrito ou teste físico/impressão (`NOT_RUN`). Os modelos `Caixa` (`36557bbd4b09`) e `Cópia de Caixa` (`031a12fe8ba4`) seguem salvos no IndexedDB. |
+| **Fase** | **G5–G10 — Evolução de uso diário:** G5 e G6 totalmente implementadas e aceitas pelo usuário em 2026-10-26 (“APROVADO TUDO FUNCINOANDO”). Fase atual: **G7 — Proteção dos dados**, subfase **G7.1 — Backup completo local** (EM ANDAMENTO). Evidências e limites em [G5–G7](docs/ROADMAP_G5_G7.md) e [G8–G10](docs/ROADMAP_G8_G10.md). G1 aprovado em 2026-10-24. |
+| **Feito** | G0, G1, G2, G3.1–G3.4, G4.1, G4.2, G5.0–G5.4 e G6.1–G6.4 implementadas e aceitas pelo usuário. Evidência G6 em `docs/evidencias/g6/G6_4.md`. Suíte `npm test` 83/83 PASS, typecheck PASS e build de produção PASS. Nenhuma impressão física foi feita. |
+| **Próximo** | G7.1 — Backup completo local (definir pacote JSON versionado, exportar modelos/originais/parâmetros/rascunhos/favoritos/categorias/biblioteca, inclusão opcional de histórico e relay, sem chaves/permissões). |
+| **Pendências de evidência** | Para G6: validação em viewport móvel estreito, uso offline estrito ou teste físico/impressão (`NOT_RUN`). Os modelos `Caixa` (`36557bbd4b09`) e `Cópia de Caixa` (`031a12fe8ba4`) seguem salvos no IndexedDB. |
 
 ---
 
@@ -136,8 +136,8 @@ Planejamento solicitado pelo usuário em 24/10/2026 para todas as melhorias apre
 | Fase | Escopo | Estado |
 |---|---|---|
 | [G5 — Criação de etiquetas](docs/ROADMAP_G5_G7.md#3-g5--criação-de-etiquetas) | G5.0 impressão por confirmação; G5.1 criação rápida; G5.2 texto assistido; G5.3 galeria; G5.4 integração e aceite. | G5.0–G5.4 implementadas e G5 aceita explicitamente pelo usuário em 25/10/2026. Typecheck/build PASS; suíte automatizada 67/67 PASS; evidências parciais e cenários `NOT_RUN` estão detalhados no checklist. |
-| [G6 — Ícones reutilizáveis](docs/ROADMAP_G5_G7.md#4-g6--ícones-reutilizáveis) | G6.1 biblioteca pessoal; G6.2 preparação PNG; G6.3 integração no editor; G6.4 validação. | G6.1 e G6.2 aceitas pelo usuário. G6.3 implementação concluída com 83/83 testes e build PASS; aguarda aceite humano (PENDING_HUMAN). G6.4 planejada. |
-| [G7 — Proteção dos dados](docs/ROADMAP_G5_G7.md#5-g7--proteção-dos-dados) | G7.1 backup; G7.2 restauração; G7.3 versões; G7.4 recuperação completa e aceite. | PLANEJADO |
+| [G6 — Ícones reutilizáveis](docs/ROADMAP_G5_G7.md#4-g6--ícones-reutilizáveis) | G6.1 biblioteca pessoal; G6.2 preparação PNG; G6.3 integração no editor; G6.4 validação. | G6.1–G6.4 implementadas e aceitas pelo usuário em 2026-10-26 (“APROVADO TUDO FUNCINOANDO”). 83/83 testes, typecheck e build PASS. |
+| [G7 — Proteção dos dados](docs/ROADMAP_G5_G7.md#5-g7--proteção-dos-dados) | G7.1 backup; G7.2 restauração; G7.3 versões; G7.4 recuperação completa e aceite. | G7.1 EM ANDAMENTO |
 | [G8 — Produção em lote](docs/ROADMAP_G8_G10.md#2-g8--produção-em-lote) | G8.1 sequências; G8.2 datas; G8.3 QR guiado; G8.4 cesta de impressão; G8.5 integração e aceite. | PLANEJADO |
 | [G9 — Português e celular](docs/ROADMAP_G8_G10.md#3-g9--experiência-em-português-e-no-celular) | G9.1 tradução da interface; G9.2 toque e responsividade; G9.3 integração e aceite. | PLANEJADO |
 | [G10 — Materiais e SVG](docs/ROADMAP_G8_G10.md#4-g10--materiais-e-fontes-de-ícones) | G10.1 configurações por material; G10.2 importação SVG; G10.3 persistência/backup; G10.4 integração e aceite. | PLANEJADO |

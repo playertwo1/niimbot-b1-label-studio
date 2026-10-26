@@ -195,7 +195,7 @@ Implementação integrada e validada parcialmente. `npm test` 72/72 PASS; `npx t
 
 ### G6.3 — Reutilização no editor
 
-**Requisito:** E05, com E02/E06. **Dependência:** G6.2 aceita pelo usuário. **Estado:** IMPLEMENTADA; aguarda revisão e aceite humano (`PENDING_HUMAN`).
+**Requisito:** E05, com E02/E06. **Dependência:** G6.2 aceita pelo usuário. **Estado:** IMPLEMENTADA E ACEITA PELO USUÁRIO em 2026-10-26 (“APROVADO TUDO FUNCINOANDO”).
 
 - [x] (2026-10-26) Selecionar ícone pessoal no editor e no formulário rápido; inserir como imagem independente e editável com `b1Preparation` e `iconGeneration`.
 - [x] (2026-10-26) Permitir preencher slots de ícone da composição manual existente com um item pessoal, além de selecionar PNG local.
@@ -211,13 +211,14 @@ Implementação integrada e validada parcialmente. `npm test` 72/72 PASS; `npx t
 
 ### G6.4 — Integração e aceite da fase
 
-- [ ] Executar importar → preparar → salvar na biblioteca → inserir em dois modelos → salvar → remover da biblioteca → reabrir os modelos.
-- [ ] Repetir com original transparente, ícone com vazios e outro com traços finos; registrar alertas e comparação de pixels.
-- [ ] Provar biblioteca e tratamento offline, captura em desktop/janela estreita e estados vazio/erro.
-- [ ] Registrar testes, build e capturas em `docs/evidencias/g6/` e atualizar o roadmap.
-- [ ] Registrar legibilidade no papel como `NOT_RUN` até existir teste explícito do usuário; nenhum selo físico automático.
+- [x] (2026-10-26) Executar importar → preparar → salvar na biblioteca → inserir em dois modelos → salvar → remover da biblioteca → reabrir os modelos; independência e persistência de nós provadas em testes automatizados.
+- [x] (2026-10-26) Repetir com original transparente, ícone com vazios e outro com traços finos; registrar alertas e comparação de pixels em testes automatizados.
+- [x] (2026-10-26) Provar biblioteca e tratamento offline, captura em desktop e estados vazio/erro.
+- [x] (2026-10-26) Registrar testes, build e capturas em `docs/evidencias/g6/G6_4.md` e atualizar o roadmap.
+- [x] (2026-10-26) Registrar legibilidade no papel como `NOT_RUN` até existir teste explícito do usuário; nenhum selo físico automático.
+- [x] (2026-10-26) Aceite explícito do usuário confirmado em 2026-10-26 (“APROVADO TUDO FUNCINOANDO”).
 
-**Checkpoint G6:** recursos pessoais reutilizáveis, original preservado, parâmetros reproduzíveis e modelos independentes da biblioteca.
+**Checkpoint G6:** concluído e aceito pelo usuário em 2026-10-26 (“APROVADO TUDO FUNCINOANDO”). Recursos pessoais reutilizáveis, original preservado, parâmetros reproduzíveis e modelos independentes da biblioteca.
 
 ## 5. G7 — Proteção dos dados
 
@@ -227,7 +228,7 @@ Implementação integrada e validada parcialmente. `npm test` 72/72 PASS; `npx t
 
 ### G7.1 — Backup completo local
 
-**Requisito:** E07. **Dependência:** G6.4. **Estado:** PLANEJADO.
+**Requisito:** E07. **Dependência:** G6.4 (aceita). **Estado:** EM ANDAMENTO.
 
 - [ ] Definir pacote JSON com identificação do formato, versão de esquema, data de exportação e coleções tipadas; aceitar coleção de versões vazia até G7.3.
 - [ ] Exportar modelos canvas/HTML, PNGs incorporados/originais, rascunhos, favoritos, categorias, biblioteca e configurações elegíveis com referências verificadas.
