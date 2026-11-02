@@ -173,6 +173,7 @@ export interface LabelCanvasHandle {
   triggerImageUpload: (manualIconUpload?: ManualIconUploadOptions) => void
   addImage: (src: string, options?: { b1Preparation?: ImageB1Preparation; iconGeneration?: IconGenerationMetadata }) => void
   insertComposedNodes: (nodes: LabelCanvasNodeDraft[]) => Promise<void>
+  addNodes: (newNodes: NodeConfig[]) => void
 }
 
 interface LabelCanvasProps {
@@ -1318,6 +1319,10 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
           .catch(() => {
             // swallow errors; nothing to surface here
           })
+      },
+      addNodes(newNodes: NodeConfig[]) {
+        setNodes((prev) => [...prev, ...newNodes])
+        setSelectedIds(newNodes.map((n) => n.id))
       },
       async insertComposedNodes(drafts: LabelCanvasNodeDraft[]) {
         const imageDrafts = drafts.filter((node) => node.type === 'image')

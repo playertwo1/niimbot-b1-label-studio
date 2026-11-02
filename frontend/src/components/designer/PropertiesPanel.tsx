@@ -5,6 +5,7 @@ import { QrWizard } from './QrWizard'
 import { suggestCanvasTextFit, formatTextFitPreview } from '../../lib/text-fit-canvas'
 import type { TextFitResult } from '../../lib/text-fit'
 import { ptBR } from '../../i18n/pt-BR'
+import { CURATED_FONTS } from '../../data/font-families'
 
 declare global {
   interface Window {
@@ -182,9 +183,6 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
 
   const [state, setState] = useState<ObjState>(readState(single))
   const [localFonts, setLocalFonts] = useState<string[] | null>(null)
-  const [fontApiAvailable, setFontApiAvailable] = useState<boolean>(
-    typeof window !== 'undefined' && typeof window.queryLocalFonts === 'function'
-  )
   const [fontsAttempted, setFontsAttempted] = useState(false)
   const [textFitResult, setTextFitResult] = useState<TextFitResult | null>(null)
   const [textFitError, setTextFitError] = useState('')
@@ -207,7 +205,6 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
     if (fontsAttempted) return
     if (!single || single.type !== 'text') return
     if (typeof window === 'undefined' || typeof window.queryLocalFonts !== 'function') {
-      setFontApiAvailable(false)
       setFontsAttempted(true)
       return
     }
@@ -219,11 +216,9 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
           a.localeCompare(b)
         )
         setLocalFonts(families)
-        setFontApiAvailable(true)
       })
       .catch(() => {
-        setFontApiAvailable(false)
-      })
+        })
   }, [single, fontsAttempted])
 
   const apply = useCallback(
@@ -445,43 +440,51 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
 
           <label className="flex flex-col gap-1">
             <span className="text-xs text-gray-400">{ptBR.properties.text.fontFamily}</span>
-            {fontApiAvailable && localFonts ? (
-              <select
-                name="font-family"
-                className="bg-[#1a1a1a] border border-white/20 rounded px-2 py-1 text-xs text-white w-full focus:outline-none focus:border-accent"
-                value={state.fontFamily}
-                onChange={(e) => apply({ fontFamily: e.target.value })}
-                style={{ fontFamily: state.fontFamily }}
-              >
-                {localFonts.includes(state.fontFamily) ? null : (
-                  <option value={state.fontFamily} style={{ fontFamily: state.fontFamily }}>
-                    {state.fontFamily}
-                  </option>
-                )}
-                {localFonts.map((f) => (
-                  <option key={f} value={f} style={{ fontFamily: f }}>
-                    {f}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <input
-                type="text"
-                name="font-family"
-                autoComplete="off"
-                className="bg-[#1a1a1a] border border-white/20 rounded px-2 py-1 text-xs text-white w-full focus:outline-none focus:border-accent"
-                value={state.fontFamily}
-                onChange={(e) => apply({ fontFamily: e.target.value })}
-                placeholder="Ex.: Arial"
-                style={{ fontFamily: state.fontFamily }}
-              />
-            )}
-            <span
-              className="text-[11px] text-gray-500 mt-0.5"
+            <select
+              name="font-family"
+              className="bg-[#1a1a1a] border border-white/20 rounded px-2 py-1.5 text-xs text-white w-full focus:outline-none focus:border-accent"
+              value={state.fontFamily}
+              onChange={(e) => apply({ fontFamily: e.target.value })}
               style={{ fontFamily: state.fontFamily }}
             >
-              Prévia: {state.fontFamily}
-            </span>
+              {!CURATED_FONTS.some((f) => f.name === state.fontFamily || f.family === state.fontFamily) &&
+                (!localFonts || !localFonts.includes(state.fontFamily)) && (
+                  <option value={state.fontFamily} style={{ fontFamily: state.fontFamily }}>
+                    {state.fontFamily} (Personalizada)
+                  </option>
+                )}
+
+              {(['Sans-Serif', 'Condensada / Display', 'Serif / Luxo', 'Mono / Código', 'Decorativa / Manuscrita'] as const).map((cat) => (
+                <optgroup key={cat} label={`── ${cat} ──`} className="bg-[#242424] text-gray-400 font-semibold">
+                  {CURATED_FONTS.filter((f) => f.category === cat).map((font) => (
+                    <option
+                      key={font.name}
+                      value={font.name}
+                      style={{ fontFamily: font.name }}
+                      className="bg-[#1a1a1a] text-white py-1"
+                    >
+                      {font.name} — {font.description}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+
+              {localFonts && localFonts.length > 0 && (
+                <optgroup label="── Fontes do Sistema ──" className="bg-[#242424] text-gray-400 font-semibold">
+                  {localFonts.map((f) => (
+                    <option key={f} value={f} style={{ fontFamily: f }} className="bg-[#1a1a1a] text-white">
+                      {f}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+            </select>
+            <div
+              className="mt-1 px-2.5 py-1.5 rounded bg-[#111] border border-white/10 text-center text-xs text-gray-200 overflow-hidden text-ellipsis whitespace-nowrap"
+              style={{ fontFamily: state.fontFamily }}
+            >
+              Prévia: {state.fontFamily} • 123 ABC abc
+            </div>
           </label>
 
           <div className="flex gap-2">

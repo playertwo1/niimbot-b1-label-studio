@@ -26,8 +26,16 @@ interface GalleryEntry {
   labelProfile: string
   favorite: boolean
   isStarter: boolean
+  isNew?: boolean
   template: TemplateData
 }
+
+const NEW_TEMPLATE_IDS = new Set([
+  'starter-apothecary-luxury',
+  'starter-artisan-candle',
+  'starter-vintage-ticket',
+  'starter-cable-flag-dual',
+])
 
 const STARTER_FAVORITES_SETTING = 'starterTemplateFavorites'
 
@@ -42,6 +50,7 @@ function starterEntry(starter: StarterTemplateDefinition, favorites: Set<string>
     labelProfile: starter.content.label_profile,
     favorite: favorites.has(starter.id),
     isStarter: true,
+    isNew: NEW_TEMPLATE_IDS.has(starter.id),
     template: { ...starter.content, category: starter.category, favorite: false },
   }
 }
@@ -214,6 +223,7 @@ export function TemplateGallery({
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('Todas')
   const [favoritesOnly, setFavoritesOnly] = useState(false)
+  const [newOnly, setNewOnly] = useState(false)
   const [starterFavorites, setStarterFavorites] = useState<Set<string>>(new Set())
   const [savedFavorites, setSavedFavorites] = useState<Record<string, boolean>>({})
   const [favoritesLoaded, setFavoritesLoaded] = useState(false)
@@ -292,10 +302,11 @@ export function TemplateGallery({
   const filteredEntries = useMemo(() => {
     const query = search.trim().toLocaleLowerCase('pt-BR')
     return entries.filter((entry) => {
-      const matchesQuery = !query || `${entry.name} ${entry.category}`.toLocaleLowerCase('pt-BR').includes(query)
+      if (newOnly && !entry.isNew) return false
+      const matchesQuery = !query || `${entry.name} ${entry.category} ${entry.description}`.toLocaleLowerCase('pt-BR').includes(query)
       return matchesQuery && (category === 'Todas' || entry.category === category) && (!favoritesOnly || entry.favorite)
     })
-  }, [entries, search, category, favoritesOnly])
+  }, [entries, search, category, favoritesOnly, newOnly])
 
   const toggleFavorite = async (entry: GalleryEntry) => {
     const nextFavorite = !entry.favorite
@@ -355,20 +366,67 @@ export function TemplateGallery({
             <button type="button" onClick={onClose} disabled={Boolean(busyKey)} className="rounded px-2 text-xl leading-none text-gray-400 hover:bg-white/5 hover:text-white disabled:opacity-50" aria-label="Fechar galeria">×</button>
         </header>
 
-        <div className="flex flex-wrap items-end gap-3 border-b border-white/10 px-4 py-3 sm:px-6">
-          <label className="flex min-w-[180px] flex-1 flex-col gap-1 text-xs text-gray-300">
-            Buscar por nome ou categoria
-            <input value={search} onChange={(event) => setSearch(event.target.value)} className="rounded border border-white/15 bg-[#1a1a1a] px-3 py-2 text-sm text-white placeholder:text-gray-500 focus:border-accent focus:outline-none" placeholder="Ex.: caixa, eletrônicos" autoFocus />
-          </label>
-          <label className="flex flex-col gap-1 text-xs text-gray-300">
-            Categoria
-            <select value={category} onChange={(event) => setCategory(event.target.value)} className="min-w-36 rounded border border-white/15 bg-[#1a1a1a] px-3 py-2 text-sm text-white focus:border-accent focus:outline-none">
-              {categories.map((value) => <option key={value} value={value}>{value}</option>)}
-            </select>
-          </label>
-          <button type="button" disabled={!favoritesLoaded} aria-pressed={favoritesOnly} onClick={() => setFavoritesOnly((value) => !value)} className={`rounded border px-3 py-2 text-sm ${favoritesOnly ? 'border-yellow-400/40 bg-yellow-400/10 text-yellow-200' : 'border-white/15 text-gray-300 hover:bg-white/5'} disabled:opacity-50`}>
-            {favoritesOnly ? '★ Favoritos' : '☆ Mostrar favoritos'}
-          </button>
+        <div className="flex flex-col gap-2.5 border-b border-white/10 px-4 py-3 sm:px-6">
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="flex min-w-[180px] flex-1 flex-col gap-1 text-xs text-gray-300">
+              Buscar por nome, categoria ou conteúdo
+              <input value={search} onChange={(event) => setSearch(event.target.value)} className="rounded border border-white/15 bg-[#1a1a1a] px-3 py-2 text-sm text-white placeholder:text-gray-500 focus:border-accent focus:outline-none" placeholder="Ex.: apothecary, vela, cupom, cabo, cozinha, café" autoFocus />
+            </label>
+            <label className="flex flex-col gap-1 text-xs text-gray-300">
+              Categoria
+              <select value={category} onChange={(event) => setCategory(event.target.value)} className="min-w-36 rounded border border-white/15 bg-[#1a1a1a] px-3 py-2 text-sm text-white focus:border-accent focus:outline-none">
+                {categories.map((value) => {
+                  const count = value === 'Todas' ? entries.length : entries.filter((e) => e.category === value).length
+                  return <option key={value} value={value}>{value} ({count})</option>
+                })}
+              </select>
+            </label>
+            <button
+              type="button"
+              aria-pressed={newOnly}
+              onClick={() => {
+                setNewOnly((v) => {
+                  const next = !v
+                  if (next) {
+                    setFavoritesOnly(false)
+                    setCategory('Todas')
+                  }
+                  return next
+                })
+              }}
+              className={`rounded border px-3 py-2 text-sm transition-colors ${
+                newOnly
+                  ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-200 font-semibold'
+                  : 'border-white/15 text-gray-300 hover:bg-white/5'
+              }`}
+            >
+              {newOnly ? '✨ Novos Estilos (4)' : '✨ Ver Novos Estilos (4)'}
+            </button>
+            <button type="button" disabled={!favoritesLoaded} aria-pressed={favoritesOnly} onClick={() => { setFavoritesOnly((value) => !value); if (!favoritesOnly) setNewOnly(false) }} className={`rounded border px-3 py-2 text-sm ${favoritesOnly ? 'border-yellow-400/40 bg-yellow-400/10 text-yellow-200' : 'border-white/15 text-gray-300 hover:bg-white/5'} disabled:opacity-50`}>
+              {favoritesOnly ? '★ Favoritos' : '☆ Mostrar favoritos'}
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5 pt-1">
+            {categories.map((cat) => {
+              const isSelected = category === cat
+              const count = cat === 'Todas' ? entries.length : entries.filter((e) => e.category === cat).length
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setCategory(cat)}
+                  className={`rounded-full px-2.5 py-1 text-xs transition-colors ${
+                    isSelected
+                      ? 'bg-accent font-medium text-white shadow-sm'
+                      : 'bg-white/5 text-gray-300 hover:bg-white/10 hover:text-white'
+                  }`}
+                >
+                  {cat} <span className="text-[10px] opacity-70">({count})</span>
+                </button>
+              )
+            })}
+          </div>
         </div>
 
         {error && (
@@ -382,6 +440,23 @@ export function TemplateGallery({
         )}
 
         <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-gray-400">
+            <span>
+              Exibindo <strong className="text-white">{filteredEntries.length}</strong> de <strong className="text-white">{entries.length}</strong> modelos
+              {newOnly && <span> (<strong className="text-emerald-400">✨ 4 Novos Modelos</strong>)</span>}
+              {category !== 'Todas' && <span> na categoria <strong className="text-accent">{category}</strong></span>}
+              {favoritesOnly && <span> (somente favoritos)</span>}
+            </span>
+            {(search || category !== 'Todas' || favoritesOnly || newOnly) && (
+              <button
+                type="button"
+                onClick={() => { setSearch(''); setCategory('Todas'); setFavoritesOnly(false); setNewOnly(false) }}
+                className="text-xs text-accent hover:underline"
+              >
+                Limpar filtros
+              </button>
+            )}
+          </div>
           {loading ? (
             <p className="py-10 text-center text-sm text-gray-400">Carregando modelos locais…</p>
           ) : entries.length === 0 ? (
@@ -392,7 +467,7 @@ export function TemplateGallery({
           ) : filteredEntries.length === 0 ? (
             <div className="rounded border border-dashed border-white/15 py-12 text-center">
               <p className="text-sm text-gray-300">Nenhum modelo corresponde a esses filtros.</p>
-              <button type="button" onClick={() => { setSearch(''); setCategory('Todas'); setFavoritesOnly(false) }} className="mt-3 text-xs text-accent hover:underline">Limpar filtros</button>
+              <button type="button" onClick={() => { setSearch(''); setCategory('Todas'); setFavoritesOnly(false); setNewOnly(false) }} className="mt-3 text-xs text-accent hover:underline">Limpar filtros</button>
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -407,8 +482,18 @@ export function TemplateGallery({
                     <div className="px-3 pb-3">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <h3 className="truncate text-sm font-semibold text-white">{entry.name}</h3>
-                          <p className="mt-0.5 text-xs text-gray-400">{entry.category} · {entry.isStarter ? 'Exemplo local' : entry.mode.toUpperCase()}</p>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <h3 className="truncate text-sm font-semibold text-white">{entry.name}</h3>
+                            {entry.isNew && (
+                              <span className="rounded bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider">
+                                ✨ Novo
+                              </span>
+                            )}
+                            <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-medium text-gray-300 uppercase tracking-wide">
+                              {entry.category}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 text-xs text-gray-400">{entry.isStarter ? 'Exemplo pronto' : entry.mode.toUpperCase()}</p>
                         </div>
                         <button type="button" disabled={busy || !favoritesLoaded} onClick={() => void toggleFavorite(entry)} aria-label={entry.favorite ? `Remover ${entry.name} dos favoritos` : `Favoritar ${entry.name}`} aria-pressed={entry.favorite} className="shrink-0 rounded px-2 py-1 text-lg leading-none text-yellow-300 hover:bg-white/5 disabled:opacity-50">
                           {entry.favorite ? '★' : '☆'}

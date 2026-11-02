@@ -14,6 +14,7 @@ import { dispatchReviewedBatch, dispatchReviewedPrint } from './lib/print-confir
 import type { ReviewedLabelBitmap } from './lib/print-confirmation'
 import { prepareBitmapForB1, selectBitmapHalfForB1 } from './lib/label-renderer'
 import { TemplateDropdown } from './components/projects/TemplateDropdown'
+import { TemplateGallery } from './components/projects/TemplateGallery'
 import { LabelCanvas } from './components/designer/LabelCanvas'
 import type { LabelCanvasHandle, NodeConfig } from './components/designer/LabelCanvas'
 import type { PersonalIcon, ImageB1Preparation } from './types/icon'
@@ -21,6 +22,8 @@ import { QuickLabelModal } from './components/designer/QuickLabelModal'
 import { ToolSidebar } from './components/designer/ToolSidebar'
 import type { Tool } from './components/designer/ToolSidebar'
 import { IconModal } from './components/designer/IconModal'
+import { FrameModal } from './components/designer/FrameModal'
+import type { FrameDefinition } from './data/frame-templates'
 import { LabelComposeModal } from './components/designer/LabelComposeModal'
 import type { IconGenerationMetadata } from './lib/icon-prompt'
 import {
@@ -150,8 +153,10 @@ export function App() {
   const [showMaterialModal, setShowMaterialModal] = useState(false)
   const [materialConfigs, setMaterialConfigs] = useState<MaterialConfig[]>([])
   const [showIconModal, setShowIconModal] = useState(false)
+  const [showFrameModal, setShowFrameModal] = useState(false)
   const [showLabelComposeModal, setShowLabelComposeModal] = useState(false)
   const [showQuickLabelModal, setShowQuickLabelModal] = useState(false)
+  const [showGallery, setShowGallery] = useState(false)
   const [printSuccess, setPrintSuccess] = useState<string | null>(null)
 
   // Backend / WS state
@@ -1125,6 +1130,9 @@ export function App() {
     if (activeTool === 'icon') {
       setShowIconModal(true)
       setActiveTool('select')
+    } else if (activeTool === 'frame') {
+      setShowFrameModal(true)
+      setActiveTool('select')
     }
   }, [activeTool])
 
@@ -1178,8 +1186,18 @@ export function App() {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [editorMode, selectedTemplate, hasSelection])
 
+  const handleFrameSelect = useCallback((frame: FrameDefinition) => {
+    const width = dims?.w ?? 400
+    const height = dims?.h ?? 240
+    const nodes = frame.createNodes(width, height)
+    canvasRef.current?.addNodes(nodes)
+    setShowFrameModal(false)
+    setActiveTool('select')
+  }, [dims])
+
   const handleIconSelect = useCallback((filename: string) => {
-    canvasRef.current?.addImage('/icons/' + filename)
+    const src = filename.startsWith('data:') || filename.startsWith('/') ? filename : '/icons/' + filename
+    canvasRef.current?.addImage(src)
     setShowIconModal(false)
   }, [])
 
@@ -1313,13 +1331,25 @@ export function App() {
           loading={loadingTemplates}
         />
         {!isPreview && !isPrint && (
-          <button
-            type="button"
-            onClick={() => setShowQuickLabelModal(true)}
-            className="rounded border border-white/10 bg-[#333] px-3 py-1.5 text-xs text-gray-200 transition-colors hover:bg-[#444]"
-          >
-            Criar etiqueta rápida
-          </button>
+          <>
+            <button
+              type="button"
+              onClick={() => setShowGallery(true)}
+              className="flex items-center gap-1.5 rounded border border-blue-500/40 bg-blue-600/20 px-3 py-1.5 text-xs font-semibold text-blue-200 transition-colors hover:bg-blue-600/35 hover:border-blue-400 shadow-sm"
+              title="Abrir Galeria com 24 modelos prontos de etiquetas"
+            >
+              <span>📂</span>
+              <span>Modelos Prontos</span>
+              <span className="rounded-full bg-blue-500/50 px-1.5 py-0.2 text-[10px] text-white font-mono">24</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowQuickLabelModal(true)}
+              className="rounded border border-white/10 bg-[#333] px-3 py-1.5 text-xs text-gray-200 transition-colors hover:bg-[#444]"
+            >
+              Criar etiqueta rápida
+            </button>
+          </>
         )}
         {selectedTemplate && (
           <div className="flex items-center gap-1.5">
@@ -1752,6 +1782,16 @@ export function App() {
         />
       )}
 
+      {showFrameModal && (
+        <FrameModal
+          onSelect={handleFrameSelect}
+          onClose={() => {
+            setShowFrameModal(false)
+            setActiveTool('select')
+          }}
+        />
+      )}
+
       {showLabelComposeModal && selectedTemplate && labelProfile && (
         <LabelComposeModal
           profileName={labelProfile.name}
@@ -1861,6 +1901,23 @@ export function App() {
           onUpdateItems={setBasketItems}
           onPrintItem={handlePrintBasketItem}
           onClose={() => setShowPrintBasket(false)}
+        />
+      )}
+
+      {showGallery && (
+        <TemplateGallery
+          templates={templates}
+          selectedTemplateId={selectedTemplateId}
+          loading={loadingTemplates}
+          onOpenTemplate={(id) => {
+            setSelectedTemplateId(id)
+            setShowGallery(false)
+          }}
+          onCreateCopy={async (data) => {
+            await handleImportTemplate(data)
+            setShowGallery(false)
+          }}
+          onClose={() => setShowGallery(false)}
         />
       )}
     </div>

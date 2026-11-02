@@ -6,6 +6,7 @@ import {
   mdiRectangleOutline,
   mdiCircleOutline,
   mdiVectorLine,
+  mdiCropSquare,
   mdiQrcode,
   mdiBarcode,
   mdiImageOutline,
@@ -14,7 +15,7 @@ import {
 } from '@mdi/js'
 import { ptBR } from '../../i18n/pt-BR'
 
-export type Tool = 'select' | 'text' | 'rect' | 'circle' | 'line' | 'qr' | 'barcode' | 'image' | 'icon'
+export type Tool = 'select' | 'text' | 'rect' | 'circle' | 'line' | 'frame' | 'qr' | 'barcode' | 'image' | 'icon'
 
 export interface ToolSidebarProps {
   activeTool: Tool
@@ -37,6 +38,7 @@ const TOOLS: ToolEntry[] = [
   { id: 'rect', label: ptBR.tools.rect.label, title: ptBR.tools.rect.title, icon: <Icon path={mdiRectangleOutline} size={0.85} /> },
   { id: 'circle', label: ptBR.tools.circle.label, title: ptBR.tools.circle.title, icon: <Icon path={mdiCircleOutline} size={0.85} /> },
   { id: 'line', label: ptBR.tools.line.label, title: ptBR.tools.line.title, icon: <Icon path={mdiVectorLine} size={0.85} /> },
+  { id: 'frame', label: 'Molduras', title: 'Adicionar Molduras e Bordas Prontas', icon: <Icon path={mdiCropSquare} size={0.85} /> },
   { id: 'qr', label: ptBR.tools.qr.label, title: ptBR.tools.qr.title, icon: <Icon path={mdiQrcode} size={0.85} /> },
   { id: 'barcode', label: ptBR.tools.barcode.label, title: ptBR.tools.barcode.title, icon: <Icon path={mdiBarcode} size={0.85} /> },
   { id: 'image', label: ptBR.tools.image.label, title: ptBR.tools.image.title, icon: <Icon path={mdiImageOutline} size={0.85} /> },

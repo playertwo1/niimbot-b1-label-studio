@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { CURATED_ICONS, type CuratedIcon } from '../../data/curated-icons'
 import { ICONS, type IconEntry } from '../../data/icon-list'
 import { buildIconPrompt, createIconGenerationMetadata } from '../../lib/icon-prompt'
 import type { IconPromptSimplification, IconPromptStyle, IconPromptVariation } from '../../lib/icon-prompt'
@@ -12,6 +13,29 @@ export interface IconModalProps {
   onImportPng: (iconGeneration?: IconGenerationMetadata) => void
   onClose: () => void
 }
+
+const MASTER_100_PROMPT = `Crie uma coleção de 100 ícones / pictogramas vetoriais minimalistas monocromáticos em alto contraste, organizados para impressão térmica 1-bit (preto e branco puro) em etiquetas NIIMBOT B1 (203 DPI).
+
+REGRAS TÉCNICAS OBRIGATÓRIAS:
+1. Cores estritas: Desenho 100% PRETO SÓLIDO (#000000) sobre fundo 100% BRANCO PURO (#FFFFFF).
+2. Sem cinza, sem degradê, sem sombreados, sem texturas, sem 3D e sem anti-aliasing borrado.
+3. Traço espesso e uniforme (mínimo de 3 a 4 pixels de espessura aparente) para garantir que as linhas não quebrem na cabeça térmica.
+4. NENHUM texto, letra, número ou palavra desenhada dentro ou fora dos ícones. Apenas formas geométricas e silhuetas puras.
+5. Sem logotipos de marcas comerciais, personagens protegidos por direitos autorais ou símbolos proprietários.
+
+ESTRUTURA DOS 100 ÍCONES (10 POR CATEGORIA):
+1. COZINHA & DESPENSA: Xícara de café, talheres cruzados, maçã, taça, cookie, folha/erva, grão de trigo, cenoura, peixe, chama/pimenta.
+2. ORGANIZAÇÃO & CASA: Caixa de mudança, gaveteiro, chave mestra, cadeado trancado, cabide, cesto de roupa, lixeira com tampa, spray de limpeza, tomada elétrica, lâmpada acesa.
+3. ESCRITÓRIO & PAPELARIA: Pasta de arquivos, prancheta com checklist, calendário de folhinha, envelope de carta, clipe de papel, tesoura aberta, carimbo, régua de medidas, calculadora, caderno espiral.
+4. COMÉRCIO & LOJA: Carrinho de compras, sacola de papel, etiqueta de preço com furo, código de barras estilizado, cartão de crédito, recibo fiscal, selo de % de desconto, coração artesanal, estrela de 5 pontas, pacote de presente com laço.
+5. REDE & INFORMÁTICA: Sinal de Wi-Fi em arcos, roteador com antenas, nuvem de backup, rack de servidor, globo terrestre, monitor de computador, mouse com fio, teclado, plugue USB, cabo de rede com conector RJ45.
+6. ELETRÔNICOS & ENERGIA: Bateria com raio, pilha cilíndrica, raio de alta voltagem, chip/processador com pinos, fone de ouvido headset, câmera de segurança, lanterna, controle remoto, alto-falante, tomada de força.
+7. LOGÍSTICA & AVISOS: Ponto de exclamação em triângulo de alerta, taça quebrada (frágil), duas setas para cima (este lado p/ cima), caminhão de entrega, guarda-chuva com pingos (manter seco), símbolo universal de reciclagem, escudo de proteção, caveira de aviso tóxico, círculo com barra de proibido, gancho de içamento.
+8. SAÚDE & CUIDADOS: Cruz médica com cantos retos, pílula/cápsula dividida, estetoscópio, termômetro com bulbo, seringa com dose, curativo adesivo com furinhos, linha de batimento cardíaco (ECG), olho aberto (proteção ocular), dente, máscara facial.
+9. OFICINA & FERRAMENTAS: Chave de boca inglesa, chave de fenda cruzada, martelo de unha, alicate universal, trena retrátil, serrote de mão, rolo de pintura, parafuso com porca, engrenagem mecânica, capacete de obra.
+10. PETS & JARDIM: Pata de cachorro com 4 dedos, osso canino, peixe em espinha, regador de plantas, vaso com broto, tesoura de poda, gota de água, sol radiante, flor de 5 pétalas, casinha de cachorro.
+
+Gere a imagem em alta resolução com todos os 100 ícones espaçados uniformemente em grade para recorte e importação direta no NIIMBOT Studio.`
 
 // Persist scroll position across modal open/close cycles
 let persistedScrollTop = 0
@@ -39,7 +63,11 @@ function groupByCategory(icons: IconEntry[]): CategoryGroup[] {
 export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: IconModalProps) {
   const [search, setSearch] = useState(persistedSearch)
   const [activeCategory, setActiveCategory] = useState<string | null>(persistedActiveCategory)
-  const [activeTab, setActiveTab] = useState<'library' | 'chatgpt' | 'mine'>('library')
+  const [activeTab, setActiveTab] = useState<'curated' | 'library' | 'chatgpt' | 'mine'>('curated')
+  const [curatedSearch, setCuratedSearch] = useState('')
+  const [curatedCategory, setCuratedCategory] = useState<string | null>(null)
+  const [iconTheme, setIconTheme] = useState<'paper' | 'dark'>('paper')
+  const [iconGridSize, setIconGridSize] = useState<'sm' | 'md' | 'lg'>('md')
   const [generationForNextImport, setGenerationForNextImport] = useState<IconGenerationMetadata | null>(null)
   const [description, setDescription] = useState('')
   const [style, setStyle] = useState<IconPromptStyle>('silhueta')
@@ -50,6 +78,33 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
   const rightPanelRef = useRef<HTMLDivElement | null>(null)
   const scrollTopRef = useRef<number>(persistedScrollTop)
   const sectionRefs = useRef<Map<string, HTMLDivElement>>(new Map())
+
+  const curatedCategories = useMemo(() => {
+    const map = new Map<string, number>()
+    for (const icon of CURATED_ICONS) {
+      map.set(icon.category, (map.get(icon.category) || 0) + 1)
+    }
+    return Array.from(map.entries()).map(([name, count]) => ({ name, count }))
+  }, [])
+
+  const curatedFiltered = useMemo(() => {
+    const q = curatedSearch.trim().toLowerCase()
+    return CURATED_ICONS.filter((icon) => {
+      if (curatedCategory && icon.category !== curatedCategory) return false
+      if (!q) return true
+      return (
+        icon.name.toLowerCase().includes(q) ||
+        icon.category.toLowerCase().includes(q) ||
+        icon.keywords.some((k) => k.toLowerCase().includes(q))
+      )
+    })
+  }, [curatedSearch, curatedCategory])
+
+  const handleSelectCurated = (icon: CuratedIcon) => {
+    const dataUrl = `data:image/svg+xml;utf8,${encodeURIComponent(icon.svg)}`
+    onSelect(dataUrl)
+    onClose()
+  }
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -115,6 +170,16 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
     onClose()
   }
 
+  const handleCopyMaster100Prompt = async () => {
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('Clipboard indisponível')
+      await navigator.clipboard.writeText(MASTER_100_PROMPT)
+      setCopyFeedback('Prompt de 100 ícones copiado com sucesso! Cole no ChatGPT.')
+    } catch {
+      setCopyFeedback('Não foi possível copiar automaticamente. Selecione e copie o texto.')
+    }
+  }
+
   const handleCopyPrompt = async () => {
     try {
       if (!navigator.clipboard?.writeText) throw new Error('Área de transferência indisponível')
@@ -168,6 +233,16 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
           <button
             type="button"
             role="tab"
+            aria-selected={activeTab === 'curated'}
+            aria-controls="icon-curated-panel"
+            onClick={() => setActiveTab('curated')}
+            className={`px-3 py-2 text-xs rounded-t transition-colors ${activeTab === 'curated' ? 'bg-[#1a1a1a] text-white font-medium' : 'text-gray-400 hover:text-white'}`}
+          >
+            ★ Ícones Prontos (Lucide/Tabler)
+          </button>
+          <button
+            type="button"
+            role="tab"
             aria-selected={activeTab === 'library'}
             aria-controls="icon-library-panel"
             onClick={() => setActiveTab('library')}
@@ -197,20 +272,196 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
           </button>
         </div>
 
-        {activeTab === 'library' ? (
+        {activeTab === 'curated' ? (
+          <div id="icon-curated-panel" role="tabpanel" className="flex min-h-0 flex-1 flex-col">
+            <div className="flex flex-wrap items-center gap-3 px-4 py-2.5 border-b border-white/10 bg-[#222] shrink-0">
+              <div className="relative flex-1 min-w-[200px] max-w-md">
+                <input
+                  type="text"
+                  name="curated-search"
+                  autoComplete="off"
+                  placeholder="Buscar ícones (ex: café, wifi, entrega, tesoura)…"
+                  value={curatedSearch}
+                  onChange={(e) => setCuratedSearch(e.target.value)}
+                  className="w-full text-xs bg-[#141414] border border-white/10 rounded px-2.5 py-1.5 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500"
+                  autoFocus
+                />
+                {curatedSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setCuratedSearch('')}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white text-xs leading-none"
+                    title="Limpar busca"
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
+              <span className="text-xs text-gray-400">
+                {curatedFiltered.length} de {CURATED_ICONS.length} ícones
+              </span>
+              <div className="flex items-center gap-2 ml-auto">
+                <div className="flex items-center bg-[#141414] border border-white/10 rounded p-0.5 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => setIconTheme('paper')}
+                    className={`px-2 py-0.5 rounded transition-colors ${iconTheme === 'paper' ? 'bg-white text-black font-semibold' : 'text-gray-400 hover:text-white'}`}
+                    title="Visualizar como papel branco real"
+                  >
+                    📄 Branco
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIconTheme('dark')}
+                    className={`px-2 py-0.5 rounded transition-colors ${iconTheme === 'dark' ? 'bg-blue-600 text-white font-semibold' : 'text-gray-400 hover:text-white'}`}
+                    title="Visualizar em tema escuro"
+                  >
+                    🌙 Escuro
+                  </button>
+                </div>
+                <div className="flex items-center bg-[#141414] border border-white/10 rounded p-0.5 text-[11px]">
+                  {(['sm', 'md', 'lg'] as const).map((sz) => (
+                    <button
+                      key={sz}
+                      type="button"
+                      onClick={() => setIconGridSize(sz)}
+                      className={`px-2 py-0.5 rounded transition-colors uppercase ${iconGridSize === sz ? 'bg-blue-600 text-white font-semibold' : 'text-gray-400 hover:text-white'}`}
+                      title={`Tamanho ${sz === 'sm' ? 'Pequeno (48px)' : sz === 'md' ? 'Médio (64px)' : 'Grande (84px)'}`}
+                    >
+                      {sz}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Category Chips */}
+            <div className="flex items-center gap-1.5 px-4 py-2 border-b border-white/10 bg-[#1c1c1c] overflow-x-auto shrink-0">
+              <button
+                type="button"
+                onClick={() => setCuratedCategory(null)}
+                className={`text-xs px-2.5 py-1 rounded-full whitespace-nowrap transition-colors ${
+                  curatedCategory === null
+                    ? 'bg-blue-600 text-white font-medium'
+                    : 'bg-[#2a2a2a] text-gray-300 hover:bg-[#333]'
+                }`}
+              >
+                Todas ({CURATED_ICONS.length})
+              </button>
+              {curatedCategories.map((cat) => (
+                <button
+                  key={cat.name}
+                  type="button"
+                  onClick={() => setCuratedCategory(cat.name)}
+                  className={`text-xs px-2.5 py-1 rounded-full whitespace-nowrap transition-colors ${
+                    curatedCategory === cat.name
+                      ? 'bg-blue-600 text-white font-medium'
+                      : 'bg-[#2a2a2a] text-gray-300 hover:bg-[#333]'
+                  }`}
+                >
+                  {cat.name} ({cat.count})
+                </button>
+              ))}
+            </div>
+
+            {/* Icon Grid */}
+            <div className="flex-1 overflow-y-auto p-4">
+              {curatedFiltered.length === 0 ? (
+                <div className="flex flex-col items-center justify-center h-full text-gray-400 text-xs py-12">
+                  <p>Nenhum ícone encontrado para "{curatedSearch}".</p>
+                  <button
+                    type="button"
+                    onClick={() => { setCuratedSearch(''); setCuratedCategory(null) }}
+                    className="mt-2 text-blue-400 hover:underline"
+                  >
+                    Limpar filtros
+                  </button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-2.5">
+                  {curatedFiltered.map((icon) => (
+                    <button
+                      key={icon.id}
+                      type="button"
+                      title={`${icon.name} (${icon.category}) — Fonte: ${icon.source}`}
+                      onClick={() => handleSelectCurated(icon)}
+                      className="flex flex-col items-center justify-between p-2 rounded-lg border border-white/10 bg-[#242424] hover:bg-[#2e2e2e] hover:border-blue-500/60 transition-all text-center group cursor-pointer"
+                    >
+                      <div
+                        className="w-10 h-10 bg-white rounded flex items-center justify-center p-1.5 shadow-sm mb-1.5 transition-transform group-hover:scale-110"
+                        dangerouslySetInnerHTML={{ __html: icon.svg }}
+                      />
+                      <span className="text-[11px] text-gray-200 font-medium line-clamp-1 leading-tight w-full">
+                        {icon.name}
+                      </span>
+                      <span className="text-[9px] text-gray-500 mt-0.5">
+                        {icon.category}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        ) : activeTab === 'library' ? (
           <div id="icon-library-panel" role="tabpanel" className="flex min-h-0 flex-1 flex-col">
             <div className="flex items-center gap-3 px-4 py-2 shrink-0">
-              <input
-                type="text"
-                name="icon-search"
-                autoComplete="off"
-                placeholder="Buscar ícones…"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="flex-1 max-w-md text-xs bg-[#1a1a1a] border border-white/10 rounded px-2 py-1.5 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500"
-                autoFocus
-              />
-              <span className="text-xs text-gray-500">{filtered.length} ícones</span>
+              <div className="relative flex-1 max-w-md">
+                <input
+                  type="text"
+                  name="icon-search"
+                  autoComplete="off"
+                  placeholder="Buscar ícones da biblioteca (ex: arrow, food, tools)…"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="w-full text-xs bg-[#141414] border border-white/10 rounded px-2.5 py-1.5 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500"
+                  autoFocus
+                />
+                {search && (
+                  <button
+                    type="button"
+                    onClick={() => setSearch('')}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white text-xs leading-none"
+                    title="Limpar busca"
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
+              <span className="text-xs text-gray-400">{filtered.length} ícones</span>
+              <div className="flex items-center gap-2 ml-auto">
+                <div className="flex items-center bg-[#141414] border border-white/10 rounded p-0.5 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => setIconTheme('paper')}
+                    className={`px-2 py-0.5 rounded transition-colors ${iconTheme === 'paper' ? 'bg-white text-black font-semibold' : 'text-gray-400 hover:text-white'}`}
+                    title="Fundo branco estilo etiqueta real"
+                  >
+                    📄 Branco
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIconTheme('dark')}
+                    className={`px-2 py-0.5 rounded transition-colors ${iconTheme === 'dark' ? 'bg-blue-600 text-white font-semibold' : 'text-gray-400 hover:text-white'}`}
+                    title="Fundo escuro invertido"
+                  >
+                    🌙 Escuro
+                  </button>
+                </div>
+                <div className="flex items-center bg-[#141414] border border-white/10 rounded p-0.5 text-[11px]">
+                  {(['sm', 'md', 'lg'] as const).map((sz) => (
+                    <button
+                      key={sz}
+                      type="button"
+                      onClick={() => setIconGridSize(sz)}
+                      className={`px-2 py-0.5 rounded transition-colors uppercase ${iconGridSize === sz ? 'bg-blue-600 text-white font-semibold' : 'text-gray-400 hover:text-white'}`}
+                      title={`Tamanho ${sz === 'sm' ? 'Pequeno (48px)' : sz === 'md' ? 'Médio (64px)' : 'Grande (84px)'}`}
+                    >
+                      {sz}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
             <div className="flex flex-1 overflow-hidden">
               <div className="w-48 shrink-0 border-r border-white/10 bg-[#2a2a2a] overflow-y-auto">
@@ -249,20 +500,34 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
                         {group.category}
                         <span className="ml-2 text-gray-600 font-normal normal-case tracking-normal">{group.items.length}</span>
                       </h3>
-                      <div className="grid gap-1" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(48px, 1fr))' }}>
+                      <div
+                        className="grid gap-2"
+                        style={{
+                          gridTemplateColumns: `repeat(auto-fill, minmax(${iconGridSize === 'sm' ? '48px' : iconGridSize === 'lg' ? '84px' : '64px'}, 1fr))`,
+                        }}
+                      >
                         {group.items.map((icon) => (
                           <button
                             key={icon.filename}
                             type="button"
-                            title={icon.name}
+                            title={`${icon.name} (${group.category})`}
                             onClick={() => handleSelect(icon.filename)}
-                            className="aspect-square flex items-center justify-center rounded border border-transparent hover:border-white/20 hover:bg-[#333] transition-colors p-1.5"
+                            className={`aspect-square flex flex-col items-center justify-center rounded-lg border transition-all cursor-pointer ${
+                              iconGridSize === 'sm' ? 'p-1.5' : iconGridSize === 'lg' ? 'p-3' : 'p-2'
+                            } ${
+                              iconTheme === 'paper'
+                                ? 'bg-white border-gray-200 hover:border-blue-500 hover:shadow-md'
+                                : 'bg-[#252525] border-white/10 hover:border-blue-500 hover:bg-[#303030]'
+                            }`}
                           >
                             <img
                               src={`/icons/${icon.filename}`}
                               alt={icon.name}
                               className="w-full h-full object-contain"
-                              style={{ filter: 'invert(1)', imageRendering: 'pixelated' }}
+                              style={{
+                                filter: iconTheme === 'paper' ? 'none' : 'invert(1)',
+                                imageRendering: 'pixelated',
+                              }}
                               loading="lazy"
                               draggable={false}
                             />
@@ -277,7 +542,24 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
           </div>
         ) : activeTab === 'chatgpt' ? (
           <div id="icon-chatgpt-panel" role="tabpanel" className="flex-1 overflow-y-auto p-4 space-y-3 text-xs">
-            <p className="text-gray-400">Este app não gera imagens. Copie o prompt, use no ChatGPT e importe o PNG salvo.</p>
+            <div className="rounded-xl border border-blue-500/30 bg-blue-950/20 p-3.5 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold text-white flex items-center gap-1.5 text-xs">
+                  ✦ Prompt Mestre: Gerar Pacote de 100 Ícones Térmicos no ChatGPT
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyMaster100Prompt()}
+                  className="rounded bg-blue-600 hover:bg-blue-500 text-white font-medium px-3 py-1.5 text-xs transition-colors shadow-sm"
+                >
+                  Copiar Prompt dos 100 Ícones
+                </button>
+              </div>
+              <p className="text-[11px] text-gray-300 leading-relaxed">
+                Copie este prompt e cole no ChatGPT para gerar uma cartela com 100 ícones em 10 categorias essenciais (Cozinha, Casa, Escritório, TI, Loja, Logística, Saúde, Ferramentas e Pets) em preto e branco 1-bit, otimizados para recortar e importar diretamente.
+              </p>
+            </div>
+            <p className="text-gray-400">Ou crie um ícone avulso abaixo configurando os parâmetros:</p>
 
             <label className="block text-gray-300">
               Objeto do ícone

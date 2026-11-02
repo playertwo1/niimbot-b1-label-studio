@@ -8,13 +8,18 @@ Note: A vibe coded project but it get's the job done!
 
 ## Features
 
-- Drag-and-drop canvas editor (text, QR codes, barcodes, images)
+- Drag-and-drop canvas editor (text, QR codes, barcodes, images, shapes, frames, and vector icons)
 - HTML mode with live bitmap preview
 - Variable substitution via CSV editor - batch print rows with different values
 - Batch print with per-row selection and bitmap carousel preview
-- Tested with the B1 Niimbot printer
+- Tested with the B1 Niimbot printer (203 DPI, 384 dots width limit)
 - Bluetooth and Serial printer connection (via Web Bluetooth / Web Serial)
 - Three label profiles: 50×30mm, 2× 30×15mm, Cable 40×30mm
+- **307 Curated Thermal Vector Icons:** High-contrast 1-bit vector icons categorized across Kitchen, Organization, Electronics, Retail, Workshop, Network/IT, Logistics, Health, and Office with instant Portuguese keyword search.
+- **26 Curated Typography Fonts:** Hand-picked Google Fonts optimized for thermal contrast (Clean Sans, Elegant Serif, Monospace, Vintage Typewriter, and Handmade Script).
+- **10 Thermal Frames & Borders:** Instant borders and double frames calibrated for safe margins.
+- **24 Ready-to-Print Starter Templates:** Including Apothecary luxury pantry, artisan candle, vintage ticket coupons, and dual-flag cable markers accessible in 1 click from the header.
+- **Native Windows Desktop Launcher:** Single-click `NiimbotLabelStudio.exe` with System Tray minimization and auto-browser opening.
 - Optional FastAPI backend relay for remote print queue over WebSocket
 - PWA - works offline, installable
 
@@ -38,6 +43,10 @@ All templates, drafts, personal icons, and version history are stored locally in
 - **Template Versioning:** Every explicit Save creates an immutable snapshot with content deduplication. Restore previous versions with a single click, or delete older versions to manage storage.
 
 ## Getting Started
+
+### Windows Desktop Launcher (EXE)
+
+Double-click `NiimbotLabelStudio.exe` in the root folder (or use the desktop shortcut). It automatically ensures the local server is running, opens your browser to http://localhost:5173, and minimizes to the Windows System Tray with options to reopen or exit.
 
 ### Browser only
 

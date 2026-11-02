@@ -203,6 +203,22 @@ export function TemplateDropdown({
               <div className="px-4 py-3 text-xs text-gray-400">{ptBR.templateDropdown.loading}</div>
             ) : (
               <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowGallery(true)
+                    setOpen(false)
+                  }}
+                  className="w-full flex items-center justify-between px-3 py-2.5 text-xs font-semibold text-blue-200 bg-blue-900/40 hover:bg-blue-900/60 transition-colors border-b border-white/10 text-left"
+                >
+                  <span className="flex items-center gap-1.5">
+                    <span className="text-sm">📂</span>
+                    <span>Galeria de Modelos Prontos</span>
+                  </span>
+                  <span className="text-[10px] bg-blue-500/40 text-blue-100 px-1.5 py-0.5 rounded border border-blue-400/30">
+                    24 modelos
+                  </span>
+                </button>
                 <div className="max-h-72 overflow-y-auto">
                   {templates.length === 0 ? (
                     <div className="px-4 py-4 text-xs text-gray-500 text-center">
@@ -276,9 +292,9 @@ export function TemplateDropdown({
                       setShowGallery(true)
                       setOpen(false)
                     }}
-                    className="w-full text-left px-3 py-2 text-xs text-gray-200 hover:text-white hover:bg-white/5 transition-colors"
+                    className="w-full text-left px-3 py-2 text-xs text-blue-300 hover:text-white hover:bg-white/5 transition-colors font-medium"
                   >
-                    Abrir galeria de etiquetas
+                    📂 Abrir galeria de modelos (24 prontos)
                   </button>
                   <button
                     onClick={() => {
