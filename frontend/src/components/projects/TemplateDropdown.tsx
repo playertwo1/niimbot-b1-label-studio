@@ -49,21 +49,48 @@ export function TemplateDropdown({
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [renameValue, setRenameValue] = useState('')
   const [showGallery, setShowGallery] = useState(false)
+  const [dropdownPos, setDropdownPos] = useState<{ top: number; left: number } | null>(null)
 
   const containerRef = useRef<HTMLDivElement>(null)
+  const buttonRef = useRef<HTMLButtonElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const selectedTemplate = templates.find((t) => t.id === selectedTemplateId)
 
+  const updatePosition = () => {
+    if (buttonRef.current) {
+      const rect = buttonRef.current.getBoundingClientRect()
+      setDropdownPos({
+        top: rect.bottom + 4,
+        left: Math.max(8, rect.left),
+      })
+    }
+  }
+
+  const toggleDropdown = () => {
+    if (!open) {
+      updatePosition()
+    }
+    setOpen((v) => !v)
+  }
+
   useEffect(() => {
     if (!open) return
+    updatePosition()
+    const handleScrollOrResize = () => updatePosition()
+    window.addEventListener('resize', handleScrollOrResize)
+    window.addEventListener('scroll', handleScrollOrResize, true)
     const handler = (e: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
         setOpen(false)
       }
     }
     document.addEventListener('mousedown', handler)
-    return () => document.removeEventListener('mousedown', handler)
+    return () => {
+      window.removeEventListener('resize', handleScrollOrResize)
+      window.removeEventListener('scroll', handleScrollOrResize, true)
+      document.removeEventListener('mousedown', handler)
+    }
   }, [open])
 
   const handleCreate = async () => {
@@ -174,7 +201,8 @@ export function TemplateDropdown({
 
       <div ref={containerRef} className="relative flex items-center gap-2">
         <button
-          onClick={() => setOpen((v) => !v)}
+          ref={buttonRef}
+          onClick={toggleDropdown}
           className="flex items-center gap-2 text-xs px-3 py-1.5 bg-[#333] hover:bg-[#444] rounded transition-colors border border-white/10 max-w-[320px]"
         >
           <span className="truncate">
@@ -198,7 +226,19 @@ export function TemplateDropdown({
         )}
 
         {open && (
-          <div className="absolute top-full left-0 mt-1 z-50 min-w-[320px] bg-[#2a2a2a] border border-white/10 rounded-lg shadow-2xl overflow-hidden">
+          <div
+            style={
+              dropdownPos
+                ? {
+                    position: 'fixed',
+                    top: `${dropdownPos.top}px`,
+                    left: `${dropdownPos.left}px`,
+                    zIndex: 100,
+                  }
+                : undefined
+            }
+            className={`${dropdownPos ? '' : 'absolute top-full left-0 mt-1 z-50 '}min-w-[320px] max-w-[400px] bg-[#2a2a2a] border border-white/15 rounded-lg shadow-2xl overflow-hidden`}
+          >
             {loading ? (
               <div className="px-4 py-3 text-xs text-gray-400">{ptBR.templateDropdown.loading}</div>
             ) : (

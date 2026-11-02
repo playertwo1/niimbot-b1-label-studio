@@ -1317,7 +1317,7 @@ export function App() {
   return (
     <div className="flex flex-col h-screen bg-[#1a1a1a] text-white overflow-hidden">
       {/* Top bar */}
-      <header className="flex items-center gap-2 px-3 py-2 border-b border-white/10 bg-[#2a2a2a] shrink-0 overflow-x-auto scrollbar-none whitespace-nowrap">
+      <header className="relative z-30 flex items-center gap-2 px-3 py-2 border-b border-white/10 bg-[#2a2a2a] shrink-0 overflow-x-auto scrollbar-none whitespace-nowrap">
         <h1 className="text-sm font-semibold tracking-wide">Niimbot Label Designer</h1>
         <span className="text-xs bg-accent/20 text-accent px-1.5 py-0.5 rounded font-mono">M4</span>
         <TemplateDropdown
