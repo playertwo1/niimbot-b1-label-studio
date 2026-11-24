@@ -21,29 +21,42 @@ pub struct ParityMetrics {
     pub ink_iou: f64,
     /// Pixels differing OUTSIDE the 1px (3x3) morphological antialias/threshold tolerance mask.
     pub diff_outside_1px_mask: usize,
+    /// `diff_outside_1px_mask / total_pixels * 100` (canvas-area normalized).
     pub diff_outside_1px_pct: f64,
+    /// `diff_outside_1px_mask / golden_black * 100` (ink-normalized diagnostic).
     pub ink_outside_1px_pct: f64,
     /// Pixels differing OUTSIDE a 2px (5x5) tolerance mask (catches real layout shifts).
     pub diff_outside_2px_mask: usize,
+    /// `diff_outside_2px_mask / total_pixels * 100` (canvas-area normalized).
     pub diff_outside_2px_pct: f64,
+    /// `diff_outside_2px_mask / golden_black * 100` (ink-normalized diagnostic).
     pub ink_outside_2px_pct: f64,
 }
 
 #[derive(Debug, Clone, Copy)]
 pub struct TolerancePolicy {
+    /// Maximum `diff_pct` (normalized by `total_pixels`).
     pub max_raw_diff_pct: f64,
+    /// Maximum `ink_diff_pct` (normalized by `golden_black`).
     pub max_ink_diff_pct: f64,
+    /// Maximum `diff_outside_1px_pct` (normalized by `total_pixels`, NOT `ink_outside_1px_pct`).
     pub max_outside_1px_pct: f64,
+    /// Maximum `diff_outside_2px_pct` (normalized by `total_pixels`, NOT `ink_outside_2px_pct`).
     pub max_outside_2px_pct: f64,
+    /// Minimum black-ink IoU (`intersection / union`).
     pub min_ink_iou: f64,
 }
 
 impl TolerancePolicy {
     /// Derived from R0-B 16-model Chromium corpus + O2 negative suite without tuning:
     /// - Clean Blitz cluster (10/16): `ink_iou` in [0.891, 0.987], `ink_diff_pct` in [1.27%, 11.42%],
-    ///   `out_2px` in [0.00%, 0.01%], `out_1px` in [0.00%, 0.91%].
+    ///   `out_2px` (`diff_outside_2px_pct`) in [0.00%, 0.01%], `out_1px` (`diff_outside_1px_pct`) in [0.00%, 0.91%].
     /// - Failed/Negative cluster (6/16 + O2 negatives + d_html_default/webfont):
-    ///   `ink_iou` <= 0.678, `ink_diff_pct` >= 60.1%, `out_2px` >= 0.29%.
+    ///   `ink_iou` <= 0.678, `ink_diff_pct` >= 40.1%, `out_2px` >= 0.29%.
+    ///
+    /// Note on normalization: `max_outside_1px_pct` and `max_outside_2px_pct` are evaluated against
+    /// `diff_outside_1px_pct` / `diff_outside_2px_pct` (canvas total area, matching the R0-B derived
+    /// thresholds), while `ink_outside_*_pct` are retained in `ParityMetrics` for ink-normalized diagnostics.
     pub const fn b1_html_derived() -> Self {
         Self {
             max_raw_diff_pct: 5.0,
@@ -54,6 +67,9 @@ impl TolerancePolicy {
         }
     }
 
+    /// Returns `true` only when ALL 5 thresholds pass simultaneously:
+    /// total-area (`diff_pct`, `diff_outside_1px_pct`, `diff_outside_2px_pct`) AND
+    /// ink-normalized (`ink_diff_pct`, `ink_iou`).
     pub fn passes(&self, m: &ParityMetrics) -> bool {
         m.diff_pct <= self.max_raw_diff_pct
             && m.ink_diff_pct <= self.max_ink_diff_pct
@@ -478,5 +494,50 @@ mod tests {
             ink_outside_2px_pct: 9.66,
         };
         assert!(!policy.passes(&webfont_like));
+    }
+
+    #[test]
+    fn passes_enforces_all_five_criteria_and_normalization_contract() {
+        let policy = TolerancePolicy::b1_html_derived();
+        // Sparse-ink label (~8500 black px out of 92160): ink_outside_2px_pct > 0.8%,
+        // while diff_outside_2px_pct (canvas-area) is 0.08% <= 0.10%, and ink_diff_pct = 20.23% > 20.0%.
+        // This mirrors Plan B `03_medical_copay_receipt` and MUST FAIL b1_html_derived().
+        let medical_like = ParityMetrics {
+            width: B1_WIDTH,
+            height: B1_HEIGHT,
+            total_pixels: (B1_WIDTH * B1_HEIGHT) as usize,
+            golden_black: 8560,
+            candidate_black: 8490,
+            diff_pixels: 1732,
+            diff_pct: 1.88,
+            ink_diff_pct: 20.23,
+            fp_black: 831,
+            fn_black: 901,
+            ink_iou: 0.815,
+            diff_outside_1px_mask: 258,
+            diff_outside_1px_pct: 0.28,
+            ink_outside_1px_pct: 3.01,
+            diff_outside_2px_mask: 74,
+            diff_outside_2px_pct: 0.08,
+            ink_outside_2px_pct: 0.86,
+        };
+        assert!(
+            !policy.passes(&medical_like),
+            "ink_diff_pct=20.23% exceeds max_ink_diff_pct=20.0% and must fail"
+        );
+
+        // Same spatial bounds but ink_diff_pct=19.02% (like `01_thermal_receipt`) passes
+        // because passes() normalizes out_1px/out_2px by total_pixels rather than golden_black.
+        let thermal_like = ParityMetrics {
+            ink_diff_pct: 19.02,
+            ink_iou: 0.816,
+            diff_pct: 1.15,
+            diff_outside_1px_pct: 0.11,
+            diff_outside_2px_pct: 0.01,
+            ink_outside_1px_pct: 1.80,
+            ink_outside_2px_pct: 0.16,
+            ..medical_like
+        };
+        assert!(policy.passes(&thermal_like));
     }
 }

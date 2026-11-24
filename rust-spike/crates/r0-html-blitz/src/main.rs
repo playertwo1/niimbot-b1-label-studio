@@ -1,58 +1,9 @@
-mod preprocess;
-
-use anyrender::ImageRenderer;
-use anyrender_vello_cpu::VelloCpuImageRenderer;
-use blitz_dom::DocumentConfig;
-use blitz_html::HtmlDocument;
-use blitz_paint::paint_scene;
-use blitz_traits::net::{Bytes, NetHandler, NetProvider, Request};
-use blitz_traits::shell::{ColorScheme, Viewport};
-use data_url::DataUrl;
-use preprocess::{preprocess_html_for_blitz, PreprocessOptions};
-use r0_parity::{
-    compare_bitmaps, load_1bit_png, prepare_bitmap_for_b1_top, rgba_to_1bit_bitmap, save_1bit_png,
-    save_diff_png, ParityMetrics,
-};
+use r0_html_blitz::preprocess::{preprocess_html_for_blitz, PreprocessOptions};
+use r0_html_blitz::{path_to_file_url, render_html_blitz};
+use r0_parity::{compare_bitmaps, load_1bit_png, save_1bit_png, save_diff_png, ParityMetrics};
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::time::Instant;
-
-struct LocalNetProvider;
-
-impl NetProvider for LocalNetProvider {
-    fn fetch(&self, _doc_id: usize, request: Request, handler: Box<dyn NetHandler>) {
-        let url_str = request.url.as_str().to_string();
-        if request.url.scheme() == "data" {
-            match DataUrl::process(&url_str) {
-                Ok(parsed) => match parsed.decode_to_vec() {
-                    Ok((bytes, _fragment)) => {
-                        handler.bytes(url_str, Bytes::from(bytes));
-                    }
-                    Err(e) => {
-                        handler.error(url_str, format!("data URL decode error: {e:?}"));
-                    }
-                },
-                Err(e) => {
-                    handler.error(url_str, format!("data URL parse error: {e:?}"));
-                }
-            }
-        } else if request.url.scheme() == "file" {
-            match request.url.to_file_path() {
-                Ok(path) => match std::fs::read(&path) {
-                    Ok(bytes) => handler.bytes(url_str, Bytes::from(bytes)),
-                    Err(e) => handler.error(url_str, format!("file read error: {e}")),
-                },
-                Err(()) => handler.error(url_str, "invalid file URL".into()),
-            }
-        } else {
-            handler.error(
-                url_str,
-                "network fetch disabled in offline R0 spike".to_string(),
-            );
-        }
-    }
-}
 
 #[derive(Deserialize)]
 struct Manifest {
@@ -65,67 +16,6 @@ struct ManifestItem {
     category: String,
     png_file: String,
     input_html_file: Option<String>,
-}
-
-fn path_to_file_url(path: &Path) -> String {
-    let abs = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-    let mut s = abs.to_string_lossy().replace('\\', "/");
-    if let Some(stripped) = s.strip_prefix("//?/") {
-        s = stripped.to_string();
-    }
-    if s.starts_with('/') {
-        format!("file://{s}")
-    } else {
-        format!("file:///{s}")
-    }
-}
-
-fn render_html_blitz(html: &str, base_url: &str, width: u32, height: u32) -> (Vec<u8>, u128) {
-    let t0 = Instant::now();
-    let config = DocumentConfig {
-        viewport: Some(Viewport::new(width, height, 1.0, ColorScheme::Light)),
-        base_url: Some(base_url.to_string()),
-        net_provider: Some(Arc::new(LocalNetProvider)),
-        ..Default::default()
-    };
-
-    let mut doc = HtmlDocument::from_html(html, config);
-    // Process any synchronous data:/file: resource loads (fonts, images)
-    for _ in 0..4 {
-        doc.handle_messages();
-    }
-    doc.resolve(0.0);
-    for _ in 0..2 {
-        doc.handle_messages();
-    }
-    doc.resolve(0.0);
-
-    let mut renderer = VelloCpuImageRenderer::new(width, height);
-    let mut rgba = Vec::new();
-    renderer.render_to_vec(
-        |scene| {
-            paint_scene(scene, &mut doc, 1.0, width, height, 0, 0);
-        },
-        &mut rgba,
-    );
-
-    // Note: VelloCpuImageRenderer produces premultiplied RGBA; convert to straight/white-composited 1-bit
-    // composite onto white explicitly so transparent regions become white.
-    for px in rgba.chunks_exact_mut(4) {
-        let a = px[3] as f32 / 255.0;
-        let r = (px[0] as f32 + 255.0 * (1.0 - a)).round().clamp(0.0, 255.0) as u8;
-        let g = (px[1] as f32 + 255.0 * (1.0 - a)).round().clamp(0.0, 255.0) as u8;
-        let b = (px[2] as f32 + 255.0 * (1.0 - a)).round().clamp(0.0, 255.0) as u8;
-        px[0] = r;
-        px[1] = g;
-        px[2] = b;
-        px[3] = 255;
-    }
-
-    let bitmap_400 = rgba_to_1bit_bitmap(&rgba, width, height);
-    let (bitmap_384, _, _) = prepare_bitmap_for_b1_top(&bitmap_400, width, height);
-    let elapsed_us = t0.elapsed().as_micros();
-    (bitmap_384, elapsed_us)
 }
 
 fn main() {

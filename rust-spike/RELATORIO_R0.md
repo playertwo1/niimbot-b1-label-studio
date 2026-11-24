@@ -9,11 +9,11 @@
 
 ## Resumo Executivo e Recomendações
 
-> **Nota de atualização (R0-B → R0-C):** Em R0-B, sobre **16 HTMLs públicos** contra **Chromium headless (O1)**, o Blitz sem a feature `floats` teve 6/16 reprovações (`FALHA`). Em **R0-C**, identificou-se que `float` já existe no `blitz-dom 0.3.0-beta.5` atrás da feature `floats` (sem conflito Cargo, corrigindo 2/6 imediatamente) e que o pré-processador Plano B (`table -> CSS Grid`, ~1 ms) corrige as tabelas restantes para **15/16 PASS** (`16/16` com `out_2px <= 0.08%`, `iou >= 0.815`, **0 regressões**), além de **2/2 (100%)** nos HTMLs reais do app. Novo veredito do gate: **`PASSA COM RESSALVAS`**. Ver [Seção 9 — R0-C](#9-r0-c--fechamento-do-gate-do-modo-html-table-e-float).
+> **Nota de atualização (R0-B → R0-C → R0-D):** Em R0-B, sobre **16 HTMLs públicos** contra **Chromium headless (O1)**, o Blitz sem a feature `floats` teve 6/16 reprovações (`FALHA`). Em **R0-C**, ativar `blitz-dom/floats` corrigiu 2/6 (`07`, `16`) e o pré-processador Plano B (`table -> CSS Grid`) elevou o corpus para **15/16 PASS** sob `TolerancePolicy::b1_html_derived()` (`03_medical_copay_receipt` **REPROVA** em `ink_err = 20.23% > 20.00%`; `01_thermal_receipt` passa na margem com `ink_err = 19.02%`), além de **2/2 (100%)** nos HTMLs reais do app. Em **R0-D**, a validação cega sobre **10 tabelas inéditas** (`0/10 PASS`) demonstrou que o Plano B sobreajustou as 4 tabelas do corpus e não generaliza para `<table>` arbitrária; o veredito **`PASSA COM RESSALVAS`** aplica-se estritamente ao **Perfil CSS Suportado** documentado na [Seção 10 — R0-D](#10-r0-d--fechamento-das-ressalvas-r1r4).
 
 | Área | Decisão / Recomendação | Evidência Principal |
 |---|---|---|
-| **Renderizador HTML (Gate)** | **Blitz (`blitz-* 0.3.0-beta.5` + feature `floats` + pré-processador Plano B `table -> grid`) — `PASSA COM RESSALVAS`** | **15/16 PASS** no corpus público (`16/16` com `out_2px <= 0.08%`, `iou >= 0.815`), **2/2 (100%)** nos HTMLs do app (`iou >= 0.895`) e **0/24** starters HTML; **3–9 ms** warm sem WebView. Ressalva: `<table>` complexa depende do pré-processador até upstream `#1370` aterrisar. |
+| **Renderizador HTML (Gate)** | **Blitz (`blitz-* 0.3.0-beta.5` + feature `floats`) — `PASSA COM RESSALVAS` (no Perfil CSS Suportado)** | **12/12 (100%)** nos modelos não-tabulares do corpus, **15/16 PASS** com Plano B no corpus (`03` reprova em `ink_err=20.23%`), **2/2 (100%)** nos HTMLs `50×30` do app (`iou >= 0.895`), **0/24** starters HTML; **3–9 ms** warm sem WebView. **Ressalva crítica (R0-D):** **0/10 PASS** em tabelas inéditas (`<table>` arbitrária, `filter`, `position: sticky`, `:has()`, `text-overflow: ellipsis`, `writing-mode` e fontes remotas ficam **fora** do perfil garantido até upstream `#1370`/Plano C). |
 | **UI Nativa** | **egui (`eframe 0.37`)** + preview HTML offscreen via Blitz | MIT/Apache-2.0; binário **14.03 MiB**; controle direto via `Painter` para canvas 2D Konva-like (arrastar, redimensionar, girar, zoom, snapping); zero conflito Cargo com `blitz 0.3`. |
 | **Texto e Ícones (Canvas)** | **`cosmic-text 0.19`** + **`resvg 0.50`** | `cosmic-text` teve `out_2px = 0.00%` com acentuação PT-BR; `resvg` obteve `out_1px = 0.00%` (`IoU >= 0.991`) e **93/93** SVGs do catálogo em **0.32 ms** médios. |
 | **Métrica e Tolerância de Paridade** | **`out_1px <= 0.50%`** e **`out_2px <= 0.05%`** (além de `0%` para protocolo/calibração) | Absorve subpixel hinting/antialias entre Edge/DirectWrite e FreeType/Parley após limiar 1-bit `128`, mantendo sensibilidade a deslocamentos/falhas reais de layout. |
@@ -294,7 +294,7 @@ Auditoria executada com `cargo tree -e normal --prefix none -f "{p} | {l}"` no w
 
 ### 8.8 O7 e O8 — Privacidade do Golden e Ampliação do Protocolo NIIMBOT B1
 
-- **O7 (Privacidade/portabilidade):** Removido o caminho absoluto `C:\Users\...` de [`rust-spike/golden/b1_packets_golden.json`](golden/b1_packets_golden.json) e [`rust-spike/oracle-gen/export-b1-packets.mjs`](oracle-gen/export-b1-packets.mjs) (agora usa `source_lib` relativo `@mmote/niimbluelib@3.0.1 (frontend/node_modules/@mmote/niimbluelib/dist/cjs/index.js)`). Varredura `rg -n "C:\\Users"` sobre `rust-spike/` (excluindo `target/` e `node_modules/`) retorna **0 ocorrências**.
+- **O7 (Privacidade/portabilidade):** Removido o caminho absoluto `C:\Users\...` de [`rust-spike/golden/b1_packets_golden.json`](golden/b1_packets_golden.json) e [`rust-spike/oracle-gen/export-b1-packets.mjs`](oracle-gen/export-b1-packets.mjs) (agora usa `source_lib` relativo `@mmote/niimbluelib@0.0.1-alpha.39 (frontend/node_modules/@mmote/niimbluelib/dist/cjs/index.js)`). Varredura `rg -n "C:\\Users"` sobre `rust-spike/` (excluindo `target/` e `node_modules/`) retorna **0 ocorrências**.
 - **O8 (Protocolo NIIMBOT B1 byte a byte):** Corrigido `PrintStart7b(copies, 0)` em [`rust-spike/crates/r0-printer/src/lib.rs`](crates/r0-printer/src/lib.rs) (antes fixava `1`), implementados `PrintDirection::Left` (`encode_bitmap_1bit_left`) e `crop_center_1bit`, e ampliado o golden para **6 casos** gerados diretamente pelo `@mmote/niimbluelib`:
 
 | Caso Golden (`b1_packets_golden.json`) | Dimensão | Direção | `q` | Densidade | `labelType` | Pacotes / Bytes | SHA-256 (prefixo) | Paridade `r0-printer` |
@@ -312,16 +312,16 @@ Hardware físico / impressão térmica continuam **`NOT_RUN`** conforme regra de
 
 ## 9. R0-C — Fechamento do Gate do Modo HTML (`table` e `float`)
 
-### 9.1 Veredito Atualizado do Gate HTML: **`PASSA COM RESSALVAS`**
+### 9.1 Veredito Atualizado do Gate HTML: **`PASSA COM RESSALVAS`** (no Perfil CSS Suportado; ver R0-D)
 
 Ao investigar a causa raiz das 6/16 falhas de R0-B (`01, 02, 03, 04, 07, 16`) no código-fonte de `blitz-dom`/`stylo_taffy`/`blitz-paint` `0.3.0-beta.5` e no `main` de `DioxusLabs/blitz`:
 1. **`float` não era ausência no motor — era feature desligada:** `blitz-dom/Cargo.toml` mantém `floats = ["taffy/float_layout", "stylo_taffy/floats"]` fora de `default`. Ao ativar `blitz-dom/floats` (compila sem conflito Cargo com `taffy 0.16.0`), **`07_bill_vertical_png`** e **`16_business_card_fontface`** passaram imediatamente (`12/16` sem pré-processador).
-2. **`table` existe no Blitz via flattening para CSS Grid, mas com 3 bugs conhecidos de largura e `border-collapse`:** Um pré-processador leve HTML/CSS (`table -> display: grid` com `grid-template-columns` proporcional antes do Blitz, implementado em [`crates/r0-html-blitz/src/preprocess.rs`](crates/r0-html-blitz/src/preprocess.rs)) elevou o corpus para **15/16 PASS** (`16/16` dentro de `out_2px <= 0.08%`, `out_1px <= 0.91%` e `ink_iou >= 0.815`), com **0 regressões** nos 10 modelos que já passavam e tempo total **3.3–8.6 ms (warm)**.
+2. **`table` existe no Blitz via flattening para CSS Grid, mas com 3 bugs conhecidos de largura e `border-collapse`:** Um pré-processador leve HTML/CSS (`table -> display: grid` com `grid-template-columns` proporcional antes do Blitz, implementado em [`crates/r0-html-blitz/src/preprocess.rs`](crates/r0-html-blitz/src/preprocess.rs)) elevou o corpus de desenvolvimento para **15/16 PASS** sob `TolerancePolicy::b1_html_derived()` (`03_medical_copay_receipt` **REPROVA** em `ink_err = 20.23% > 20.00%`; `01_thermal_receipt` passa na margem com `ink_err = 19.02%`, `ink_iou = 0.816`), com **0 regressões** nos 10 modelos que já passavam e tempo total **3.3–8.6 ms (warm)**. *(Nota R0-D: na validação cega sobre 10 tabelas inéditas em §10.2, o Plano B teve **0/10 PASS**, provando sobreajuste às 4 tabelas do corpus.)*
 3. **Uso real no app:** **0/24** *starter templates* usam HTML (`100%` Canvas), e **2/2 (100%)** dos templates HTML padrão do app (`d_html_default_50x30` e `d_html_default_fallback`) passam com folga contra o Chromium headless (`iou = 0.895–0.931`, `out_2px = 0.00%`).
 
 **Por que `PASSA COM RESSALVAS` (e não `PASSA` irrestrito nem `FALHA`):**
-- **Não é `FALHA`:** Todos os layouts reais de etiquetas térmicas/cartões/cupons (`12/12` não-tabulares + `2/2` HTMLs do app) passam nativamente no Blitz + `floats`, e 4/4 recibos tabulares passam em estrutura (`out_2px <= 0.08%`, `iou >= 0.815`) com o pré-processador Plano B sem custo de WebView.
-- **Ressalvas explícitas:** (i) exige manter `blitz-dom/floats` ligado e o pré-processador `table -> grid` ativo em produção até que a implementação nativa de tabelas do upstream (`DioxusLabs/blitz#1370` + `taffy#1380`) seja lançada em release estável; (ii) em tabelas de 5+ colunas proporcionais sem largura fixa (`03_medical_copay_receipt`), a estimativa pré-layout de largura por caractere ficou na borda de tinta (`ink_err = 20.23%` vs limite `20.00%`, embora `out_2px = 0.08%` e `iou = 0.815`); (iii) HTML arbitrário complexo de navegador (ex.: tabelas profundamente aninhadas com `rowspan`/`colspan` mistos e múltiplos `<col>`) pode exigir ajuste de CSS caso o usuário cole documentos Web genéricos em uma etiqueta `50×30 mm`.
+- **Não é `FALHA` no perfil-alvo:** Todos os layouts não-tabulares do corpus (`12/12` incluindo `float`, Flex, Grid, Absolute, `@font-face`, SVG, PNG) e `2/2` HTMLs reais do app passam nativamente no Blitz + `floats` sem pré-processador e sem WebView.
+- **Ressalvas explícitas (reforçadas em R0-D §10):** (i) exige manter `blitz-dom/floats` ligado; (ii) sob `TolerancePolicy::b1_html_derived()`, o corpus fecha em **15/16 PASS** (`03` reprova em `ink_err = 20.23%`); (iii) na validação cega (§10.2), o pré-processador `table -> grid` obteve **0/10 PASS** em tabelas inéditas — logo, `<table>` complexa/arbitrária fica **fora do perfil suportado** em produção até o upstream (`#1370` + `taffy#1380`) ou Plano C.
 
 ---
 
@@ -363,13 +363,13 @@ Implementado com `scraper 0.29` (já presente no workspace) preservando o HTML o
 
 #### Tabela Comparativa — 16 Modelos do Corpus (R0-B vs `floats` / `main 084aa57` vs Plano B `floats + table->grid`)
 
-Critério (`TolerancePolicy::b1_html_derived()`): `raw_diff <= 5.00%`, `ink_err <= 20.00%`, `out_1px <= 1.00%`, `out_2px <= 0.10%`, `ink_iou >= 0.80`.
+Critério (`TolerancePolicy::b1_html_derived()`): `raw_diff <= 5.00%`, `ink_err <= 20.00%`, `out_1px <= 1.00%`, `out_2px <= 0.10%`, `ink_iou >= 0.80`. *(Nota: `out_1px` e `out_2px` normalizam por `total_pixels = 92.160`; ver §10.1.)*
 
-| # | Modelo | R0-B (sem `floats`) `out_2px` / `ink_err` / `iou` | `0.3.0-beta.5` & `main 084aa57` + `floats` | **Plano B (`floats` + `table->grid`) `warm` / `raw` / `out_1px` / `out_2px` / `ink_err` / `iou`** | Status Plano B |
+| # | Modelo | R0-B (sem `floats`) `out_2px` / `ink_err` / `iou` | `0.3.0-beta.5` & `main 084aa57` + `floats` | **Plano B (`floats` + `table->grid`) `warm` / `raw` / `out_1px` / `out_2px` / `ink_err` / `iou`** | Status Plano B (`b1_html_derived`) |
 |---|---|---|---|---|---|
-| 01 | `01_thermal_receipt` *(recibo)* | 3.62% / 100.48% / 0.289 (FAIL) | 3.62% / 100.48% / 0.289 (FAIL) | 5.39 ms / 1.15% / 0.11% / **0.01%** / **19.02%** / **0.816** | **PASSA** |
+| 01 | `01_thermal_receipt` *(recibo)* | 3.62% / 100.48% / 0.289 (FAIL) | 3.62% / 100.48% / 0.289 (FAIL) | 5.39 ms / 1.15% / 0.11% / **0.01%** / **19.02%** / **0.816** | **PASSA (margem)** |
 | 02 | `02_rent_grid_receipt` *(recibo)* | 2.84% / 62.10% / 0.516 (FAIL) | 2.84% / 62.10% / 0.516 (FAIL) | 8.46 ms / 1.04% / 0.05% / **0.01%** / **11.67%** / **0.889** | **PASSA** |
-| 03 | `03_medical_copay_receipt` *(recibo)* | 3.10% / 60.10% / 0.528 (FAIL) | 3.10% / 60.10% / 0.528 (FAIL) | 8.46 ms / 1.88% / 0.28% / **0.08%** / 20.23% / **0.815** | **BORDA** (`ink_err +0.23pp`; `iou/o1/o2/raw` OK) |
+| 03 | `03_medical_copay_receipt` *(recibo)* | 3.10% / 60.10% / 0.528 (FAIL) | 3.10% / 60.10% / 0.528 (FAIL) | 8.46 ms / 1.88% / 0.28% / **0.08%** / 20.23% / **0.815** | **REPROVA** (`ink_err 20.23% > 20.00%`) |
 | 04 | `04_taxi_receipt` *(recibo)* | 3.26% / 88.77% / 0.352 (FAIL) | 3.26% / 88.77% / 0.352 (FAIL) | 6.52 ms / 0.93% / 0.09% / **0.01%** / **15.41%** / **0.851** | **PASSA** |
 | 05 | `05_recibo_es` *(recibo)* | 0.01% / 9.11% / 0.912 (PASS) | Idêntico (PASS) | 6.64 ms / 0.91% / 0.05% / 0.01% / 9.11% / 0.912 | **PASSA (0 regressão)** |
 | 06 | `06_cash_receipt_simple` *(recibo)* | 0.01% / 11.42% / 0.891 (PASS) | Idêntico (PASS) | 7.21 ms / 0.83% / 0.06% / 0.01% / 11.42% / 0.891 | **PASSA (0 regressão)** |
@@ -396,7 +396,7 @@ Caso no futuro se deseje eliminar o pré-processador mantendo 100% de paridade n
    - *Escopo:* Antes de montar `grid_template_columns`, medir `min_content` e `max_content` reais via Parley/Taffy para cada coluna e distribuir largura excedente proporcionalmente a `max_content` (em vez de `auto` puro no Grid), além de tratar caixas anônimas de tabela (`#1430`).
    - *Esforço / Risco:* ~400–700 LOC, **4–7 dias**, risco **médio-alto** (interage com cache de layout do Taffy e quebra fácil com `colspan`/`rowspan`).
 3. **Alternativa de fork temporário com PR `#1370` + `taffy#1380`:** Custo de escrita baixo (~1 dia de integração), porém **custo contínuo de rebase alto** enquanto `blitz 0.3.0-beta.x` e `taffy` pré-`0.17` mudam semanalmente.
-- **Conclusão de custo-benefício:** O **Plano B (`blitz-dom/floats` + pré-processador `table -> grid` de ~580 LOC em crate do próprio app)** entrega **15/16 PASS** (`16/16` estrutural `out_2px <= 0.08%`) hoje, com **zero fork** de `blitz-dom` ou `taffy`.
+- **Conclusão de custo-benefício (atualizada em R0-D):** No corpus de treino, o **Plano B** entrega **15/16 PASS** sem fork; porém, a validação cega de R0-D (§10.2) revelou **0/10 PASS** em tabelas inéditas. Portanto, o Plano B serve apenas como contorno experimental simples e **não** substitui o Plano C caso HTML arbitrário com `<table>` seja requisito de produto.
 
 ---
 
@@ -426,5 +426,115 @@ Caso no futuro se deseje eliminar o pré-processador mantendo 100% de paridade n
 ### 9.6 Arquitetura Final Recomendada para o Modo HTML
 
 1. **Motor único 100% Rust (sem WebView):** `egui` (`eframe 0.37`) na UI desktop + **Blitz `0.3.0-beta.5` com `features = ["floats"]`** + `anyrender_vello_cpu 0.19` renderizando offscreen (`400×240` lógico -> limiar `128` -> recorte `384×240` 1-bit e textura de preview).
-2. **Camada de pré-processamento Plano B (`preprocess_html_for_blitz`) antes do Blitz:** Ativa apenas quando detectar `<table>` no HTML (custo `0 ms` para Flexbox/Grid/Absolute/SVG/PNG; `~1 ms` quando há tabela), convertendo `<table>` para CSS Grid com pesos proporcionais.
-3. **Higiene operacional em produção:** Pré-aquecer `FontSystem`/`fontdb` no startup (elimina o cold-start de `~25–1590 ms` no 1º SVG), manter `NetProvider` bloqueando rede externa (permitindo apenas `data:` e caminhos locais do projeto) e exibir aviso discreto no editor HTML quando um HTML colado contiver tabela complexa (`colspan`/`rowspan` aninhado).
+2. **Escopo honesto de pré-processamento (`preprocess_html_for_blitz`):** Ativo apenas como contorno experimental para tabelas simples quando houver `<table>` (custo `0 ms` para Flexbox/Grid/Absolute/SVG/PNG), com **aviso explícito na UI** sempre que o HTML colado usar recursos fora do **Perfil CSS Suportado** (§10.3), incluindo `<table>` arbitrária.
+3. **Higiene operacional em produção:** Pré-aquecer `FontSystem`/`fontdb` no startup (elimina o cold-start de `~25–1590 ms` no 1º SVG) e manter `NetProvider` bloqueando rede externa (`http://`/`https://`), permitindo apenas `data:` e caminhos locais do projeto.
+
+---
+
+## 10. R0-D — Fechamento das Ressalvas (R1–R4)
+
+Esta seção registra o fechamento objetivo das 4 ressalvas apontadas na revisão de R0-C, sem reajustar tolerâncias nem sobreajustar o pré-processador após ver o conjunto de validação.
+
+### 10.1 R1 — Correção de Contagem, Versão e Semântica em `r0-parity`
+
+1. **Taxa exata do Plano B no corpus de 16 modelos:** Sob a política derivada fixa `TolerancePolicy::b1_html_derived()` (`raw_diff <= 5.0%`, `ink_err <= 20.0%`, `out_1px <= 1.00%`, `out_2px <= 0.10%`, `ink_iou >= 0.80`), o resultado correto é **15/16 PASS** — **`03_medical_copay_receipt` REPROVA** (`ink_err = 20.23% > 20.00%`, com `out_2px = 0.08%` e `iou = 0.815`) e **`01_thermal_receipt` passa na margem** (`ink_err = 19.02%`, `ink_iou = 0.816`). Removida a formulação ambígua `"16/16"` do resumo executivo e da Seção 9.
+2. **Versão corrigida do `@mmote/niimbluelib`:** Corrigida na §8.8 para **`@mmote/niimbluelib@0.0.1-alpha.39`** (idêntica a `frontend/package.json` e `rust-spike/golden/b1_packets_golden.json`).
+3. **Semântica de normalização em [`crates/r0-parity/src/lib.rs`](crates/r0-parity/src/lib.rs):** Documentado explicitamente em `ParityMetrics`, `TolerancePolicy` e `passes()` que `diff_outside_1px_pct` (`<= 1.00%`) e `diff_outside_2px_pct` (`<= 0.10%`) dividem pela **área total do canvas (`total_pixels = 92.160`)** — preservando intactos os limiares empíricos derivados em R0-B — enquanto `ink_diff_pct` (`<= 20.0%`) e `ink_iou` (`>= 0.80`) normalizam sobre tinta (`golden_black`), e `ink_outside_1px_pct` / `ink_outside_2px_pct` ficam expostos como diagnóstico adicional sobre tinta. O novo teste unitário `passes_enforces_all_five_criteria_and_normalization_contract` valida a conjunção estrita dos 5 critérios (reprovando `ink_err = 20.23%`).
+
+---
+
+### 10.2 R2 — Validação Cega em 10 Tabelas Inéditas (`html-validation/`) e Testes Reais de Paridade
+
+Para testar se a heurística de larguras de `preprocess.rs` (linhas `330–362`, pesos por caractere + fator `1.06` para negrito) generalizava além das 4 tabelas do corpus (`01..04`), foram criadas **10 tabelas inéditas (`v01..v10`)** em [`rust-spike/html-validation/`](html-validation/), com goldens gerados no **Chromium `156.0.8078.4` headless** (`generate-dir-golden.mjs`) e medidos contra o **`preprocess.rs` intocado** e a **tolerância já fixada (`TolerancePolicy::b1_html_derived()`, zero reajuste)**:
+
+- **Taxa de aprovação cega:** **0/10 PASS** no Blitz puro (`out-blitz-validation-raw/`) e **0/10 PASS** no Plano B (`out-blitz-validation/`) sob todos os 5 critérios da política fixa (`b1_html_derived()`).
+
+| # | Tabela Inédita (`html-validation/`) | Recurso Exercitado | Blitz Puro (`out_2px` / `ink_err` / `iou`) | Plano B sem reajuste (`warm` / `raw` / `out_1px` / `out_2px` / `ink_err` / `iou`) | Diagnóstico (`.diff.png`) & Causa |
+|---|---|---|---|---|---|
+| `v01` | `v01_colspan_invoice` | `colspan="3"` + `colspan="4"` | 3.31% / 62.30% / 0.489 | 6.07 ms / 2.78% / 0.30% / **0.03%** / 20.29% / **0.818** | **REPROVA (+0.29 pp `ink_err`)** — estrutura passa (`out_2px=0.03%`), mas coluna `Hrs` deslocou ~3 px |
+| `v02` | `v02_rowspan_categories` | `rowspan="2"`/`"3"` + `vertical-align: middle` | 3.88% / 58.20% / 0.561 | 5.85 ms / 1.85% / 0.39% / 0.39% / **15.02%** / **0.860** | **REPROVA (`out_2px=0.39%`)** — regra `[data-r0-tbl] td { display: block }` (especif. `0,1,1`) venceu `[data-r0-cell] { display: flex }` (`0,1,0`), deixando `COLD`/`DRY` no topo |
+| `v03` | `v03_colgroup_fixed_pct` | `<colgroup><col>` + `table-layout: fixed` | 6.59% / 175.02% / 0.142 | 7.26 ms / 8.44% / 7.43% / 6.73% / 138.20% / 0.184 | **REPROVA (estrutural)** — `<colgroup>` sem `display: none` entrou como 1º filho do Grid, deslocando todas as células em 1 coluna |
+| `v04` | `v04_long_wrapping_text` | Texto longo multi-linha + colunas numéricas | 1.35% / 94.09% / 0.335 | 5.79 ms / 1.41% / 0.21% / **0.08%** / 25.57% / 0.769 | **REPROVA (`ink_err/iou`)** — estimativa sem wrap inflou peso da col. 1 e comprimiu `Qty`/`Price` |
+| `v05` | `v05_collapse_zebra_grid` | Grid `1px` + `tbody tr:nth-child(even)` | 4.73% / 68.34% / 0.502 | 5.47 ms / 10.51% / 7.14% / 5.67% / 79.21% / 0.295 | **REPROVA (estrutural)** — `tr_background` de `tbody tr:nth-child(even)` vazou globalmente e apagou `th { background: #000 }` |
+| `v06` | `v06_separate_spacing_cards` | `border-collapse: separate` + `border-spacing` + `border-radius` | 0.68% / 22.86% / 0.795 | 4.68 ms / 11.52% / 6.95% / 4.88% / 94.42% / 0.365 | **REPROVA (estrutural)** — CSS Grid `gap` omite o espaçamento externo que CSS Table aplica nas bordas da tabela |
+| `v07` | `v07_nutrition_50x30_label` | Rótulo nutricional `50×30` (`th`+`td`, `8–9px`) | 4.79% / 62.16% / 0.448 | 6.30 ms / 1.14% / 0.37% / 0.25% / **10.32%** / **0.902** | **REPROVA (`out_2px=0.25%`)** — proporção heurística deslocou coluna central `30 g` em ~4 px |
+| `v08` | `v08_nested_table` | `<table>` aninhada em `<td>` | 2.61% / 32.75% / 0.716 | 3.27 ms / 8.45% / 7.18% / 6.97% / 60.34% / 0.453 | **REPROVA (estrutural)** — tabela interna cai no `table.rs` nativo defeituoso do Blitz |
+| `v09` | `v09_tfoot_dashed_empty` | `<tfoot>` antes de `<tbody>` + `tr` `dashed` + vazias | 2.79% / 110.65% / 0.140 | 4.33 ms / 4.69% / 2.20% / 2.15% / 116.38% / 0.232 | **REPROVA (estrutural)** — `display: contents` exibe `<tfoot>` no topo (ordem DOM) em vez do rodapé |
+| `v10` | `v10_headerless_kv_ptbr` | Sem `<thead>`, `td` PT-BR + `monospace` | 3.36% / 129.50% / 0.207 | 4.34 ms / 2.26% / 0.26% / 0.19% / 39.26% / 0.667 | **REPROVA (`ink_err/iou/out_2px`)** — coluna 1 alargada deslocou o divisor vertical central em ~3 px |
+
+**Conclusão objetiva sobre overfitting e escopo de tabela:**
+- O resultado (**0/10 PASS** em tabelas inéditas contra **3/4 PASS** nas tabelas do corpus) confirma que o pré-processador `table -> grid` de R0-C **sobreajustou as 4 tabelas de treino** e **não deve ser apresentado como suporte geral a `<table>`**.
+- **Recursos de tabela explicitamente FORA do perfil suportado no Blitz + Plano B:**
+  1. `<colgroup>` / `<col>` (`v03`);
+  2. `<tfoot>` posicionado antes de `<tbody>` no DOM (`v09`);
+  3. `border-collapse: separate` com `border-spacing` (`v06`);
+  4. Seletores dinâmicos/fundo por linha em `<tr>`, como `tr:nth-child(...)` (`v05`);
+  5. Tabelas aninhadas `<table>` dentro de `<td>` (`v08`);
+  6. `rowspan` com `vertical-align: middle/bottom` (`v02`);
+  7. `table-layout: auto` com células longas quebrando linha (`v04`) ou tabelas sem largura explícita sensíveis ao alinhamento de coluna (`v01`, `v07`, `v10`).
+- **Novos testes unitários reais de paridade ([`crates/r0-html-blitz/src/lib.rs`](crates/r0-html-blitz/src/lib.rs)):** Extraído o renderizador para biblioteca e adicionados **4 testes de paridade de bitmap** (`cargo test --workspace` — **17/17 testes passando**, 0 falhas):
+  - `parity_app_default_templates_pass_b1_policy`: renderiza `d_html_default_50x30` e `d_html_default_fallback` contra os goldens Chromium e exige `TolerancePolicy::b1_html_derived().passes(&m)`;
+  - `parity_plan_b_corpus_tables_and_non_tables_pass_without_regression`: valida paridade real em `02`, `04`, `05`, `12`;
+  - `parity_unseen_validation_locks_out_of_profile_table_failures`: trava em CI que casos fora do perfil (`v03`, `v05`, `v08`, `v09`) permanecem classificados como falha estrutural (`out_2px > 1.0%`) até correção definitiva;
+  - `parity_css_probes_enforce_supported_and_unsupported_profile`: valida o contrato do Perfil CSS Suportado contra Chromium.
+
+---
+
+### 10.3 R3 — Limites da Amostra e Matriz Empírica "Perfil CSS Suportado" (`html-css-probes/`)
+
+#### Limites Explícitos da Amostra Medida
+- **Templates reais do app:** No repositório atual, **0/24** *starter templates* usam HTML (`100%` Canvas) e apenas **2 templates HTML `50×30 mm`** (`simple-50x30` e `default`, ambos Flexbox puro em `defaults.ts`) tiveram paridade de bitmap medida contra o Chromium (`double-30x15` e `cable-40x30` usam a mesma base Flexbox em outras dimensões e não foram rasterizados em R0).
+- **Corpus e validação:** Os **16 modelos públicos** (`html-corpus/`) são templates externos adaptados para `400×240`; as **10 tabelas** (`html-validation/`) e os **12 probes CSS** (`html-css-probes/`) são casos sintéticos controlados desenhados para isolar recursos individuais sem viés de composição.
+
+#### Testes Empíricos Individuais no Blitz (`html-css-probes/` vs Chromium Headless)
+
+Todos os 12 probes (`400×240`, recorte `384×240`) foram medidos em `out-css-probes/` contra `html-css-probes/golden/` (com requisições externas `https://` abortadas nos dois motores) e inspecionados visualmente em `.diff.png` + código-fonte dos crates:
+
+| Probe CSS | Recurso Testado | Warm (ms) | `out_1px` | `out_2px` | `ink_err` | `ink_iou` | Classificação | Observação Empírica & Código-Fonte |
+|---|---|---:|---:|---:|---:|---:|---|---|
+| `p01_remote_font_blocked` | `@import` / `@font-face` `https://` bloqueado por `NetProvider` | 4.06 | 0.00% | 0.00% | 8.45% | **0.918** | **Parcial (Seguro)** | `LocalNetProvider` bloqueia `http://`/`https://` sem travar e cai limpo para fonte local (`Arial`) |
+| `p02_text_shadow` | `text-shadow` (hard offset `4px 4px 0` + `#444`) | 3.50 | 0.01% | **0.00%** | 9.86% | **0.908** | **Suportado** | `blitz-paint/src/text_decorations.rs:656` (`draw_line_text_shadows`) desenhou as sombras corretamente |
+| `p03_css_filter` | `filter: invert(100%)` e `filter: blur(2px)` | 3.44 | 36.86% | 34.57% | 101.56% | **0.066** | **Não suportado** | `anyrender_vello_cpu 0.19` tem feature `filters` desligada por padrão (e ignora `ComponentTransfer`/multi-efeito mesmo ligada) |
+| `p04_position_sticky` | `position: sticky; top: 8px` em container `overflow: hidden` | 5.31 | 5.38% | 4.58% | 51.72% | **0.589** | **Não suportado** | `stylo_taffy` mapeia `Sticky -> taffy::Position::Sticky`, aplicando `top: 8px` como deslocamento Y estático mesmo sem scroll |
+| `p05_selectors_lvl3` | `:nth-child(odd)`, `:not(.skip)`, `>`, `+`, `~`, `[attr]` | 6.42 | 0.00% | **0.00%** | 2.97% | **0.971** | **Suportado** | `stylo` resolve todos os seletores CSS3 e combinadores com exatidão |
+| `p06_pseudo_before_after` | `::before` / `::after` (`content:` texto e caixa `absolute`) | 4.93 | 0.00% | **0.00%** | 4.65% | **0.954** | **Suportado** | Pseudo-elementos inline e posicionados renderizam fielmente |
+| `p07_selector_has` | Seletor relacional `:has(.urgent)` | 4.88 | 35.22% | 33.85% | 91.77% | **0.090** | **Não suportado** | Não casa no engine de seletores do `blitz-dom 0.3.0-beta.5` |
+| `p08_calc_and_var` | `:root { --x }` + `var()` + `calc(360px - 40px)` / `calc(50% + 40px)` | 2.94 | 0.00% | **0.00%** | 1.85% | **0.982** | **Suportado** | Variáveis CSS e `calc()` misto `% + px` idênticos |
+| `p09_box_shadow` | `box-shadow` (offset duro `6px 6px 0` + anel `0 0 0 5px`) | 2.64 | 0.00% | **0.00%** | 0.87% | **0.991** | **Suportado** | `blitz-paint/src/render/box_shadow.rs` (outset/inset) fiel |
+| `p10_inline_flex_wrap` | `display: inline-flex; flex-wrap: wrap; gap: 8px` | 4.32 | 0.00% | **0.00%** | 3.58% | **0.965** | **Suportado** | Quebra de chips em múltiplas linhas igual ao Chromium |
+| `p11_ellipsis_nowrap` | `white-space: nowrap; overflow: hidden` + `text-overflow: ellipsis` | 3.90 | 0.17% | 0.15% | 9.86% | 0.908 | **Parcial** | `nowrap` + `overflow: hidden` funcionam; **`text-overflow: ellipsis` é ignorado** (corta letras sem `"..."`) |
+| `p12_writing_mode_zindex` | `z-index` (`1` vs `10`) + `text-decoration` vs `writing-mode: vertical-rl` | 4.14 | 2.18% | 2.13% | 23.34% | 0.795 | **Misto** | **`z-index`** e **`text-decoration: underline line-through`** funcionam; **`writing-mode: vertical-rl` falha** (renderiza horizontal) |
+
+#### Contrato "Perfil CSS Suportado" (para Validação / Avisos na UI de Produção)
+
+1. **Suportado nativamente (sem aviso):**
+   - Layout: `display: block / inline-block / flex / inline-flex / grid`, `flex-wrap`, `gap`, `position: relative / absolute`, `z-index`, `float: left / right` + `clear` (com `blitz-dom/floats`).
+   - Seletores e valores: classes/IDs/atributos, `>`, `+`, `~`, `:nth-child()`, `:not()`, `::before`/`::after` (`content:`), `var(--*)`, `calc()`.
+   - Estética e tipografia: `border` (solid/dashed), `border-radius`, `box-shadow`, `text-shadow`, `text-decoration`, `linear-gradient`, `transform` 2D (`rotate`), `overflow: hidden`, `white-space: nowrap`, `letter-spacing`, `line-height`, `object-fit: contain`.
+   - Mídia e fontes locais: `<img>` PNG/SVG (`data:` ou `file:///`, incluindo `@font-face` TTF e WOFF/WOFF2 decodificado por `wuff`, com `feature = "woff"` ativa por padrão em `blitz-dom`).
+2. **Parcial / Com ressalva (exibir aviso discreto):**
+   - `text-overflow: ellipsis` (recorta sem reticências `"..."`);
+   - Fontes ou imagens via URL externa `http://`/`https://` (bloqueadas pelo `LocalNetProvider` offline; recomenda-se embutir como `data:` ou asset local).
+3. **Não suportado / Fora do perfil garantido (exibir aviso explícito de incompatibilidade no editor HTML):**
+   - **`<table>` em geral** (especialmente `<colgroup>`, `<tfoot>` antes de `<tbody>`, `rowspan` + `vertical-align`, `border-collapse: separate`, `tr:nth-child`, tabelas aninhadas ou `table-layout: auto` complexo — `0/10` na validação cega; recomenda-se Flexbox ou CSS Grid até `blitz#1370`/Plano C);
+   - **`filter:`** (`invert`, `blur`, `grayscale`, `contrast`);
+   - **`position: sticky`** (desloca em Y mesmo sem scroll);
+   - **`:has(...)`** (seletor relacional não casa);
+   - **`writing-mode: vertical-*`** (usar `transform: rotate(90deg)` no lugar).
+
+---
+
+### 10.4 R4 — Auditoria de Licenças do Corpus e Verificação `gh api` de `FONTES.md`
+
+- Todos os **13 repositórios GitHub** referenciados em [`rust-spike/html-corpus/FONTES.md`](html-corpus/FONTES.md) foram verificados via `gh api repos/<owner>/<repo>` e `repos/<owner>/<repo>/license`:
+  - **Correção de link quebrado:** O modelo `16` (`owenversteeg/businesscard`) tem branch padrão **`gh-pages`**, e `FONTES.md` apontava para `blob/main/index.html` (corrigido para [`blob/gh-pages/index.html`](https://github.com/owenversteeg/businesscard/blob/gh-pages/index.html)).
+  - **Detentores de copyright completos:** Adicionados os nomes legais e anos extraídos dos arquivos `LICENSE` originais (`ReceiptNumber`, `3iDroid`, `Project Contributors`, `Aaron Goldstein`, `King Robert Kehinde`, `Owen Versteeg`, `Andrew Betts`).
+  - **Conformidade MIT / Apache-2.0:** Os textos integrais das 13 licenças foram salvos em [`rust-spike/html-corpus/LICENSES/`](html-corpus/LICENSES/), e cada um dos **16 arquivos HTML** em `html-corpus/` recebeu o comentário de cabeçalho `<!-- Source: ... | Copyright ... | License: ... | Modified: ... -->` (atendendo inclusive a cláusula de modificação da Apache-2.0 §4 no modelo `13`). Re-execução de `r0-html-blitz --preprocess` após a inserção dos cabeçalhos confirmou **0 px de alteração** nas métricas e bitmaps dos 16 modelos em [`out-blitz-planb/`](out-blitz-planb/).
+
+---
+
+### 10.5 Reavaliação Final do Gate HTML após R0-D
+
+- **No Perfil CSS Suportado (sem `<table>` arbitrária, `filter`, `sticky`, `:has()`, `writing-mode`):** **`PASSA COM RESSALVAS`** — **12/12 (100%)** dos modelos não-tabulares do corpus público, **2/2 (100%)** dos templates HTML reais do app e **7/12** probes isolados de CSS (os demais 5 mapeados e bloqueados/sinalizados pelo contrato do perfil), com **3–9 ms** em Rust puro e zero WebView.
+- **Para `<table>` HTML arbitrária colada pelo usuário:** **`FALHA` no estado atual** (**0/10 PASS** na validação cega sob a política fixa, apesar de **15/16 PASS** no corpus de desenvolvimento). Caso `<table>` arbitrária passe a ser requisito de produto nas fases seguintes, deve-se executar o **Plano C** (§9.4) ou adotar o PR upstream `DioxusLabs/blitz#1370` + `taffy#1380`; enquanto isso, o editor HTML da produção deve instruir/alertar o usuário a preferir Flexbox/CSS Grid dentro do **Perfil CSS Suportado**.
+
