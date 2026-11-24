@@ -4781,6 +4781,7 @@ dependencies = [
 name = "r0-parity"
 version = "0.1.0"
 dependencies = [
+ "cosmic-text",
  "image",
  "serde",
  "serde_json",

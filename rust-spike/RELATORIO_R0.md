@@ -9,9 +9,11 @@
 
 ## Resumo Executivo e Recomendações
 
+> **Nota de atualização (R0-B):** Na reavaliação com amostra realista de **16 HTMLs públicos** contra o oráculo oficial **Chromium headless (O1)** e métricas sobre tinta **(O2/O3)**, o gate do modo HTML foi reclassificado para **`FALHA`** (6/16 reprovações no Blitz por ausência de `<table>` e `float`). Ver [Seção 8 — R0-B](#8-r0-b--gate-do-modo-html-com-amostra-realista-e-complementos-o1o8) abaixo.
+
 | Área | Decisão / Recomendação | Evidência Principal |
 |---|---|---|
-| **Renderizador HTML (Gate)** | **Blitz** (`blitz-html`/`dom`/`paint` `0.3.0-beta.5` + `anyrender_vello_cpu 0.19`) | Renderiza Flex, Grid, `@font-face`, SVG, PNG, `border-radius`, `transform: rotate`, `overflow`, `object-fit` em **5–11 ms** (CPU); `out_1px <= 0.30%` nos templates sem bug do `html2canvas`; MIT/Apache-2.0. |
+| **Renderizador HTML (Gate)** | **Blitz** (`blitz-html`/`dom`/`paint` `0.3.0-beta.5` + `anyrender_vello_cpu 0.19`) — **em R0-B: `FALHA` para HTML genérico** | Renderiza Flex, Grid, `@font-face`, SVG, PNG, `border-radius`, `transform: rotate`, `overflow`, `object-fit` em **4–9 ms** (warm); porém falha em `<table>` e `float` (6/16 templates públicos). Ver R0-B. |
 | **UI Nativa** | **egui (`eframe 0.37`)** + preview HTML offscreen via Blitz | MIT/Apache-2.0; binário **14.03 MiB**; controle direto via `Painter` para canvas 2D Konva-like (arrastar, redimensionar, girar, zoom, snapping); zero conflito Cargo com `blitz 0.3`. |
 | **Texto e Ícones (Canvas)** | **`cosmic-text 0.19`** + **`resvg 0.50`** | `cosmic-text` teve `out_2px = 0.00%` com acentuação PT-BR; `resvg` obteve `out_1px = 0.00%` (`IoU >= 0.991`) e **93/93** SVGs do catálogo em **0.32 ms** médios. |
 | **Métrica e Tolerância de Paridade** | **`out_1px <= 0.50%`** e **`out_2px <= 0.05%`** (além de `0%` para protocolo/calibração) | Absorve subpixel hinting/antialias entre Edge/DirectWrite e FreeType/Parley após limiar 1-bit `128`, mantendo sensibilidade a deslocamentos/falhas reais de layout. |
@@ -160,3 +162,149 @@ Avaliação contra `c_accented_text` (usando Arial do Windows) e os ícones SVG 
 3. **Fontes de sistema e `monospace` no Windows:** Resolver explicitamente família padrão (`Arial` / `Consolas` ou fonte TTF embarcada) no preview HTML e canvas para eliminar variação entre plataformas.
 4. **Portas Bluetooth SPP no Windows (`serialport`):** Aparecem como `Unknown`; será necessário ler `FriendlyName` via Win32 SetupAPI/Registry na fase de driver USB/Serial.
 5. **Escopo não validado interativamente / fisicamente (`NOT_RUN`):** Drag/IME em janela gráfica real (`egui`/`Slint`/`Dioxus` testados via compilação, testes unitários e `--smoke` CLI) e impressão térmica real na NIIMBOT B1.
+
+---
+
+## 8. R0-B — Gate do Modo HTML com Amostra Realista e Complementos O1–O8
+
+### 8.1 Veredito do Gate R0-B: **`FALHA`** (sem decisão por WebView; escalado ao coordenador)
+
+Na validação de R0-A sobre 6 HTMLs mínimos/sintéticos contra `html2canvas`, o Blitz parecia pronto. Porém, ao testar uma amostra realista de **16 templates HTML públicos** (licenças MIT / Apache-2.0) contra o oráculo oficial **Chromium headless (O1)** com a métrica e tolerância sobre tinta **(O2/O3)**:
+- **Blitz (`blitz-dom 0.3.0-beta.5`):** **10/16 passam** (`ink_iou` `0.891–0.987`, `ink_err` `1.27%–11.42%`, `out_2px` `<= 0.01%`) e **6/16 reprovam severamente** (`ink_iou` `0.289–0.528`, `ink_err` `60.10%–138.68%`, `out_2px` `2.84%–8.39%`).
+- **Custom (`r0-html-custom`):** **1/16 passa** (`15_fancy_coupon_gradient`) e **15/16 reprovam** (`ink_iou` mediano `0.236`, `ink_err` mediano `111.79%`).
+
+**Por que o veredito é `FALHA` (e não `PASSA COM RESSALVAS`):**
+Os 6 modelos reprovados falharam por recursos CSS cotidianos em etiquetas/recibos/cartões públicos — **`<table>`** (4 recibos/faturas) e **`float: left / right` + `clear: both`** (2 cartões/notas). O pré-processamento só contorna isso em **templates controlados** (reescrevendo manualmente ou via AST para Flexbox/Grid); para HTML/CSS arbitrário colado pelo usuário, o `blitz-dom 0.3.0-beta.5` quebra o layout. Conforme escopo de R0-B, **não se decide pela WebView**: as lacunas e opções de Plano B são escaladas abaixo para decisão do coordenador.
+
+---
+
+### 8.2 Corpus Público (16 Modelos + O4 Assets Locais/Embutidos)
+
+Catalogado em [`rust-spike/html-corpus/FONTES.md`](html-corpus/FONTES.md) com URL, autor, licença explícita (**MIT** ou **Apache-2.0**) e recursos exercitados, adaptado para `400×240` lógico (`8 px/mm`, saída `384×240` 1-bit) sem alterar a lógica de layout original:
+- **Layouts e CSS cobertos:** `display: flex`, CSS Grid (`repeat(3, 1fr)`, `span 2`), `<table>` (`border-collapse: collapse`, 2–5 colunas), `float: left / right` + `clear: both`, `position: absolute`, `transform: rotate(...)`, `overflow: hidden`, `white-space: nowrap`, `border-radius` simétrico/assimétrico, borda `dashed` + `box-shadow`, `linear-gradient`, texto muito grande (`32px`) e muito pequeno (`8–9px`), acentuação PT-BR/ES (`çãéí€`).
+- **O4 (imagens e fontes reais):**
+  - **4 modelos com PNG embutido/local** (`appsnipp-logo.png` MIT, `price-favicon-32x32.png` Apache-2.0, `icons/niimbot-caixa.png` MIT — em `07`, `09`, `11`, `12`, `13`).
+  - **3 modelos com SVG inline** (`08`, `09`, `10`).
+  - **3 modelos com `@font-face` local/embutido** (`OpenSans-Regular.ttf` / `OpenSans-Bold.ttf`, licença Apache-2.0 em `html-corpus/assets/`): em base64 (`14`, `15`) e por caminho relativo `url('assets/OpenSans-Regular.ttf')` carregado via `file:///` (`16_business_card_fontface`, exigiu corrigir `path_to_file_url()` em `r0-html-blitz`).
+
+---
+
+### 8.3 O1 — Oráculo Chromium Headless vs `html2canvas` (Informativo)
+
+Gerado por [`rust-spike/oracle-gen/generate-corpus-golden.mjs`](oracle-gen/generate-corpus-golden.mjs) usando **Chromium `156.0.8078.4` headless** (`400×240`, `deviceScaleFactor=1`, `document.fonts.ready` + `img.complete`) seguido da mesma composição sobre branco, luminância BT.601 (`< 128`) e recorte central `384×240` de `frontend/src/lib/label-renderer.ts`.
+
+A saída do `html2canvas` (app atual) foi gerada em `html-corpus/golden-h2c/` e `golden-existing/` apenas como diagnóstico de divergência do app atual contra o Chromium:
+- **Nos 6 templates `d_html_*` de R0-A:** `html2canvas` divergiu do Chromium em `d_html_synth_webfont` (`ink_err=74.67%`, `out_1px=1.08%`, `iou=0.453` — colapso de espaços em `@font-face`), `d_html_default_50x30` (`ink_err=39.32%`, `iou=0.667`), `d_html_default_fallback` (`ink_err=43.39%`, `iou=0.639`) e `d_html_synth_image_overflow` (`ink_err=23.09%`, `out_1px=0.53%`, `iou=0.798` — esticamento sem `object-fit`).
+- **Nos 16 modelos do corpus novo:** `html2canvas` também divergiu fortemente em tabelas/fontes (`01_thermal_receipt` `ink_err=101.96% iou=0.351`, `04_taxi_receipt` `ink_err=93.61% iou=0.375`, `16_business_card_fontface` `ink_err=50.86% out_1px=1.04% iou=0.606`, `14_coupon_stitches` `out_1px=2.75% iou=0.903`), confirmando que **Chromium headless** deve ser a especificação oficial em R1.
+
+---
+
+### 8.4 Resultados por Modelo no Corpus (Blitz vs Custom vs Chromium)
+
+Critério aplicado (`TolerancePolicy::b1_html_derived()`): `raw_diff <= 5.00%`, `ink_err <= 20.00%`, `out_1px <= 1.00%`, `out_2px <= 0.10%`, `ink_iou >= 0.80`.
+
+| Modelo | Blitz Cold / Warm (ms) | Blitz `out_1px` | Blitz `out_2px` | Blitz `ink_err` | Blitz `ink_iou` | Custom `out_1px` / `out_2px` | Custom `ink_err` / `iou` | Resultado Blitz & Causa da Falha |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| `01_thermal_receipt` | 17.92 / 6.93 | 4.57% | 3.62% | 100.48% | 0.289 | 6.31% / 5.65% | 127.51% / 0.111 | **REPROVA** — `<table>` (largura de colunas e espaçamento vertical deslocados) |
+| `02_rent_grid_receipt` | 9.69 / 8.18 | 3.61% | 2.84% | 62.10% | 0.516 | 6.76% / 5.06% | 116.15% / 0.218 | **REPROVA** — `<table>` desalinhada sob Grid/Flex que alinharam corretamente |
+| `03_medical_copay_receipt` | 7.03 / 7.37 | 3.83% | 3.10% | 60.10% | 0.528 | 6.95% / 5.93% | 96.43% / 0.314 | **REPROVA** — tabela 5 colunas colapsa/desloca linhas |
+| `04_taxi_receipt` | 5.32 / 7.27 | 3.83% | 3.26% | 88.77% | 0.352 | 6.14% / 5.52% | 112.26% / 0.174 | **REPROVA** — tabela itemizada + linha `grand-total` |
+| `05_recibo_es` | 7.15 / 6.82 | **0.05%** | **0.01%** | **9.11%** | **0.912** | 8.45% / 6.58% | 111.32% / 0.254 | **PASSA** (`flex`, `border-radius`, carimbo `rotate(-8deg)` fiéis) |
+| `06_cash_receipt_simple` | 8.64 / 9.39 | **0.06%** | **0.01%** | **11.42%** | **0.891** | 5.93% / 4.93% | 102.81% / 0.311 | **PASSA** (`flex`, bordas e assinatura fiéis) |
+| `07_bill_vertical_png` | 6.63 / 6.40 | 5.18% | 5.03% | 79.69% | 0.427 | 14.33% / 13.04% | 224.22% / 0.157 | **REPROVA** — `float: left / right` + `clear: both` ignorados |
+| `08_lot_label_abs_svg` | **1594.77** / 6.39 | **0.00%** | **0.00%** | **8.37%** | **0.920** | 9.13% / 7.89% | 108.55% / 0.169 | **PASSA** (aviso: cold 1.59 s no 1º scan de `fontdb` p/ SVG) |
+| `09_mcm_qr_png_label` | 6.02 / 4.77 | **0.00%** | **0.00%** | **4.03%** | **0.961** | 23.45% / 22.66% | 162.64% / 0.083 | **PASSA** (`flex` aninhado + PNG + SVG QR + `object-fit`) |
+| `10_id_card_badge` | 5.78 / 8.28 | **0.00%** | **0.00%** | **6.90%** | **0.933** | 8.58% / 7.70% | 70.54% / 0.383 | **PASSA** (`border-radius`, `overflow`, SVG avatar e limiar de cor) |
+| `11_product_card_rotate` | 4.81 / 5.36 | **0.00%** | **0.00%** | **3.90%** | **0.962** | 18.95% / 17.46% | 244.38% / 0.123 | **PASSA** (`rotate(45deg)` + `overflow: hidden` + PNG) |
+| `12_product_detail_radius` | 5.78 / 7.67 | **0.00%** | **0.00%** | **1.27%** | **0.987** | 16.19% / 15.14% | 33.53% / 0.742 | **PASSA** (`border-radius: 0 36px 0 0`, painel escuro + PNG) |
+| `13_pricing_grid_cards` | 7.83 / 5.30 | **0.03%** | **0.01%** | **2.79%** | **0.973** | 37.33% / 32.63% | 145.65% / 0.209 | **PASSA** (Grid 3 colunas, PNG + texto 8–24 px) |
+| `14_coupon_stitches` | 6.96 / 7.17 | **0.91%** | **0.00%** | **4.88%** | **0.953** | 7.88% / 5.72% | 16.80% / 0.840 | **PASSA** (`@font-face` base64 OK; leve diferença de cadência `dashed`) |
+| `15_fancy_coupon_gradient` | 8.69 / 8.28 | **0.00%** | **0.00%** | **1.82%** | **0.982** | 0.19% / 0.00% | 6.45% / 0.938 | **PASSA** (ambos passam; único caso que Custom passa) |
+| `16_business_card_fontface` | 4.99 / 3.98 | 9.53% | 8.39% | 138.68% | 0.351 | 8.35% / 7.18% | 121.50% / 0.332 | **REPROVA** — `@font-face` `file:///` carregou, mas `.flipbutton { float: right }` virou bloco 100% largo |
+
+#### Lacunas Exatas de CSS no Blitz (`blitz-dom 0.3.0-beta.5`) e Contornos / Plano B
+1. **`float: left / right` e `clear: both` não suportados no layout (`07`, `16`):** Elementos flutuantes ocupam largura inteira ou ficam no fluxo vertical normal, deslocando o cartão/nota inteiro.
+2. **Layout `<table>` imaturo (`01`, `02`, `03`, `04`):** `border-collapse: collapse`, cálculo automático de largura de colunas `<td>`/`<th>` e espaçamento vertical divergem substancialmente do Chromium, mesmo quando blocos Flexbox/Grid no mesmo documento coincidem pixel a pixel.
+3. **Cadência de borda `dashed` com `border-radius` (`14`):** Diferença menor na divisão dos traços (`out_1px=0.91%`, `out_2px=0.00%`).
+4. **Cold-start de `fontdb` no primeiro SVG (`08`):** `1594.77 ms` no 1º render (`6.39 ms` warm); contornável pré-carregando o `FontSystem`/cache no startup da aplicação.
+5. **Contorno vs Plano B (escalado sem decidir por WebView):**
+   - *Contorno por pré-processamento CSS:* funciona apenas para **templates próprios ou perfil restrito** (convertendo `<table>` simples em CSS Grid e `float` em Flex), **não** resolve HTML arbitrário complexo com segurança.
+   - *Plano B (opções para decisão do coordenador):* (i) aceitar Modo HTML apenas em subconjunto documentado (`Flex`/`Grid`/`Absolute`/SVG/PNG/`@font-face`, rejeitando/convertendo `<table>` e `float`); (ii) estender/patchear `blitz-dom` para `table`/`float`; ou (iii) reavaliar a arquitetura do Modo HTML (sem WebView decidida aqui).
+
+---
+
+### 8.5 O2 e O3 — Métrica sobre Tinta, Testes Negativos e Derivação de Tolerância
+
+Em [`rust-spike/crates/r0-parity/src/lib.rs`](crates/r0-parity/src/lib.rs):
+- **Novas métricas em `ParityMetrics`:** `ink_diff_pct` (`diff_pixels / golden_black * 100`), `ink_outside_1px_pct` e `ink_outside_2px_pct`, além de `ink_iou` e métricas globais.
+- **Testes negativos reais (`cargo test -p r0-parity`, 5/5 passando):** renderizados com `cosmic-text` sobre `OpenSans-Regular.ttf`, `OpenSans-Bold.ttf` e `local-test.ttf` (`TolerancePolicy::b1_html_derived()` **reprova todos**):
+  - `neg_glyph_8_vs_B` (`"8"` vs `"B"`): `raw=1.37%` **`ink_err=83.30%`** `out_1px=0.76%` **`out_2px=0.29%`** **`iou=0.437`** -> `pass=false`
+  - `neg_bold_vs_reg` (Negrito vs Regular): `raw=2.96%` **`ink_err=163.96%`** `out_1px=1.73%` `out_2px=0.85%` **`iou=0.226`** -> `pass=false`
+  - `neg_wrong_font` (Fonte errada): `raw=2.31%` **`ink_err=134.39%`** `out_1px=1.21%` `out_2px=0.55%` **`iou=0.224`** -> `pass=false`
+  - `neg_shift_3x2px` (Deslocamento `+3,+2 px`): `raw=2.47%` **`ink_err=173.89%`** `out_1px=1.63%` `out_2px=0.38%` **`iou=0.070`** -> `pass=false`
+  - Asserções explícitas confirmam também a **reprovação** de casos equivalentes a `d_html_default` (`IoU=0.678`, `ink_err=40.1%`) e `webfont` (`IoU=0.426`, `ink_err=88.9%`).
+
+#### Distribuição Empírica (16 Modelos vs Chromium — sem ajuste para passar)
+
+| Engine / Métrica | Mínimo | P25 | Mediana | P75 | P90 | Máximo |
+|---|---:|---:|---:|---:|---:|---:|
+| **Blitz — `raw_diff` (%)** | 0.333 | 0.827 | 1.207 | 5.554 | 5.923 | 11.501 |
+| **Blitz — `ink_err` (%)** | 1.272 | 4.001 | 8.736 | 66.494 | 94.627 | 138.676 |
+| **Blitz — `out_1px` (%)** | 0.001 | 0.002 | 0.052 | 3.826 | 4.875 | 9.529 |
+| **Blitz — `out_2px` (%)** | 0.000 | 0.000 | 0.009 | 3.138 | 4.325 | 8.389 |
+| **Blitz — `ink_iou`** | 0.289 | 0.494 | 0.916 | 0.961 | 0.977 | 0.987 |
+| **Blitz — `warm_ms`** | 3.98 | 6.13 | 7.05 | 7.80 | 8.28 | 9.39 |
+| **Custom — `raw_diff` (%)** | 4.680 | 8.662 | 10.929 | 17.002 | 22.615 | 43.305 |
+| **Custom — `ink_err` (%)** | 6.452 | 89.962 | 111.789 | 132.047 | 193.431 | 244.375 |
+| **Custom — `out_1px` (%)** | 0.192 | 6.650 | 8.400 | 14.798 | 21.199 | 37.329 |
+| **Custom — `out_2px` (%)** | 0.000 | 5.620 | 6.877 | 13.564 | 20.057 | 32.632 |
+| **Custom — `ink_iou`** | 0.083 | 0.166 | 0.236 | 0.345 | 0.791 | 0.938 |
+| **Custom — `warm_ms`** | 2.70 | 3.70 | 5.76 | 6.73 | 8.26 | 8.54 |
+
+- **Derivação da tolerância (`TolerancePolicy::b1_html_derived()`):** Os dados do Blitz formam dois aglomerados **totalmente disjuntos**: nos 10 templates suportados, `ink_iou` fica em `[0.891, 0.987]`, `ink_err` em `[1.27%, 11.42%]`, `out_2px <= 0.01%` e `out_1px <= 0.91%`; nos 6 templates com erro de layout + nos 4 negativos O2, `ink_iou <= 0.528`, `ink_err >= 60.10%` e `out_2px >= 0.29%`. Os limiares derivados no vão entre os dois aglomerados (**`ink_iou >= 0.80`**, **`ink_err <= 20.0%`**, **`out_2px <= 0.10%`**, **`out_1px <= 1.00%`**, **`raw_diff <= 5.0%`**) separam os casos válidos sem mascarar nenhum dos 6 quebrados nem nenhum teste negativo.
+
+---
+
+### 8.6 O5 — Spikes de UI (`egui`, `Slint`, `Dioxus Native`) com Escopo Idêntico + Testes em Janela
+
+Os 3 spikes foram igualados com **escopo estritamente idêntico** (adicionados handles circulares laranjas de rotação no canvas do `r0-ui-slint`): canvas `400×240` (`8 px/mm`), retângulo + texto acentuado `"Atenção: Café & Maçã"`, modo escuro, mover, redimensionar, girar e editar texto. Testados com abertura real de janela e captura/automação via `agent-desktop`:
+
+| Spike | Binário Release | Teste em Janela Real (observado via `agent-desktop`) | Limitações / Achados Empíricos & `NOT_RUN` |
+|---|---|---|---|
+| **`r0-ui-egui` (`eframe 0.37`)** | **14.25 MiB** (`14,940,672` B) | Janela renderizou nítida via GPU (`1200×620` captura); **28 elementos UIA** completos via AccessKit; edição ao vivo via `set-value` (`"Ação: Café #2"` no `TextEdit` e `Rotação = 30°` no slider) atualizou o canvas e handles rotacionados imediatamente. Teste unitário `drag_resize_rotate_and_accented_text_state` + `--smoke` OK. | Drag físico de ponteiro/IME via `SendInput`: **`NOT_RUN`** (sessão do worker roda no desktop isolado `WinSta0\exebox-...`, enquanto `SendInput` do `agent-desktop` injeta em `WinSta0\Default`). Lógica de ponteiro validada no teste unitário. |
+| **`r0-ui-slint` (`1.19.1`)** | 14.77 MiB (`15,492,608` B) | Backend padrão OpenGL (`FemtoVG`) retornou área cliente branca em `PrintWindow`; sob `SLINT_BACKEND=winit-software` renderizou a janela e atualizou o `LineEdit` via UIA (`"Ação: Café #2"`). `--smoke` + teste de compilação OK. | **Bug real observado na janela (`winit-software`):** `transform-rotation` no container `Rectangle` foi **ignorado** no renderizador software (texto e borda ficaram em `0°` em vez de `-6°`). Sliders sem `accessible-label` falharam unicidade UIA (`AMBIGUOUS_TARGET`). Drag físico/IME: **`NOT_RUN`** (`exebox` desktop). |
+| **`r0-ui-dioxus` (`0.7.3` / Blitz `0.2`)** | 24.82 MiB (`26,026,496` B) | Janela renderizou modo escuro, `@font-face`/acentos e texto CSS rotacionado (`-6°`). `--smoke` OK. | Na janela padrão (`~822×656`), o canvas `400×240` foi **cortado à direita** (exigiu `resize-window` p/ `1200×620`); árvore UIA expôs `<input>` com bounds `0×0` (`SetValue` -> `ACTION_NOT_SUPPORTED`) e botões sem nome (`AMBIGUOUS_TARGET`). Drag físico/IME: **`NOT_RUN`** (`exebox` desktop). |
+
+**Conclusão O5:** O teste real em janela reforça objetivamente **`egui` (`eframe`)** frente a `Slint` (rotação quebrada no fallback software, UIA parcial e licença GPL/Royalty-free) e `Dioxus Native` (acessibilidade UIA incompleta, janela inicial cortada, sem drag/IME físico validado e conflito Cargo com `blitz 0.3`).
+
+---
+
+### 8.7 O6 — Auditoria de Licenças e Versões Duplicadas (`Cargo.lock` / `cargo tree`)
+
+Auditoria executada com `cargo tree -e normal --prefix none -f "{p} | {l}"` no workspace `rust-spike/` e no crate isolado `crates/r0-ui-dioxus/`:
+
+- **Resumo quantitativo do workspace (`cargo tree`):** maioria absoluta permissiva — **MIT / Apache-2.0** (`~1090` arestas), **Unicode-3.0** (`123`), **Zlib** (`56`), **BSD-2/3-Clause / ISC / CC0 / Unlicense / BSL / 0BSD** (`~33`); exceções copyleft / recíprocas / duais registradas abaixo:
+  - **Blitz (`r0-html-blitz` -> `blitz-dom 0.3.0-beta.5`):** puxa **`stylo 0.24.0`** e família (`stylo_atoms`, `stylo_derive`, `stylo_dom`, `stylo_static_prefs`, `stylo_traits`, `selectors 0.41/0.43`, `cssparser 0.38`, `cssparser-macros`, `app_units 0.7.8`, `dtoa-short 0.3.5`, `to_shmem 0.8.0`, `to_shmem_derive 0.3.0`, `uluru 3.1.0`) sob **MPL-2.0** (copyleft fraco por arquivo). O adaptador **`stylo_taffy 0.3.0-beta.5`** é trilicenciado (**MIT OR Apache-2.0 OR MPL-2.0**).
+  - **Comunicação Serial (`r0-printer`):** **`serialport 4.10.1`** é **MPL-2.0**.
+  - **Slint (`r0-ui-slint`):** `slint 1.19.1`, `slint-macros` e 13 crates `i-slint-*` são **`GPL-3.0-only OR LicenseRef-Slint-Royalty-free-2.0 OR LicenseRef-Slint-Software-3.0`**.
+  - **Ouroboros / `self_cell 1.3.0` (`cosmic-text 0.19` e `epaint 0.37`):** **`Apache-2.0 OR GPL-2.0-only`** (disjunção `OR`: adota-se `Apache-2.0`).
+  - **`resvg` / `usvg` e duplicidades (`cargo tree -d`):** coexistem **duas versões de `resvg`/`usvg` no workspace** — **`resvg 0.49.0` + `usvg 0.49.0`** (puxadas por `slint 1.19.1` / `i-slint-common`) e **`resvg 0.50.0` + `usvg 0.50.0`** (em `r0-text-icons`), ambos sob `Apache-2.0 OR MIT`. No `blitz 0.3.0-beta.5`, `blitz-dom`/`anyrender_svg 0.16.0` usam **`usvg 0.50.0`** (unificando com `r0-text-icons` caso Slint seja descartado), enquanto o spike isolado `r0-ui-dioxus` (`blitz 0.2.4`) puxa `usvg 0.45.1` + `stylo 0.8.0` (**MPL-2.0**). Há também versões duplicadas entre crates de spike (`taffy 0.15.1` via `blitz-dom` vs `0.16.0` via `r0-html-custom`; `vello_cpu 0.2.0` via `i-slint` vs `0.4.0` via `anyrender_vello_cpu`).
+
+---
+
+### 8.8 O7 e O8 — Privacidade do Golden e Ampliação do Protocolo NIIMBOT B1
+
+- **O7 (Privacidade/portabilidade):** Removido o caminho absoluto `C:\Users\...` de [`rust-spike/golden/b1_packets_golden.json`](golden/b1_packets_golden.json) e [`rust-spike/oracle-gen/export-b1-packets.mjs`](oracle-gen/export-b1-packets.mjs) (agora usa `source_lib` relativo `@mmote/niimbluelib@3.0.1 (frontend/node_modules/@mmote/niimbluelib/dist/cjs/index.js)`). Varredura `rg -n "C:\\Users"` sobre `rust-spike/` (excluindo `target/` e `node_modules/`) retorna **0 ocorrências**.
+- **O8 (Protocolo NIIMBOT B1 byte a byte):** Corrigido `PrintStart7b(copies, 0)` em [`rust-spike/crates/r0-printer/src/lib.rs`](crates/r0-printer/src/lib.rs) (antes fixava `1`), implementados `PrintDirection::Left` (`encode_bitmap_1bit_left`) e `crop_center_1bit`, e ampliado o golden para **6 casos** gerados diretamente pelo `@mmote/niimbluelib`:
+
+| Caso Golden (`b1_packets_golden.json`) | Dimensão | Direção | `q` | Densidade | `labelType` | Pacotes / Bytes | SHA-256 (prefixo) | Paridade `r0-printer` |
+|---|---|---|---:|---:|---:|---:|---|---|
+| `a_calibration_50x30` | `384×240` | `top` | 1 | 3 | 1 | 74 / 3.646 B | `bd3a4c1b5818202e` | **`exact = true`** |
+| `c_qr_code` | `384×240` | `top` | 1 | 3 | 1 | 73 / 3.888 B | `983071c30ca97191` | **`exact = true`** |
+| `o8_left_dir_pantry_384x240` | `384×240` | `left` | 1 | 3 | 1 | 278 / 11.620 B | `3df31e2a8b57cd1d` | **`exact = true`** |
+| `o8_qty3_density5_50x30` | `384×240` | `top` | 3 | 5 | 1 | 111 / 5.759 B | `717743ac2159fa66` | **`exact = true`** |
+| `o8_40x30_density1_lt2_qty2` | `320×240` | `top` | 2 | 1 | 2 | 73 / 3.392 B | `014a51ff950ac02d` | **`exact = true`** |
+| `o8_30x15_left_density4` | `240×120` | `left` | 2 | 4 | 1 | 145 / 3.647 B | `4efc4fe3b82ce457` | **`exact = true`** |
+
+Hardware físico / impressão térmica continuam **`NOT_RUN`** conforme regra de segurança.
+

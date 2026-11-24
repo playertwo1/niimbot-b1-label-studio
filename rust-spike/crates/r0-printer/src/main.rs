@@ -2,8 +2,8 @@ use btleplug::api::{Central, Manager as _, Peripheral as _, ScanFilter};
 use btleplug::platform::Manager;
 use r0_parity::load_1bit_png;
 use r0_printer::{
-    build_b1_print_packets, encode_bitmap_1bit_top, stream_sha256_hex, PacketGoldenDoc,
-    NIIMBOT_BLE_SERVICE_UUID,
+    build_b1_print_packets, crop_center_1bit, encode_bitmap_1bit, stream_sha256_hex,
+    PacketGoldenDoc, PrintDirection, NIIMBOT_BLE_SERVICE_UUID,
 };
 use serialport::SerialPortType;
 use std::path::PathBuf;
@@ -17,14 +17,20 @@ fn verify_golden(golden_dir: &PathBuf) -> Result<(), String> {
         serde_json::from_slice(&json_bytes).map_err(|e| format!("parse json: {e}"))?;
 
     for case in &doc.cases {
-        let (bm, w, h) = load_1bit_png(&golden_dir.join(&case.png_file))
+        let (raw_bm, raw_w, raw_h) = load_1bit_png(&golden_dir.join(&case.png_file))
             .map_err(|e| format!("load png: {e}"))?;
-        let encoded = encode_bitmap_1bit_top(&bm, w as usize, h as usize)?;
+        let bm = if case.cropped_center {
+            crop_center_1bit(&raw_bm, raw_w as usize, raw_h as usize, case.width, case.height)
+        } else {
+            raw_bm
+        };
+        let dir = PrintDirection::from_str_name(&case.print_direction)?;
+        let encoded = encode_bitmap_1bit(&bm, case.width, case.height, dir)?;
         let packets = build_b1_print_packets(
             &encoded,
             case.density,
             case.label_type,
-            1,
+            case.quantity,
             case.printhead_pixels,
         );
         let (total_bytes, sha) = stream_sha256_hex(&packets);
@@ -37,8 +43,12 @@ fn verify_golden(golden_dir: &PathBuf) -> Result<(), String> {
                 .zip(case.packets_hex.iter())
                 .all(|(p, h)| hex::encode(p.to_bytes()) == *h);
         println!(
-            "[GOLDEN] {:<20} rowsData={:<3} packets={:<3} bytes={:<5} sha256={} exact={}",
+            "[GOLDEN] {:<28} dir={:<4} q={} d={} lt={} rowsData={:<3} packets={:<3} bytes={:<5} sha256={} exact={}",
             case.id,
+            case.print_direction,
+            case.quantity,
+            case.density,
+            case.label_type,
             encoded.rows_data.len(),
             packets.len(),
             total_bytes,

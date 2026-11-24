@@ -167,12 +167,45 @@ pub fn index_pixels(data: &[u8]) -> Vec<u8> {
     out
 }
 
-/// Encode a 1-bit (`0 = black`, `255 = white`) `width x height` bitmap for `printDirection = "top"`,
-/// matching `ImageEncoder.encodeCanvas(..., "top")` in `@mmote/niimbluelib`.
-pub fn encode_bitmap_1bit_top(
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PrintDirection {
+    Top,
+    Left,
+}
+
+impl PrintDirection {
+    pub fn from_str_name(s: &str) -> Result<Self, String> {
+        match s.to_ascii_lowercase().as_str() {
+            "top" => Ok(Self::Top),
+            "left" => Ok(Self::Left),
+            other => Err(format!("Unsupported print direction: {other}")),
+        }
+    }
+}
+
+pub fn crop_center_1bit(
+    bitmap: &[u8],
+    src_w: usize,
+    src_h: usize,
+    dst_w: usize,
+    dst_h: usize,
+) -> Vec<u8> {
+    let ox = (src_w.saturating_sub(dst_w)) / 2;
+    let oy = (src_h.saturating_sub(dst_h)) / 2;
+    let mut out = vec![255u8; dst_w * dst_h];
+    for y in 0..dst_h {
+        for x in 0..dst_w {
+            out[y * dst_w + x] = bitmap[(oy + y) * src_w + (ox + x)];
+        }
+    }
+    out
+}
+
+pub fn encode_bitmap_1bit(
     bitmap: &[u8],
     width: usize,
     height: usize,
+    direction: PrintDirection,
 ) -> Result<EncodedImage, String> {
     if bitmap.len() != width * height {
         return Err(format!(
@@ -182,14 +215,16 @@ pub fn encode_bitmap_1bit_top(
             height
         ));
     }
-    if width % 8 != 0 {
-        return Err(format!("Column count ({width}) must be multiple of 8"));
+
+    let (cols, rows) = match direction {
+        PrintDirection::Top => (width, height),
+        PrintDirection::Left => (height, width),
+    };
+    if cols % 8 != 0 {
+        return Err(format!("Column count ({cols}) must be multiple of 8"));
     }
 
-    let cols = width;
-    let rows = height;
     let mut rows_data: Vec<EncodedRow> = Vec::new();
-
     for row in 0..rows {
         let mut is_void = true;
         let mut black_pixels_count = 0usize;
@@ -199,8 +234,11 @@ pub fn encode_bitmap_1bit_top(
             let mut octet = 0u8;
             for col_bit in 0..8 {
                 let x = col_oct * 8 + col_bit;
-                let px = bitmap[row * width + x];
-                if px != 255 {
+                let idx = match direction {
+                    PrintDirection::Top => row * width + x,
+                    PrintDirection::Left => (height - 1 - x) * width + row,
+                };
+                if bitmap[idx] != 255 {
                     octet |= 1 << (7 - col_bit);
                     is_void = false;
                     black_pixels_count += 1;
@@ -260,6 +298,25 @@ pub fn encode_bitmap_1bit_top(
     })
 }
 
+/// Encode a 1-bit (`0 = black`, `255 = white`) `width x height` bitmap for `printDirection = "top"`,
+/// matching `ImageEncoder.encodeCanvas(..., "top")` in `@mmote/niimbluelib`.
+pub fn encode_bitmap_1bit_top(
+    bitmap: &[u8],
+    width: usize,
+    height: usize,
+) -> Result<EncodedImage, String> {
+    encode_bitmap_1bit(bitmap, width, height, PrintDirection::Top)
+}
+
+/// Encode a 1-bit bitmap for `printDirection = "left"` (90° clockwise rotation matching `ImageEncoder.encodeCanvas(..., "left")`).
+pub fn encode_bitmap_1bit_left(
+    bitmap: &[u8],
+    width: usize,
+    height: usize,
+) -> Result<EncodedImage, String> {
+    encode_bitmap_1bit(bitmap, width, height, PrintDirection::Left)
+}
+
 pub fn build_b1_print_packets(
     encoded: &EncodedImage,
     density: u8,
@@ -280,9 +337,9 @@ pub fn build_b1_print_packets(
         RequestCommandId::SetLabelType as u8,
         vec![label_type],
     ));
-    // PrintStart7b(totalPages=1, pageColor=0)
+    // PrintStart7b(totalPages=copies, pageColor=0) matching B1PrintTask
     let mut ps_data = Vec::with_capacity(7);
-    ps_data.extend_from_slice(&1u16.to_be_bytes());
+    ps_data.extend_from_slice(&copies.to_be_bytes());
     ps_data.extend_from_slice(&[0x00, 0x00, 0x00, 0x00, 0x00]);
     packets.push(NiimbotPacket::new(
         RequestCommandId::PrintStart as u8,
@@ -376,11 +433,15 @@ pub fn stream_sha256_hex(packets: &[NiimbotPacket]) -> (usize, String) {
 pub struct PacketGoldenCase {
     pub id: String,
     pub png_file: String,
+    #[serde(default)]
+    pub cropped_center: bool,
     pub width: usize,
     pub height: usize,
+    pub print_direction: String,
     pub printhead_pixels: usize,
     pub density: u8,
     pub label_type: u8,
+    pub quantity: u16,
     pub rows: u16,
     pub cols: u16,
     pub rows_data_count: usize,
@@ -392,6 +453,7 @@ pub struct PacketGoldenCase {
 
 #[derive(Deserialize, Serialize)]
 pub struct PacketGoldenDoc {
+    pub source_lib: String,
     pub cases: Vec<PacketGoldenCase>,
 }
 
@@ -430,13 +492,20 @@ mod tests {
         let json_bytes = std::fs::read(golden_dir.join("b1_packets_golden.json"))
             .expect("read b1_packets_golden.json");
         let doc: PacketGoldenDoc = serde_json::from_slice(&json_bytes).unwrap();
-        assert_eq!(doc.cases.len(), 2);
+        assert!(!doc.source_lib.contains("C:\\Users"));
+        assert_eq!(doc.cases.len(), 6);
 
         for case in &doc.cases {
-            let (bm, w, h) = load_1bit_png(&golden_dir.join(&case.png_file)).unwrap();
-            assert_eq!(w as usize, case.width);
-            assert_eq!(h as usize, case.height);
-            let encoded = encode_bitmap_1bit_top(&bm, w as usize, h as usize).unwrap();
+            let (raw_bm, raw_w, raw_h) = load_1bit_png(&golden_dir.join(&case.png_file)).unwrap();
+            let bm = if case.cropped_center {
+                crop_center_1bit(&raw_bm, raw_w as usize, raw_h as usize, case.width, case.height)
+            } else {
+                assert_eq!(raw_w as usize, case.width);
+                assert_eq!(raw_h as usize, case.height);
+                raw_bm
+            };
+            let dir = PrintDirection::from_str_name(&case.print_direction).unwrap();
+            let encoded = encode_bitmap_1bit(&bm, case.width, case.height, dir).unwrap();
             assert_eq!(encoded.rows, case.rows, "rows mismatch for {}", case.id);
             assert_eq!(encoded.cols, case.cols, "cols mismatch for {}", case.id);
             assert_eq!(
@@ -450,7 +519,7 @@ mod tests {
                 &encoded,
                 case.density,
                 case.label_type,
-                1,
+                case.quantity,
                 case.printhead_pixels,
             );
             assert_eq!(

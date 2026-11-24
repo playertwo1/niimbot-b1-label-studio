@@ -64,11 +64,24 @@ struct ManifestItem {
     input_html_file: Option<String>,
 }
 
-fn render_html_blitz(html: &str, width: u32, height: u32) -> (Vec<u8>, u128) {
+fn path_to_file_url(path: &Path) -> String {
+    let abs = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let mut s = abs.to_string_lossy().replace('\\', "/");
+    if let Some(stripped) = s.strip_prefix("//?/") {
+        s = stripped.to_string();
+    }
+    if s.starts_with('/') {
+        format!("file://{s}")
+    } else {
+        format!("file:///{s}")
+    }
+}
+
+fn render_html_blitz(html: &str, base_url: &str, width: u32, height: u32) -> (Vec<u8>, u128) {
     let t0 = Instant::now();
     let config = DocumentConfig {
         viewport: Some(Viewport::new(width, height, 1.0, ColorScheme::Light)),
-        base_url: Some("file:///label.html".to_string()),
+        base_url: Some(base_url.to_string()),
         net_provider: Some(Arc::new(LocalNetProvider)),
         ..Default::default()
     };
@@ -94,11 +107,9 @@ fn render_html_blitz(html: &str, width: u32, height: u32) -> (Vec<u8>, u128) {
     );
 
     // Note: VelloCpuImageRenderer produces premultiplied RGBA; convert to straight/white-composited 1-bit
-    // For solid white background, premultiplied vs straight on opaque pixels is identical;
     // composite onto white explicitly so transparent regions become white.
     for px in rgba.chunks_exact_mut(4) {
         let a = px[3] as f32 / 255.0;
-        // Unpremultiply safely or composite premultiplied over white: out = src_premul + white * (1 - a)
         let r = (px[0] as f32 + 255.0 * (1.0 - a)).round().clamp(0.0, 255.0) as u8;
         let g = (px[1] as f32 + 255.0 * (1.0 - a)).round().clamp(0.0, 255.0) as u8;
         let b = (px[2] as f32 + 255.0 * (1.0 - a)).round().clamp(0.0, 255.0) as u8;
@@ -115,11 +126,22 @@ fn render_html_blitz(html: &str, width: u32, height: u32) -> (Vec<u8>, u128) {
 }
 
 fn main() {
-    let golden_dir = PathBuf::from(std::env::args().nth(1).unwrap_or_else(|| "golden".into()));
+    let input_arg = PathBuf::from(std::env::args().nth(1).unwrap_or_else(|| "golden".into()));
     let out_dir = PathBuf::from(std::env::args().nth(2).unwrap_or_else(|| "out-blitz".into()));
     std::fs::create_dir_all(&out_dir).unwrap();
 
-    let manifest_bytes = std::fs::read(golden_dir.join("manifest.json")).expect("read manifest.json");
+    let (base_dir, manifest_path) = if input_arg.is_file() {
+        (
+            input_arg.parent().unwrap_or_else(|| Path::new(".")).to_path_buf(),
+            input_arg.clone(),
+        )
+    } else if input_arg.join("corpus-manifest.json").exists() {
+        (input_arg.clone(), input_arg.join("corpus-manifest.json"))
+    } else {
+        (input_arg.clone(), input_arg.join("manifest.json"))
+    };
+
+    let manifest_bytes = std::fs::read(&manifest_path).expect("read manifest");
     let manifest: Manifest = serde_json::from_slice(&manifest_bytes).expect("parse manifest");
 
     let mut results: Vec<(String, u128, u128, ParityMetrics)> = Vec::new();
@@ -127,15 +149,17 @@ fn main() {
     for item in manifest
         .items
         .into_iter()
-        .filter(|i| i.category == "html-mode")
+        .filter(|i| i.category == "html-mode" || i.category == "html-corpus")
     {
         let html_rel = item.input_html_file.as_ref().expect("input_html_file");
-        let html = std::fs::read_to_string(golden_dir.join(html_rel)).expect("read html");
-        let (golden_bm, gw, gh) = load_1bit_png(&golden_dir.join(&item.png_file)).expect("load golden");
+        let html_path = base_dir.join(html_rel);
+        let html = std::fs::read_to_string(&html_path).expect("read html");
+        let base_url = path_to_file_url(&html_path);
+        let (golden_bm, gw, gh) = load_1bit_png(&base_dir.join(&item.png_file)).expect("load golden");
 
         // Cold + Warm measurement
-        let (_, cold_us) = render_html_blitz(&html, 400, 240);
-        let (cand_bm, warm_us) = render_html_blitz(&html, 400, 240);
+        let (_, cold_us) = render_html_blitz(&html, &base_url, 400, 240);
+        let (cand_bm, warm_us) = render_html_blitz(&html, &base_url, 400, 240);
 
         save_1bit_png(&out_dir.join(format!("{}.png", item.id)), &cand_bm, gw, gh).unwrap();
         save_diff_png(
@@ -149,15 +173,13 @@ fn main() {
 
         let metrics = compare_bitmaps(&golden_bm, &cand_bm, gw, gh);
         println!(
-            "{:<30} cold={:>6.2}ms warm={:>6.2}ms | raw_diff={:>5.2}% ({:>4}px) | out_1px={:>5.2}% ({:>4}px) | out_2px={:>5.2}% | iou={:.3}",
+            "{:<28} cold={:>6.2}ms warm={:>6.2}ms | out_1px={:>5.2}% | out_2px={:>5.2}% | ink_err={:>6.2}% | iou={:.3}",
             item.id,
             cold_us as f64 / 1000.0,
             warm_us as f64 / 1000.0,
-            metrics.diff_pct,
-            metrics.diff_pixels,
             metrics.diff_outside_1px_pct,
-            metrics.diff_outside_1px_mask,
             metrics.diff_outside_2px_pct,
+            metrics.ink_diff_pct,
             metrics.ink_iou,
         );
         results.push((item.id, cold_us, warm_us, metrics));

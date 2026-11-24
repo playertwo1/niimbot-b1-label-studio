@@ -138,6 +138,30 @@ slint::slint! {
                                 }
                             }
                         }
+
+                        // Rotate handle
+                        Rectangle {
+                            x: (parent.width - 10px) / 2;
+                            y: -18px;
+                            width: 10px;
+                            height: 10px;
+                            border-radius: 5px;
+                            background: root.selected_item == 0 ? #f59e0b : transparent;
+                            property <angle> start_angle;
+                            TouchArea {
+                                pointer-event(ev) => {
+                                    if (ev.kind == PointerEventKind.down) {
+                                        root.selected_item = 0;
+                                        parent.start_angle = root.rect_angle;
+                                    }
+                                }
+                                moved => {
+                                    if (self.pressed) {
+                                        root.rect_angle = parent.start_angle + ((self.mouse-x - self.pressed-x) / 1px) * 0.8deg;
+                                    }
+                                }
+                            }
+                        }
                     }
 
                     // Text item
@@ -200,6 +224,30 @@ slint::slint! {
                                     if (self.pressed) {
                                         root.text_w = max(40, parent.start_w + (self.mouse-x - self.pressed-x) / 1px);
                                         root.text_h = max(24, parent.start_h + (self.mouse-y - self.pressed-y) / 1px);
+                                    }
+                                }
+                            }
+                        }
+
+                        // Rotate handle
+                        Rectangle {
+                            x: (parent.width - 10px) / 2;
+                            y: -18px;
+                            width: 10px;
+                            height: 10px;
+                            border-radius: 5px;
+                            background: root.selected_item == 1 ? #f59e0b : transparent;
+                            property <angle> start_angle;
+                            TouchArea {
+                                pointer-event(ev) => {
+                                    if (ev.kind == PointerEventKind.down) {
+                                        root.selected_item = 1;
+                                        parent.start_angle = root.text_angle;
+                                    }
+                                }
+                                moved => {
+                                    if (self.pressed) {
+                                        root.text_angle = parent.start_angle + ((self.mouse-x - self.pressed-x) / 1px) * 0.8deg;
                                     }
                                 }
                             }

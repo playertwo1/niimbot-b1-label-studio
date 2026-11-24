@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { width: 400px; height: 240px; display: flex; justify-content: center; align-items: center; background: #fff; font-family: Arial, sans-serif; overflow: hidden; }
+.card { width: 384px; height: 224px; background-color: #f0f0f0; border: 2px solid #000; display: flex; flex-direction: row; overflow: hidden; }
+.product-image { width: 140px; height: 100%; display: flex; align-items: center; justify-content: center; background: #fff; padding: 8px; }
+.product-detail { flex: 1; background-color: #21222d; border-radius: 0 36px 0 0; padding: 14px; color: #fff; display: flex; flex-direction: column; justify-content: space-between; }
+.product-title { font-size: 18px; font-weight: bold; }
+.product-desc { font-size: 11px; color: #d1d5db; line-height: 1.3; }
+.button-row { display: flex; align-items: center; justify-content: space-between; }
+.price { font-weight: 700; font-size: 20px; }
+.cart-btn { border: 1px solid #fff; background-color: #000; color: #fff; padding: 6px 14px; border-radius: 20px; font-size: 11px; font-weight: bold; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="product-image">
+      <img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAZAAAADwCAAAAAALV23+AAADAElEQVR4nO3YsW0EQAwDwe+/aTs0ffED2mCmAkKb6fNDyud6AP8JEiNIjCAxgsQIEiNIjCAxgsQIEiNIjCAxgsQIEiNIjCAxgsQIEiNIjCAxgsQIEiNIjCAxgsQIEiNIjCAxgsQIEiNIjCAxgsQIEiNIjCAxgsQIEiNIjCAxgsQIEiNIjCAxgsQIEiNIjCAxgsQIEiNIjCAxgsQIEiNIjCAxgsQEgnw6rk8hyOP6FII8rk8hyOP6FII8rk8hyOP6FII8rk8hyOP6FII8rk8hyOP6FI0gLEFiBIkRJEaQGEFiBIkRJEaQGEFiBIkRJEaQGEFiAkG+9jX3fv/SBEFGYIMgK7BBkBXYIMgKbBBkBTYIsgIbBFmBDYKswAZBVmCDICuwQZAV2CDICmwQZAU2CLICGwRZgQ2CrMAGQVZggyArsEGQFdggyApsEGQFNgiyAhsEWYENgqzABkFWYIMgK7BBkBXYIMgKbBBkBTYIsgIbBFmBDYKswAZBVmCDICuwQZAV2CDICmwQZAU2CLICGwRZgQ2CrMAGQVZggyArsEGQFdggyApsEGQFNgiyAhsEWYENgqzABkFWYIMgK7BBkBXYIMgKbBBkBTYIsgIbBFmBDYKswAZBVmCDICuwQZAV2CDICmwQZAU2CLICGwRZgQ2CrMAGQVZggyArsEGQFdggyApsEGQFNgiyAhsEWYENgqzABkFWYIMgK7BBkBXYIMgKbBBkBTYIsgIbBFmBDYKswAZBVmCDICuwQZAV2CDICmwQZAU2CLICGwRZgQ2CrMAGQVZggyArsEGQFdggyApsEGQFNgiyAhsEWYENgqzABkFWYIMgK7BBkJXYIMifwgaGIDGCxAgSI0iMIDGCxAgSI0iMIDGCxAgSI0iMIDGCxAgSI0iMIDGCxAgSI0iMIDGCxAgSI0iMIDGCxAgSI0iMIDGCxAgSI0iMIDGCxAgSI0iMIDGCxAgSI0iMIDGCxAgSI0iMIDGCxAgSI0iMIDGCxAgSI0iMIDGCxAgSI0jML8U3VAaPdwBfAAAAAElFTkSuQmCC" width="110" height="66" alt="item"/>
+    </div>
+    <div class="product-detail">
+      <div>
+        <div class="product-title">Canon Camera Kit</div>
+        <p class="product-desc">Compact thermal inventory tag with asymmetric rounded dark container and pill action.</p>
+      </div>
+      <div class="button-row">
+        <div class="price">$750</div>
+        <div class="cart-btn">IN STOCK</div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

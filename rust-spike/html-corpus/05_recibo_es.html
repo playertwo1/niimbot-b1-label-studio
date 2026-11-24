@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<style>
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  width: 400px;
+  height: 240px;
+  background: #ffffff;
+  color: #111111;
+  font-family: Arial, sans-serif;
+  padding: 8px 12px;
+  overflow: hidden;
+}
+.receipt-card { background: #fff; width: 100%; height: 100%; }
+.receipt-thermal { font-family: "Courier New", Courier, monospace; font-size: 11px; line-height: 1.25; }
+.receipt-header { text-align: center; margin-bottom: 6px; }
+.receipt-header h1, .receipt-header h2 { font-size: 15px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+.receipt-meta { font-size: 10px; color: #333; margin-top: 2px; }
+.receipt-divider { border-top: 1px dashed #000; margin: 5px 0; }
+.receipt-table { width: 100%; border-collapse: collapse; margin: 4px 0; font-size: 10px; }
+.receipt-table th { text-align: left; font-size: 9px; text-transform: uppercase; padding-bottom: 3px; border-bottom: 1px solid #000; }
+.receipt-table td { padding: 2px 0; vertical-align: top; }
+.receipt-table .num { text-align: right; white-space: nowrap; }
+.receipt-totals { margin-top: 5px; border-top: 1px dashed #000; padding-top: 4px; }
+.receipt-row { display: flex; justify-content: space-between; padding: 1px 0; font-size: 10px; }
+.receipt-row.grand-total { font-size: 12px; font-weight: 700; border-top: 1px solid #000; border-bottom: 1px solid #000; margin-top: 3px; padding: 3px 0; }
+.receipt-footer { text-align: center; margin-top: 5px; font-size: 9px; color: #333; }
+
+.es-badge { display: inline-block; background: #000; color: #fff; font-size: 9px; font-weight: 700; padding: 2px 6px; border-radius: 4px; text-transform: uppercase; }
+.seal {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  border: 2px solid #000;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  transform: rotate(-8deg);
+  background: #fff;
+}
+</style>
+</head>
+<body style="position: relative;">
+  <div class="receipt-card" style="border: 2px solid #000; border-radius: 6px; padding: 8px 10px;">
+    <div class="receipt-header" style="text-align: left; display: flex; justify-content: space-between; align-items: flex-start;">
+      <div>
+        <span class="es-badge">Comprobante Oficial</span>
+        <h2 style="font-size: 17px; margin-top: 3px;">RECIBO DE PAGO</h2>
+      </div>
+      <div style="text-align: right;">
+        <div style="font-size: 12px; font-weight: 700;">N.º 2026-0814</div>
+        <div class="receipt-meta">02/02/2026</div>
+      </div>
+    </div>
+    <div class="receipt-divider"></div>
+    <div style="font-size: 11px; line-height: 1.45;">
+      <div><strong>Recibí de:</strong> Cliente Demostración</div>
+      <div><strong>Cantidad:</strong> <span style="font-size: 15px; font-weight: 700;">350,00 € (EUR)</span></div>
+      <div><strong>Concepto:</strong> Diseño web y mantenimiento técnico</div>
+    </div>
+    <div class="receipt-totals" style="margin-top: 8px;">
+      <div class="receipt-row"><span>Base imponible:</span><span>289,26 €</span></div>
+      <div class="receipt-row"><span>IVA (21%):</span><span>60,74 €</span></div>
+      <div class="receipt-row grand-total"><span>TOTAL RECIBIDO</span><span>350,00 €</span></div>
+    </div>
+  </div>
+  <div class="seal">PAGADO</div>
+</body>
+</html>

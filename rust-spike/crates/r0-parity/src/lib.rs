@@ -14,28 +14,51 @@ pub struct ParityMetrics {
     pub candidate_black: usize,
     pub diff_pixels: usize,
     pub diff_pct: f64,
+    /// Error percentage normalized over golden ink pixels (`diff_pixels / golden_black * 100`).
+    pub ink_diff_pct: f64,
     pub fp_black: usize,
     pub fn_black: usize,
     pub ink_iou: f64,
     /// Pixels differing OUTSIDE the 1px (3x3) morphological antialias/threshold tolerance mask.
     pub diff_outside_1px_mask: usize,
     pub diff_outside_1px_pct: f64,
+    pub ink_outside_1px_pct: f64,
     /// Pixels differing OUTSIDE a 2px (5x5) tolerance mask (catches real layout shifts).
     pub diff_outside_2px_mask: usize,
     pub diff_outside_2px_pct: f64,
+    pub ink_outside_2px_pct: f64,
 }
 
 #[derive(Debug, Clone, Copy)]
 pub struct TolerancePolicy {
     pub max_raw_diff_pct: f64,
+    pub max_ink_diff_pct: f64,
     pub max_outside_1px_pct: f64,
+    pub max_outside_2px_pct: f64,
     pub min_ink_iou: f64,
 }
 
 impl TolerancePolicy {
+    /// Derived from R0-B 16-model Chromium corpus + O2 negative suite without tuning:
+    /// - Clean Blitz cluster (10/16): `ink_iou` in [0.891, 0.987], `ink_diff_pct` in [1.27%, 11.42%],
+    ///   `out_2px` in [0.00%, 0.01%], `out_1px` in [0.00%, 0.91%].
+    /// - Failed/Negative cluster (6/16 + O2 negatives + d_html_default/webfont):
+    ///   `ink_iou` <= 0.678, `ink_diff_pct` >= 60.1%, `out_2px` >= 0.29%.
+    pub const fn b1_html_derived() -> Self {
+        Self {
+            max_raw_diff_pct: 5.0,
+            max_ink_diff_pct: 20.0,
+            max_outside_1px_pct: 1.00,
+            max_outside_2px_pct: 0.10,
+            min_ink_iou: 0.80,
+        }
+    }
+
     pub fn passes(&self, m: &ParityMetrics) -> bool {
         m.diff_pct <= self.max_raw_diff_pct
+            && m.ink_diff_pct <= self.max_ink_diff_pct
             && m.diff_outside_1px_pct <= self.max_outside_1px_pct
+            && m.diff_outside_2px_pct <= self.max_outside_2px_pct
             && m.ink_iou >= self.min_ink_iou
     }
 }
@@ -179,6 +202,22 @@ pub fn compare_bitmaps(golden: &[u8], candidate: &[u8], width: u32, height: u32)
         intersection as f64 / union as f64
     };
     let tf = total as f64;
+    let ink_denom = golden_black.max(1) as f64;
+    let ink_diff_pct = if golden_black == 0 && diff_pixels == 0 {
+        0.0
+    } else {
+        (diff_pixels as f64 / ink_denom) * 100.0
+    };
+    let ink_outside_1px_pct = if golden_black == 0 && diff_outside_1px_mask == 0 {
+        0.0
+    } else {
+        (diff_outside_1px_mask as f64 / ink_denom) * 100.0
+    };
+    let ink_outside_2px_pct = if golden_black == 0 && diff_outside_2px_mask == 0 {
+        0.0
+    } else {
+        (diff_outside_2px_mask as f64 / ink_denom) * 100.0
+    };
     ParityMetrics {
         width,
         height,
@@ -187,13 +226,16 @@ pub fn compare_bitmaps(golden: &[u8], candidate: &[u8], width: u32, height: u32)
         candidate_black,
         diff_pixels,
         diff_pct: (diff_pixels as f64 / tf) * 100.0,
+        ink_diff_pct,
         fp_black,
         fn_black,
         ink_iou,
         diff_outside_1px_mask,
         diff_outside_1px_pct: (diff_outside_1px_mask as f64 / tf) * 100.0,
+        ink_outside_1px_pct,
         diff_outside_2px_mask,
         diff_outside_2px_pct: (diff_outside_2px_mask as f64 / tf) * 100.0,
+        ink_outside_2px_pct,
     }
 }
 
@@ -245,6 +287,52 @@ pub fn save_diff_png(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use cosmic_text::{
+        Attrs, Buffer as TextBuffer, Color as TextColor, Family, FontSystem, Metrics, Shaping,
+        SwashCache, Weight, Wrap,
+    };
+
+    fn render_ttf_text_1bit(
+        font_bytes: &[u8],
+        family_name: &str,
+        weight: Weight,
+        text: &str,
+        font_size: f32,
+        x_off: f32,
+        y_off: f32,
+    ) -> Vec<u8> {
+        let mut db = cosmic_text::fontdb::Database::new();
+        db.load_font_data(font_bytes.to_vec());
+        let mut fs = FontSystem::new_with_locale_and_db("pt-BR".into(), db);
+        let mut swash = SwashCache::new();
+        let metrics = Metrics::new(font_size, font_size * 1.25);
+        let mut buf = TextBuffer::new(&mut fs, metrics);
+        buf.set_wrap(Wrap::Word);
+        buf.set_size(Some(340.0), Some(200.0));
+        let attrs = Attrs::new().family(Family::Name(family_name)).weight(weight);
+        buf.set_text(text, &attrs, Shaping::Advanced, None);
+        buf.shape_until_scroll(&mut fs, false);
+
+        let mut gray = vec![255u8; (B1_WIDTH * B1_HEIGHT) as usize];
+        for run in buf.layout_runs() {
+            for glyph in run.glyphs.iter() {
+                let phys = glyph.physical((x_off, y_off + run.line_y), 1.0);
+                swash.with_pixels(&mut fs, phys.cache_key, TextColor::rgb(0, 0, 0), |gx, gy, c| {
+                    let px = phys.x + gx;
+                    let py = phys.y + gy;
+                    if px >= 0 && py >= 0 && px < B1_WIDTH as i32 && py < B1_HEIGHT as i32 {
+                        let a = c.a() as f32 / 255.0;
+                        if a > 0.0 {
+                            let idx = (py as u32 * B1_WIDTH + px as u32) as usize;
+                            let dst = gray[idx] as f32;
+                            gray[idx] = (dst * (1.0 - a)).round().clamp(0.0, 255.0) as u8;
+                        }
+                    }
+                });
+            }
+        }
+        gray.into_iter().map(|g| if g < 128 { 0 } else { 255 }).collect()
+    }
 
     #[test]
     fn identical_bitmaps_have_zero_diff() {
@@ -252,6 +340,7 @@ mod tests {
         a[100 * B1_WIDTH as usize + 50] = 0;
         let m = compare_bitmaps(&a, &a, B1_WIDTH, B1_HEIGHT);
         assert_eq!(m.diff_pixels, 0);
+        assert_eq!(m.ink_diff_pct, 0.0);
         assert_eq!(m.diff_outside_1px_mask, 0);
         assert_eq!(m.ink_iou, 1.0);
     }
@@ -266,6 +355,7 @@ mod tests {
         }
         let m = compare_bitmaps(&g, &c, B1_WIDTH, B1_HEIGHT);
         assert_eq!(m.diff_pixels, 100);
+        assert_eq!(m.ink_diff_pct, 200.0);
         assert_eq!(m.diff_outside_1px_mask, 0);
     }
 
@@ -286,14 +376,107 @@ mod tests {
 
     #[test]
     fn rgba_white_compositing_and_crop_match_ts_contract() {
-        // Transparent pixel should composite to white (255), half-black opaque -> 0
         let rgba = [
-            0, 0, 0, 0,       // transparent -> 255
-            100, 100, 100, 255, // <128 -> 0
-            200, 200, 200, 255, // >=128 -> 255
-            0, 0, 0, 128,     // ~50% alpha black on white -> ~127.5 -> 0
+            0, 0, 0, 0,
+            100, 100, 100, 255,
+            200, 200, 200, 255,
+            0, 0, 0, 128,
         ];
         let b = rgba_to_1bit_bitmap(&rgba, 4, 1);
         assert_eq!(b, vec![255, 0, 255, 0]);
+    }
+
+    #[test]
+    fn negative_cases_report_and_fail_policy() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..");
+        let opensans_reg = std::fs::read(root.join("html-corpus/assets/OpenSans-Regular.ttf")).unwrap();
+        let opensans_bold = std::fs::read(root.join("html-corpus/assets/OpenSans-Bold.ttf")).unwrap();
+        let local_other = std::fs::read(root.join("golden/fonts/local-test.ttf")).unwrap();
+
+        // 1. Swapped glyph ("8" vs "B")
+        let g_8 = render_ttf_text_1bit(&opensans_reg, "Open Sans", Weight::NORMAL, "LOTE 8888\nR$ 88,80", 28.0, 24.0, 40.0);
+        let c_b = render_ttf_text_1bit(&opensans_reg, "Open Sans", Weight::NORMAL, "LOTE BBBB\nR$ BB,B0", 28.0, 24.0, 40.0);
+        let m_glyph = compare_bitmaps(&g_8, &c_b, B1_WIDTH, B1_HEIGHT);
+
+        // 2. Bold vs Regular weight
+        let g_reg = render_ttf_text_1bit(&opensans_reg, "Open Sans", Weight::NORMAL, "NIIMBOT B1 PRO\nCafé Especial", 24.0, 24.0, 40.0);
+        let c_bld = render_ttf_text_1bit(&opensans_bold, "Open Sans", Weight::BOLD, "NIIMBOT B1 PRO\nCafé Especial", 24.0, 24.0, 40.0);
+        let m_weight = compare_bitmaps(&g_reg, &c_bld, B1_WIDTH, B1_HEIGHT);
+
+        // 3. Wrong font family (Open Sans vs fallback/other TTF)
+        let g_font_a = render_ttf_text_1bit(&opensans_reg, "Open Sans", Weight::NORMAL, "Studio Craft\n50x30mm 203 DPI", 24.0, 24.0, 40.0);
+        let c_font_b = render_ttf_text_1bit(&local_other, "WenQuanYi Micro Hei", Weight::NORMAL, "Studio Craft\n50x30mm 203 DPI", 24.0, 24.0, 40.0);
+        let m_font = compare_bitmaps(&g_font_a, &c_font_b, B1_WIDTH, B1_HEIGHT);
+
+        // 4. 2+ px shift (+3px X, +2px Y)
+        let g_shift = render_ttf_text_1bit(&opensans_reg, "Open Sans", Weight::NORMAL, "ETIQUETA 50x30\nLote 2026-A", 22.0, 24.0, 40.0);
+        let c_shift = render_ttf_text_1bit(&opensans_reg, "Open Sans", Weight::NORMAL, "ETIQUETA 50x30\nLote 2026-A", 22.0, 27.0, 42.0);
+        let m_shift = compare_bitmaps(&g_shift, &c_shift, B1_WIDTH, B1_HEIGHT);
+
+        let policy = TolerancePolicy::b1_html_derived();
+        for (name, m) in [
+            ("neg_glyph_8_vs_B", &m_glyph),
+            ("neg_bold_vs_reg", &m_weight),
+            ("neg_wrong_font", &m_font),
+            ("neg_shift_3x2px", &m_shift),
+        ] {
+            println!(
+                "[NEG] {:<18} raw={:>5.2}% ink_err={:>6.2}% out_1px={:>5.2}% out_2px={:>5.2}% iou={:.3} pass={}",
+                name,
+                m.diff_pct,
+                m.ink_diff_pct,
+                m.diff_outside_1px_pct,
+                m.diff_outside_2px_pct,
+                m.ink_iou,
+                policy.passes(m)
+            );
+            assert!(
+                !policy.passes(m),
+                "Negative case {name} unexpectedly passed policy"
+            );
+        }
+
+        // Verify cases like R0-A d_html_default (IoU 0.678) and webfont (IoU 0.426) FAIL
+        let d_html_default_like = ParityMetrics {
+            width: B1_WIDTH,
+            height: B1_HEIGHT,
+            total_pixels: (B1_WIDTH * B1_HEIGHT) as usize,
+            golden_black: 2070,
+            candidate_black: 2050,
+            diff_pixels: 830,
+            diff_pct: 0.90,
+            ink_diff_pct: 40.10,
+            fp_black: 405,
+            fn_black: 425,
+            ink_iou: 0.678,
+            diff_outside_1px_mask: 9,
+            diff_outside_1px_pct: 0.01,
+            ink_outside_1px_pct: 0.43,
+            diff_outside_2px_mask: 0,
+            diff_outside_2px_pct: 0.00,
+            ink_outside_2px_pct: 0.00,
+        };
+        assert!(!policy.passes(&d_html_default_like));
+
+        let webfont_like = ParityMetrics {
+            width: B1_WIDTH,
+            height: B1_HEIGHT,
+            total_pixels: (B1_WIDTH * B1_HEIGHT) as usize,
+            golden_black: 4100,
+            candidate_black: 4200,
+            diff_pixels: 3539,
+            diff_pct: 3.84,
+            ink_diff_pct: 86.32,
+            fp_black: 1819,
+            fn_black: 1720,
+            ink_iou: 0.426,
+            diff_outside_1px_mask: 1022,
+            diff_outside_1px_pct: 1.11,
+            ink_outside_1px_pct: 24.93,
+            diff_outside_2px_mask: 396,
+            diff_outside_2px_pct: 0.43,
+            ink_outside_2px_pct: 9.66,
+        };
+        assert!(!policy.passes(&webfont_like));
     }
 }

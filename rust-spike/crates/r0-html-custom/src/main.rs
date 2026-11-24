@@ -777,20 +777,35 @@ struct ManifestItem {
 }
 
 fn main() {
-    let golden_dir = PathBuf::from(std::env::args().nth(1).unwrap_or_else(|| "golden".into()));
+    let input_arg = PathBuf::from(std::env::args().nth(1).unwrap_or_else(|| "golden".into()));
     let out_dir = PathBuf::from(std::env::args().nth(2).unwrap_or_else(|| "out-custom".into()));
     std::fs::create_dir_all(&out_dir).unwrap();
 
-    let manifest_bytes = std::fs::read(golden_dir.join("manifest.json")).expect("read manifest");
+    let (base_dir, manifest_path) = if input_arg.is_file() {
+        (
+            input_arg.parent().unwrap_or_else(|| Path::new(".")).to_path_buf(),
+            input_arg.clone(),
+        )
+    } else if input_arg.join("corpus-manifest.json").exists() {
+        (input_arg.clone(), input_arg.join("corpus-manifest.json"))
+    } else {
+        (input_arg.clone(), input_arg.join("manifest.json"))
+    };
+
+    let manifest_bytes = std::fs::read(&manifest_path).expect("read manifest");
     let manifest: Manifest = serde_json::from_slice(&manifest_bytes).expect("parse manifest");
 
     let mut font_system = FontSystem::new();
     let mut results: Vec<(String, u128, u128, ParityMetrics)> = Vec::new();
 
-    for item in manifest.items.into_iter().filter(|i| i.category == "html-mode") {
+    for item in manifest
+        .items
+        .into_iter()
+        .filter(|i| i.category == "html-mode" || i.category == "html-corpus")
+    {
         let html_rel = item.input_html_file.as_ref().expect("input_html_file");
-        let html = std::fs::read_to_string(golden_dir.join(html_rel)).expect("read html");
-        let (golden_bm, gw, gh) = load_1bit_png(&golden_dir.join(&item.png_file)).expect("load golden");
+        let html = std::fs::read_to_string(base_dir.join(html_rel)).expect("read html");
+        let (golden_bm, gw, gh) = load_1bit_png(&base_dir.join(&item.png_file)).expect("load golden");
 
         let (_, cold_us) = render_html_custom(&html, 400, 240, &mut font_system);
         let (cand_bm, warm_us) = render_html_custom(&html, 400, 240, &mut font_system);
@@ -800,15 +815,13 @@ fn main() {
 
         let metrics = compare_bitmaps(&golden_bm, &cand_bm, gw, gh);
         println!(
-            "{:<30} cold={:>6.2}ms warm={:>6.2}ms | raw_diff={:>5.2}% ({:>4}px) | out_1px={:>5.2}% ({:>4}px) | out_2px={:>5.2}% | iou={:.3}",
+            "{:<28} cold={:>6.2}ms warm={:>6.2}ms | out_1px={:>5.2}% | out_2px={:>5.2}% | ink_err={:>6.2}% | iou={:.3}",
             item.id,
             cold_us as f64 / 1000.0,
             warm_us as f64 / 1000.0,
-            metrics.diff_pct,
-            metrics.diff_pixels,
             metrics.diff_outside_1px_pct,
-            metrics.diff_outside_1px_mask,
             metrics.diff_outside_2px_pct,
+            metrics.ink_diff_pct,
             metrics.ink_iou,
         );
         results.push((item.id, cold_us, warm_us, metrics));

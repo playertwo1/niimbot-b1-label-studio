@@ -1,0 +1,22 @@
+{
+  "id": "04_taxi_receipt",
+  "category": "html-corpus",
+  "input_html_file": "04_taxi_receipt.html",
+  "png_file": "golden/04_taxi_receipt.png",
+  "h2c_png_file": "golden-h2c/04_taxi_receipt.png",
+  "width": 384,
+  "height": 240,
+  "black_pixels": 5556,
+  "total_pixels": 92160,
+  "png_sha256": "498828e99637b81ff3315f6eda5bd51a3f924062e58b30a1229edefbf3313082",
+  "raw_bitmap_sha256": "00a00fd24be51e9cf93edef9782ab67ff0c314d17b84e0e24458c5b65162c7e6",
+  "h2c_vs_chromium": {
+    "golden_black": 5556,
+    "cand_black": 5891,
+    "diff_pixels": 5201,
+    "raw_diff_pct": 5.643446180555555,
+    "ink_diff_pct": 93.61051115910726,
+    "out_1px_pct": 0.033637152777777776,
+    "ink_iou": 0.37518020182604517
+  }
+}

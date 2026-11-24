@@ -1,0 +1,22 @@
+{
+  "id": "01_thermal_receipt",
+  "category": "html-corpus",
+  "input_html_file": "01_thermal_receipt.html",
+  "png_file": "golden/01_thermal_receipt.png",
+  "h2c_png_file": "golden-h2c/01_thermal_receipt.png",
+  "width": 384,
+  "height": 240,
+  "black_pixels": 5568,
+  "total_pixels": 92160,
+  "png_sha256": "09eea0b9449e9cf94b9a29925e02c0a8bca543255176e23b5f0801fa106f59d4",
+  "raw_bitmap_sha256": "eef965b21b5e14ff4567e1104979e581987d29f169a90d1b7005977e07110ff9",
+  "h2c_vs_chromium": {
+    "golden_black": 5568,
+    "cand_black": 6255,
+    "diff_pixels": 5677,
+    "raw_diff_pct": 6.159939236111111,
+    "ink_diff_pct": 101.95761494252874,
+    "out_1px_pct": 0.028211805555555552,
+    "ink_iou": 0.3512
+  }
+}
