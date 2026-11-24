@@ -1,3 +1,5 @@
+mod preprocess;
+
 use anyrender::ImageRenderer;
 use anyrender_vello_cpu::VelloCpuImageRenderer;
 use blitz_dom::DocumentConfig;
@@ -6,6 +8,7 @@ use blitz_paint::paint_scene;
 use blitz_traits::net::{Bytes, NetHandler, NetProvider, Request};
 use blitz_traits::shell::{ColorScheme, Viewport};
 use data_url::DataUrl;
+use preprocess::{preprocess_html_for_blitz, PreprocessOptions};
 use r0_parity::{
     compare_bitmaps, load_1bit_png, prepare_bitmap_for_b1_top, rgba_to_1bit_bitmap, save_1bit_png,
     save_diff_png, ParityMetrics,
@@ -126,8 +129,30 @@ fn render_html_blitz(html: &str, base_url: &str, width: u32, height: u32) -> (Ve
 }
 
 fn main() {
-    let input_arg = PathBuf::from(std::env::args().nth(1).unwrap_or_else(|| "golden".into()));
-    let out_dir = PathBuf::from(std::env::args().nth(2).unwrap_or_else(|| "out-blitz".into()));
+    let mut positional: Vec<String> = Vec::new();
+    let mut use_preprocess = false;
+    let mut use_preprocess_floats = false;
+    let mut golden_dir_override: Option<PathBuf> = None;
+
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--preprocess" => use_preprocess = true,
+            "--preprocess-floats" => {
+                use_preprocess = true;
+                use_preprocess_floats = true;
+            }
+            "--golden-dir" => {
+                if let Some(v) = args.next() {
+                    golden_dir_override = Some(PathBuf::from(v));
+                }
+            }
+            _ => positional.push(arg),
+        }
+    }
+
+    let input_arg = PathBuf::from(positional.first().cloned().unwrap_or_else(|| "golden".into()));
+    let out_dir = PathBuf::from(positional.get(1).cloned().unwrap_or_else(|| "out-blitz".into()));
     std::fs::create_dir_all(&out_dir).unwrap();
 
     let (base_dir, manifest_path) = if input_arg.is_file() {
@@ -153,13 +178,36 @@ fn main() {
     {
         let html_rel = item.input_html_file.as_ref().expect("input_html_file");
         let html_path = base_dir.join(html_rel);
-        let html = std::fs::read_to_string(&html_path).expect("read html");
+        let raw_html = std::fs::read_to_string(&html_path).expect("read html");
         let base_url = path_to_file_url(&html_path);
-        let (golden_bm, gw, gh) = load_1bit_png(&base_dir.join(&item.png_file)).expect("load golden");
+        let golden_path = if let Some(ref ov) = golden_dir_override {
+            ov.join(format!("{}.png", item.id))
+        } else {
+            base_dir.join(&item.png_file)
+        };
+        let (golden_bm, gw, gh) = load_1bit_png(&golden_path).expect("load golden");
 
-        // Cold + Warm measurement
-        let (_, cold_us) = render_html_blitz(&html, &base_url, 400, 240);
-        let (cand_bm, warm_us) = render_html_blitz(&html, &base_url, 400, 240);
+        let render_once = |src: &str| {
+            let t0 = Instant::now();
+            let effective = if use_preprocess {
+                preprocess_html_for_blitz(
+                    src,
+                    PreprocessOptions {
+                        convert_tables: true,
+                        convert_simple_floats: use_preprocess_floats,
+                    },
+                )
+            } else {
+                src.to_string()
+            };
+            let (bm, inner_us) = render_html_blitz(&effective, &base_url, 400, 240);
+            let total_us = t0.elapsed().as_micros().max(inner_us);
+            (bm, total_us)
+        };
+
+        // Cold + Warm measurement (including preprocessing time when enabled)
+        let (_, cold_us) = render_once(&raw_html);
+        let (cand_bm, warm_us) = render_once(&raw_html);
 
         save_1bit_png(&out_dir.join(format!("{}.png", item.id)), &cand_bm, gw, gh).unwrap();
         save_diff_png(

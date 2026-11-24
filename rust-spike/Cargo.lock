@@ -4758,6 +4758,7 @@ dependencies = [
  "data-url",
  "image",
  "r0-parity",
+ "scraper",
  "serde",
  "serde_json",
 ]

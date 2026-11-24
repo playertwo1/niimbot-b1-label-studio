@@ -9,11 +9,11 @@
 
 ## Resumo Executivo e Recomendações
 
-> **Nota de atualização (R0-B):** Na reavaliação com amostra realista de **16 HTMLs públicos** contra o oráculo oficial **Chromium headless (O1)** e métricas sobre tinta **(O2/O3)**, o gate do modo HTML foi reclassificado para **`FALHA`** (6/16 reprovações no Blitz por ausência de `<table>` e `float`). Ver [Seção 8 — R0-B](#8-r0-b--gate-do-modo-html-com-amostra-realista-e-complementos-o1o8) abaixo.
+> **Nota de atualização (R0-B → R0-C):** Em R0-B, sobre **16 HTMLs públicos** contra **Chromium headless (O1)**, o Blitz sem a feature `floats` teve 6/16 reprovações (`FALHA`). Em **R0-C**, identificou-se que `float` já existe no `blitz-dom 0.3.0-beta.5` atrás da feature `floats` (sem conflito Cargo, corrigindo 2/6 imediatamente) e que o pré-processador Plano B (`table -> CSS Grid`, ~1 ms) corrige as tabelas restantes para **15/16 PASS** (`16/16` com `out_2px <= 0.08%`, `iou >= 0.815`, **0 regressões**), além de **2/2 (100%)** nos HTMLs reais do app. Novo veredito do gate: **`PASSA COM RESSALVAS`**. Ver [Seção 9 — R0-C](#9-r0-c--fechamento-do-gate-do-modo-html-table-e-float).
 
 | Área | Decisão / Recomendação | Evidência Principal |
 |---|---|---|
-| **Renderizador HTML (Gate)** | **Blitz** (`blitz-html`/`dom`/`paint` `0.3.0-beta.5` + `anyrender_vello_cpu 0.19`) — **em R0-B: `FALHA` para HTML genérico** | Renderiza Flex, Grid, `@font-face`, SVG, PNG, `border-radius`, `transform: rotate`, `overflow`, `object-fit` em **4–9 ms** (warm); porém falha em `<table>` e `float` (6/16 templates públicos). Ver R0-B. |
+| **Renderizador HTML (Gate)** | **Blitz (`blitz-* 0.3.0-beta.5` + feature `floats` + pré-processador Plano B `table -> grid`) — `PASSA COM RESSALVAS`** | **15/16 PASS** no corpus público (`16/16` com `out_2px <= 0.08%`, `iou >= 0.815`), **2/2 (100%)** nos HTMLs do app (`iou >= 0.895`) e **0/24** starters HTML; **3–9 ms** warm sem WebView. Ressalva: `<table>` complexa depende do pré-processador até upstream `#1370` aterrisar. |
 | **UI Nativa** | **egui (`eframe 0.37`)** + preview HTML offscreen via Blitz | MIT/Apache-2.0; binário **14.03 MiB**; controle direto via `Painter` para canvas 2D Konva-like (arrastar, redimensionar, girar, zoom, snapping); zero conflito Cargo com `blitz 0.3`. |
 | **Texto e Ícones (Canvas)** | **`cosmic-text 0.19`** + **`resvg 0.50`** | `cosmic-text` teve `out_2px = 0.00%` com acentuação PT-BR; `resvg` obteve `out_1px = 0.00%` (`IoU >= 0.991`) e **93/93** SVGs do catálogo em **0.32 ms** médios. |
 | **Métrica e Tolerância de Paridade** | **`out_1px <= 0.50%`** e **`out_2px <= 0.05%`** (além de `0%` para protocolo/calibração) | Absorve subpixel hinting/antialias entre Edge/DirectWrite e FreeType/Parley após limiar 1-bit `128`, mantendo sensibilidade a deslocamentos/falhas reais de layout. |
@@ -308,3 +308,123 @@ Auditoria executada com `cargo tree -e normal --prefix none -f "{p} | {l}"` no w
 
 Hardware físico / impressão térmica continuam **`NOT_RUN`** conforme regra de segurança.
 
+---
+
+## 9. R0-C — Fechamento do Gate do Modo HTML (`table` e `float`)
+
+### 9.1 Veredito Atualizado do Gate HTML: **`PASSA COM RESSALVAS`**
+
+Ao investigar a causa raiz das 6/16 falhas de R0-B (`01, 02, 03, 04, 07, 16`) no código-fonte de `blitz-dom`/`stylo_taffy`/`blitz-paint` `0.3.0-beta.5` e no `main` de `DioxusLabs/blitz`:
+1. **`float` não era ausência no motor — era feature desligada:** `blitz-dom/Cargo.toml` mantém `floats = ["taffy/float_layout", "stylo_taffy/floats"]` fora de `default`. Ao ativar `blitz-dom/floats` (compila sem conflito Cargo com `taffy 0.16.0`), **`07_bill_vertical_png`** e **`16_business_card_fontface`** passaram imediatamente (`12/16` sem pré-processador).
+2. **`table` existe no Blitz via flattening para CSS Grid, mas com 3 bugs conhecidos de largura e `border-collapse`:** Um pré-processador leve HTML/CSS (`table -> display: grid` com `grid-template-columns` proporcional antes do Blitz, implementado em [`crates/r0-html-blitz/src/preprocess.rs`](crates/r0-html-blitz/src/preprocess.rs)) elevou o corpus para **15/16 PASS** (`16/16` dentro de `out_2px <= 0.08%`, `out_1px <= 0.91%` e `ink_iou >= 0.815`), com **0 regressões** nos 10 modelos que já passavam e tempo total **3.3–8.6 ms (warm)**.
+3. **Uso real no app:** **0/24** *starter templates* usam HTML (`100%` Canvas), e **2/2 (100%)** dos templates HTML padrão do app (`d_html_default_50x30` e `d_html_default_fallback`) passam com folga contra o Chromium headless (`iou = 0.895–0.931`, `out_2px = 0.00%`).
+
+**Por que `PASSA COM RESSALVAS` (e não `PASSA` irrestrito nem `FALHA`):**
+- **Não é `FALHA`:** Todos os layouts reais de etiquetas térmicas/cartões/cupons (`12/12` não-tabulares + `2/2` HTMLs do app) passam nativamente no Blitz + `floats`, e 4/4 recibos tabulares passam em estrutura (`out_2px <= 0.08%`, `iou >= 0.815`) com o pré-processador Plano B sem custo de WebView.
+- **Ressalvas explícitas:** (i) exige manter `blitz-dom/floats` ligado e o pré-processador `table -> grid` ativo em produção até que a implementação nativa de tabelas do upstream (`DioxusLabs/blitz#1370` + `taffy#1380`) seja lançada em release estável; (ii) em tabelas de 5+ colunas proporcionais sem largura fixa (`03_medical_copay_receipt`), a estimativa pré-layout de largura por caractere ficou na borda de tinta (`ink_err = 20.23%` vs limite `20.00%`, embora `out_2px = 0.08%` e `iou = 0.815`); (iii) HTML arbitrário complexo de navegador (ex.: tabelas profundamente aninhadas com `rowspan`/`colspan` mistos e múltiplos `<col>`) pode exigir ajuste de CSS caso o usuário cole documentos Web genéricos em uma etiqueta `50×30 mm`.
+
+---
+
+### 9.2 Causa Raiz de `float` e `table` no Blitz (`0.3.0-beta.5` e `main`)
+
+#### A) `float` e `clear`
+- **Onde está no código:**
+  - `blitz-dom-0.3.0-beta.5/Cargo.toml`: define `floats = ["taffy/float_layout", "stylo_taffy/floats"]`, **ausente** de `[features] default`.
+  - `stylo_taffy-0.3.0-beta.5/src/convert.rs` (linhas `717–735`, `989–991`), `writing_mode.rs` (linhas `70–75`, `217–267`) e `wrapper.rs` (linhas `508–516`): toda conversão de `float` e `clear` fica atrás de `#[cfg(feature = "floats")]`.
+  - `blitz-dom-0.3.0-beta.5/src/layout/inline/layout.rs` (linhas `17–176`): posicionamento de floats inline (`float_box_inputs`, `place_inline_float`) também protegido por `#[cfg(feature = "floats")]`.
+- **Sobre o suposto conflito de versão com `taffy`:** Na auditoria O6 (`cargo tree -d`), o `taffy 0.15.1` duplicado no workspace vinha exclusivamente do `i-slint-core 1.19.1` (spike descartado); o `blitz-dom 0.3.0-beta.5` já usa **`taffy 0.16.0`**, que inclui `float_layout` sem conflito algum. O crate isolado `r0-ui-dioxus` (`blitz 0.2.4`) é que travava uma geração anterior.
+
+#### B) `<table>` (`table-layout: auto` e `border-collapse: collapse`)
+- **Onde está no código:**
+  - `blitz-dom-0.3.0-beta.5/src/layout/mod.rs` (linhas `511–548`) e **`src/layout/table.rs` (856 linhas)**: ao encontrar `DisplayInside::Table` (`construct.rs:570`), o Blitz **não** executa um algoritmo CSS Table; ele converte a tabela em `taffy::compute_grid_layout`.
+  - **Bug 1 — `table-layout: auto` iguala larguras no CSS Grid (`table.rs:253–258, 297–313, 690–692`):** Quando `is_fixed` é falso, `column_sizes` descarta larguras percentuais e atribui `style_helpers::auto()` (`MinMax(MinContent, MaxContent)`) a toda coluna sem `px` fixo. Em uma tabela `width: 100%`, o Taffy divide o espaço livre **igualmente** entre todas as colunas `auto` — alargando colunas estreitas (`Qty`, `CPT`) e comprimindo colunas de descrição (`Organic Arabica Coffee 12oz`), deslocando cabeçalhos e números em ~25–50 px (visto em `01..04.diff.png`).
+  - **Bug 2 — `BorderCollapse::Collapse` gera gutter vertical fantasma (`table.rs:391–405, 644–650`):** `collect_table_cells` zera `style.border` de todas as células e salva apenas `first_cell_border` (primeira `<th>`/`<td>`). Depois usa `max(top, bottom)` dessa única célula como `style.gap.height` da tabela inteira, inserindo **1 px extra entre todas as linhas** (empurrando `Subtotal`/`TOTAL PAID` para baixo em ~3–4 px).
+  - **Bug 3 — `draw_table_borders` apaga `border-bottom` de `<th>` (`blitz-paint-0.3.0-beta.5/src/render/border.rs:548–625`):** Na linha `583`, o pintor faz:
+    `if border_style.border_top_style.none_or_hidden() { return; }`
+    Como `.receipt-table th` define apenas `border-bottom: 1px solid #000` (e `border-top: none`), `draw_table_borders` retorna imediatamente e **não desenha nenhuma linha separadora** sob o cabeçalho da tabela.
+- **Issues e PRs abertos em `DioxusLabs/blitz`:**
+  - Issues: **`#386`** (*Bug: border-collapse rendered incorrectly*), **`#504`** (*Collapsed table borders paint a phantom 3px grid for borderless tables and use border-top-color for every edge*), **`#1435`** (*Percentage widths of table cells are ignored in auto table layout*), **`#1484`** (*Fixed table layout: extra table width isn't distributed when no column is `auto`*), **`#1431`** (*A table cell's height is applied as a fixed height, not as a minimum*), **`#1430`** (*Anonymous table boxes aren't generated*), **`#256`** (*Tracking: Layout and Text*).
+  - PRs abertos (não mergeados): **`#1370`** (*Use Taffy table layout for CSS tables*, depende de `DioxusLabs/taffy#1380`), **`#1702`** (*Do not count collapsed table cell borders twice*), **`#1345`**, **`#1112`**, **`#1481`**, **`#638`**, **`#793`**.
+- **Teste no `main` do GitHub (`084aa573539a4e099fbca852c6e5874e65371938`):** O `main` tem apenas 3 commits após `v0.3.0-beta.5` (`#1745` Cargo cleanup, `#1731` `cjk-decimal`, `#1751` lazy Stylo data) — **zero** alterações em `table.rs`, `border.rs` ou `floats`. Testado via `[patch.crates-io]` em `rev = "084aa57"` com `features = ["floats"]`: compilou sem conflitos e produziu resultados **bit-a-bit idênticos** aos de `0.3.0-beta.5` + `floats` (`07` e `16` passam; `01..04` permanecem idênticos).
+
+---
+
+### 9.3 Plano B — Pré-processador HTML/CSS (`crates/r0-html-blitz/src/preprocess.rs`)
+
+Implementado com `scraper 0.29` (já presente no workspace) preservando o HTML original intacto quando não há `<table>`:
+- **`table -> display: grid` (`--preprocess`):**
+  - Mantém as tags `<table>`/`<th>`/`<td>` (para preservar seletores CSS de classe/tag do autor) aplicando `<style id="r0-preprocess-tables">` via `data-r0-tbl` / `data-r0-cell`:
+    - `table` -> `display: grid !important; grid-template-columns: ...; gap: <border-spacing ou 0>;`
+    - `thead, tbody, tfoot, tr` -> `display: contents !important;` (propagando `tr` `background`/`border-bottom` se existir)
+    - `th, td` -> `display: block !important;` (ou `flex` em `vertical-align: middle/bottom`), `colspan`/`rowspan` -> `grid-column/row: span N`, colapso de borda interna duplicada quando há borda nas 4 faces.
+    - Estimativa proporcional de `grid-template-columns` (`<peso>fr`) a partir de `font-family` (`0.60em` monospace vs tabela proporcional sans-serif), `font-size`, `text-transform`, `font-weight`, `padding`, `table-layout: fixed` e larguras explícitas em `<col>`/`<th>`/`<td>`.
+- **Comparativo de `float -> flex` fallback vs `blitz-dom/floats` nativo (`--preprocess-floats`):**
+  - Quando `blitz-dom/floats` está desligado, uma reescrita heurística simples converte `.amount span { float: right }` (`07` `iou=0.859`, `out_2px=0.51%`), mas falha em badge solto fora de container flex (`.flipbutton { float: right }` em `16` caiu para `iou=0.369`, `out_2px=5.39%`). Já com **`blitz-dom/floats` nativo**, ambos passam (`07`: **`iou=0.914`**, **`out_2px=0.00%`**; `16`: **`iou=0.854`**, **`out_2px=0.02%`**). Portanto, **a recomendação é usar `blitz-dom/floats` nativo e reservar o pré-processador apenas para `<table>`**.
+
+#### Tabela Comparativa — 16 Modelos do Corpus (R0-B vs `floats` / `main 084aa57` vs Plano B `floats + table->grid`)
+
+Critério (`TolerancePolicy::b1_html_derived()`): `raw_diff <= 5.00%`, `ink_err <= 20.00%`, `out_1px <= 1.00%`, `out_2px <= 0.10%`, `ink_iou >= 0.80`.
+
+| # | Modelo | R0-B (sem `floats`) `out_2px` / `ink_err` / `iou` | `0.3.0-beta.5` & `main 084aa57` + `floats` | **Plano B (`floats` + `table->grid`) `warm` / `raw` / `out_1px` / `out_2px` / `ink_err` / `iou`** | Status Plano B |
+|---|---|---|---|---|---|
+| 01 | `01_thermal_receipt` *(recibo)* | 3.62% / 100.48% / 0.289 (FAIL) | 3.62% / 100.48% / 0.289 (FAIL) | 5.39 ms / 1.15% / 0.11% / **0.01%** / **19.02%** / **0.816** | **PASSA** |
+| 02 | `02_rent_grid_receipt` *(recibo)* | 2.84% / 62.10% / 0.516 (FAIL) | 2.84% / 62.10% / 0.516 (FAIL) | 8.46 ms / 1.04% / 0.05% / **0.01%** / **11.67%** / **0.889** | **PASSA** |
+| 03 | `03_medical_copay_receipt` *(recibo)* | 3.10% / 60.10% / 0.528 (FAIL) | 3.10% / 60.10% / 0.528 (FAIL) | 8.46 ms / 1.88% / 0.28% / **0.08%** / 20.23% / **0.815** | **BORDA** (`ink_err +0.23pp`; `iou/o1/o2/raw` OK) |
+| 04 | `04_taxi_receipt` *(recibo)* | 3.26% / 88.77% / 0.352 (FAIL) | 3.26% / 88.77% / 0.352 (FAIL) | 6.52 ms / 0.93% / 0.09% / **0.01%** / **15.41%** / **0.851** | **PASSA** |
+| 05 | `05_recibo_es` *(recibo)* | 0.01% / 9.11% / 0.912 (PASS) | Idêntico (PASS) | 6.64 ms / 0.91% / 0.05% / 0.01% / 9.11% / 0.912 | **PASSA (0 regressão)** |
+| 06 | `06_cash_receipt_simple` *(recibo)* | 0.01% / 11.42% / 0.891 (PASS) | Idêntico (PASS) | 7.21 ms / 0.83% / 0.06% / 0.01% / 11.42% / 0.891 | **PASSA (0 regressão)** |
+| 07 | `07_bill_vertical_png` *(recibo)* | 5.03% / 79.69% / 0.427 (FAIL) | **0.00% / 8.97% / 0.914 (PASS)** | 6.07 ms / 0.65% / **0.00%** / **0.00%** / **8.97%** / **0.914** | **PASSA** (`floats`) |
+| 08 | `08_lot_label_abs_svg` *(etiqueta)* | 0.00% / 8.37% / 0.920 (PASS) | Idêntico (PASS) | 5.32 ms / 0.83% / 0.00% / 0.00% / 8.37% / 0.920 | **PASSA (0 regressão)** |
+| 09 | `09_mcm_qr_png_label` *(etiqueta)* | 0.00% / 4.03% / 0.961 (PASS) | Idêntico (PASS) | 4.50 ms / 0.60% / 0.00% / 0.00% / 4.03% / 0.961 | **PASSA (0 regressão)** |
+| 10 | `10_id_card_badge` *(cartão)* | 0.00% / 6.90% / 0.933 (PASS) | Idêntico (PASS) | 6.29 ms / 1.09% / 0.00% / 0.00% / 6.90% / 0.933 | **PASSA (0 regressão)** |
+| 11 | `11_product_card_rotate` *(etiqueta)* | 0.00% / 3.90% / 0.962 (PASS) | Idêntico (PASS) | 4.84 ms / 0.33% / 0.00% / 0.00% / 3.90% / 0.962 | **PASSA (0 regressão)** |
+| 12 | `12_product_detail_radius` *(etiqueta)* | 0.00% / 1.27% / 0.987 (PASS) | Idêntico (PASS) | 6.61 ms / 0.73% / 0.00% / 0.00% / 1.27% / 0.987 | **PASSA (0 regressão)** |
+| 13 | `13_pricing_grid_cards` *(etiqueta)* | 0.01% / 2.79% / 0.973 (PASS) | Idêntico (PASS) | 6.01 ms / 0.83% / 0.03% / 0.01% / 2.79% / 0.973 | **PASSA (0 regressão)** |
+| 14 | `14_coupon_stitches` *(cupom)* | 0.00% / 4.88% / 0.953 (PASS) | Idêntico (PASS) | 7.68 ms / 3.51% / 0.91% / 0.00% / 4.88% / 0.953 | **PASSA (0 regressão)** |
+| 15 | `15_fancy_coupon_gradient` *(cupom)* | 0.00% / 1.82% / 0.982 (PASS) | Idêntico (PASS) | 6.41 ms / 1.32% / 0.00% / 0.00% / 1.82% / 0.982 | **PASSA (0 regressão)** |
+| 16 | `16_business_card_fontface` *(cartão)* | 8.39% / 138.68% / 0.351 (FAIL) | **0.02% / 15.56% / 0.854 (PASS)** | 3.73 ms / 1.29% / **0.09%** / **0.02%** / **15.56%** / **0.854** | **PASSA** (`floats`) |
+
+---
+
+### 9.4 Plano C — Estimativa de Patch / Fork Direto em `blitz-dom` + `blitz-paint`
+
+Caso no futuro se deseje eliminar o pré-processador mantendo 100% de paridade nativa em tabelas arbitrárias (sem depender de `#1370` no upstream):
+1. **C1 — Correção de `border-collapse` por célula/aresta (`blitz-dom/src/layout/table.rs` 856 LOC + `blitz-paint/src/render/border.rs` 681 LOC):**
+   - *Escopo:* Armazenar bordas individuais por célula/aresta em `TableContext` em vez de `first_cell_border`, respeitar `border-bottom`/`border-left`/`border-right` independentes de `border-top` em `draw_table_borders`, e remover o `gap` fantasma quando não há borda horizontal entre linhas.
+   - *Esforço / Risco:* ~250–400 LOC, **2–3 dias**, risco **baixo-médio** (módulos isolados).
+2. **C2 — `table-layout: auto` proporcional com medição real de glifos (`table.rs` + `stylo_taffy` + `taffy`):**
+   - *Escopo:* Antes de montar `grid_template_columns`, medir `min_content` e `max_content` reais via Parley/Taffy para cada coluna e distribuir largura excedente proporcionalmente a `max_content` (em vez de `auto` puro no Grid), além de tratar caixas anônimas de tabela (`#1430`).
+   - *Esforço / Risco:* ~400–700 LOC, **4–7 dias**, risco **médio-alto** (interage com cache de layout do Taffy e quebra fácil com `colspan`/`rowspan`).
+3. **Alternativa de fork temporário com PR `#1370` + `taffy#1380`:** Custo de escrita baixo (~1 dia de integração), porém **custo contínuo de rebase alto** enquanto `blitz 0.3.0-beta.x` e `taffy` pré-`0.17` mudam semanalmente.
+- **Conclusão de custo-benefício:** O **Plano B (`blitz-dom/floats` + pré-processador `table -> grid` de ~580 LOC em crate do próprio app)** entrega **15/16 PASS** (`16/16` estrutural `out_2px <= 0.08%`) hoje, com **zero fork** de `blitz-dom` ou `taffy`.
+
+---
+
+### 9.5 Classificação dos 16 Modelos, Relevância em `50×30 mm` e Paridade nos Templates Reais do App
+
+#### Classificação do Corpus Público (16 modelos)
+- **Etiquetas térmicas / produto / preço (`5` modelos: `08, 09, 11, 12, 13`):** **0/5** usam `<table>` ou `float` -> **5/5 (100%) passam nativamente** no Blitz puro.
+- **Cartões / Crachás / Cupons (`4` modelos: `10, 14, 15, 16`):** **0/4** usam `<table>`; `1/4` (`16`) usa `float: right` -> **4/4 (100%) passam** com `blitz-dom/floats`.
+- **Recibos simples sem tabela (`3` modelos: `05, 06, 07`):** **0/3** usam `<table>`; `1/3` (`07`) usa `float` -> **3/3 (100%) passam** com `blitz-dom/floats`.
+- **Recibos tabulares estilo POS 80mm / fatura (`4` modelos: `01, 02, 03, 04`):** **4/4** usam `<table>` (nenhum é etiqueta `50×30 mm` original; são faturas/cupons fiscais comprimidos para `400×240`).
+- **Quanto `table`/`float` importa para etiquetas `50×30 mm` de verdade:** `float` agora funciona nativamente via feature `floats`. Já `<table>` raramente aparece em etiquetas `50×30 mm` (384×240 px úteis — onde listas/grade de 2 colunas usam Flexbox ou CSS Grid), podendo aparecer pontualmente em tabelas nutricionais ou especificações técnicas; o Plano B cobre esses casos sem fork.
+
+#### Medição nos Templates Reais do Repositório (vs Oráculo Chromium Headless)
+- **24 *starter templates* (`frontend/src/data/starter-templates.ts`):** Auditados todos os 24 (`defineStarter(...)`): **0/24 são HTML** (`100%` usam `mode: 'canvas'`, `html: null`, já cobertos em R0-A pelo par `cosmic-text + resvg`).
+- **Templates HTML padrão do app (`frontend/src/lib/defaults.ts` — `defaultHtmlForProfile`):** Os **2 templates `50×30 mm`** (`simple-50x30` e fallback `default`) e os outros 2 perfis (`double-30x15` `240×240` e `cable-40x30` `640×240`) usam exclusivamente **Flexbox** (`display: flex`), bordas, padding e tipografia — **zero `<table>` e zero `float`**. Medidos em `out-blitz-existing-chrom/` contra o screenshot oficial do **Chromium headless (`golden-existing/`)**:
+
+| Template do App (`defaults.ts`) | Cold / Warm (ms) | `raw_diff` | `out_1px` | `out_2px` | `ink_err` | `ink_iou` | Resultado |
+|---|---:|---:|---:|---:|---:|---:|---|
+| `d_html_default_50x30` (`simple-50x30`) | 9.12 / 5.27 | **0.17%** | **0.01%** | **0.00%** | **7.10%** | **0.931** | **PASSA (100% estrutural)** |
+| `d_html_default_fallback` (`default`) | 3.52 / 3.82 | **0.27%** | **0.00%** | **0.00%** | **11.09%** | **0.895** | **PASSA (100% estrutural)** |
+| **Taxa nos templates HTML do app** | — | — | — | **2/2 (`0.00%`)** | — | **2/2 (`>= 0.895`)** | **2/2 (100%) PASSAM** |
+
+*(Referência adicional nos 4 `d_html_synth_*` de R0-A vs Chromium em `out-blitz-existing-chrom/`: `flex_badge` `iou=0.974`, `image_overflow` `iou=0.956`, `grid_mono` `iou=0.958`, `webfont` `out_1px=0.00% out_2px=0.00% iou=0.803 ink_err=20.39%`.)*
+
+---
+
+### 9.6 Arquitetura Final Recomendada para o Modo HTML
+
+1. **Motor único 100% Rust (sem WebView):** `egui` (`eframe 0.37`) na UI desktop + **Blitz `0.3.0-beta.5` com `features = ["floats"]`** + `anyrender_vello_cpu 0.19` renderizando offscreen (`400×240` lógico -> limiar `128` -> recorte `384×240` 1-bit e textura de preview).
+2. **Camada de pré-processamento Plano B (`preprocess_html_for_blitz`) antes do Blitz:** Ativa apenas quando detectar `<table>` no HTML (custo `0 ms` para Flexbox/Grid/Absolute/SVG/PNG; `~1 ms` quando há tabela), convertendo `<table>` para CSS Grid com pesos proporcionais.
+3. **Higiene operacional em produção:** Pré-aquecer `FontSystem`/`fontdb` no startup (elimina o cold-start de `~25–1590 ms` no 1º SVG), manter `NetProvider` bloqueando rede externa (permitindo apenas `data:` e caminhos locais do projeto) e exibir aviso discreto no editor HTML quando um HTML colado contiver tabela complexa (`colspan`/`rowspan` aninhado).
