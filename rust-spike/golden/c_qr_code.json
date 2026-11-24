@@ -1,0 +1,18 @@
+{
+  "id": "c_qr_code",
+  "category": "primitive-qr",
+  "description": "QR Code + Portuguese caption rendered via qrcode + Konva",
+  "width": 384,
+  "height": 240,
+  "print_direction": "top",
+  "pixel_values": [
+    0,
+    255
+  ],
+  "black_pixels": 12820,
+  "total_pixels": 92160,
+  "png_file": "c_qr_code.png",
+  "png_sha256": "9959c328b7b17246d9eb80cc7e4f44798df7d81b7102cce150e240329bb08869",
+  "raw_bitmap_sha256": "e03631f545d17dc5666aa3882d73ec2de6211a70b99831542bd6f8f6030a1602",
+  "qr_content": "https://niimbot.example/b1?id=42"
+}

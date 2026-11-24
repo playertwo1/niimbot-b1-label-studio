@@ -1,0 +1,18 @@
+{
+  "id": "c_accented_text",
+  "category": "primitive-text",
+  "description": "Portuguese accented text at 30px bold, 20px regular, 16px italic",
+  "width": 384,
+  "height": 240,
+  "print_direction": "top",
+  "pixel_values": [
+    0,
+    255
+  ],
+  "black_pixels": 5689,
+  "total_pixels": 92160,
+  "png_file": "c_accented_text.png",
+  "png_sha256": "bd953e1af0f8f6bbcc49aacff1b4e12b743b9545130e6b0a80e791b9db4f3101",
+  "raw_bitmap_sha256": "f33ba1072adea0ee2b7ef0765fd9c5fbda74ceb8f693c3a6aaca713655a53be0",
+  "input_canvas_json": "inputs/c_accented_text.json"
+}

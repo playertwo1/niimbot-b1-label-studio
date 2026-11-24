@@ -1,0 +1,22 @@
+{
+  "id": "d_html_synth_image_overflow",
+  "category": "html-mode",
+  "description": "Synthetic HTML: embedded PNG image, border, overflow hidden clipping, CSS rotation badge",
+  "width": 384,
+  "height": 240,
+  "print_direction": "top",
+  "pixel_values": [
+    0,
+    255
+  ],
+  "black_pixels": 7929,
+  "total_pixels": 92160,
+  "png_file": "d_html_synth_image_overflow.png",
+  "png_sha256": "d34957ae65b276aae17d71744d9d7110477abc509b9bd210c27c4826b4e3093e",
+  "raw_bitmap_sha256": "82f7a818d327034492c3228b12fe86869e54647d965e3db076f30deaa7a53258",
+  "input_html_file": "inputs/d_html_synth_image_overflow.html",
+  "variables": {
+    "label": "CAIXA #14",
+    "notes": "Cabos HDMI & Adaptadores"
+  }
+}

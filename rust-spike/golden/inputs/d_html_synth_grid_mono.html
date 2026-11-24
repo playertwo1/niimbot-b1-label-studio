@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    width: 400px;
+    height: 240px;
+    background: #fff;
+    font-family: Arial, sans-serif;
+    padding: 12px;
+    overflow: hidden;
+  }
+  .grid {
+    width: 100%;
+    height: 100%;
+    border: 2px solid #000;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: auto 1fr auto;
+  }
+  .cell-full {
+    grid-column: 1 / 3;
+    background: #000;
+    color: #fff;
+    padding: 8px 10px;
+    font-family: monospace;
+    font-size: 24px;
+    font-weight: bold;
+    text-align: center;
+  }
+  .cell-mid {
+    grid-column: 1 / 3;
+    padding: 12px;
+    border-bottom: 2px solid #000;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+  }
+  .model { font-size: 20px; font-weight: bold; color: #000; }
+  .dept { font-size: 14px; color: #333; }
+  .cell-bl {
+    padding: 8px 10px;
+    border-right: 2px solid #000;
+    font-size: 13px;
+    font-weight: bold;
+    color: #000;
+  }
+  .cell-br {
+    padding: 8px 10px;
+    font-family: monospace;
+    font-size: 13px;
+    text-align: right;
+    color: #000;
+  }
+</style>
+</head>
+<body>
+  <div class="grid">
+    <div class="cell-full">PAT-0402</div>
+    <div class="cell-mid">
+      <div class="model">Switch 24P PoE</div>
+      <div class="dept">Sala Servidores</div>
+    </div>
+    <div class="cell-bl">TI · INFRA</div>
+    <div class="cell-br">24/11/2026</div>
+  </div>
+</body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "name": "niimbot-r1-oracle-gen",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "generate": "node generate-golden.mjs"
+  },
+  "dependencies": {
+    "esbuild": "^0.24.0",
+    "html2canvas": "^1.4.1",
+    "jsbarcode": "^3.12.3",
+    "konva": "^9.3.22",
+    "playwright-core": "^1.49.0",
+    "qrcode": "^1.5.4",
+    "typescript": "^5.6.0"
+  }
+}

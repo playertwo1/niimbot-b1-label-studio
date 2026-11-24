@@ -1,0 +1,19 @@
+{
+  "id": "b_starter_price",
+  "category": "canvas-starter",
+  "description": "Preço com Código (Comércio): Etiqueta comercial de gôndola com nome do produto, código e preço em destaque.",
+  "width": 384,
+  "height": 240,
+  "print_direction": "top",
+  "pixel_values": [
+    0,
+    255
+  ],
+  "black_pixels": 8983,
+  "total_pixels": 92160,
+  "png_file": "b_starter_price.png",
+  "png_sha256": "b34951bb15155434148130595f31284d9e6bc6643bf15062d0d62402be46fced",
+  "raw_bitmap_sha256": "26a59b9c0fe5c883a6a3a0229c7b7c3ce76c1092f0da579dd269b4326766387f",
+  "starter_id": "starter-price",
+  "input_canvas_json": "inputs/b_starter_price.json"
+}

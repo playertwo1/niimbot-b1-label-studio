@@ -1,0 +1,19 @@
+{
+  "id": "b_starter_vintage_ticket",
+  "category": "canvas-starter",
+  "description": "Cupom / Ticket Retrô (Comércio): Layout retrô inspirado em bilhete com serrilhado, selo de desconto e mensagem de agradecimento.",
+  "width": 384,
+  "height": 240,
+  "print_direction": "top",
+  "pixel_values": [
+    0,
+    255
+  ],
+  "black_pixels": 15003,
+  "total_pixels": 92160,
+  "png_file": "b_starter_vintage_ticket.png",
+  "png_sha256": "0f74c214daafe5453d43879b4a12115202a20abcfa1546d999c404e99cd93787",
+  "raw_bitmap_sha256": "a6fc92bd6bc11671ac758c316726714e51dc6ca8d37c387ef93461e0d777c3ed",
+  "starter_id": "starter-vintage-ticket",
+  "input_canvas_json": "inputs/b_starter_vintage_ticket.json"
+}

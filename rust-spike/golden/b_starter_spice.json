@@ -1,0 +1,19 @@
+{
+  "id": "b_starter_spice",
+  "category": "canvas-starter",
+  "description": "Tempero & Especiarias (Cozinha): Rótulo estético para frascos de especiarias com moldura dupla e gramatura.",
+  "width": 384,
+  "height": 240,
+  "print_direction": "top",
+  "pixel_values": [
+    0,
+    255
+  ],
+  "black_pixels": 11401,
+  "total_pixels": 92160,
+  "png_file": "b_starter_spice.png",
+  "png_sha256": "1be4edaf6882caaf6b7c94408be3e23068ec07278ffb1bb751de2e8039f5d474",
+  "raw_bitmap_sha256": "570f3e1a5d129320a14d6ae62e2d53cfe4ef41a13b92eb19002d66bb4772b27f",
+  "starter_id": "starter-spice",
+  "input_canvas_json": "inputs/b_starter_spice.json"
+}

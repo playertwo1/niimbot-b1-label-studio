@@ -1,0 +1,23 @@
+{
+  "id": "d_html_synth_webfont",
+  "category": "html-mode",
+  "description": "Synthetic HTML: local @font-face web font, bold/italic, right alignment, borders",
+  "width": 384,
+  "height": 240,
+  "print_direction": "top",
+  "pixel_values": [
+    0,
+    255
+  ],
+  "black_pixels": 4690,
+  "total_pixels": 92160,
+  "png_file": "d_html_synth_webfont.png",
+  "png_sha256": "de1e3d201824de5745e2ddfdc737493dabf267ad6a9fd68628f53fe6cb54cd7c",
+  "raw_bitmap_sha256": "1efa829812b15d799155211665d0ec64903853172a74980e826cf752f202759b",
+  "input_html_file": "inputs/d_html_synth_webfont.html",
+  "variables": {
+    "heading": "Edição Especial",
+    "detail": "Atenção: Frágil & Perecível",
+    "code": "REF-09/2026"
+  }
+}
