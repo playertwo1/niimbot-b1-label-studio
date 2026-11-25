@@ -143,15 +143,15 @@ async fn status_sequence_matches_oracle_with_fragmented_input() {
     bundle.extend(&fake.replies[9]);
     fake.replies[9] = bundle;
     let job = job();
+    let mut expected: Vec<_> = job.packets().map(hex::encode).collect();
     let session = Session::new(fake)
-        .send(&job, Some(job.confirm()), || false)
+        .send(job.confirm(), || false)
         .await
         .unwrap();
     session.close().await.unwrap();
 
     let oracle: serde_json::Value = serde_json::from_str(include_str!("b1-extra.json")).unwrap();
     let requests = oracle["extra_requests"].as_array().unwrap();
-    let mut expected: Vec<_> = job.packets().map(hex::encode).collect();
     expected.splice(
         1..1,
         requests[..2]
@@ -172,21 +172,9 @@ async fn status_sequence_matches_oracle_with_fragmented_input() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn absent_or_wrong_confirmation_never_writes() {
-    let first = job();
-    let second = job();
-    for token in [None, Some(second.confirm())] {
-        let (log, fake) = fixture();
-        let error = Session::new(fake).send(&first, token, || false).await;
-        assert!(matches!(error, Err(Error::ConfirmationRequired)));
-        assert!(log.lock().unwrap().writes.is_empty());
-    }
-}
-
-#[tokio::test(start_paused = true)]
 async fn timeout_and_corrupted_or_unexpected_reply_stop_at_handshake() {
-    let job = job();
     for case in ["timeout", "checksum", "unexpected", "tail"] {
+        let job = job();
         let (log, mut fake) = fixture();
         match case {
             "timeout" => fake.replies.clear(),
@@ -195,9 +183,7 @@ async fn timeout_and_corrupted_or_unexpected_reply_stop_at_handshake() {
             "tail" => fake.replies[0][7] = 0,
             _ => unreachable!(),
         }
-        let result = Session::new(fake)
-            .send(&job, Some(job.confirm()), || false)
-            .await;
+        let result = Session::new(fake).send(job.confirm(), || false).await;
         match case {
             "timeout" => assert!(matches!(result, Err(Error::Timeout))),
             "unexpected" => assert!(matches!(result, Err(Error::UnexpectedResponse { .. }))),
@@ -215,9 +201,7 @@ async fn refuses_model_and_printer_failure_before_sending_image() {
         let (log, mut fake) = fixture();
         fake.replies[index] = hex::decode(response).unwrap();
         let job = job();
-        let result = Session::new(fake)
-            .send(&job, Some(job.confirm()), || false)
-            .await;
+        let result = Session::new(fake).send(job.confirm(), || false).await;
         if index == 2 {
             assert!(matches!(result, Err(Error::UnsupportedModel(0x1001))));
         } else {
@@ -232,9 +216,7 @@ async fn disconnect_during_image_does_not_resume_or_retry() {
     let (log, mut fake) = fixture();
     fake.fail_write = Some(9);
     let job = job();
-    let result = Session::new(fake)
-        .send(&job, Some(job.confirm()), || false)
-        .await;
+    let result = Session::new(fake).send(job.confirm(), || false).await;
     assert!(
         matches!(result, Err(Error::Uncertain(error)) if matches!(*error, Error::Disconnected))
     );
@@ -245,16 +227,14 @@ async fn disconnect_during_image_does_not_resume_or_retry() {
 
 #[tokio::test(start_paused = true)]
 async fn status_timeout_or_printer_error_leaves_outcome_uncertain() {
-    let job = job();
     for reply in [None, Some("5555db0102d8aaaa"), Some("5555b30100b2aaaa")] {
+        let job = job();
         let (log, mut fake) = fixture();
         fake.replies.truncate(9);
         if let Some(bytes) = reply {
             fake.replies.push_back(hex::decode(bytes).unwrap());
         }
-        let result = Session::new(fake)
-            .send(&job, Some(job.confirm()), || false)
-            .await;
+        let result = Session::new(fake).send(job.confirm(), || false).await;
         let Err(Error::Uncertain(error)) = result else {
             panic!("a failure during status polling must be uncertain");
         };
@@ -274,13 +254,11 @@ async fn status_timeout_or_printer_error_leaves_outcome_uncertain() {
 
 #[tokio::test(start_paused = true)]
 async fn cancel_before_first_write_and_during_page() {
-    let job = job();
     for limit in [0, 9] {
+        let job = job();
         let (log, fake) = fixture();
         let result = Session::new(fake)
-            .send(&job, Some(job.confirm()), || {
-                log.lock().unwrap().writes.len() >= limit
-            })
+            .send(job.confirm(), || log.lock().unwrap().writes.len() >= limit)
             .await;
         if limit == 0 {
             assert!(matches!(result, Err(Error::Cancelled)));

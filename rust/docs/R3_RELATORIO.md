@@ -6,7 +6,7 @@ Base conferida antes da edição: `db294f1fd5feb0acdc92a553899df7d46a3ea335`, br
 
 Crate `rust/crates/label-printer`, único membro novo em `rust/Cargo.toml`, com `Cargo.lock` atualizado. `frontend/`, `backend/`, `launcher/`, `CLAUDE.md` e `rust/crates/label-core` não mudam.
 
-`PrintJob::prepare` só valida e gera pacotes. `Session::send` só escreve se receber `PrintJob::confirm()` do mesmo job; o token é movido no envio. Sem confirmação, o transporte de teste registra zero writes. Falha ou drop encerra a sessão. Não há retry de job nem impressão ao reconectar: a reconexão é um `connect`/`open` novo e outra confirmação.
+`PrintJob::prepare` só valida e gera pacotes. `PrintJob::confirm(self)` consome o job e devolve o `Confirmation` que o possui; `Session::send(self, Confirmation, ..)` consome o token. Reimprimir exige `PrintJob::prepare` novo: confirmar ou enviar o mesmo job duas vezes não compila (doc-test `compile_fail,E0382`). Não existe mais envio sem confirmação nem com confirmação de outro job (`Error::ConfirmationRequired` foi removido). Falha ou drop encerra a sessão. Não há retry de job nem impressão ao reconectar: a reconexão é um `connect`/`open` novo e outra confirmação.
 
 Bitmap de revisão: row-major, um byte por pixel, `0` preto e `255` branco (o mesmo 1 bit do oráculo e do R0, não empacotado). Largura de cabeça após a direção no máximo 384 e múltipla de 8. Densidade 1–5. Quantidade 1..=32767. Altura e largura lógicas não nulas.
 
@@ -16,7 +16,7 @@ Protocolo B1 no fluxo do `B1PrintTask`: connect, status se o connect devolve 3, 
 
 Oráculo `@mmote/niimbluelib@0.0.1-alpha.39` (MIT, MultiMote, https://github.com/MultiMote/niimbluelib). Seis goldens de `rust-spike/golden/b1_packets_golden.json` e seis novos em `tests/b1-extra.json` (8×1 branco, 384×601 preto, 257×128 left esparso quantidade 7, 136×17 densidade 4 quantidade 256, 384×8 left branco densidade 5, 1×384 left). Os PNGs dos seis originais continuam em `rust-spike/golden/`; o JSON não tem caminho de máquina.
 
-`tests/session.rs`: sequência com leitura fragmentada, confirmação ausente ou de outro job, timeout, quadro inválido, resposta inesperada, modelo recusado, erro da impressora antes da imagem, desconexão no meio da página sem reenvio, timeout/erro/recusa no poll com resultado incerto, cancelamento antes do primeiro write e no meio da página.
+`tests/session.rs`: sequência com leitura fragmentada, timeout, quadro inválido, resposta inesperada, modelo recusado, erro da impressora antes da imagem, desconexão no meio da página sem reenvio, timeout/erro/recusa no poll com resultado incerto, cancelamento antes do primeiro write e no meio da página.
 
 Comandos, nesta worktree, com `--offline` e `--manifest-path rust/Cargo.toml`:
 
@@ -30,6 +30,8 @@ Comandos, nesta worktree, com `--offline` e `--manifest-path rust/Cargo.toml`:
 `cargo fmt --all` também reformataria `label-core`, que esta fase não pode alterar. Essa formatação foi revertida antes do commit.
 
 ## Licenças diretas
+
+Avisos e textos MIT de `niimbluelib` e do app de Albin Winkelmann: `crates/label-printer/NOTICES.md` e `licenses/`. `serialport` é MPL-2.0, sem modificação; o NOTICES indica onde está o código-fonte.
 
 | Crate | Versão | Licença |
 |---|---|---|

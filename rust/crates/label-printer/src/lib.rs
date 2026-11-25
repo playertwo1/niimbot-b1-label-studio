@@ -58,7 +58,9 @@ pub struct Settings {
     pub copies: u16,
 }
 
-/// Immutable review snapshot. Pixel order is row-major, one byte per pixel,
+/// Immutable review snapshot. It is consumed by [PrintJob::confirm] and
+/// [Session::send], so each approved review prints once; reprinting needs a new
+/// [PrintJob::prepare]. Pixel order is row-major, one byte per pixel,
 /// with 0 black and 255 white. Wire rows are packed MSB-first.
 pub struct PrintJob {
     bitmap: Vec<u8>,
@@ -91,23 +93,32 @@ impl PrintJob {
         self.packets.iter().map(WireFrame::as_bytes)
     }
 
-    /// Call only upon the operator's explicit approval of this snapshot.
+    /// Call only upon the operator's explicit approval of this snapshot. Moves
+    /// the job: a second confirmation of the same job does not compile.
+    ///
+    /// ```compile_fail,E0382
+    /// # use label_printer::*;
+    /// let job = PrintJob::prepare(vec![255; 8], Settings {
+    ///     width: 8, height: 1, direction: Direction::Top, density: 3,
+    ///     paper: Paper::WithGaps, copies: 1,
+    /// }).unwrap();
+    /// let _first = job.confirm();
+    /// let _again = job.confirm();
+    /// ```
     #[must_use = "pass this token to Session::send"]
-    pub fn confirm(&self) -> Confirmation<'_> {
+    pub fn confirm(self) -> Confirmation {
         Confirmation(self)
     }
 }
 
-/// Single-use permission tied to the exact immutable job instance.
+/// Single-use permission that owns the confirmed job; `send` consumes it.
 #[must_use]
-pub struct Confirmation<'job>(&'job PrintJob);
+pub struct Confirmation(PrintJob);
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("invalid print job: {0}")]
     InvalidJob(&'static str),
-    #[error("print confirmation is missing or belongs to a different job")]
-    ConfirmationRequired,
     #[error("operation cancelled")]
     Cancelled,
     #[error("timed out")]
@@ -146,20 +157,17 @@ impl<T: Transport> Session<T> {
         }
     }
 
-    /// Send exactly the confirmed snapshot. Cancellation is checked between
+    /// Send exactly the confirmed snapshot, once. Cancellation is checked between
     /// operations, each with a bounded timeout. Closing the connection cannot
     /// undo pages the device has already accepted.
     pub async fn send(
         mut self,
-        job: &PrintJob,
-        confirmation: Option<Confirmation<'_>>,
+        confirmation: Confirmation,
         cancelled: impl Fn() -> bool,
     ) -> Result<Self, Error> {
-        if !confirmation.is_some_and(|token| std::ptr::eq(token.0, job)) {
-            return Err(Error::ConfirmationRequired);
-        }
+        let job = confirmation.0;
         let mut started = false;
-        let result = self.execute(job, &cancelled, &mut started).await;
+        let result = self.execute(&job, &cancelled, &mut started).await;
         match result {
             Ok(()) => Ok(self),
             Err(error) => {
