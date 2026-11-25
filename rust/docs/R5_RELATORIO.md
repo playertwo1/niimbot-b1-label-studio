@@ -54,11 +54,18 @@ Sem rede em runtime e testes: a crate só depende de `label-core`, `resvg`, `ser
 ### Ícones curados (307)
 | Conjunto | Qtd | Licença | Texto |
 | --- | --- | --- | --- |
-| Lucide (traços, `svg(...)` em `curated-icons.ts`) | 93 | ISC (partes MIT do Feather) | `licenses/lucide-LICENSE.txt` |
-| “Material” (`mdiSvg(...)`, caminhos `M…` 24×24) | 214 | Apache-2.0 / Pictogrammers Free License (Material Design Icons, `@mdi/js` 7.4.47) | `licenses/mdi-LICENSE.txt` (cópia do pacote); Apache-2.0 integral em `label-core/assets/fonts/licenses/APACHE-2.0.txt` |
+| Lucide (traços, `svg(...)` em `curated-icons.ts`) | 93 | ISC; ícones derivados do Feather: MIT (© 2013-present Cole Bemis) | `licenses/lucide-LICENSE.txt` = `LICENSE` upstream (`lucide-icons/lucide`, blob `718bb3f`), baixado com `gh api` (leitura), sem edição |
+| Material Design Icons, Pictogrammers (`mdiSvg(...)`) | 214 | Pictogrammers Free License: ícones Apache-2.0 | `licenses/mdi-LICENSE.txt` (idêntico ao `LICENSE` do `@mdi/js` 7.4.47 e do repositório `Templarian/MaterialDesign`, blob `382f8a1`; só difere em fim de linha) + `licenses/APACHE-2.0.txt` (texto integral, Apache-2.0 §4a) |
 
-Ressalvas: (a) o texto da Lucide foi reproduzido **de memória** (sem rede) e marcado no próprio arquivo; conferir com o upstream antes de qualquer release. (b) O cabeçalho de `curated-icons.ts` cita também Tabler (MIT) e Material Symbols (Apache-2.0), mas nenhum ícone usa `source: "Tabler"`; a origem exata dos caminhos “Material” (MDI vs. Material Symbols do Google) não é verificável offline, e ambas são Apache-2.0. Aviso de copyright e atribuição ainda precisam entrar no “Sobre” do app (R6+).
-**PNGs de `public/icons` (1483):** nenhum arquivo de licença no repositório e origem desconhecida; **não embutidos**, só o índice de nomes. Pendência do dono antes de qualquer redistribuição.
+Aviso consolidado: `rust/THIRD_PARTY_NOTICES.md` (Lucide, Feather, MDI, 25 famílias de fonte com copyright, 110 crates com licença).
+
+**Origem dos 214 caminhos MDI (provada):** cada `<path d>` dos 214 ícones `Material` foi comparado com os 7447 `export var mdi… = "…"` de `@mdi/js` 7.4.47 (`package-lock.json` do frontend): **214/214 idênticos** (ignorando espaços). Não são Material Symbols do Google; a dúvida anterior foi removida. **NOTICE:** não existe arquivo NOTICE no pacote nem na raiz do repositório upstream; nada a incluir (Apache-2.0 §4d só vale se houver).
+
+**Origem dos 93 caminhos “Lucide” (provada só em parte):** não há registro de versão no repo; comparei os elementos SVG (tag + atributos, normalizados) de cada ícone com `icons/*.svg` do upstream nas tags `1.79.0` (`c26ce55`, atual) e `0.468.0` (`f12b0de`). Resultado:
+- **46/93 idênticos** a um ícone Lucide (ex.: `food-utensils`=`utensils`, `org-box`=`box`, `net-wifi`=`wifi`, `comm-cart`=`shopping-cart`, `tool-gear`=`settings`, `off-clipboard`=`clipboard-check`; lista completa no commit message).
+- **36/93 parciais:** compartilham ao menos um elemento com ícones Lucide (vários têm o mesmo nome no upstream: `fish`, `key`, `plug`, `mouse`, `flashlight`, `construction`, `shield-check`, `cable`, `recycle`, `stethoscope`, `printer`, `umbrella`), mas a forma difere das duas versões testadas: versão antiga, ajuste manual ou outra origem. **Não consigo provar** que são Lucide.
+- **11/93 sem correspondência:** `food-carrot`, `org-layers`, `org-pin`, `elec-zap`, `comm-star`, `comm-sparkles`, `tool-hammer`, `warn-shield`, `health-heartbeat`, `off-calendar`, `off-paperclip`. Origem desconhecida (podem ser desenho próprio, de IA ou de outra biblioteca de licença permissiva); **não provável como Lucide**.
+- Ação recomendada ao dono: manter a atribuição Lucide (ISC exige só o aviso), mas, para os 47 não provados, trocar por ícone comprovado ou confirmar a origem antes de release.
 
 ### Fontes
 As 25 famílias (OFL-1.1; Special Elite Apache-2.0) e seus textos já estão no R2 (`label-core/assets/fonts/licenses`); `label-assets` não copia nada.
@@ -83,3 +90,5 @@ MIT/Apache-2.0 e combinações (~95), BSD-2/3 (5), Zlib (8 com combinações), U
 - Inserir geração de id único (`frame_nodes_with_suffix`) quando o editor (R6) usar molduras.
 - Usar `import_svg_icon` também na importação de ícones pessoais (R7/R4) e mostrar `warnings` na UI.
 - Pedir ao `label-core` re-exportar `BACKUP_APP_ID` na raiz (hoje só em `label_core::model`).
+
+> Exceção de rede (autorizada pelo dono, somente leitura): `gh api` para o `LICENSE` do Lucide, do MDI e os tarballs das tags Lucide usados na comparação. Nenhum código ou teste usa rede.
