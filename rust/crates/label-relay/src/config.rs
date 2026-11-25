@@ -20,6 +20,9 @@ pub const DEFAULT_MAX_QUEUE: usize = 64;
 /// Default HTTP requests accepted per client IP per window.
 pub const DEFAULT_RATE_LIMIT: u32 = 60;
 
+/// Default number of image decodes allowed in flight (memory cap under load).
+pub const DEFAULT_DECODE_IN_FLIGHT: usize = 2;
+
 /// Configuration for the embedded relay.
 ///
 /// The relay is **off** until [`RelayConfig::enabled`] is set. Binding a
@@ -33,9 +36,14 @@ pub struct RelayConfig {
     pub bind: SocketAddr,
     /// Explicit opt-in to a non-loopback bind. Token becomes mandatory.
     pub allow_lan: bool,
-    /// Shared secret. Required for LAN. Checked on `X-Relay-Token`,
-    /// `Authorization: Bearer`, or `?token=`.
+    /// Shared secret. Required for LAN. Checked on `X-Relay-Token` and
+    /// `Authorization: Bearer`. Query `?token=` is off unless
+    /// [`Self::allow_token_query`] is set (leaks into history and proxy logs).
     pub token: Option<String>,
+    /// Accept `?token=` on HTTP/WS. Default `false`.
+    pub allow_token_query: bool,
+    /// Max concurrent `/api/print/image` decodes (semaphore).
+    pub max_decode_in_flight: usize,
     /// Reject HTTP bodies larger than this.
     pub max_body_bytes: usize,
     /// Reject bitmaps wider than this (B1 head is 384 dots).
@@ -57,6 +65,8 @@ impl Default for RelayConfig {
             bind: DEFAULT_BIND,
             allow_lan: false,
             token: None,
+            allow_token_query: false,
+            max_decode_in_flight: DEFAULT_DECODE_IN_FLIGHT,
             max_body_bytes: DEFAULT_MAX_BODY_BYTES,
             max_width: MAX_PRINT_WIDTH,
             max_height: DEFAULT_MAX_HEIGHT,

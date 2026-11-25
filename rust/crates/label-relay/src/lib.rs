@@ -9,7 +9,10 @@
 //! - Off until [`RelayConfig::enabled`] is `true`.
 //! - Listens on loopback (`127.0.0.1`) unless [`RelayConfig::allow_lan`] is
 //!   set **and** a token is configured.
-//! - Body size, B1 width (`≤ 384`), queue length and a per-IP rate limit.
+//! - Body size, B1 width (`≤ 384`), source raster cap (header, `4096×4096`),
+//!   decode semaphore, queue length and a per-IP rate limit.
+//! - Token via `X-Relay-Token` / `Authorization: Bearer`. `?token=` only when
+//!   [`RelayConfig::allow_token_query`] is set.
 //! - CORS is an explicit localhost allow-list, never `*`.
 //!
 //! # Routes (same as FastAPI)
@@ -36,10 +39,11 @@ mod security;
 mod server;
 
 pub use config::{
-    RelayConfig, DEFAULT_BIND, DEFAULT_MAX_BODY_BYTES, DEFAULT_MAX_HEIGHT, DEFAULT_MAX_QUEUE,
-    DEFAULT_RATE_LIMIT, MAX_PRINT_WIDTH,
+    RelayConfig, DEFAULT_BIND, DEFAULT_DECODE_IN_FLIGHT, DEFAULT_MAX_BODY_BYTES,
+    DEFAULT_MAX_HEIGHT, DEFAULT_MAX_QUEUE, DEFAULT_RATE_LIMIT, MAX_PRINT_WIDTH,
 };
 pub use error::{RelayError, Result};
+pub use image_job::MAX_SOURCE_DIM;
 pub use messages::{
     BitmapJob, BitmapPrintRequest, QueuedResponse, ReviewJob, StatusResponse, VariablesJob,
 };

@@ -45,12 +45,11 @@ impl RateLimiter {
     }
 }
 
-pub fn extract_token(headers: &HeaderMap, query: &HashMap<String, String>) -> Option<String> {
-    if let Some(q) = query.get("token") {
-        if !q.is_empty() {
-            return Some(q.clone());
-        }
-    }
+pub fn extract_token(
+    headers: &HeaderMap,
+    query: &HashMap<String, String>,
+    allow_query: bool,
+) -> Option<String> {
     if let Some(v) = headers.get(TOKEN_HEADER).and_then(|v| v.to_str().ok()) {
         if !v.is_empty() {
             return Some(v.to_owned());
@@ -69,6 +68,13 @@ pub fn extract_token(headers: &HeaderMap, query: &HashMap<String, String>) -> Op
             }
         }
     }
+    if allow_query {
+        if let Some(q) = query.get("token") {
+            if !q.is_empty() {
+                return Some(q.clone());
+            }
+        }
+    }
     None
 }
 
@@ -77,6 +83,7 @@ pub fn check_token(
     expected: Option<&str>,
     headers: &HeaderMap,
     query: &HashMap<String, String>,
+    allow_query: bool,
 ) -> Result<()> {
     let Some(expected) = expected.filter(|t| !t.is_empty()) else {
         if required {
@@ -88,7 +95,7 @@ pub fn check_token(
         return Ok(());
     }
     // When a token is configured, every request must present it — including loopback.
-    let presented = extract_token(headers, query).ok_or(RelayError::Unauthorized)?;
+    let presented = extract_token(headers, query, allow_query).ok_or(RelayError::Unauthorized)?;
     if tokens_eq(&presented, expected) {
         Ok(())
     } else {
@@ -126,11 +133,12 @@ mod tests {
         let mut headers = HeaderMap::new();
         headers.insert(TOKEN_HEADER, "abc".parse().expect("header"));
         let q = HashMap::new();
-        assert_eq!(extract_token(&headers, &q).as_deref(), Some("abc"));
+        assert_eq!(extract_token(&headers, &q, false).as_deref(), Some("abc"));
         let mut q = HashMap::new();
         q.insert("token".into(), "from-query".into());
+        assert!(extract_token(&HeaderMap::new(), &q, false).is_none());
         assert_eq!(
-            extract_token(&HeaderMap::new(), &q).as_deref(),
+            extract_token(&HeaderMap::new(), &q, true).as_deref(),
             Some("from-query")
         );
     }

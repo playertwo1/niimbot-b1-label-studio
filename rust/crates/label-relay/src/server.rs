@@ -17,7 +17,7 @@ use axum::{Json, Router};
 use futures_util::{SinkExt, StreamExt};
 use serde::de::DeserializeOwned;
 use tokio::net::TcpListener;
-use tokio::sync::{broadcast, oneshot};
+use tokio::sync::{broadcast, oneshot, Semaphore};
 use tower_http::cors::{AllowOrigin, CorsLayer};
 use tower_http::limit::RequestBodyLimitLayer;
 
@@ -88,6 +88,7 @@ pub(crate) struct AppState {
     pub config: Arc<RelayConfig>,
     pub queue: Arc<ReviewQueue>,
     pub limiter: Arc<RateLimiter>,
+    pub decode_sem: Arc<Semaphore>,
 }
 
 /// Build the axum router (same paths as `backend/app/main.py`).
@@ -136,9 +137,11 @@ pub async fn start(config: RelayConfig) -> Result<RelayHandle> {
     let addr = listener.local_addr()?;
     tracing::info!(%addr, "label-relay escutando (só revisão, nunca imprime)");
     let queue = Arc::new(ReviewQueue::new(config.max_queue));
+    let decode_permits = config.max_decode_in_flight.max(1);
     let state = AppState {
         limiter: Arc::new(RateLimiter::new(config.rate_limit_per_minute)),
         queue: Arc::clone(&queue),
+        decode_sem: Arc::new(Semaphore::new(decode_permits)),
         config: Arc::new(config),
     };
     let app = router(state).into_make_service_with_connect_info::<SocketAddr>();
@@ -166,7 +169,13 @@ fn gate(
 ) -> Result<()> {
     state.limiter.check(addr.ip())?;
     let required = state.config.token_required() || state.config.token.is_some();
-    check_token(required, state.config.token.as_deref(), headers, query)
+    check_token(
+        required,
+        state.config.token.as_deref(),
+        headers,
+        query,
+        state.config.allow_token_query,
+    )
 }
 
 async fn status(
@@ -302,14 +311,27 @@ async fn queue_print_image(
     }
     let data = file_bytes.ok_or(RelayError::BadRequest("campo file ausente"))?;
     let density = form_density.unwrap_or(3);
-    let bitmap = image_bytes_to_bitmap(
-        &data,
-        form_width,
-        form_height,
-        density,
-        state.config.max_width,
-        state.config.max_height,
-    )?;
+    let max_width = state.config.max_width;
+    let max_height = state.config.max_height;
+    let permit = state
+        .decode_sem
+        .clone()
+        .acquire_owned()
+        .await
+        .map_err(|_| RelayError::BadRequest("decode indisponível"))?;
+    let bitmap = tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        image_bytes_to_bitmap(
+            &data,
+            form_width,
+            form_height,
+            density,
+            max_width,
+            max_height,
+        )
+    })
+    .await
+    .map_err(|_| RelayError::BadRequest("falha ao decodificar imagem"))??;
     let job = ReviewJob::Bitmap(bitmap);
     let queued = state.queue.enqueue(job).await?;
     Ok((StatusCode::ACCEPTED, Json(QueuedResponse { queued })))

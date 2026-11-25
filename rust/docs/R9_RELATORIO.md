@@ -28,7 +28,7 @@ Não depende de `label-core` (o bitmap do relay é o contrato FastAPI: 1 byte/pi
 
 503 `{"detail":"No terminal connected"}` se não há consumidor (WS ou `RelayHandle::subscribe`).
 
-`/api/print/image`: grayscale → LANCZOS se `width`/`height` → dither Floyd–Steinberg (nível, como PIL `convert("1")`).
+`/api/print/image`: cabeçalho (dimensões) → teto 4096×4096 + `image::Limits` → grayscale → LANCZOS se `width`/`height` → dither Floyd–Steinberg **idêntico** ao Pillow `Convert.c` `tobilevel` (`convert("1")`).
 
 ---
 
@@ -39,13 +39,36 @@ Não depende de `label-core` (o bitmap do relay é o contrato FastAPI: 1 byte/pi
 | Desligado por padrão | `RelayConfig.enabled = false`; `start()` → `RelayError::Disabled` |
 | Loopback | bind padrão `127.0.0.1:8000` |
 | LAN | `allow_lan` + token obrigatórios; bind não-loopback sem isso recusa **antes** de escutar |
-| Token | `X-Relay-Token`, `Authorization: Bearer`, ou `?token=` |
+| Token | Só `X-Relay-Token` e `Authorization: Bearer`. `?token=` **desligado** (`allow_token_query = false`): vaza no histórico do navegador e em logs de proxy. Ligar só com opção explícita. |
 | Corpo | `max_body_bytes` (2 MiB); 413 |
-| Largura | `≤ 384`; 400 |
+| Origem raster | IHDR/`into_dimensions` **antes** do decode; teto 4096×4096; `Limits { max_image_width/height, max_alloc }`; 400 |
+| Decode paralelo | semáforo `max_decode_in_flight` (2); `spawn_blocking` |
+| Largura saída | `≤ 384`; 400 |
 | Fila | `max_queue` (64); 429 se cheia; descarte oldest-first no `shutdown` |
 | Rate limit | N pedidos/IP/minuto; 429 |
 | CORS | allow-list localhost (5173/4173/8000), nunca `*` |
 | Execução | sem eval, sem shell, sem impressora |
+
+### Códigos HTTP deliberadamente diferentes do FastAPI (D4)
+
+O FastAPI de `backend/app/main.py` só trata 202/503 e, em JSON inválido, o 422 padrão do Pydantic (`detail` como **lista** de objetos). O relay acrescenta limites e uniformiza o corpo de erro como `{"detail": "<texto>"}`.
+
+| Situação | Relay | FastAPI | Por quê |
+| --- | --- | --- | --- |
+| Largura de saída > 384 | **400** `detail` texto (`width N excede o máximo 384…`) | sem teto (aceita) | cabeça B1; recusa cedo |
+| Fila de revisão cheia | **429** `detail`: `Fila de revisão cheia` | sem fila | o relay guarda jobs; FastAPI só encaminha WS |
+| Rate limit / IP | **429** `detail`: `Rate limit` | inexistente | proteção LAN |
+| JSON inválido / schema | **422** `{"detail":"JSON inválido"}` (string) | 422 `detail` **array** Pydantic | mesmo código, corpo mais simples para o app nativo |
+| Multipart / imagem inválida / bomba / teto de origem | **400** `detail` texto | Pillow pode estourar memória | D1 |
+| Corpo > `max_body_bytes` | **413** | sem limite de corpo no oráculo | DefaultBodyLimit |
+| Sem consumidor | **503** `No terminal connected` | 503 igual | contrato |
+| Token ausente/errado | **401** `Token obrigatório` | sem token | LAN |
+
+Quem consome a API deve tratar 400/413/422/429/503 com `detail` string, não o array do FastAPI.
+
+### Dither (D2)
+
+Implementado o scan `tobilevel` do Pillow 13 (`Convert.c`: CLIP8, `l > 128`, taps 7/3/5/1 via `l`/`l0`/`l1`/`d2`). Fixture 16×16 L-ramp gerada pelo Pillow real: byte a byte igual. P&B puro (3×2) já batia; cinza contínuo agora também.
 
 `#![forbid(unsafe_code)]` + `clippy::unwrap_used` / `expect_used` / `panic` em `src/`.
 
@@ -64,13 +87,13 @@ cargo fmt -p label-relay
 
 | Suíte | Resultado |
 | --- | --- |
-| unitários (`src/`) | 8 passed |
+| unitários (`src/`) | 10 passed (incl. Pillow 16×16 e bomba 20000×20000) |
 | `tests/print_image.rs` (casos do Python) | 2 passed |
 | `tests/routes.rs` | 6 passed |
-| `tests/security.rs` | 7 passed |
+| `tests/security.rs` | 10 passed (incl. bomba HTTP, 10 paralelos, `?token=` off) |
 | `tests/contract.rs` (FastAPI real em `127.0.0.1` + fixture) | 2 passed |
 | doc-tests | 0 (crate documentada, `cargo doc` gerou `target/doc/label_relay/`) |
-| **Total** | **25 passed**, 0 failed |
+| **Total** | **30 passed**, 0 failed |
 | clippy `-D warnings` | ok |
 | `cargo doc --no-deps` | ok |
 
@@ -82,7 +105,7 @@ Contrato FastAPI: `python -m uvicorn app.main:app --host 127.0.0.1` temporário;
 
 - Impressão no papel B1 (o crate não imprime).
 - Bind em rede local (`0.0.0.0`) — recusado nos testes de propósito.
-- Paridade de dither em imagens cinza contínuo vs Pillow (o golden 3×2 0/255 e o contrato FastAPI passam; foto contínua não foi corpus).
+- Foto contínua além da ramp 16×16 vs Pillow (o scan é o mesmo `tobilevel`; corpus fotográfico não foi gerado).
 
 ---
 
