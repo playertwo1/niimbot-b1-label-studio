@@ -1,0 +1,204 @@
+{
+  "format": "niimbot-b1-backup",
+  "version": 1,
+  "exportedAt": "2026-11-21T12:00:00.000Z",
+  "app": "niimbot-b1-label-studio",
+  "templates": [
+    {
+      "id": "syn-tpl-html-01",
+      "name": "Tabela Lote HTML",
+      "mode": "html",
+      "canvas_json": null,
+      "html": "<div style=\"width:400px;height:240px;font-family:Arial;padding:12px;\"><table><tr><td><b>LOTE:</b></td><td>{{lote}}</td></tr><tr><td><b>VAL:</b></td><td>{{val}}</td></tr></table></div>",
+      "variables": [
+        {
+          "name": "lote",
+          "type": "text",
+          "default": "L26-01"
+        },
+        {
+          "name": "val",
+          "type": "text",
+          "default": "2027-06"
+        }
+      ],
+      "label_profile": "simple-50x30",
+      "display_orientation": "landscape",
+      "corner_style": "rounded",
+      "density": 3,
+      "print_rows": [
+        {
+          "lote": "L26-01",
+          "val": "2027-06"
+        }
+      ],
+      "variable_text": "lote,val\nL26-01,2027-06",
+      "category": "Documentos",
+      "favorite": true,
+      "material_config_id": "syn-mat-vinyl-01",
+      "created_at": "2026-11-21T10:00:00.000Z",
+      "updated_at": "2026-11-21T10:30:00.000Z"
+    },
+    {
+      "id": "syn-tpl-double-02",
+      "name": "Dupla 30x15 Sintética",
+      "mode": "canvas",
+      "canvas_json": "{\"version\":1,\"nodes\":[{\"id\":\"d-1\",\"type\":\"text\",\"x\":16,\"y\":24,\"width\":208,\"height\":60,\"heightMode\":\"manual\",\"verticalAlign\":\"middle\",\"rotation\":0,\"text\":\"METADE A\",\"fontSize\":22,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\"}]}",
+      "html": null,
+      "variables": [],
+      "label_profile": "double-30x15",
+      "display_orientation": "portrait",
+      "corner_style": "rect",
+      "density": 5,
+      "print_rows": [],
+      "variable_text": null,
+      "category": "Outros",
+      "favorite": false,
+      "material_config_id": null,
+      "created_at": "2026-11-21T11:00:00.000Z",
+      "updated_at": "2026-11-21T11:00:00.000Z"
+    }
+  ],
+  "drafts": [
+    {
+      "id": "syn-tpl-html-01",
+      "data": {
+        "html": "<div>rascunho</div>"
+      },
+      "updated_at": "2026-11-21T10:45:00.000Z"
+    }
+  ],
+  "personalIcons": [
+    {
+      "id": "syn-icon-svg-01",
+      "name": "Xícara Vetorial",
+      "categories": [
+        "Cozinha"
+      ],
+      "favorite": false,
+      "originalPng": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR42mP8z8AARAwMDAwAAgAB/gE8LAAAAABJRU5ErkJggg==",
+      "originalSvg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M10 2v2\"/><path d=\"M14 2v2\"/><path d=\"M17 8h1a4 4 0 1 1 0 8h-1\"/><path d=\"M6 8h11v7a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4Z\"/><line x1=\"6\" x2=\"18\" y1=\"22\" y2=\"22\"/></svg>",
+      "sourceFormat": "svg",
+      "width": 24,
+      "height": 24,
+      "source": "local",
+      "processingParameters": {
+        "crop": {
+          "x": 0,
+          "y": 0,
+          "width": 1,
+          "height": 1
+        },
+        "threshold": 128,
+        "thickening": 2
+      },
+      "createdAt": "2026-11-21T08:00:00.000Z",
+      "updatedAt": "2026-11-21T08:00:00.000Z"
+    }
+  ],
+  "templateVersions": [
+    {
+      "id": "syn-ver-html-1",
+      "template_id": "syn-tpl-html-01",
+      "version_number": 1,
+      "name": "Tabela Lote HTML",
+      "label_profile": "simple-50x30",
+      "mode": "html",
+      "display_orientation": "landscape",
+      "density": 3,
+      "corner_style": "rounded",
+      "material_config_id": "syn-mat-vinyl-01",
+      "canvas_json": null,
+      "html_content": "<div style=\"width:400px;height:240px;font-family:Arial;padding:12px;\"><table><tr><td><b>LOTE:</b></td><td>{{lote}}</td></tr><tr><td><b>VAL:</b></td><td>{{val}}</td></tr></table></div>",
+      "variables": [
+        {
+          "name": "lote",
+          "type": "text",
+          "default": "L26-01"
+        },
+        {
+          "name": "val",
+          "type": "text",
+          "default": "2027-06"
+        }
+      ],
+      "variable_text": "lote,val\nL26-01,2027-06",
+      "print_rows": [
+        {
+          "lote": "L26-01",
+          "val": "2027-06"
+        }
+      ],
+      "created_at": "2026-11-21T10:00:00.000Z",
+      "reason": "save"
+    },
+    {
+      "id": "syn-ver-html-2",
+      "template_id": "syn-tpl-html-01",
+      "version_number": 2,
+      "name": "Tabela Lote HTML Rev2",
+      "label_profile": "simple-50x30",
+      "mode": "html",
+      "display_orientation": "landscape",
+      "density": 4,
+      "corner_style": "rounded",
+      "material_config_id": "syn-mat-vinyl-01",
+      "canvas_json": null,
+      "html_content": "<div style=\"width:400px;height:240px;font-family:Arial;padding:12px;\"><table><tr><td><b>LOTE:</b></td><td>{{lote}}</td></tr><tr><td><b>VAL:</b></td><td>{{val}}</td></tr></table></div>",
+      "variables": [
+        {
+          "name": "lote",
+          "type": "text",
+          "default": "L26-01"
+        },
+        {
+          "name": "val",
+          "type": "text",
+          "default": "2027-06"
+        }
+      ],
+      "variable_text": "lote,val\nL26-01,2027-06",
+      "print_rows": [
+        {
+          "lote": "L26-01",
+          "val": "2027-06"
+        }
+      ],
+      "created_at": "2026-11-21T10:30:00.000Z",
+      "reason": "restore"
+    }
+  ],
+  "materialConfigs": [
+    {
+      "id": "syn-mat-vinyl-01",
+      "name": "Vinil Sintético Calibrado",
+      "profile_id": "simple-50x30",
+      "density": 4,
+      "offset_x_dots": 4,
+      "offset_y_dots": -8,
+      "notes": "Fixture sintética sem dados pessoais.",
+      "origin": "local_created",
+      "test_status": "tested_ok",
+      "created_at": "2026-11-21T09:00:00.000Z",
+      "updated_at": "2026-11-21T09:10:00.000Z"
+    }
+  ],
+  "settings": {
+    "lastTemplateId": "syn-tpl-html-01"
+  },
+  "printHistory": [
+    {
+      "id": "syn-job-html-01",
+      "template_id": "syn-tpl-html-01",
+      "printed_at": "2026-11-21T10:50:00.000Z",
+      "variables_used": {
+        "lote": "L26-01",
+        "val": "2027-06"
+      },
+      "bitmap_png_b64": null,
+      "printer_name": "NIIMBOT B1 (Synthetic)",
+      "success": false,
+      "error": "Tampa aberta (simulado)"
+    }
+  ]
+}
