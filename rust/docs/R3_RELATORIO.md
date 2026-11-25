@@ -54,4 +54,4 @@ Não há foto de papel. O poll de status manda o pedido uma vez por intervalo; o
 
 ## Publicação
 
-SHA desta entrega: ver o commit que adiciona este arquivo em `rust/r3-label-printer`. Push sem force, sem PR, tag ou release.
+SHA do crate: `38fb0247f4a7de61729ac71b103057953c9b5b76` em `rust/r3-label-printer`. Push sem force, sem PR, tag ou release.
