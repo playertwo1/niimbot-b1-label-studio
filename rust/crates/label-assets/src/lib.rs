@@ -11,6 +11,7 @@ pub mod i18n;
 pub mod icon_prompt;
 pub mod icons;
 pub mod starters;
+pub mod svg_import;
 
 pub use label_core::{LabelError, Result};
 
