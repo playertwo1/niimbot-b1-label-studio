@@ -5,6 +5,7 @@ members = [
   "crates/label-store",
   "crates/label-assets",
   "crates/label-html",
+  "crates/label-e2e-tests",
 ]
 
 [workspace.package]

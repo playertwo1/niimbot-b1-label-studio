@@ -1404,6 +1404,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "label-e2e-tests"
+version = "0.1.0"
+dependencies = [
+ "label-assets",
+ "label-core",
+ "label-html",
+ "label-store",
+ "tempfile",
+]
+
+[[package]]
 name = "label-html"
 version = "0.1.0"
 dependencies = [

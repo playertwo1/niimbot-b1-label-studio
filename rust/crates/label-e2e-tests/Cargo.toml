@@ -1,0 +1,14 @@
+[package]
+name = "label-e2e-tests"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Offline E2E workspace integration tests for label-core, label-assets, label-html, and label-store"
+
+[dev-dependencies]
+label-assets = { path = "../label-assets" }
+label-core = { path = "../label-core" }
+label-html = { path = "../label-html" }
+label-store = { path = "../label-store" }
+tempfile = "3"
