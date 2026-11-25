@@ -45,66 +45,231 @@ Texts: `crates/label-core/assets/fonts/licenses/`; index: `crates/label-core/ass
 | Space Mono | OFL | Copyright 2016 The Space Mono Project Authors (https://github.com/googlefonts/spacemono) |
 | Special Elite | APACHE2 | Copyright (c) 2010 by Brian J. Bonislawsky DBA Astigmatic (AOETI). All rights reserved. Available under the Apache 2.0 licence. http://www.apache.org/licenses/LICENSE-2.0.html |
 
-## Rust crates
+## MPL-2.0, SQLite, and Dual-License Notices
 
-Dependency graph of `label-assets` (runtime, `cargo metadata`, 109 crates). Each crate's license text ships in its source
-package (crates.io); `self_cell` is dual `Apache-2.0 OR GPL-2.0-only` and is used under Apache-2.0.
+### Mozilla Public License 2.0 (MPL-2.0) — Blitz / Servo / Stylo Family
+
+`label-html` (R8) depends on Blitz 0.3, which pulls in 16 unmodified crates licensed under **MPL-2.0** (plus `stylo_taffy` dual/triple-licensed under `MIT OR Apache-2.0 OR MPL-2.0`, used under MIT/Apache-2.0).
+Under MPL-2.0 §§ 3.1–3.2, when distributing compiled binaries (Executable Form), recipients must be informed that the Source Code Form of these unmodified crates is available under MPL-2.0 at the upstream repositories / crates.io locations below (full MPL-2.0 text: https://www.mozilla.org/en-US/MPL/2.0/):
+
+| Crate | Version | License | Upstream Source |
+| --- | --- | --- | --- |
+| app_units | 0.7.8 | MPL-2.0 | https://github.com/servo/app_units |
+| cssparser | 0.38.0 | MPL-2.0 | https://github.com/servo/rust-cssparser |
+| cssparser-macros | 0.7.1 | MPL-2.0 | https://github.com/servo/rust-cssparser |
+| dtoa-short | 0.3.5 | MPL-2.0 | https://github.com/upsuper/dtoa-short |
+| option-ext | 0.2.0 | MPL-2.0 | https://github.com/soc/option-ext.git |
+| selectors | 0.41.0 | MPL-2.0 | https://github.com/servo/stylo |
+| selectors | 0.43.0 | MPL-2.0 | https://github.com/servo/stylo |
+| stylo | 0.24.0 | MPL-2.0 | https://github.com/servo/stylo |
+| stylo_atoms | 0.24.0 | MPL-2.0 | https://github.com/servo/stylo |
+| stylo_derive | 0.24.0 | MPL-2.0 | https://github.com/servo/stylo |
+| stylo_dom | 0.24.0 | MPL-2.0 | https://github.com/servo/stylo |
+| stylo_static_prefs | 0.24.0 | MPL-2.0 | https://github.com/servo/stylo |
+| stylo_taffy | 0.3.0-beta.5 | MIT OR Apache-2.0 OR MPL-2.0 | https://github.com/dioxuslabs/blitz |
+| stylo_traits | 0.24.0 | MPL-2.0 | https://github.com/servo/stylo |
+| to_shmem | 0.8.0 | MPL-2.0 | https://github.com/servo/stylo |
+| to_shmem_derive | 0.3.0 | MPL-2.0 | https://github.com/servo/stylo |
+| uluru | 3.1.0 | MPL-2.0 | https://github.com/servo/uluru |
+
+### SQLite / `rusqlite` (R4)
+
+- `rusqlite` (0.39.0) and `libsqlite3-sys` (0.37.0) are licensed under **MIT**.
+- `libsqlite3-sys` with feature `bundled` embeds the SQLite C amalgamation, whose authors have dedicated it to the **Public Domain** (SQLite Blessing: https://www.sqlite.org/copyright.html).
+
+### Dual-Licensed & Special-Condition Crates
+
+- `self_cell` (1.3.0): dual-licensed `Apache-2.0 OR GPL-2.0-only`; used under **Apache-2.0**.
+- `encoding_rs` (0.8.44): `(Apache-2.0 OR MIT) AND BSD-3-Clause`; BSD-3-Clause applies to the WHATWG tables/notices alongside MIT/Apache-2.0.
+- `unicode-ident` (1.0.27): `(MIT OR Apache-2.0) AND Unicode-3.0`; ICU4X crates (`icu_*`, `litemap`, `potential_utf`, `tinystr`, `writeable`, `yoke*`, `zerofrom*`, `zerotrie`, `zerovec*`) are licensed under **Unicode-3.0**.
+
+## Rust Crates (Full Workspace Runtime + Build Graph)
+
+Combined dependency graph of `label-core`, `label-store`, `label-assets`, and `label-html` (`304` external normal + build crates on host target; `label-e2e-tests` is `publish = false` and adds only `tempfile` as a dev-dependency). Each crate's license text ships in its crates.io source package.
+
+### How to Regenerate
+
+```pwsh
+# Run inside rust/
+cargo tree -p label-core -p label-store -p label-assets -p label-html -e normal,build --prefix none --format "{p} | {l}" |
+  ForEach-Object { ($_ -replace " \(proc-macro\)", "" -replace " \(\*\)", "").Trim() } |
+  Where-Object { $_ -and ($_ -notmatch "\(C:\\") } | Sort-Object -Unique
+```
 
 | Crate | Version | License |
 | --- | --- | --- |
+| accesskit | 0.25.2 | MIT OR Apache-2.0 |
 | adler2 | 2.0.1 | 0BSD OR MIT OR Apache-2.0 |
 | aho-corasick | 1.1.5 | Unlicense OR MIT |
+| alloc-no-stdlib | 3.0.0 | BSD-3-Clause |
+| allocator-api2 | 0.2.21 | MIT OR Apache-2.0 |
+| anyrender | 0.15.1 | MIT OR Apache-2.0 |
+| anyrender_svg | 0.16.0 | MIT OR Apache-2.0 |
+| anyrender_vello_cpu | 0.19.0 | MIT OR Apache-2.0 |
+| app_units | 0.7.8 | MPL-2.0 |
 | arrayref | 0.3.9 | BSD-2-Clause |
 | arrayvec | 0.7.8 | MIT OR Apache-2.0 |
+| atomic_refcell | 0.1.14 | Apache-2.0 OR MIT |
+| autocfg | 1.5.1 | Apache-2.0 OR MIT |
 | base64 | 0.22.1 | MIT OR Apache-2.0 |
 | base64 | 0.23.1 | MIT OR Apache-2.0 |
 | bitflags | 2.13.2 | MIT OR Apache-2.0 |
+| blitz-dom | 0.3.0-beta.5 | MIT OR Apache-2.0 |
+| blitz-html | 0.3.0-beta.5 | MIT OR Apache-2.0 |
+| blitz-paint | 0.3.0-beta.5 | MIT OR Apache-2.0 |
+| blitz-traits | 0.3.0-beta.5 | MIT OR Apache-2.0 |
+| block-buffer | 0.10.4 | MIT OR Apache-2.0 |
+| brotli-decompressor | 6.4.0 | BSD-3-Clause/MIT |
 | bytemuck | 1.25.2 | Zlib OR Apache-2.0 OR MIT |
 | bytemuck_derive | 1.12.1 | Zlib OR Apache-2.0 OR MIT |
+| byteorder | 1.5.0 | Unlicense OR MIT |
 | byteorder-lite | 0.1.0 | Unlicense OR MIT |
+| bytes | 1.12.2 | MIT |
+| cc | 1.11.3 | MIT OR Apache-2.0 |
 | cfg-if | 1.0.5 | MIT OR Apache-2.0 |
+| chrono | 0.4.45 | MIT OR Apache-2.0 |
+| color | 0.3.3 | Apache-2.0 OR MIT |
 | color_quant | 1.1.0 | MIT |
+| core_detect | 1.0.0 | MIT/Apache-2.0 |
 | core_maths | 0.1.1 | MIT |
 | cosmic-text | 0.19.0 | MIT OR Apache-2.0 |
+| cpufeatures | 0.2.17 | MIT OR Apache-2.0 |
 | crc32fast | 1.5.6 | MIT OR Apache-2.0 |
+| crossbeam-deque | 0.8.8 | MIT OR Apache-2.0 |
+| crossbeam-epoch | 0.9.21 | MIT OR Apache-2.0 |
+| crossbeam-utils | 0.8.23 | MIT OR Apache-2.0 |
+| crypto-common | 0.1.7 | MIT OR Apache-2.0 |
+| cssparser | 0.38.0 | MPL-2.0 |
+| cssparser-macros | 0.7.1 | MPL-2.0 |
+| cursor-icon | 1.2.0 | MIT OR Apache-2.0 OR Zlib |
+| darling | 0.20.11 | MIT |
+| darling_core | 0.20.11 | MIT |
+| darling_macro | 0.20.11 | MIT |
 | data-url | 0.3.2 | MIT OR Apache-2.0 |
+| debug_timer | 0.1.3 | MIT OR Apache-2.0 |
+| derive_more | 2.1.1 | MIT |
+| derive_more-impl | 2.1.1 | MIT |
+| digest | 0.10.7 | MIT OR Apache-2.0 |
+| directories | 6.0.0 | MIT OR Apache-2.0 |
+| dirs-sys | 0.5.0 | MIT OR Apache-2.0 |
+| displaydoc | 0.2.7 | MIT OR Apache-2.0 |
+| dtoa | 1.0.11 | MIT OR Apache-2.0 |
+| dtoa-short | 0.3.5 | MPL-2.0 |
+| ego-tree | 0.11.1 | ISC |
+| either | 1.19.0 | MIT OR Apache-2.0 |
+| encoding_rs | 0.8.44 | (Apache-2.0 OR MIT) AND BSD-3-Clause |
+| equivalent | 1.0.3 | Apache-2.0 OR MIT |
 | euclid | 0.22.14 | MIT OR Apache-2.0 |
+| fallible-iterator | 0.3.0 | MIT/Apache-2.0 |
+| fallible-streaming-iterator | 0.1.9 | MIT/Apache-2.0 |
+| fastrand | 2.5.0 | Apache-2.0 OR MIT |
 | fdeflate | 0.3.7 | MIT OR Apache-2.0 |
+| fearless_simd | 1.3.0 | Apache-2.0 OR MIT |
+| fearless_simd_macros | 0.1.0 | Apache-2.0 OR MIT |
+| find-msvc-tools | 0.1.15 | MIT OR Apache-2.0 |
 | flate2 | 1.1.11 | MIT OR Apache-2.0 |
 | float-cmp | 0.9.0 | MIT |
+| fnv | 1.0.7 | Apache-2.0 / MIT |
 | foldhash | 0.2.0 | Zlib |
 | font-types | 0.11.3 | MIT OR Apache-2.0 |
 | font-types | 0.12.7 | MIT OR Apache-2.0 |
 | fontdb | 0.23.0 | MIT |
 | fontdb | 0.24.0 | MIT |
+| fontique | 0.13.0 | Apache-2.0 OR MIT |
+| form_urlencoded | 1.2.3 | MIT OR Apache-2.0 |
+| generic-array | 0.14.7 | MIT |
+| getopts | 0.2.24 | MIT OR Apache-2.0 |
+| getrandom | 0.4.3 | MIT OR Apache-2.0 |
 | gif | 0.14.2 | MIT OR Apache-2.0 |
+| glifo | 0.5.0 | Apache-2.0 OR MIT |
+| guillotiere | 0.7.0 | MIT/Apache-2.0 |
 | harfrust | 0.15.0 | MIT |
 | harfrust | 0.5.2 | MIT |
+| hashbrown | 0.16.1 | MIT OR Apache-2.0 |
+| hashbrown | 0.17.2 | MIT OR Apache-2.0 |
+| hashlink | 0.11.1 | MIT OR Apache-2.0 |
+| heck | 0.5.0 | MIT OR Apache-2.0 |
+| html-escape | 0.2.15 | MIT |
+| html5ever | 0.40.1 | MIT OR Apache-2.0 |
+| http | 1.5.0 | MIT OR Apache-2.0 |
+| icu_casemap | 2.3.0 | Unicode-3.0 |
+| icu_casemap_data | 2.3.0 | Unicode-3.0 |
+| icu_collections | 2.3.0 | Unicode-3.0 |
+| icu_locale_core | 2.4.0 | Unicode-3.0 |
+| icu_locale_fallback | 2.3.0 | Unicode-3.0 |
+| icu_locale_fallback_data | 2.3.0 | Unicode-3.0 |
+| icu_normalizer | 2.3.0 | Unicode-3.0 |
+| icu_normalizer_data | 2.3.0 | Unicode-3.0 |
+| icu_properties | 2.3.0 | Unicode-3.0 |
+| icu_properties_data | 2.3.0 | Unicode-3.0 |
+| icu_provider | 2.4.0 | Unicode-3.0 |
+| icu_segmenter | 2.3.0 | Unicode-3.0 |
+| icu_segmenter_data | 2.3.0 | Unicode-3.0 |
+| ident_case | 1.0.1 | MIT/Apache-2.0 |
+| idna | 1.1.0 | MIT OR Apache-2.0 |
+| idna_adapter | 1.2.2 | Apache-2.0 OR MIT |
 | image | 0.25.10 | MIT OR Apache-2.0 |
+| image_filters_types | 0.1.0 | MIT OR Apache-2.0 |
 | image-webp | 0.2.4 | MIT OR Apache-2.0 |
 | imagesize | 0.15.0 | MIT |
+| indexmap | 2.14.2 | Apache-2.0 OR MIT |
+| itertools | 0.14.0 | MIT OR Apache-2.0 |
 | itoa | 1.0.19 | MIT OR Apache-2.0 |
+| keyboard-types | 0.8.3 | MIT OR Apache-2.0 |
 | kurbo | 0.13.1 | Apache-2.0 OR MIT |
-| label-core | 0.1.0 | MIT |
 | libm | 0.2.16 | MIT |
+| libsqlite3-sys | 0.37.0 | MIT |
 | linebender_resource_handle | 0.1.1 | Apache-2.0 OR MIT |
+| litemap | 0.8.3 | Unicode-3.0 |
+| lock_api | 0.4.14 | MIT OR Apache-2.0 |
 | log | 0.4.35 | MIT OR Apache-2.0 |
+| malloc_size_of_derive | 0.1.3 | MIT OR Apache-2.0 |
+| markup5ever | 0.40.0 | MIT OR Apache-2.0 |
 | memchr | 2.8.3 | Unlicense OR MIT |
 | memmap2 | 0.9.12 | MIT OR Apache-2.0 |
+| mime | 0.3.18 | MIT OR Apache-2.0 |
 | miniz_oxide | 0.8.9 | MIT OR Zlib OR Apache-2.0 |
 | miniz_oxide | 0.9.1 | MIT OR Zlib OR Apache-2.0 |
 | moxcms | 0.8.1 | BSD-3-Clause OR Apache-2.0 |
+| multiversion_no_op | 1.0.0 | Apache-2.0 OR MIT |
+| new_debug_unreachable | 1.0.6 | MIT |
+| num_cpus | 1.17.0 | MIT OR Apache-2.0 |
+| num-derive | 0.4.2 | MIT OR Apache-2.0 |
+| num-integer | 0.1.47 | MIT OR Apache-2.0 |
 | num-traits | 0.2.19 | MIT OR Apache-2.0 |
 | once_cell | 1.21.4 | MIT OR Apache-2.0 |
+| option-ext | 0.2.0 | MPL-2.0 |
+| parking_lot | 0.12.5 | MIT OR Apache-2.0 |
+| parking_lot_core | 0.9.12 | MIT OR Apache-2.0 |
+| parlance | 0.1.1 | Apache-2.0 OR MIT |
+| parley | 0.13.0 | Apache-2.0 OR MIT |
+| parley_data | 0.13.0 | Apache-2.0 OR MIT |
+| parley_emoji | 0.13.0 | MIT |
+| parley_engine | 0.13.0 | Apache-2.0 OR MIT |
+| peniko | 0.6.1 | Apache-2.0 OR MIT |
+| percent-encoding | 2.3.2 | MIT OR Apache-2.0 |
+| phf | 0.14.0 | MIT |
+| phf_codegen | 0.14.0 | MIT |
+| phf_generator | 0.14.0 | MIT |
+| phf_macros | 0.14.0 | MIT |
+| phf_shared | 0.14.0 | MIT |
 | pico-args | 0.5.0 | MIT |
+| pkg-config | 0.3.34 | MIT OR Apache-2.0 |
 | png | 0.18.1 | MIT OR Apache-2.0 |
 | polycool | 0.4.0 | MIT OR Apache-2.0 |
+| potential_utf | 0.1.6 | Unicode-3.0 |
+| precomputed-hash | 0.1.1 | MIT |
 | proc-macro2 | 1.0.107 | MIT OR Apache-2.0 |
 | pxfm | 0.1.30 | BSD-3-Clause OR Apache-2.0 |
 | qrcode | 0.14.1 | MIT OR Apache-2.0 |
 | quick-error | 2.0.1 | MIT/Apache-2.0 |
 | quote | 1.0.47 | MIT OR Apache-2.0 |
+| rand | 0.8.8 | MIT OR Apache-2.0 |
+| rand_core | 0.6.4 | MIT OR Apache-2.0 |
 | rangemap | 1.9.0 | MIT/Apache-2.0 |
+| raw-window-handle | 0.6.2 | MIT OR Apache-2.0 OR Zlib |
+| rayon | 1.12.0 | MIT OR Apache-2.0 |
+| rayon-core | 1.13.0 | MIT OR Apache-2.0 |
 | read-fonts | 0.37.0 | MIT OR Apache-2.0 |
 | read-fonts | 0.41.0 | MIT OR Apache-2.0 |
 | read-fonts | 0.46.0 | MIT OR Apache-2.0 |
@@ -114,42 +279,116 @@ package (crates.io); `self_cell` is dual `Apache-2.0 OR GPL-2.0-only` and is use
 | resvg | 0.50.0 | Apache-2.0 OR MIT |
 | rgb | 0.8.53 | MIT |
 | roxmltree | 0.21.2 | MIT OR Apache-2.0 |
+| rusqlite | 0.39.0 | MIT |
+| rustc_version | 0.4.1 | MIT OR Apache-2.0 |
 | rustc-hash | 2.1.3 | Apache-2.0 OR MIT |
+| rustversion | 1.0.23 | MIT OR Apache-2.0 |
+| same-file | 1.0.6 | Unlicense/MIT |
+| scopeguard | 1.2.0 | MIT OR Apache-2.0 |
+| scraper | 0.29.0 | ISC |
+| selectors | 0.41.0 | MPL-2.0 |
+| selectors | 0.43.0 | MPL-2.0 |
 | self_cell | 1.3.0 | Apache-2.0 OR GPL-2.0-only |
+| semver | 1.0.28 | MIT OR Apache-2.0 |
 | serde | 1.0.229 | MIT OR Apache-2.0 |
 | serde_core | 1.0.229 | MIT OR Apache-2.0 |
 | serde_derive | 1.0.229 | MIT OR Apache-2.0 |
 | serde_json | 1.0.154 | MIT OR Apache-2.0 |
+| serde_spanned | 1.1.3 | MIT OR Apache-2.0 |
+| servo_arc | 0.5.0 | MIT OR Apache-2.0 |
+| servo_arc | 0.6.0 | MIT OR Apache-2.0 |
+| sha2 | 0.10.9 | MIT OR Apache-2.0 |
+| shlex | 2.0.1 | MIT OR Apache-2.0 |
 | simd-adler32 | 0.3.10 | MIT |
+| simdutf8 | 0.1.5 | MIT OR Apache-2.0 |
 | simplecss | 0.2.2 | Apache-2.0 OR MIT |
 | siphasher | 1.0.4 | MIT OR Apache-2.0 |
 | skrifa | 0.40.0 | MIT OR Apache-2.0 |
 | skrifa | 0.44.0 | MIT OR Apache-2.0 |
 | skrifa | 0.49.0 | MIT OR Apache-2.0 |
 | slotmap | 1.1.1 | Zlib |
+| smallbitvec | 2.6.1 | MIT OR Apache-2.0 |
 | smallvec | 1.16.6 | MIT OR Apache-2.0 |
 | smol_str | 0.3.7 | MIT OR Apache-2.0 |
 | stable_deref_trait | 1.2.1 | MIT OR Apache-2.0 |
+| static_assertions | 1.1.0 | MIT OR Apache-2.0 |
 | strict-num | 0.1.1 | MIT |
+| string_cache | 0.11.0 | MIT OR Apache-2.0 |
+| string_cache_codegen | 0.11.2 | MIT OR Apache-2.0 |
+| strum | 0.28.0 | MIT |
+| strum_macros | 0.28.0 | MIT |
+| stylo | 0.24.0 | MPL-2.0 |
+| stylo_atoms | 0.24.0 | MPL-2.0 |
+| stylo_derive | 0.24.0 | MPL-2.0 |
+| stylo_dom | 0.24.0 | MPL-2.0 |
+| stylo_malloc_size_of | 0.24.0 | MIT OR Apache-2.0 |
+| stylo_static_prefs | 0.24.0 | MPL-2.0 |
+| stylo_taffy | 0.3.0-beta.5 | MIT OR Apache-2.0 OR MPL-2.0 |
+| stylo_traits | 0.24.0 | MPL-2.0 |
 | svgtypes | 0.16.2 | Apache-2.0 OR MIT |
 | swash | 0.2.10 | Apache-2.0 OR MIT |
+| syn | 2.0.119 | MIT OR Apache-2.0 |
 | syn | 3.0.10 | MIT OR Apache-2.0 |
+| synstructure | 0.13.2 | MIT |
 | synstructure | 0.14.0 | MIT |
 | sys-locale | 0.3.2 | MIT OR Apache-2.0 |
+| taffy | 0.16.0 | MIT |
+| tendril | 0.5.1 | MIT OR Apache-2.0 |
+| thin-vec | 0.2.21 | MIT OR Apache-2.0 |
 | thiserror | 2.0.21 | MIT OR Apache-2.0 |
 | thiserror-impl | 2.0.21 | MIT OR Apache-2.0 |
+| thread_local | 1.1.10 | MIT OR Apache-2.0 |
 | tiny-skia | 0.12.0 | BSD-3-Clause |
 | tiny-skia-path | 0.12.0 | BSD-3-Clause |
+| tinystr | 0.8.5 | Unicode-3.0 |
 | tinyvec | 1.13.3 | Zlib OR Apache-2.0 OR MIT |
+| to_shmem | 0.8.0 | MPL-2.0 |
+| to_shmem_derive | 0.3.0 | MPL-2.0 |
+| toml | 1.2.3+spec-1.1.0 | MIT OR Apache-2.0 |
+| toml_datetime | 1.1.3+spec-1.1.0 | MIT OR Apache-2.0 |
+| toml_parser | 1.1.7+spec-1.1.0 | MIT OR Apache-2.0 |
+| toml_writer | 1.2.0+spec-1.1.0 | MIT OR Apache-2.0 |
 | ttf-parser | 0.25.1 | MIT OR Apache-2.0 |
+| typenum | 1.20.1 | MIT OR Apache-2.0 |
+| uluru | 3.1.0 | MPL-2.0 |
 | unicode-bidi | 0.3.18 | MIT OR Apache-2.0 |
 | unicode-ident | 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 |
 | unicode-linebreak | 0.1.5 | Apache-2.0 |
 | unicode-script | 0.5.9 | MIT OR Apache-2.0 |
 | unicode-segmentation | 1.13.3 | MIT OR Apache-2.0 |
 | unicode-vo | 0.1.0 | MIT/Apache-2.0 |
+| unicode-width | 0.2.3 | MIT OR Apache-2.0 |
+| url | 2.5.9 | MIT OR Apache-2.0 |
 | usvg | 0.50.0 | Apache-2.0 OR MIT |
+| utf_types | 1.0.0 | Apache-2.0 OR MIT |
+| utf8_iter | 1.1.0 | Apache-2.0 OR MIT |
+| uuid | 1.29.3 | Apache-2.0 OR MIT |
+| vcpkg | 0.2.15 | MIT/Apache-2.0 |
+| vello_common | 0.4.0 | Apache-2.0 OR MIT |
+| vello_cpu | 0.4.0 | Apache-2.0 OR MIT |
+| version_check | 0.9.5 | MIT/Apache-2.0 |
+| void | 1.0.2 | MIT |
+| walkdir | 2.5.1 | Unlicense/MIT |
+| web_atoms | 0.3.0 | MIT OR Apache-2.0 |
+| web-time | 1.1.0 | MIT OR Apache-2.0 |
 | weezl | 0.1.12 | MIT OR Apache-2.0 |
+| winapi-util | 0.1.11 | Unlicense OR MIT |
+| windows | 0.62.2 | MIT OR Apache-2.0 |
+| windows-collections | 0.3.2 | MIT OR Apache-2.0 |
+| windows-core | 0.62.2 | MIT OR Apache-2.0 |
+| windows-future | 0.3.2 | MIT OR Apache-2.0 |
+| windows-implement | 0.60.2 | MIT OR Apache-2.0 |
+| windows-interface | 0.59.3 | MIT OR Apache-2.0 |
+| windows-link | 0.2.1 | MIT OR Apache-2.0 |
+| windows-numerics | 0.3.1 | MIT OR Apache-2.0 |
+| windows-result | 0.4.1 | MIT OR Apache-2.0 |
+| windows-strings | 0.5.1 | MIT OR Apache-2.0 |
+| windows-sys | 0.61.2 | MIT OR Apache-2.0 |
+| windows-threading | 0.2.1 | MIT OR Apache-2.0 |
+| winnow | 1.0.5 | MIT |
+| writeable | 0.6.4 | Unicode-3.0 |
+| wuff | 0.2.10 | MIT |
+| xml5ever | 0.40.0 | MIT OR Apache-2.0 |
 | xmlwriter | 0.1.0 | MIT |
 | yazi | 0.2.2 | Apache-2.0 OR MIT |
 | yoke | 0.8.4 | Unicode-3.0 |
@@ -157,7 +396,9 @@ package (crates.io); `self_cell` is dual `Apache-2.0 OR GPL-2.0-only` and is use
 | zeno | 0.3.3 | Apache-2.0 OR MIT |
 | zerofrom | 0.1.8 | Unicode-3.0 |
 | zerofrom-derive | 0.1.8 | Unicode-3.0 |
-| zlib-rs | 0.6.9 | Zlib |
+| zerotrie | 0.2.5 | Unicode-3.0 |
+| zerovec | 0.11.9 | Unicode-3.0 |
+| zerovec-derive | 0.11.7 | Unicode-3.0 |
 | zmij | 1.0.23 | MIT |
 | zune-core | 0.5.3 | MIT OR Apache-2.0 OR Zlib |
 | zune-jpeg | 0.5.15 | MIT OR Apache-2.0 OR Zlib |
