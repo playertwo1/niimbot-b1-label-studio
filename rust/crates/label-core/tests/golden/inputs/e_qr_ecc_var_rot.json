@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "qr-l",
+      "type": "qr",
+      "x": 24,
+      "y": 30,
+      "width": 84,
+      "height": 84,
+      "rotation": 0,
+      "content": "LOW ECC {{code}}",
+      "src": "",
+      "errorCorrectionLevel": "L"
+    },
+    {
+      "id": "qr-h",
+      "type": "qr",
+      "x": 140,
+      "y": 30,
+      "width": 96,
+      "height": 96,
+      "rotation": 0,
+      "content": "HIGH ECC {{code}}",
+      "src": "",
+      "errorCorrectionLevel": "H"
+    },
+    {
+      "id": "qr-r",
+      "type": "qr",
+      "x": 280,
+      "y": 40,
+      "width": 80,
+      "height": 80,
+      "rotation": 20,
+      "content": "ROT-QR",
+      "src": "",
+      "errorCorrectionLevel": "Q"
+    }
+  ],
+  "vars": {
+    "code": "ITEM-77"
+  },
+  "width": 400,
+  "height": 240,
+  "print_direction": "top"
+}

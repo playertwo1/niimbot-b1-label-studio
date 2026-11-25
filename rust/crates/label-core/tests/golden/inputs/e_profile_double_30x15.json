@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "d-top-box",
+      "type": "rect",
+      "x": 12,
+      "y": 12,
+      "width": 216,
+      "height": 96,
+      "rotation": 0,
+      "fill": "#ffffff",
+      "stroke": "#000000",
+      "strokeWidth": 3
+    },
+    {
+      "id": "d-top-txt",
+      "type": "text",
+      "x": 20,
+      "y": 36,
+      "width": 200,
+      "height": 48,
+      "rotation": 0,
+      "text": "METADE A",
+      "fontSize": 24,
+      "fontStyle": "bold",
+      "fontFamily": "Arial",
+      "align": "center",
+      "fill": "#000000",
+      "heightMode": "manual",
+      "verticalAlign": "middle"
+    },
+    {
+      "id": "d-bot-box",
+      "type": "rect",
+      "x": 12,
+      "y": 132,
+      "width": 216,
+      "height": 96,
+      "rotation": 0,
+      "fill": "#000000",
+      "stroke": "#000000",
+      "strokeWidth": 0
+    },
+    {
+      "id": "d-bot-txt",
+      "type": "text",
+      "x": 20,
+      "y": 156,
+      "width": 200,
+      "height": 48,
+      "rotation": 0,
+      "text": "METADE B",
+      "fontSize": 24,
+      "fontStyle": "bold",
+      "fontFamily": "Arial",
+      "align": "center",
+      "fill": "#ffffff",
+      "heightMode": "manual",
+      "verticalAlign": "middle"
+    }
+  ],
+  "vars": {},
+  "width": 240,
+  "height": 240,
+  "print_direction": "top"
+}
