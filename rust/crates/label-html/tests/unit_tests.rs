@@ -4,8 +4,10 @@ use image::{ImageEncoder, Rgba, RgbaImage};
 use label_core::geometry::B1_MAX_PRINT_WIDTH;
 use label_core::{FontStore, HtmlRenderer, LabelError, LabelPrintDirection};
 use label_html::{
-    escape_html, substitute_html_variables, validate_html_profile, AssetAccessPolicy,
-    BlitzHtmlRenderer, HtmlLimits, HtmlRenderOptions, HtmlWarningCode, HtmlWarningSeverity,
+    escape_css_value, escape_html, in_flight_render_count, substitute_html_variables,
+    substitute_html_variables_context_aware, substitute_html_variables_with_mode,
+    validate_css_value, validate_html_profile, AssetAccessPolicy, BlitzHtmlRenderer, HtmlLimits,
+    HtmlRenderOptions, HtmlWarningCode, HtmlWarningSeverity, VariableSubstitutionMode,
     MAX_CSS_BRACE_DEPTH, MAX_CSS_PAREN_DEPTH, MAX_HTML_BYTES, MAX_HTML_DEPTH, MAX_HTML_NODES,
     MAX_INLINE_SVG_BYTES,
 };
@@ -457,4 +459,144 @@ fn negative_dos_tests_reject_giant_html_recursive_css_and_huge_images_without_pa
     assert!(!defaults.experimental_table_grid_preprocess);
     assert_eq!(defaults.asset_policy, AssetAccessPolicy::StrictOffline);
     assert_eq!(defaults.limits, HtmlLimits::default());
+    assert_eq!(
+        defaults.variable_mode,
+        VariableSubstitutionMode::ContextAwareCss
+    );
+}
+
+#[test]
+fn h1_css_context_variable_escaping_blocks_style_injection_and_preserves_valid_values() {
+    // Safe values pass through escape_css_value and validate_css_value unchanged.
+    assert_eq!(escape_css_value("#000"), "#000");
+    assert_eq!(escape_css_value("1px solid #000"), "1px solid #000");
+    assert_eq!(escape_css_value("18px"), "18px");
+    assert_eq!(escape_css_value("100%"), "100%");
+    validate_css_value("#000").expect("valid color");
+    validate_css_value("1px solid #000").expect("valid border");
+
+    // CSS-injection payload is rejected by validate_css_value and escaped by escape_css_value.
+    let payload = "#fff;position:absolute;inset:0;width:400px;height:240px;background:#000";
+    assert!(validate_css_value(payload).is_err());
+    let escaped_css = escape_css_value(payload);
+    assert!(!escaped_css.contains(';'));
+    assert!(!escaped_css.contains(':'));
+
+    let mut vars = BTreeMap::new();
+    vars.insert("cor".to_string(), payload.to_string());
+    vars.insert("txt".to_string(), "<b>Safe & Label</b>".to_string());
+
+    let html = r#"<!DOCTYPE html>
+    <html><head><style>.box { color: {{cor}}; }</style></head>
+    <body style="margin:0;width:400px;height:240px;background:#fff;">
+      <div style="color: {{cor}}; font-size: 16px;">{{txt}}</div>
+    </body></html>"#;
+
+    // ContextAwareCss escapes HTML in text and CSS in both <style> and style="...".
+    let safe_out = substitute_html_variables_context_aware(html, &vars);
+    assert!(safe_out.contains("&lt;b&gt;Safe &amp; Label&lt;/b&gt;"));
+    assert!(!safe_out.contains("position:absolute"));
+    assert!(!safe_out.contains("background:#000"));
+
+    // Visual regression proof:
+    // - In HtmlOnly mode, the injected `position:absolute;inset:0;background:#000` paints the
+    //   entire 384x240 label black (92_160 black pixels).
+    // - In default ContextAwareCss mode, the injection is neutralized and the background stays white!
+    let mut renderer = BlitzHtmlRenderer::new();
+    let html_only_opts = HtmlRenderOptions {
+        variable_mode: VariableSubstitutionMode::HtmlOnly,
+        ..Default::default()
+    };
+    let injected_report = renderer
+        .render_html_with_options(
+            html,
+            400,
+            240,
+            LabelPrintDirection::Top,
+            &vars,
+            &html_only_opts,
+        )
+        .expect("html-only render");
+    let injected_black = count_black_pixels(&injected_report.bitmap.data);
+    assert!(
+        injected_black > 85_000,
+        "Unescaped CSS injection in HtmlOnly mode paints almost the whole label black (got {injected_black} px)"
+    );
+
+    let safe_report = renderer
+        .render_html_with_report(html, 400, 240, LabelPrintDirection::Top, &vars)
+        .expect("default ContextAwareCss render");
+    let safe_black = count_black_pixels(&safe_report.bitmap.data);
+    assert!(
+        safe_black < 5_000,
+        "ContextAwareCss must neutralize CSS injection so the label is NOT painted black (got {safe_black} black px)"
+    );
+
+    // StrictCssValidation rejects CSS injection payloads with an explicit error.
+    let strict_opts = HtmlRenderOptions {
+        variable_mode: VariableSubstitutionMode::StrictCssValidation,
+        ..Default::default()
+    };
+    let err = renderer
+        .render_html_with_options(
+            html,
+            400,
+            240,
+            LabelPrintDirection::Top,
+            &vars,
+            &strict_opts,
+        )
+        .expect_err("StrictCssValidation must reject CSS injection payload");
+    assert!(matches!(err, LabelError::Render(_)));
+    assert!(substitute_html_variables_with_mode(
+        "<div style='color: {{cor}}'>{{txt}}</div>",
+        &BTreeMap::from([
+            ("cor".to_string(), "#000".to_string()),
+            ("txt".to_string(), "OK".to_string()),
+        ]),
+        VariableSubstitutionMode::StrictCssValidation,
+    )
+    .is_ok());
+
+    // Legitimate CSS values inside style="..." still render properly in ContextAwareCss mode.
+    let legit_vars = BTreeMap::from([
+        ("bg".to_string(), "#000".to_string()),
+        ("w".to_string(), "80".to_string()),
+    ]);
+    let legit_html = r#"<!DOCTYPE html>
+    <html><body style="margin:0;width:400px;height:240px;background:#fff;padding:16px;">
+      <div style="width:{{w}}px;height:80px;background:{{bg}};"></div>
+    </body></html>"#;
+    let legit_report = renderer
+        .render_html_with_report(legit_html, 400, 240, LabelPrintDirection::Top, &legit_vars)
+        .expect("legit css vars render");
+    let legit_black = count_black_pixels(&legit_report.bitmap.data);
+    assert!(
+        (6000..=6600).contains(&legit_black),
+        "Legitimate CSS variables (80x80 black box = 6400px) must render cleanly, got {legit_black}"
+    );
+}
+
+#[test]
+fn h2_concurrent_renders_never_exceed_one_in_flight_and_drain_cleanly() {
+    let mut handles = Vec::new();
+    for i in 0..4 {
+        handles.push(std::thread::spawn(move || {
+            let mut renderer = BlitzHtmlRenderer::embedded_only();
+            let vars = BTreeMap::from([("n".to_string(), format!("Item {i}"))]);
+            let html = r#"<!DOCTYPE html>
+            <html><body style="margin:0;width:400px;height:240px;background:#fff;color:#000;padding:16px;">
+              <div>{{n}}</div>
+            </body></html>"#;
+            let report = renderer
+                .render_html_with_report(html, 400, 240, LabelPrintDirection::Top, &vars)
+                .expect("concurrent render serialized by gate");
+            assert!(in_flight_render_count() <= 1);
+            assert!(count_black_pixels(&report.bitmap.data) > 50);
+        }));
+    }
+    for h in handles {
+        h.join().expect("thread join");
+    }
+    assert!(in_flight_render_count() <= 1);
 }

@@ -40,5 +40,8 @@ pub use profile::{
     HtmlWarningSeverity, PARTIAL_CSS_FEATURES, SUPPORTED_CSS_FEATURES, UNSUPPORTED_CSS_FEATURES,
 };
 pub use renderer::{
-    escape_html, substitute_html_variables, BlitzHtmlRenderer, HtmlRenderOptions, HtmlRenderReport,
+    escape_css_value, escape_html, in_flight_render_count, substitute_html_variables,
+    substitute_html_variables_context_aware, substitute_html_variables_with_mode,
+    validate_css_value, BlitzHtmlRenderer, HtmlRenderOptions, HtmlRenderReport,
+    VariableSubstitutionMode,
 };
