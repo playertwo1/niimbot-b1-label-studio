@@ -1906,11 +1906,17 @@ dependencies = [
 name = "label-e2e-tests"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "label-assets",
  "label-core",
  "label-html",
+ "label-printer",
+ "label-relay",
  "label-store",
+ "reqwest",
+ "serde_json",
  "tempfile",
+ "tokio",
 ]
 
 [[package]]

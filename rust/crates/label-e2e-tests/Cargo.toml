@@ -4,11 +4,17 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish = false
-description = "Offline E2E workspace integration tests for label-core, label-assets, label-html, and label-store"
+description = "Offline E2E workspace integration tests for R2, R3, R4, R5, R8, and R9"
 
 [dev-dependencies]
+async-trait = "0.1"
 label-assets = { path = "../label-assets" }
 label-core = { path = "../label-core" }
 label-html = { path = "../label-html" }
+label-printer = { path = "../label-printer" }
+label-relay = { path = "../label-relay" }
 label-store = { path = "../label-store" }
+reqwest = { version = "0.12", default-features = false, features = ["json"] }
+serde_json = "1"
 tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time", "net"] }

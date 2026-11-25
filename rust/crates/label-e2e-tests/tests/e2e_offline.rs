@@ -362,3 +362,208 @@ fn e2e_offline_assets_frames_i18n_and_html_css_injection_defense() {
         "Injected background:#000 via {{cor}} must be neutralized after SQLite load (got {black} black px)"
     );
 }
+
+#[derive(Default)]
+struct MockTransportLog {
+    commands: Vec<u8>,
+    packet_count: usize,
+    closed: bool,
+}
+
+struct MockB1Transport {
+    log: std::sync::Arc<std::sync::Mutex<MockTransportLog>>,
+    replies: std::collections::VecDeque<Vec<u8>>,
+}
+
+impl MockB1Transport {
+    fn new(log: std::sync::Arc<std::sync::Mutex<MockTransportLog>>) -> Self {
+        Self {
+            log,
+            replies: std::collections::VecDeque::new(),
+        }
+    }
+
+    fn make_reply(command: u8, data: &[u8]) -> Vec<u8> {
+        let len = data.len() as u8;
+        let chk = data.iter().fold(command ^ len, |acc, &b| acc ^ b);
+        let mut frame = Vec::with_capacity(data.len() + 7);
+        frame.extend_from_slice(&[0x55, 0x55, command, len]);
+        frame.extend_from_slice(data);
+        frame.push(chk);
+        frame.extend_from_slice(&[0xaa, 0xaa]);
+        frame
+    }
+}
+
+#[async_trait::async_trait]
+impl label_printer::Transport for MockB1Transport {
+    async fn write(
+        &mut self,
+        frame: &label_printer::WireFrame,
+        _: std::time::Duration,
+    ) -> Result<(), label_printer::Error> {
+        let bytes = frame.as_bytes();
+        let cmd = bytes[2 + usize::from(bytes[0] == 0x03)];
+        {
+            let mut log = self.log.lock().expect("mock transport lock");
+            log.commands.push(cmd);
+            log.packet_count += 1;
+        }
+        let reply = match cmd {
+            0xc1 => Some(Self::make_reply(0xc2, &[1])),
+            0x40 => Some(Self::make_reply(0x48, &[0x10, 0x00])),
+            0x21 => Some(Self::make_reply(0x31, &[1])),
+            0x23 => Some(Self::make_reply(0x33, &[1])),
+            0x01 => Some(Self::make_reply(0x02, &[1])),
+            0x03 => Some(Self::make_reply(0x04, &[1])),
+            0x13 => Some(Self::make_reply(0x14, &[1])),
+            0xe3 => Some(Self::make_reply(0xe4, &[1])),
+            0xa3 => Some(Self::make_reply(0xb3, &[0x00, 0x01, 100, 100])),
+            0xf3 => Some(Self::make_reply(0xf4, &[1])),
+            0x83..=0x85 => None,
+            other => panic!("unexpected NIIMBOT B1 command 0x{other:02x}"),
+        };
+        if let Some(frame) = reply {
+            self.replies.push_back(frame);
+        }
+        Ok(())
+    }
+
+    async fn read(&mut self, _: std::time::Duration) -> Result<Vec<u8>, label_printer::Error> {
+        match self.replies.pop_front() {
+            Some(bytes) => Ok(bytes),
+            None => std::future::pending().await,
+        }
+    }
+
+    async fn close(&mut self) -> Result<(), label_printer::Error> {
+        self.log.lock().expect("mock transport lock").closed = true;
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn e2e_offline_printer_prepare_review_confirm_and_send_with_test_transport() {
+    // 1. Render starter label from label-assets + label-core.
+    let starter = starter_by_id("starter-box").expect("starter-box exists");
+    let tpl = starter.to_template().expect("starter to_template");
+    let mut canvas_renderer = CanvasRenderer::default();
+    let bmp = canvas_renderer
+        .render_label_with_options(&tpl, &BTreeMap::new(), RenderOptions::b1_ready())
+        .expect("render starter-box");
+    assert_eq!(bmp.width, 384);
+    assert_eq!(bmp.height, 240);
+
+    // 2. Prepare -> review immutable snapshot -> confirm -> send via mock Transport (zero hardware).
+    let settings = label_printer::Settings {
+        width: bmp.width as u16,
+        height: bmp.height as u16,
+        direction: label_printer::Direction::Top,
+        density: 3,
+        paper: label_printer::Paper::WithGaps,
+        copies: 1,
+    };
+    let job = label_printer::PrintJob::prepare(bmp.data.clone(), settings).expect("prepare job");
+
+    // Review phase: inspect immutable snapshot before explicit confirm.
+    assert_eq!(job.bitmap(), bmp.data.as_slice());
+    assert_eq!(job.settings(), settings);
+    assert!(job.packets().len() > 10, "expected full B1 packet stream");
+
+    let confirmation = job.confirm();
+    let log = std::sync::Arc::new(std::sync::Mutex::new(MockTransportLog::default()));
+    let transport = MockB1Transport::new(std::sync::Arc::clone(&log));
+    let session = label_printer::Session::new(transport)
+        .send(confirmation, || false)
+        .await
+        .expect("mock print session succeeds");
+    session.close().await.expect("close mock transport");
+
+    let log = log.lock().expect("mock log");
+    assert!(log.closed);
+    assert_eq!(log.commands.first().copied(), Some(0xc1));
+    assert_eq!(log.commands.get(1).copied(), Some(0x40));
+    assert_eq!(log.commands.last().copied(), Some(0xf3));
+    assert!(log.commands.contains(&0xa3));
+    assert!(log.packet_count > 10);
+}
+
+#[tokio::test]
+async fn e2e_offline_relay_loopback_enqueues_review_job_and_bridges_to_printer_flow() {
+    // 1. Start label-relay strictly on loopback (127.0.0.1:0) without any external connection.
+    let cfg = label_relay::RelayConfig {
+        enabled: true,
+        bind: "127.0.0.1:0".parse().expect("loopback socket addr"),
+        ..Default::default()
+    };
+    let handle = label_relay::start(cfg).await.expect("start loopback relay");
+    let mut review_rx = handle.subscribe();
+    let base_url = format!("http://{}", handle.local_addr());
+
+    let client = reqwest::Client::new();
+    let status: label_relay::StatusResponse = client
+        .get(format!("{base_url}/api/status"))
+        .send()
+        .await
+        .expect("GET /api/status")
+        .json()
+        .await
+        .expect("status json");
+    assert!(status.terminal_connected);
+
+    // 2. Enqueue a parameterized print-review job over loopback HTTP.
+    let res = client
+        .post(format!("{base_url}/api/starter-box/print"))
+        .json(&serde_json::json!([{"produto": "Parafuso M4", "qtd": "100"}]))
+        .send()
+        .await
+        .expect("POST /api/starter-box/print");
+    assert_eq!(res.status(), 202);
+    let queued: label_relay::QueuedResponse = res.json().await.expect("queued json");
+    assert_eq!(queued.queued, 1);
+
+    let review_job = tokio::time::timeout(std::time::Duration::from_secs(2), review_rx.recv())
+        .await
+        .expect("receive queued job within timeout")
+        .expect("review channel open");
+    let vars_job = match review_job {
+        label_relay::ReviewJob::Variables(v) => v,
+        other => panic!("expected Variables review job, got {other:?}"),
+    };
+    assert_eq!(vars_job.template_id, "starter-box");
+
+    // 3. Bridge the queued review variables into label-assets -> label-core -> label-printer mock send.
+    let starter = starter_by_id(&vars_job.template_id).expect("starter exists");
+    let tpl = starter.to_template().expect("starter to_template");
+    let vars: BTreeMap<String, String> = vars_job.rows[0]
+        .iter()
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
+    let mut canvas_renderer = CanvasRenderer::default();
+    let bmp = canvas_renderer
+        .render_label_with_options(&tpl, &vars, RenderOptions::b1_ready())
+        .expect("render relayed variables");
+
+    let job = label_printer::PrintJob::prepare(
+        bmp.data,
+        label_printer::Settings {
+            width: bmp.width as u16,
+            height: bmp.height as u16,
+            direction: label_printer::Direction::Top,
+            density: 3,
+            paper: label_printer::Paper::WithGaps,
+            copies: 1,
+        },
+    )
+    .expect("prepare relayed print job");
+    let confirmation = job.confirm();
+    let log = std::sync::Arc::new(std::sync::Mutex::new(MockTransportLog::default()));
+    let session = label_printer::Session::new(MockB1Transport::new(std::sync::Arc::clone(&log)))
+        .send(confirmation, || false)
+        .await
+        .expect("send relayed print job over mock transport");
+    session.close().await.expect("close mock transport");
+
+    assert!(log.lock().expect("mock log").closed);
+    handle.shutdown().await;
+}
