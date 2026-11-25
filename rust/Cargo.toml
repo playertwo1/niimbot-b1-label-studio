@@ -4,6 +4,7 @@ members = [
   "crates/label-core",
   "crates/label-store",
   "crates/label-assets",
+  "crates/label-html",
 ]
 
 [workspace.package]
