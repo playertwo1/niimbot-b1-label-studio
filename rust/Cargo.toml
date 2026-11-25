@@ -3,6 +3,7 @@ resolver = "2"
 members = [
   "crates/label-core",
   "crates/label-store",
+  "crates/label-assets",
 ]
 
 [workspace.package]
