@@ -28,7 +28,7 @@ Não depende de `label-core` (o bitmap do relay é o contrato FastAPI: 1 byte/pi
 
 503 `{"detail":"No terminal connected"}` se não há consumidor (WS ou `RelayHandle::subscribe`).
 
-`/api/print/image`: cabeçalho (dimensões) → teto 4096×4096 + `image::Limits` → grayscale → LANCZOS se `width`/`height` → dither Floyd–Steinberg **idêntico** ao Pillow `Convert.c` `tobilevel` (`convert("1")`).
+`/api/print/image`: cabeçalho (dimensões) → teto 4096×4096 + `image::Limits` → grayscale → LANCZOS se `width`/`height` → dither Floyd–Steinberg (`tobilevel` do Pillow). **Idêntico** ao Pillow sem `width`/`height`. Com resize o tom bate e o padrão de dither diverge: o `Lanczos3` do crate `image` não é o `Image.LANCZOS` do Pillow.
 
 ---
 
@@ -68,7 +68,16 @@ Quem consome a API deve tratar 400/413/422/429/503 com `detail` string, não o a
 
 ### Dither (D2)
 
-Implementado o scan `tobilevel` do Pillow 13 (`Convert.c`: CLIP8, `l > 128`, taps 7/3/5/1 via `l`/`l0`/`l1`/`d2`). Fixture 16×16 L-ramp gerada pelo Pillow real: byte a byte igual. P&B puro (3×2) já batia; cinza contínuo agora também.
+Implementado o scan `tobilevel` do Pillow 13 (`Convert.c`: CLIP8, `l > 128`, taps 7/3/5/1 via `l`/`l0`/`l1`/`d2`). Sem redimensionamento: 0 px de diferença em 4 fixtures do Golfinho (P&B e cinza contínuo). Com `width`/`height` o resultado difere (mesmo tom, padrão de dither diferente) porque o reamostrador `Lanczos3` do crate `image` não é o `Image.LANCZOS` do Pillow.
+
+Números do Golfinho (PASS em `714c2a7`):
+
+| Fixture | Resize | Pixels diferentes |
+| --- | --- | --- |
+| ruído | `height=50` | 818 de 3950 |
+| radial | `width=384` | 40073 de 97536 |
+
+Portar o resample do Pillow só se a paridade de bytes com resize for requisito.
 
 `#![forbid(unsafe_code)]` + `clippy::unwrap_used` / `expect_used` / `panic` em `src/`.
 
@@ -105,7 +114,7 @@ Contrato FastAPI: `python -m uvicorn app.main:app --host 127.0.0.1` temporário;
 
 - Impressão no papel B1 (o crate não imprime).
 - Bind em rede local (`0.0.0.0`) — recusado nos testes de propósito.
-- Foto contínua além da ramp 16×16 vs Pillow (o scan é o mesmo `tobilevel`; corpus fotográfico não foi gerado).
+- Paridade de bytes **com** resize vs Pillow (Lanczos diverge; ver D2). Sem resize o dither já é idêntico.
 
 ---
 
