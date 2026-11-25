@@ -16,7 +16,15 @@ use std::collections::{BTreeMap, BTreeSet};
 fn curated_icons_match_ts_catalog() {
     let icons = curated_icons();
     assert_eq!(icons.len(), 307);
-    assert_eq!(icons.iter().filter(|i| i.source == "Lucide").count(), 93);
+    // 93 TS "Lucide" icons: 67 proven/replaced upstream Lucide + 26 adapted (see icon-overrides.json).
+    assert_eq!(icons.iter().filter(|i| i.source == "Lucide").count(), 67);
+    assert_eq!(
+        icons
+            .iter()
+            .filter(|i| i.source == "Lucide-adaptado")
+            .count(),
+        26
+    );
     assert_eq!(icons.iter().filter(|i| i.source == "Material").count(), 214);
     // Stable ids and order (first/last as in curated-icons.ts).
     assert_eq!(icons[0].id, "food-coffee");
@@ -61,7 +69,7 @@ fn curated_icons_match_ts_catalog() {
             i.category,
             i.id
         );
-        assert!(["Lucide", "Tabler", "Material"].contains(&i.source.as_str()));
+        assert!(["Lucide", "Lucide-adaptado", "Material"].contains(&i.source.as_str()));
         let check = sanitize_svg_icon(&i.svg);
         assert!(check.valid, "SVG rejeitado em {}: {:?}", i.id, check.error);
         assert!(
@@ -291,4 +299,26 @@ fn icon_prompt_is_byte_identical_to_ts() {
         .to_string()
         .contains("120 caracteres"));
     assert!(ok(&"x".repeat(120)).is_ok());
+}
+
+#[test]
+fn replaced_icons_are_upstream_lucide_and_keep_ts_identity() {
+    let ov: serde_json::Value =
+        serde_json::from_str(include_str!("../scripts/icon-overrides.json")).unwrap();
+    let replaced = ov["replaced"].as_object().unwrap();
+    assert_eq!(replaced.len(), 7);
+    assert_eq!(ov["identical"].as_object().unwrap().len(), 60);
+    assert_eq!(ov["adapted"].as_array().unwrap().len(), 26);
+    for (id, r) in replaced {
+        let icon = icon_by_id(id).unwrap();
+        assert_eq!(icon.source, "Lucide");
+        assert_eq!(icon.svg, r["svg"].as_str().unwrap());
+        assert_eq!(r["tag"], "1.79.0");
+        assert!(r["blob"].as_str().unwrap().len() == 40);
+        assert!(icon.svg.contains("stroke=\"#000000\"") && icon.svg.starts_with("<svg"));
+    }
+    // Same id/name/keywords as the TS catalog (pt-BR text untouched by the swap).
+    let shield = icon_by_id("warn-shield").unwrap();
+    assert!(!shield.name.is_empty() && !shield.keywords.is_empty());
+    assert!(shield.svg.contains("M20 13c0 5-3.5 7.5-7.66 8.95"));
 }

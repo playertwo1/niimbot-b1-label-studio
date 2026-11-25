@@ -11,7 +11,7 @@
    "quente",
    "despensa"
   ],
-  "source": "Lucide",
+  "source": "Lucide-adaptado",
   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M10 2v2\"/><path d=\"M14 2v2\"/><path d=\"M17 8h1a4 4 0 1 1 0 8h-1\"/><path d=\"M6 8h11v7a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4Z\"/><line x1=\"6\" x2=\"18\" y1=\"22\" y2=\"22\"/></svg>"
  },
  {
@@ -132,7 +132,7 @@
    "vegano"
   ],
   "source": "Lucide",
-  "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M2.27 21.7s9.87-3.5 12.73-6.36a4.5 4.5 0 0 0-6.36-6.37C5.77 11.84 2.27 21.7 2.27 21.7z\"/><path d=\"M8.64 14l-2.05-2.04\"/><path d=\"m22 2-5.5 5.5\"/><path d=\"m17 2 2 5\"/><path d=\"m22 7-5-2\"/></svg>"
+  "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M15 16a1 1 0 0 0-7-7q-4 4-5.987 12.385a.5.5 0 0 0 .602.602Q11 20 15 16l-3-3\" /><path d=\"M15 9q4 4 7 0-3-4-7 0 4-4 0-7-4 3 0 7\" /><path d=\"m8 15-2.58-2.58\" /></svg>"
  },
  {
   "id": "food-wheat",
@@ -146,7 +146,7 @@
    "cereal",
    "padaria"
   ],
-  "source": "Lucide",
+  "source": "Lucide-adaptado",
   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m2 22 10-10\"/><path d=\"m16 8-1.5 1.5\"/><path d=\"M16.8 5.2a3 3 0 0 0-4 4L11 11\"/><path d=\"m18.8 3.2a3 3 0 0 0-4 4L13 9\"/><path d=\"m9.5 14.5 1.5-1.5\"/><path d=\"M7.2 16.8a3 3 0 0 0 4-4L13 11\"/><path d=\"M5.2 18.8a3 3 0 0 0 4-4L11 13\"/></svg>"
  },
  {
@@ -161,7 +161,7 @@
    "proteina",
    "marmita"
   ],
-  "source": "Lucide",
+  "source": "Lucide-adaptado",
   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m15.4 15.6 2.4-2.4a5.1 5.1 0 0 0 0-7.2 5.1 5.1 0 0 0-7.2 0l-2.4 2.4c-2.4 2.4-2.4 6.2 0 8.6a6.1 6.1 0 0 0 8.6 0\"/><path d=\"M9.8 14.2 3.6 20.4\"/><circle cx=\"3\" cy=\"21\" r=\"1\"/><circle cx=\"5\" cy=\"19\" r=\"1\"/></svg>"
  },
  {
@@ -175,7 +175,7 @@
    "proteina",
    "congelado"
   ],
-  "source": "Lucide",
+  "source": "Lucide-adaptado",
   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M6.5 12c.94-3.46 4.94-6 8.5-6 3.56 0 6.06 2.54 7 6-.94 3.47-3.44 6-7 6s-7.56-2.53-8.5-6Z\"/><path d=\"M18 12v.5\"/><path d=\"m16 17.5 4.5 3.5\"/><path d=\"m16 6.5 4.5-3.5\"/></svg>"
  },
  {
@@ -219,7 +219,7 @@
    "arquivar",
    "papelada"
   ],
-  "source": "Lucide",
+  "source": "Lucide-adaptado",
   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z\"/></svg>"
  },
  {
@@ -291,7 +291,7 @@
    "classificacao"
   ],
   "source": "Lucide",
-  "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><polygon points=\"12 2 2 7 12 12 22 7 12 2\"/><polyline points=\"2 17 12 22 22 17\"/><polyline points=\"2 12 12 17 22 12\"/></svg>"
+  "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z\" /><path d=\"M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12\" /><path d=\"M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17\" /></svg>"
  },
  {
   "id": "org-bookmark",
@@ -348,7 +348,7 @@
    "eletricidade",
    "forca"
   ],
-  "source": "Lucide",
+  "source": "Lucide-adaptado",
   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 22v-5\"/><path d=\"M9 8V2\"/><path d=\"M15 2v6\"/><path d=\"M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z\"/></svg>"
  },
  {
@@ -452,7 +452,7 @@
    "telefone",
    "aparelho"
   ],
-  "source": "Lucide",
+  "source": "Lucide-adaptado",
   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect width=\"14\" height=\"20\" x=\"5\" y=\"2\" rx=\"2\" ry=\"2\"/><line x1=\"12\" x2=\"12.01\" y1=\"18\" y2=\"18\"/></svg>"
  },
  {
@@ -466,7 +466,7 @@
    "pc",
    "setup"
   ],
-  "source": "Lucide",
+  "source": "Lucide-adaptado",
   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"5\" y=\"2\" width=\"14\" height=\"20\" rx=\"7\"/><line x1=\"12\" y1=\"6\" x2=\"12\" y2=\"10\"/></svg>"
  },
  {
@@ -480,7 +480,7 @@
    "computador",
    "setup"
   ],
-  "source": "Lucide",
+  "source": "Lucide-adaptado",
   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect width=\"20\" height=\"16\" x=\"2\" y=\"4\" rx=\"2\"/><path d=\"M6 8h.001\"/><path d=\"M10 8h.001\"/><path d=\"M14 8h.001\"/><path d=\"M18 8h.001\"/><path d=\"M6 12h.001\"/><path d=\"M18 12h.001\"/><path d=\"M10 12h4\"/></svg>"
  },
  {
@@ -600,7 +600,7 @@
    "conta",
    "cupom"
   ],
-  "source": "Lucide",
+  "source": "Lucide-adaptado",
   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1-2-1Z\"/><path d=\"M8 7h8\"/><path d=\"M8 11h8\"/><path d=\"M8 15h5\"/></svg>"
  },
  {
@@ -661,7 +661,7 @@
    "premium"
   ],
   "source": "Lucide",
-  "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z\"/></svg>"
+  "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z\" /><path d=\"M20 2v4\" /><path d=\"M22 4h-4\" /><circle cx=\"4\" cy=\"20\" r=\"2\" /></svg>"
  },
  {
   "id": "comm-truck-fast",
@@ -675,7 +675,7 @@
    "pedido",
    "motoboy"
   ],
-  "source": "Lucide",
+  "source": "Lucide-adaptado",
   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2\"/><path d=\"M15 18H9\"/><path d=\"M19 18h2a1 1 0 0 0 1-1v-5l-3-4h-5v10Z\"/><circle cx=\"7\" cy=\"18\" r=\"2\"/><circle cx=\"17\" cy=\"18\" r=\"2\"/><line x1=\"2\" x2=\"6\" y1=\"8\" y2=\"8\"/><line x1=\"3\" x2=\"7\" y1=\"11\" y2=\"11\"/></svg>"
  },
  {
@@ -705,7 +705,7 @@
    "negocio",
    "ponto"
   ],
-  "source": "Lucide",
+  "source": "Lucide-adaptado",
   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7\"/><path d=\"M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8\"/><path d=\"M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4\"/><path d=\"M2 7h20\"/></svg>"
  },
  {
@@ -735,7 +735,7 @@
    "marcenaria"
   ],
   "source": "Lucide",
-  "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m15 12-8.5 8.5a2.12 2.12 0 0 1-3-3L12 9\"/><path d=\"M17.64 15 22 10.64\"/><path d=\"m20.91 3.26-6.36 6.36\"/><path d=\"m10.74 5.38 6.36-6.36\"/></svg>"
+  "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m15 12-9.373 9.373a1 1 0 0 1-3.001-3L12 9\" /><path d=\"m18 15 4-4\" /><path d=\"m21.5 11.5-1.914-1.914A2 2 0 0 1 19 8.172v-.344a2 2 0 0 0-.586-1.414l-1.657-1.657A6 6 0 0 0 12.516 3H9l1.243 1.243A6 6 0 0 1 12 8.485V10l2 2h1.172a2 2 0 0 1 1.414.586L18.5 14.5\" /></svg>"
  },
  {
   "id": "tool-scissors",
@@ -806,7 +806,7 @@
    "led"
   ],
   "source": "Lucide",
-  "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M18 6c0 2-2 4-2 7v5a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2v-5c0-3-2-5-2-7V2h12v4Z\"/><line x1=\"6\" x2=\"18\" y1=\"6\" y2=\"6\"/><line x1=\"12\" x2=\"12\" y1=\"12\" y2=\"12\"/></svg>"
+  "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 13v1\" /><path d=\"M17 2a1 1 0 0 1 1 1v4a3 3 0 0 1-.6 1.8l-.6.8A4 4 0 0 0 16 12v8a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2v-8a4 4 0 0 0-.8-2.4l-.6-.8A3 3 0 0 1 6 7V3a1 1 0 0 1 1-1z\" /><path d=\"M6 6h12\" /></svg>"
  },
  {
   "id": "tool-construction",
@@ -820,7 +820,7 @@
    "bloqueio",
    "trabalho"
   ],
-  "source": "Lucide",
+  "source": "Lucide-adaptado",
   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"2\" y=\"6\" width=\"20\" height=\"8\" rx=\"1\"/><path d=\"M17 14v7\"/><path d=\"M7 14v7\"/><path d=\"M17 3v3\"/><path d=\"M7 3v3\"/></svg>"
  },
  {
@@ -834,7 +834,7 @@
    "arte",
    "verniz"
   ],
-  "source": "Lucide",
+  "source": "Lucide-adaptado",
   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m14 12-8.5 8.5a2.12 2.12 0 1 1-3-3L11 9\"/><path d=\"M18 10a8 8 0 0 0-8-8 8 8 0 0 0-8 8c0 1.5.5 3 1.5 4L9 8l6 6c1 1 2.5 1.5 4 1.5Z\"/></svg>"
  },
  {
@@ -864,7 +864,7 @@
    "ti",
    "fibra"
   ],
-  "source": "Lucide",
+  "source": "Lucide-adaptado",
   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect width=\"20\" height=\"8\" x=\"2\" y=\"14\" rx=\"2\"/><path d=\"M6 18h.01\"/><path d=\"M10 18h.01\"/><path d=\"M14 18h.01\"/><path d=\"M6 14V6\"/><path d=\"M18 14V6\"/></svg>"
  },
  {
@@ -907,7 +907,7 @@
    "url",
    "online"
   ],
-  "source": "Lucide",
+  "source": "Lucide-adaptado",
   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><line x1=\"2\" x2=\"22\" y1=\"12\" y2=\"12\"/><path d=\"M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z\"/></svg>"
  },
  {
@@ -965,7 +965,7 @@
    "lan",
    "ti"
   ],
-  "source": "Lucide",
+  "source": "Lucide-adaptado",
   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 9a2 2 0 0 1-2-2V5h6v2a2 2 0 0 1-2 2Z\"/><path d=\"M3 5V3\"/><path d=\"M7 5V3\"/><path d=\"M17 9a2 2 0 0 1-2-2V5h6v2a2 2 0 0 1-2 2Z\"/><path d=\"M16 5V3\"/><path d=\"M20 5V3\"/><path d=\"M5 9v11a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9\"/></svg>"
  },
  {
@@ -979,7 +979,7 @@
    "aviso",
    "perigo"
   ],
-  "source": "Lucide",
+  "source": "Lucide-adaptado",
   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z\"/><line x1=\"12\" x2=\"12\" y1=\"9\" y2=\"13\"/><line x1=\"12\" x2=\"12.01\" y1=\"17\" y2=\"17\"/></svg>"
  },
  {
@@ -994,7 +994,7 @@
    "transporte",
    "envio"
   ],
-  "source": "Lucide",
+  "source": "Lucide-adaptado",
   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 2v7l2-2 2 3-3 4\"/><path d=\"M19 3H5a2 2 0 0 0-2 2v6a7 7 0 0 0 14 0V5a2 2 0 0 0-2-2Z\"/><path d=\"M12 18v4\"/><path d=\"M8 22h8\"/></svg>"
  },
  {
@@ -1009,7 +1009,7 @@
    "mudanca",
    "transporte"
   ],
-  "source": "Lucide",
+  "source": "Lucide-adaptado",
   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m3 9 4-4 4 4\"/><path d=\"M7 5v14\"/><path d=\"m13 9 4-4 4 4\"/><path d=\"M17 5v14\"/></svg>"
  },
  {
@@ -1023,7 +1023,7 @@
    "envio",
    "transportadora"
   ],
-  "source": "Lucide",
+  "source": "Lucide-adaptado",
   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2\"/><path d=\"M15 18H9\"/><path d=\"M19 18h2a1 1 0 0 0 1-1v-5l-3-4h-5v10Z\"/><circle cx=\"7\" cy=\"18\" r=\"2\"/><circle cx=\"17\" cy=\"18\" r=\"2\"/></svg>"
  },
  {
@@ -1038,7 +1038,7 @@
    "antiviolacao"
   ],
   "source": "Lucide",
-  "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z\"/></svg>"
+  "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z\" /></svg>"
  },
  {
   "id": "warn-umbrella",
@@ -1052,7 +1052,7 @@
    "transporte",
    "protecao"
   ],
-  "source": "Lucide",
+  "source": "Lucide-adaptado",
   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M22 12a10.06 10.06 0 0 0-20 0Z\"/><path d=\"M12 12v8a2 2 0 0 0 4 0\"/><path d=\"M12 2v1\"/></svg>"
  },
  {
@@ -1066,7 +1066,7 @@
    "interditado",
    "acesso restrito"
   ],
-  "source": "Lucide",
+  "source": "Lucide-adaptado",
   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><line x1=\"4.93\" x2=\"19.07\" y1=\"4.93\" y2=\"19.07\"/></svg>"
  },
  {
@@ -1080,7 +1080,7 @@
    "meio ambiente",
    "descarte"
   ],
-  "source": "Lucide",
+  "source": "Lucide-adaptado",
   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M7 19H4.815a1.83 1.83 0 0 1-1.57-.881 1.785 1.785 0 0 1-.004-1.784L7.196 9.5\"/><path d=\"M11 19h8.203a1.83 1.83 0 0 0 1.556-.89 1.784 1.784 0 0 0 0-1.775l-1.226-2.12\"/><path d=\"m14 16 3 3 3-3\"/><path d=\"M8.293 13.596 5.188 8.165a1.83 1.83 0 0 1 0-1.777 1.83 1.83 0 0 1 1.572-.888h7.94\"/><path d=\"m11 6 3-3 3 3\"/></svg>"
  },
  {
@@ -1110,7 +1110,7 @@
    "saude",
    "medico"
   ],
-  "source": "Lucide",
+  "source": "Lucide-adaptado",
   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><line x1=\"12\" x2=\"12\" y1=\"8\" y2=\"16\"/><line x1=\"8\" x2=\"16\" y1=\"12\" y2=\"12\"/></svg>"
  },
  {
@@ -1167,7 +1167,7 @@
    "machucado",
    "ferimento"
   ],
-  "source": "Lucide",
+  "source": "Lucide-adaptado",
   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m8.5 8.5 7 7\"/><path d=\"m14 7 3 3\"/><path d=\"m7 14 3 3\"/><path d=\"M18.5 5.5a4.95 4.95 0 0 1 0 7l-7 7a4.95 4.95 0 0 1-7-7l7-7a4.95 4.95 0 0 1 7 0Z\"/></svg>"
  },
  {
@@ -1297,7 +1297,7 @@
    "escritorio"
   ],
   "source": "Lucide",
-  "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l7.9-7.9\"/></svg>"
+  "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551\" /></svg>"
  },
  {
   "id": "off-pencil",

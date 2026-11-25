@@ -7,7 +7,7 @@
 
 | Módulo | Conteúdo | Origem (oráculo TS) |
 | --- | --- | --- |
-| `icons` | 307 ícones curados (93 Lucide + 214 Material), 9 categorias, busca por palavra-chave, `icon_data_url`; índice (só nomes) dos 1483 PNGs | `curated-icons.ts`, `icon-list.ts`, `IconModal.tsx` |
+| `icons` | 307 ícones curados (67 Lucide + 26 Lucide-adaptado + 214 Material), 9 categorias, busca por palavra-chave, `icon_data_url`; índice (só nomes) dos 1483 PNGs | `curated-icons.ts`, `icon-list.ts`, `IconModal.tsx` |
 | `frames` | 9 molduras, nós pré-expandidos para os canvases 400×240, 240×240, 640×240 e giros retrato | `frame-templates.ts` |
 | `starters` | 24 modelos iniciais → `label_core::Template` (backup v1) | `starter-templates.ts` |
 | `fonts` | catálogo de 26 fontes; resolve contra as fontes embutidas do `label-core` (não duplica arquivo) | `font-families.ts` |
@@ -42,7 +42,7 @@ Avisos em pt-BR: arte sem tinta, vazios fechados pelo engrossamento, traços fin
 | `node rust/crates/label-assets/scripts/gen-data.mjs --check` | in sync: 307 / 1483 / 26 / 24 / 9 / 197 / 9 |
 
 Cobertura por item do escopo:
-- **Contagens e igualdade com o TS:** 307 ícones (93/214), 9 categorias com ≥30 cada, ids únicos, primeiro/último id, nome e palavras-chave pt-BR; 1483 PNGs; 9 molduras com ids/categorias; 24 starters com id, nome e categoria; 26 fontes; 197 textos + 9 mensagens iguais aos valores TS; 27 prompts idênticos ao TS.
+- **Contagens e igualdade com o TS:** 307 ícones (67/26/214; os 7 trocados e os adaptados divergem do TS de propósito, ver §4), 9 categorias com ≥30 cada, ids únicos, primeiro/último id, nome e palavras-chave pt-BR; 1483 PNGs; 9 molduras com ids/categorias; 24 starters com id, nome e categoria; 26 fontes; 197 textos + 9 mensagens iguais aos valores TS; 27 prompts idênticos ao TS.
 - **Busca:** 20 consultas do oráculo (inclui `café`, `CAFE`, ` `, `ç`, filtro de categoria) = filtro TS; a versão com acento é superset e mantém a ordem.
 - **Starters:** os 24 viram `Template`, passam por `validate_backup_package` → `serialize_backup` → `parse_backup` sem perda; `canvas_json` é **idêntico byte a byte** ao input do golden (`golden/inputs/b_starter_*.json`) e renderiza com `TolerancePolicy::b1_canvas_derived()` (a mesma do R2, sem afrouxar): **24/24 PASS**, usando os goldens de `label-core/tests/golden`.
 - **SVG:** os 307 ícones curados importam com tinta dentro das margens (colunas 24..375, linhas 16..223); disco 1:1 centralizado; retângulo 2:1 = 352×176; só 0/255; limiar 127→preto/129→branco; engrossamento cresce a tinta; 18 casos negativos (script, `onload`, `<image>` remoto/local/data, `<use>` remoto/`file://`/relativo, `xlink:href`, `@import`, `@font-face`, `<text>`, `foreignObject`, animação, DOCTYPE/ENTITY, vazio, sem dimensões); bomba de `<use>`; arquivo > 2 MiB; dimensão declarada de 1 000 000 px (memória limitada ao tamanho final); aninhamento extremo.
@@ -54,18 +54,20 @@ Sem rede em runtime e testes: a crate só depende de `label-core`, `resvg`, `ser
 ### Ícones curados (307)
 | Conjunto | Qtd | Licença | Texto |
 | --- | --- | --- | --- |
-| Lucide (traços, `svg(...)` em `curated-icons.ts`) | 93 | ISC; ícones derivados do Feather: MIT (© 2013-present Cole Bemis) | `licenses/lucide-LICENSE.txt` = `LICENSE` upstream (`lucide-icons/lucide`, blob `718bb3f`), baixado com `gh api` (leitura), sem edição |
+| Estilo Lucide (traços, `svg(...)` em `curated-icons.ts`): 67 idênticos ao upstream (`source: "Lucide"`) e 26 adaptados (`"Lucide-adaptado"`) | 93 | ISC; ícones derivados do Feather: MIT (© 2013-present Cole Bemis) | `licenses/lucide-LICENSE.txt` = `LICENSE` upstream (`lucide-icons/lucide`, blob `718bb3f`), baixado com `gh api` (leitura), sem edição |
 | Material Design Icons, Pictogrammers (`mdiSvg(...)`) | 214 | Pictogrammers Free License: ícones Apache-2.0 | `licenses/mdi-LICENSE.txt` (idêntico ao `LICENSE` do `@mdi/js` 7.4.47 e do repositório `Templarian/MaterialDesign`, blob `382f8a1`; só difere em fim de linha) + `licenses/APACHE-2.0.txt` (texto integral, Apache-2.0 §4a) |
 
 Aviso consolidado: `rust/THIRD_PARTY_NOTICES.md` (Lucide, Feather, MDI, 25 famílias de fonte com copyright, 110 crates com licença).
 
 **Origem dos 214 caminhos MDI (provada):** cada `<path d>` dos 214 ícones `Material` foi comparado com os 7447 `export var mdi… = "…"` de `@mdi/js` 7.4.47 (`package-lock.json` do frontend): **214/214 idênticos** (ignorando espaços). Não são Material Symbols do Google; a dúvida anterior foi removida. **NOTICE:** não existe arquivo NOTICE no pacote nem na raiz do repositório upstream; nada a incluir (Apache-2.0 §4d só vale se houver).
 
-**Origem dos 93 caminhos “Lucide” (provada só em parte):** não há registro de versão no repo; comparei os elementos SVG (tag + atributos, normalizados) de cada ícone com `icons/*.svg` do upstream nas tags `1.79.0` (`c26ce55`, atual) e `0.468.0` (`f12b0de`). Resultado:
-- **46/93 idênticos** a um ícone Lucide (ex.: `food-utensils`=`utensils`, `org-box`=`box`, `net-wifi`=`wifi`, `comm-cart`=`shopping-cart`, `tool-gear`=`settings`, `off-clipboard`=`clipboard-check`; lista completa no commit message).
-- **36/93 parciais:** compartilham ao menos um elemento com ícones Lucide (vários têm o mesmo nome no upstream: `fish`, `key`, `plug`, `mouse`, `flashlight`, `construction`, `shield-check`, `cable`, `recycle`, `stethoscope`, `printer`, `umbrella`), mas a forma difere das duas versões testadas: versão antiga, ajuste manual ou outra origem. **Não consigo provar** que são Lucide.
-- **11/93 sem correspondência:** `food-carrot`, `org-layers`, `org-pin`, `elec-zap`, `comm-star`, `comm-sparkles`, `tool-hammer`, `warn-shield`, `health-heartbeat`, `off-calendar`, `off-paperclip`. Origem desconhecida (podem ser desenho próprio, de IA ou de outra biblioteca de licença permissiva); **não provável como Lucide**.
-- Ação recomendada ao dono: manter a atribuição Lucide (ISC exige só o aviso), mas, para os 47 não provados, trocar por ícone comprovado ou confirmar a origem antes de release.
+**Origem dos 93 ícones de traço (provada, versão do upstream registrada):** o repo não registra versão; comparei os elementos SVG (tag + atributos normalizados) com `icons/*.svg` das tags Lucide `0.263.1`(vazia), `0.294.0`, `0.344.0`, `0.400.0`, `0.468.0`, `0.511.0`, `0.544.0` e `1.79.0` (`c26ce55`), via `gh api` (tarball, somente leitura). Resultado e tratamento (arquivo versionado `scripts/icon-overrides.json`, aplicado por `gen-data.mjs`):
+- **60 idênticos** a um ícone Lucide de alguma dessas tags (`identical` no JSON, com ícone e tag; ex.: `food-utensils`=`utensils`, `org-pin`=`pin`, `off-calendar`=`calendar`, `elec-zap`=`zap`, `comm-star`=`star`, `health-heartbeat`=`heart-pulse`). Mantidos; `source: "Lucide"`.
+- **7 trocados** por Lucide upstream 1.79.0 (ISC, elementos byte a byte, só espaço entre elementos removido; `blob` git de cada arquivo no JSON): `food-carrot`→`carrot`, `org-layers`→`layers`, `tool-hammer`→`hammer`, `comm-sparkles`→`sparkles`, `warn-shield`→`shield`, `off-paperclip`→`paperclip`, `tool-flashlight`→`flashlight`. Mantidos id, nome e palavras-chave pt-BR; embrulho `<svg … stroke="#000000">` do TS preservado; `source: "Lucide"`. Total “Lucide” = 67.
+- **26 adaptados:** compartilham elementos com ícones Lucide mas diferem do upstream em todas as versões testadas (ex.: `food-fish`, `elec-plug`, `net-cable`, `warn-recycle`, `comm-receipt`, `warn-alert`); tratados como Lucide adaptado (mesmo aviso ISC), `source: "Lucide-adaptado"`. Não são afirmados como “Lucide”.
+- Dos 9 sem correspondência apontados pelo Golfinho (lucide-static 0.468.0/1.79.0), `elec-zap`, `comm-star` e `health-heartbeat` são idênticos em tags mais antigas (0.294.0 etc.), e `org-pin`/`off-calendar` também; por isso **não** foram trocados. Os outros 6 mais `tool-flashlight` foram trocados.
+- **Divergência intencional do TS:** `frontend/` não foi alterado; `gen-data.mjs --check` compara o TS **mais** `icon-overrides.json` (um ícone com origem Lucide sem entrada no JSON faz o gerador falhar). Teste `replaced_icons_are_upstream_lucide_and_keep_ts_identity` e as contagens 67/26/214 travam isso. Reversível: apague a entrada em `replaced`.
+- **Starters:** nenhum dos 24 usa ícone (só nós text/rect/line/circle), então nenhum pixel nem golden mudou; tolerâncias intactas.
 
 ### Fontes
 As 25 famílias (OFL-1.1; Special Elite Apache-2.0) e seus textos já estão no R2 (`label-core/assets/fonts/licenses`); `label-assets` não copia nada.

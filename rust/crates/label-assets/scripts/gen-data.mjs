@@ -22,7 +22,17 @@ const dump = (name, v) => {
 }
 
 const { CURATED_ICONS } = await imp('data/curated-icons.ts')
-dump('curated_icons.json', CURATED_ICONS.map(({ id, name, category, keywords, source, svg }) => ({ id, name, category, keywords, source, svg })))
+// Intentional divergence from the TS oracle (see icon-overrides.json): every "Lucide" icon is either proven identical to
+// upstream, replaced by the upstream icon, or labelled "Lucide-adaptado". Anything else must fail loudly.
+const ov = JSON.parse(readFileSync(join(here, 'icon-overrides.json'), 'utf8'))
+const curated = CURATED_ICONS.map(({ id, name, category, keywords, source, svg }) => {
+  if (source !== 'Lucide') return { id, name, category, keywords, source, svg }
+  if (ov.replaced[id]) return { id, name, category, keywords, source: 'Lucide', svg: ov.replaced[id].svg }
+  if (ov.identical[id]) return { id, name, category, keywords, source: 'Lucide', svg }
+  if (ov.adapted.includes(id)) return { id, name, category, keywords, source: 'Lucide-adaptado', svg }
+  throw new Error(`icon ${id} has Lucide source but no entry in icon-overrides.json`)
+})
+dump('curated_icons.json', curated)
 
 // Search oracle: the filter from IconModal.tsx (lowercase substring over name, category, keywords).
 const QUERIES = ['', ' ', 'cafe', 'café', 'CAFE', 'Café', 'xicara', 'rede', 'wifi', 'cab', 'cabo', 'saude', 'saúde', 'ferramenta', 'zzzz', 'fiscal', 'ç', 'a']
