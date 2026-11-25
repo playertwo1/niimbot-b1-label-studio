@@ -1,0 +1,13 @@
+{
+  "http_body": {
+    "queued": 1
+  },
+  "http_status": 202,
+  "ws": {
+    "bitmap_b64": "AP8A//8A",
+    "density": 3,
+    "height": 2,
+    "type": "queue:bitmap",
+    "width": 3
+  }
+}
