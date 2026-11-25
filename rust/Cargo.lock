@@ -377,6 +377,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "label-assets"
+version = "0.1.0"
+dependencies = [
+ "label-core",
+ "resvg",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "label-core"
 version = "0.1.0"
 dependencies = [

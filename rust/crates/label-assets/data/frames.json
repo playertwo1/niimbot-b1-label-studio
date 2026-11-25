@@ -1,0 +1,1739 @@
+[
+ {
+  "id": "frame-double-apothecary",
+  "name": "Moldura Dupla Clássica (Apothecary)",
+  "category": "Vintage & Botica",
+  "description": "Borda externa sólida com filete interno fino. Estilo luxo para potes de despensa, temperos e cosméticos.",
+  "nodes": {
+   "400x240": [
+    {
+     "id": "frame-outer",
+     "type": "rect",
+     "x": 20,
+     "y": 16,
+     "width": 360,
+     "height": 208,
+     "rotation": 0,
+     "fill": "#ffffff",
+     "stroke": "#000000",
+     "strokeWidth": 3
+    },
+    {
+     "id": "frame-inner",
+     "type": "rect",
+     "x": 26,
+     "y": 22,
+     "width": 348,
+     "height": 196,
+     "rotation": 0,
+     "fill": "transparent",
+     "stroke": "#000000",
+     "strokeWidth": 1.5
+    }
+   ],
+   "240x400": [
+    {
+     "id": "frame-outer",
+     "type": "rect",
+     "x": 20,
+     "y": 16,
+     "width": 200,
+     "height": 368,
+     "rotation": 0,
+     "fill": "#ffffff",
+     "stroke": "#000000",
+     "strokeWidth": 3
+    },
+    {
+     "id": "frame-inner",
+     "type": "rect",
+     "x": 26,
+     "y": 22,
+     "width": 188,
+     "height": 356,
+     "rotation": 0,
+     "fill": "transparent",
+     "stroke": "#000000",
+     "strokeWidth": 1.5
+    }
+   ],
+   "240x240": [
+    {
+     "id": "frame-outer",
+     "type": "rect",
+     "x": 20,
+     "y": 16,
+     "width": 200,
+     "height": 208,
+     "rotation": 0,
+     "fill": "#ffffff",
+     "stroke": "#000000",
+     "strokeWidth": 3
+    },
+    {
+     "id": "frame-inner",
+     "type": "rect",
+     "x": 26,
+     "y": 22,
+     "width": 188,
+     "height": 196,
+     "rotation": 0,
+     "fill": "transparent",
+     "stroke": "#000000",
+     "strokeWidth": 1.5
+    }
+   ],
+   "640x240": [
+    {
+     "id": "frame-outer",
+     "type": "rect",
+     "x": 20,
+     "y": 16,
+     "width": 600,
+     "height": 208,
+     "rotation": 0,
+     "fill": "#ffffff",
+     "stroke": "#000000",
+     "strokeWidth": 3
+    },
+    {
+     "id": "frame-inner",
+     "type": "rect",
+     "x": 26,
+     "y": 22,
+     "width": 588,
+     "height": 196,
+     "rotation": 0,
+     "fill": "transparent",
+     "stroke": "#000000",
+     "strokeWidth": 1.5
+    }
+   ],
+   "240x640": [
+    {
+     "id": "frame-outer",
+     "type": "rect",
+     "x": 20,
+     "y": 16,
+     "width": 200,
+     "height": 608,
+     "rotation": 0,
+     "fill": "#ffffff",
+     "stroke": "#000000",
+     "strokeWidth": 3
+    },
+    {
+     "id": "frame-inner",
+     "type": "rect",
+     "x": 26,
+     "y": 22,
+     "width": 188,
+     "height": 596,
+     "rotation": 0,
+     "fill": "transparent",
+     "stroke": "#000000",
+     "strokeWidth": 1.5
+    }
+   ]
+  }
+ },
+ {
+  "id": "frame-simple-solid",
+  "name": "Moldura Simples Retangular",
+  "category": "Básicas",
+  "description": "Borda retangular uniforme de 3 px delimitando toda a área útil de impressão.",
+  "nodes": {
+   "400x240": [
+    {
+     "id": "frame-solid",
+     "type": "rect",
+     "x": 20,
+     "y": 16,
+     "width": 360,
+     "height": 208,
+     "rotation": 0,
+     "fill": "#ffffff",
+     "stroke": "#000000",
+     "strokeWidth": 3
+    }
+   ],
+   "240x400": [
+    {
+     "id": "frame-solid",
+     "type": "rect",
+     "x": 20,
+     "y": 16,
+     "width": 200,
+     "height": 368,
+     "rotation": 0,
+     "fill": "#ffffff",
+     "stroke": "#000000",
+     "strokeWidth": 3
+    }
+   ],
+   "240x240": [
+    {
+     "id": "frame-solid",
+     "type": "rect",
+     "x": 20,
+     "y": 16,
+     "width": 200,
+     "height": 208,
+     "rotation": 0,
+     "fill": "#ffffff",
+     "stroke": "#000000",
+     "strokeWidth": 3
+    }
+   ],
+   "640x240": [
+    {
+     "id": "frame-solid",
+     "type": "rect",
+     "x": 20,
+     "y": 16,
+     "width": 600,
+     "height": 208,
+     "rotation": 0,
+     "fill": "#ffffff",
+     "stroke": "#000000",
+     "strokeWidth": 3
+    }
+   ],
+   "240x640": [
+    {
+     "id": "frame-solid",
+     "type": "rect",
+     "x": 20,
+     "y": 16,
+     "width": 200,
+     "height": 608,
+     "rotation": 0,
+     "fill": "#ffffff",
+     "stroke": "#000000",
+     "strokeWidth": 3
+    }
+   ]
+  }
+ },
+ {
+  "id": "frame-rounded",
+  "name": "Moldura Cantos Arredondados",
+  "category": "Básicas",
+  "description": "Borda suave com cantos arredondados para caixas organizadoras e identificação pessoal.",
+  "nodes": {
+   "400x240": [
+    {
+     "id": "frame-round",
+     "type": "rect",
+     "x": 20,
+     "y": 16,
+     "width": 360,
+     "height": 208,
+     "rotation": 0,
+     "fill": "#ffffff",
+     "stroke": "#000000",
+     "strokeWidth": 3
+    }
+   ],
+   "240x400": [
+    {
+     "id": "frame-round",
+     "type": "rect",
+     "x": 20,
+     "y": 16,
+     "width": 200,
+     "height": 368,
+     "rotation": 0,
+     "fill": "#ffffff",
+     "stroke": "#000000",
+     "strokeWidth": 3
+    }
+   ],
+   "240x240": [
+    {
+     "id": "frame-round",
+     "type": "rect",
+     "x": 20,
+     "y": 16,
+     "width": 200,
+     "height": 208,
+     "rotation": 0,
+     "fill": "#ffffff",
+     "stroke": "#000000",
+     "strokeWidth": 3
+    }
+   ],
+   "640x240": [
+    {
+     "id": "frame-round",
+     "type": "rect",
+     "x": 20,
+     "y": 16,
+     "width": 600,
+     "height": 208,
+     "rotation": 0,
+     "fill": "#ffffff",
+     "stroke": "#000000",
+     "strokeWidth": 3
+    }
+   ],
+   "240x640": [
+    {
+     "id": "frame-round",
+     "type": "rect",
+     "x": 20,
+     "y": 16,
+     "width": 200,
+     "height": 608,
+     "rotation": 0,
+     "fill": "#ffffff",
+     "stroke": "#000000",
+     "strokeWidth": 3
+    }
+   ]
+  }
+ },
+ {
+  "id": "frame-industrial-alert",
+  "name": "Moldura com Tarja de Alerta",
+  "category": "Industrial & Cabos",
+  "description": "Tarja superior preta sólida com texto invertido em branco e compartimento inferior com borda.",
+  "nodes": {
+   "400x240": [
+    {
+     "id": "frame-alert-top",
+     "type": "rect",
+     "x": 20,
+     "y": 16,
+     "width": 360,
+     "height": 48,
+     "rotation": 0,
+     "fill": "#000000",
+     "stroke": "#000000",
+     "strokeWidth": 0
+    },
+    {
+     "id": "frame-alert-txt",
+     "type": "text",
+     "x": 24,
+     "y": 22,
+     "width": 352,
+     "height": 36,
+     "rotation": 0,
+     "text": "⚠ ATENÇÃO / AVISO ⚠",
+     "fontSize": 22,
+     "fontStyle": "bold",
+     "fontFamily": "Arial",
+     "align": "center",
+     "fill": "#ffffff",
+     "heightMode": "manual",
+     "verticalAlign": "middle"
+    },
+    {
+     "id": "frame-alert-body",
+     "type": "rect",
+     "x": 20,
+     "y": 64,
+     "width": 360,
+     "height": 160,
+     "rotation": 0,
+     "fill": "#ffffff",
+     "stroke": "#000000",
+     "strokeWidth": 3
+    }
+   ],
+   "240x400": [
+    {
+     "id": "frame-alert-top",
+     "type": "rect",
+     "x": 20,
+     "y": 16,
+     "width": 200,
+     "height": 48,
+     "rotation": 0,
+     "fill": "#000000",
+     "stroke": "#000000",
+     "strokeWidth": 0
+    },
+    {
+     "id": "frame-alert-txt",
+     "type": "text",
+     "x": 24,
+     "y": 22,
+     "width": 192,
+     "height": 36,
+     "rotation": 0,
+     "text": "⚠ ATENÇÃO / AVISO ⚠",
+     "fontSize": 22,
+     "fontStyle": "bold",
+     "fontFamily": "Arial",
+     "align": "center",
+     "fill": "#ffffff",
+     "heightMode": "manual",
+     "verticalAlign": "middle"
+    },
+    {
+     "id": "frame-alert-body",
+     "type": "rect",
+     "x": 20,
+     "y": 64,
+     "width": 200,
+     "height": 320,
+     "rotation": 0,
+     "fill": "#ffffff",
+     "stroke": "#000000",
+     "strokeWidth": 3
+    }
+   ],
+   "240x240": [
+    {
+     "id": "frame-alert-top",
+     "type": "rect",
+     "x": 20,
+     "y": 16,
+     "width": 200,
+     "height": 48,
+     "rotation": 0,
+     "fill": "#000000",
+     "stroke": "#000000",
+     "strokeWidth": 0
+    },
+    {
+     "id": "frame-alert-txt",
+     "type": "text",
+     "x": 24,
+     "y": 22,
+     "width": 192,
+     "height": 36,
+     "rotation": 0,
+     "text": "⚠ ATENÇÃO / AVISO ⚠",
+     "fontSize": 22,
+     "fontStyle": "bold",
+     "fontFamily": "Arial",
+     "align": "center",
+     "fill": "#ffffff",
+     "heightMode": "manual",
+     "verticalAlign": "middle"
+    },
+    {
+     "id": "frame-alert-body",
+     "type": "rect",
+     "x": 20,
+     "y": 64,
+     "width": 200,
+     "height": 160,
+     "rotation": 0,
+     "fill": "#ffffff",
+     "stroke": "#000000",
+     "strokeWidth": 3
+    }
+   ],
+   "640x240": [
+    {
+     "id": "frame-alert-top",
+     "type": "rect",
+     "x": 20,
+     "y": 16,
+     "width": 600,
+     "height": 48,
+     "rotation": 0,
+     "fill": "#000000",
+     "stroke": "#000000",
+     "strokeWidth": 0
+    },
+    {
+     "id": "frame-alert-txt",
+     "type": "text",
+     "x": 24,
+     "y": 22,
+     "width": 592,
+     "height": 36,
+     "rotation": 0,
+     "text": "⚠ ATENÇÃO / AVISO ⚠",
+     "fontSize": 22,
+     "fontStyle": "bold",
+     "fontFamily": "Arial",
+     "align": "center",
+     "fill": "#ffffff",
+     "heightMode": "manual",
+     "verticalAlign": "middle"
+    },
+    {
+     "id": "frame-alert-body",
+     "type": "rect",
+     "x": 20,
+     "y": 64,
+     "width": 600,
+     "height": 160,
+     "rotation": 0,
+     "fill": "#ffffff",
+     "stroke": "#000000",
+     "strokeWidth": 3
+    }
+   ],
+   "240x640": [
+    {
+     "id": "frame-alert-top",
+     "type": "rect",
+     "x": 20,
+     "y": 16,
+     "width": 200,
+     "height": 48,
+     "rotation": 0,
+     "fill": "#000000",
+     "stroke": "#000000",
+     "strokeWidth": 0
+    },
+    {
+     "id": "frame-alert-txt",
+     "type": "text",
+     "x": 24,
+     "y": 22,
+     "width": 192,
+     "height": 36,
+     "rotation": 0,
+     "text": "⚠ ATENÇÃO / AVISO ⚠",
+     "fontSize": 22,
+     "fontStyle": "bold",
+     "fontFamily": "Arial",
+     "align": "center",
+     "fill": "#ffffff",
+     "heightMode": "manual",
+     "verticalAlign": "middle"
+    },
+    {
+     "id": "frame-alert-body",
+     "type": "rect",
+     "x": 20,
+     "y": 64,
+     "width": 200,
+     "height": 560,
+     "rotation": 0,
+     "fill": "#ffffff",
+     "stroke": "#000000",
+     "strokeWidth": 3
+    }
+   ]
+  }
+ },
+ {
+  "id": "frame-corner-ticks",
+  "name": "Moldura Cantos Marcados (L-Ticks)",
+  "category": "Básicas",
+  "description": "Estilo arquitetônico minimalista com cantos marcados em L e centro aberto.",
+  "nodes": {
+   "400x240": [
+    {
+     "id": "corner-tl",
+     "type": "line",
+     "x": 20,
+     "y": 16,
+     "points": [
+      0,
+      30,
+      0,
+      0,
+      30,
+      0
+     ],
+     "stroke": "#000000",
+     "strokeWidth": 3,
+     "draggable": true,
+     "rotation": 0
+    },
+    {
+     "id": "corner-tr",
+     "type": "line",
+     "x": 380,
+     "y": 16,
+     "points": [
+      -30,
+      0,
+      0,
+      0,
+      0,
+      30
+     ],
+     "stroke": "#000000",
+     "strokeWidth": 3,
+     "draggable": true,
+     "rotation": 0
+    },
+    {
+     "id": "corner-bl",
+     "type": "line",
+     "x": 20,
+     "y": 224,
+     "points": [
+      0,
+      -30,
+      0,
+      0,
+      30,
+      0
+     ],
+     "stroke": "#000000",
+     "strokeWidth": 3,
+     "draggable": true,
+     "rotation": 0
+    },
+    {
+     "id": "corner-br",
+     "type": "line",
+     "x": 380,
+     "y": 224,
+     "points": [
+      -30,
+      0,
+      0,
+      0,
+      0,
+      -30
+     ],
+     "stroke": "#000000",
+     "strokeWidth": 3,
+     "draggable": true,
+     "rotation": 0
+    }
+   ],
+   "240x400": [
+    {
+     "id": "corner-tl",
+     "type": "line",
+     "x": 20,
+     "y": 16,
+     "points": [
+      0,
+      30,
+      0,
+      0,
+      30,
+      0
+     ],
+     "stroke": "#000000",
+     "strokeWidth": 3,
+     "draggable": true,
+     "rotation": 0
+    },
+    {
+     "id": "corner-tr",
+     "type": "line",
+     "x": 220,
+     "y": 16,
+     "points": [
+      -30,
+      0,
+      0,
+      0,
+      0,
+      30
+     ],
+     "stroke": "#000000",
+     "strokeWidth": 3,
+     "draggable": true,
+     "rotation": 0
+    },
+    {
+     "id": "corner-bl",
+     "type": "line",
+     "x": 20,
+     "y": 384,
+     "points": [
+      0,
+      -30,
+      0,
+      0,
+      30,
+      0
+     ],
+     "stroke": "#000000",
+     "strokeWidth": 3,
+     "draggable": true,
+     "rotation": 0
+    },
+    {
+     "id": "corner-br",
+     "type": "line",
+     "x": 220,
+     "y": 384,
+     "points": [
+      -30,
+      0,
+      0,
+      0,
+      0,
+      -30
+     ],
+     "stroke": "#000000",
+     "strokeWidth": 3,
+     "draggable": true,
+     "rotation": 0
+    }
+   ],
+   "240x240": [
+    {
+     "id": "corner-tl",
+     "type": "line",
+     "x": 20,
+     "y": 16,
+     "points": [
+      0,
+      30,
+      0,
+      0,
+      30,
+      0
+     ],
+     "stroke": "#000000",
+     "strokeWidth": 3,
+     "draggable": true,
+     "rotation": 0
+    },
+    {
+     "id": "corner-tr",
+     "type": "line",
+     "x": 220,
+     "y": 16,
+     "points": [
+      -30,
+      0,
+      0,
+      0,
+      0,
+      30
+     ],
+     "stroke": "#000000",
+     "strokeWidth": 3,
+     "draggable": true,
+     "rotation": 0
+    },
+    {
+     "id": "corner-bl",
+     "type": "line",
+     "x": 20,
+     "y": 224,
+     "points": [
+      0,
+      -30,
+      0,
+      0,
+      30,
+      0
+     ],
+     "stroke": "#000000",
+     "strokeWidth": 3,
+     "draggable": true,
+     "rotation": 0
+    },
+    {
+     "id": "corner-br",
+     "type": "line",
+     "x": 220,
+     "y": 224,
+     "points": [
+      -30,
+      0,
+      0,
+      0,
+      0,
+      -30
+     ],
+     "stroke": "#000000",
+     "strokeWidth": 3,
+     "draggable": true,
+     "rotation": 0
+    }
+   ],
+   "640x240": [
+    {
+     "id": "corner-tl",
+     "type": "line",
+     "x": 20,
+     "y": 16,
+     "points": [
+      0,
+      30,
+      0,
+      0,
+      30,
+      0
+     ],
+     "stroke": "#000000",
+     "strokeWidth": 3,
+     "draggable": true,
+     "rotation": 0
+    },
+    {
+     "id": "corner-tr",
+     "type": "line",
+     "x": 620,
+     "y": 16,
+     "points": [
+      -30,
+      0,
+      0,
+      0,
+      0,
+      30
+     ],
+     "stroke": "#000000",
+     "strokeWidth": 3,
+     "draggable": true,
+     "rotation": 0
+    },
+    {
+     "id": "corner-bl",
+     "type": "line",
+     "x": 20,
+     "y": 224,
+     "points": [
+      0,
+      -30,
+      0,
+      0,
+      30,
+      0
+     ],
+     "stroke": "#000000",
+     "strokeWidth": 3,
+     "draggable": true,
+     "rotation": 0
+    },
+    {
+     "id": "corner-br",
+     "type": "line",
+     "x": 620,
+     "y": 224,
+     "points": [
+      -30,
+      0,
+      0,
+      0,
+      0,
+      -30
+     ],
+     "stroke": "#000000",
+     "strokeWidth": 3,
+     "draggable": true,
+     "rotation": 0
+    }
+   ],
+   "240x640": [
+    {
+     "id": "corner-tl",
+     "type": "line",
+     "x": 20,
+     "y": 16,
+     "points": [
+      0,
+      30,
+      0,
+      0,
+      30,
+      0
+     ],
+     "stroke": "#000000",
+     "strokeWidth": 3,
+     "draggable": true,
+     "rotation": 0
+    },
+    {
+     "id": "corner-tr",
+     "type": "line",
+     "x": 220,
+     "y": 16,
+     "points": [
+      -30,
+      0,
+      0,
+      0,
+      0,
+      30
+     ],
+     "stroke": "#000000",
+     "strokeWidth": 3,
+     "draggable": true,
+     "rotation": 0
+    },
+    {
+     "id": "corner-bl",
+     "type": "line",
+     "x": 20,
+     "y": 624,
+     "points": [
+      0,
+      -30,
+      0,
+      0,
+      30,
+      0
+     ],
+     "stroke": "#000000",
+     "strokeWidth": 3,
+     "draggable": true,
+     "rotation": 0
+    },
+    {
+     "id": "corner-br",
+     "type": "line",
+     "x": 220,
+     "y": 624,
+     "points": [
+      -30,
+      0,
+      0,
+      0,
+      0,
+      -30
+     ],
+     "stroke": "#000000",
+     "strokeWidth": 3,
+     "draggable": true,
+     "rotation": 0
+    }
+   ]
+  }
+ },
+ {
+  "id": "frame-ticket-stub",
+  "name": "Moldura Cupom / Bilhete com Picote",
+  "category": "Comércio & Cupom",
+  "description": "Design de ticket retrô com divisória vertical de canhoto e recortes circulares de picote.",
+  "nodes": {
+   "400x240": [
+    {
+     "id": "ticket-box",
+     "type": "rect",
+     "x": 20,
+     "y": 16,
+     "width": 360,
+     "height": 208,
+     "rotation": 0,
+     "fill": "#ffffff",
+     "stroke": "#000000",
+     "strokeWidth": 2
+    },
+    {
+     "id": "ticket-line",
+     "type": "line",
+     "x": 110,
+     "y": 20,
+     "points": [
+      0,
+      0,
+      0,
+      200
+     ],
+     "stroke": "#000000",
+     "strokeWidth": 2,
+     "draggable": true,
+     "rotation": 0
+    },
+    {
+     "id": "ticket-punch-top",
+     "type": "circle",
+     "x": 110,
+     "y": 16,
+     "radiusX": 10,
+     "radiusY": 10,
+     "fill": "#ffffff",
+     "stroke": "#000000",
+     "strokeWidth": 2,
+     "draggable": true,
+     "rotation": 0
+    },
+    {
+     "id": "ticket-punch-bottom",
+     "type": "circle",
+     "x": 110,
+     "y": 224,
+     "radiusX": 10,
+     "radiusY": 10,
+     "fill": "#ffffff",
+     "stroke": "#000000",
+     "strokeWidth": 2,
+     "draggable": true,
+     "rotation": 0
+    }
+   ],
+   "240x400": [
+    {
+     "id": "ticket-box",
+     "type": "rect",
+     "x": 20,
+     "y": 16,
+     "width": 200,
+     "height": 368,
+     "rotation": 0,
+     "fill": "#ffffff",
+     "stroke": "#000000",
+     "strokeWidth": 2
+    },
+    {
+     "id": "ticket-line",
+     "type": "line",
+     "x": 110,
+     "y": 20,
+     "points": [
+      0,
+      0,
+      0,
+      360
+     ],
+     "stroke": "#000000",
+     "strokeWidth": 2,
+     "draggable": true,
+     "rotation": 0
+    },
+    {
+     "id": "ticket-punch-top",
+     "type": "circle",
+     "x": 110,
+     "y": 16,
+     "radiusX": 10,
+     "radiusY": 10,
+     "fill": "#ffffff",
+     "stroke": "#000000",
+     "strokeWidth": 2,
+     "draggable": true,
+     "rotation": 0
+    },
+    {
+     "id": "ticket-punch-bottom",
+     "type": "circle",
+     "x": 110,
+     "y": 384,
+     "radiusX": 10,
+     "radiusY": 10,
+     "fill": "#ffffff",
+     "stroke": "#000000",
+     "strokeWidth": 2,
+     "draggable": true,
+     "rotation": 0
+    }
+   ],
+   "240x240": [
+    {
+     "id": "ticket-box",
+     "type": "rect",
+     "x": 20,
+     "y": 16,
+     "width": 200,
+     "height": 208,
+     "rotation": 0,
+     "fill": "#ffffff",
+     "stroke": "#000000",
+     "strokeWidth": 2
+    },
+    {
+     "id": "ticket-line",
+     "type": "line",
+     "x": 110,
+     "y": 20,
+     "points": [
+      0,
+      0,
+      0,
+      200
+     ],
+     "stroke": "#000000",
+     "strokeWidth": 2,
+     "draggable": true,
+     "rotation": 0
+    },
+    {
+     "id": "ticket-punch-top",
+     "type": "circle",
+     "x": 110,
+     "y": 16,
+     "radiusX": 10,
+     "radiusY": 10,
+     "fill": "#ffffff",
+     "stroke": "#000000",
+     "strokeWidth": 2,
+     "draggable": true,
+     "rotation": 0
+    },
+    {
+     "id": "ticket-punch-bottom",
+     "type": "circle",
+     "x": 110,
+     "y": 224,
+     "radiusX": 10,
+     "radiusY": 10,
+     "fill": "#ffffff",
+     "stroke": "#000000",
+     "strokeWidth": 2,
+     "draggable": true,
+     "rotation": 0
+    }
+   ],
+   "640x240": [
+    {
+     "id": "ticket-box",
+     "type": "rect",
+     "x": 20,
+     "y": 16,
+     "width": 600,
+     "height": 208,
+     "rotation": 0,
+     "fill": "#ffffff",
+     "stroke": "#000000",
+     "strokeWidth": 2
+    },
+    {
+     "id": "ticket-line",
+     "type": "line",
+     "x": 110,
+     "y": 20,
+     "points": [
+      0,
+      0,
+      0,
+      200
+     ],
+     "stroke": "#000000",
+     "strokeWidth": 2,
+     "draggable": true,
+     "rotation": 0
+    },
+    {
+     "id": "ticket-punch-top",
+     "type": "circle",
+     "x": 110,
+     "y": 16,
+     "radiusX": 10,
+     "radiusY": 10,
+     "fill": "#ffffff",
+     "stroke": "#000000",
+     "strokeWidth": 2,
+     "draggable": true,
+     "rotation": 0
+    },
+    {
+     "id": "ticket-punch-bottom",
+     "type": "circle",
+     "x": 110,
+     "y": 224,
+     "radiusX": 10,
+     "radiusY": 10,
+     "fill": "#ffffff",
+     "stroke": "#000000",
+     "strokeWidth": 2,
+     "draggable": true,
+     "rotation": 0
+    }
+   ],
+   "240x640": [
+    {
+     "id": "ticket-box",
+     "type": "rect",
+     "x": 20,
+     "y": 16,
+     "width": 200,
+     "height": 608,
+     "rotation": 0,
+     "fill": "#ffffff",
+     "stroke": "#000000",
+     "strokeWidth": 2
+    },
+    {
+     "id": "ticket-line",
+     "type": "line",
+     "x": 110,
+     "y": 20,
+     "points": [
+      0,
+      0,
+      0,
+      600
+     ],
+     "stroke": "#000000",
+     "strokeWidth": 2,
+     "draggable": true,
+     "rotation": 0
+    },
+    {
+     "id": "ticket-punch-top",
+     "type": "circle",
+     "x": 110,
+     "y": 16,
+     "radiusX": 10,
+     "radiusY": 10,
+     "fill": "#ffffff",
+     "stroke": "#000000",
+     "strokeWidth": 2,
+     "draggable": true,
+     "rotation": 0
+    },
+    {
+     "id": "ticket-punch-bottom",
+     "type": "circle",
+     "x": 110,
+     "y": 624,
+     "radiusX": 10,
+     "radiusY": 10,
+     "fill": "#ffffff",
+     "stroke": "#000000",
+     "strokeWidth": 2,
+     "draggable": true,
+     "rotation": 0
+    }
+   ]
+  }
+ },
+ {
+  "id": "frame-cable-flag",
+  "name": "Moldura Divisória para Cabos (Flag)",
+  "category": "Industrial & Cabos",
+  "description": "Moldura dividida ao meio por linha central de dobra para leitura espelhada nos dois lados do cabo.",
+  "nodes": {
+   "400x240": [
+    {
+     "id": "cable-outer",
+     "type": "rect",
+     "x": 20,
+     "y": 16,
+     "width": 360,
+     "height": 208,
+     "rotation": 0,
+     "fill": "#ffffff",
+     "stroke": "#000000",
+     "strokeWidth": 2
+    },
+    {
+     "id": "cable-fold-line",
+     "type": "line",
+     "x": 200,
+     "y": 20,
+     "points": [
+      0,
+      0,
+      0,
+      200
+     ],
+     "stroke": "#000000",
+     "strokeWidth": 2,
+     "draggable": true,
+     "rotation": 0
+    }
+   ],
+   "240x400": [
+    {
+     "id": "cable-outer",
+     "type": "rect",
+     "x": 20,
+     "y": 16,
+     "width": 200,
+     "height": 368,
+     "rotation": 0,
+     "fill": "#ffffff",
+     "stroke": "#000000",
+     "strokeWidth": 2
+    },
+    {
+     "id": "cable-fold-line",
+     "type": "line",
+     "x": 120,
+     "y": 20,
+     "points": [
+      0,
+      0,
+      0,
+      360
+     ],
+     "stroke": "#000000",
+     "strokeWidth": 2,
+     "draggable": true,
+     "rotation": 0
+    }
+   ],
+   "240x240": [
+    {
+     "id": "cable-outer",
+     "type": "rect",
+     "x": 20,
+     "y": 16,
+     "width": 200,
+     "height": 208,
+     "rotation": 0,
+     "fill": "#ffffff",
+     "stroke": "#000000",
+     "strokeWidth": 2
+    },
+    {
+     "id": "cable-fold-line",
+     "type": "line",
+     "x": 120,
+     "y": 20,
+     "points": [
+      0,
+      0,
+      0,
+      200
+     ],
+     "stroke": "#000000",
+     "strokeWidth": 2,
+     "draggable": true,
+     "rotation": 0
+    }
+   ],
+   "640x240": [
+    {
+     "id": "cable-outer",
+     "type": "rect",
+     "x": 20,
+     "y": 16,
+     "width": 600,
+     "height": 208,
+     "rotation": 0,
+     "fill": "#ffffff",
+     "stroke": "#000000",
+     "strokeWidth": 2
+    },
+    {
+     "id": "cable-fold-line",
+     "type": "line",
+     "x": 320,
+     "y": 20,
+     "points": [
+      0,
+      0,
+      0,
+      200
+     ],
+     "stroke": "#000000",
+     "strokeWidth": 2,
+     "draggable": true,
+     "rotation": 0
+    }
+   ],
+   "240x640": [
+    {
+     "id": "cable-outer",
+     "type": "rect",
+     "x": 20,
+     "y": 16,
+     "width": 200,
+     "height": 608,
+     "rotation": 0,
+     "fill": "#ffffff",
+     "stroke": "#000000",
+     "strokeWidth": 2
+    },
+    {
+     "id": "cable-fold-line",
+     "type": "line",
+     "x": 120,
+     "y": 20,
+     "points": [
+      0,
+      0,
+      0,
+      600
+     ],
+     "stroke": "#000000",
+     "strokeWidth": 2,
+     "draggable": true,
+     "rotation": 0
+    }
+   ]
+  }
+ },
+ {
+  "id": "frame-split-header",
+  "name": "Moldura com Cabeçalho e Divisória",
+  "category": "Básicas",
+  "description": "Borda externa retangular com linha horizontal separando a área de título do conteúdo.",
+  "nodes": {
+   "400x240": [
+    {
+     "id": "split-outer",
+     "type": "rect",
+     "x": 20,
+     "y": 16,
+     "width": 360,
+     "height": 208,
+     "rotation": 0,
+     "fill": "#ffffff",
+     "stroke": "#000000",
+     "strokeWidth": 3
+    },
+    {
+     "id": "split-line",
+     "type": "line",
+     "x": 26,
+     "y": 68,
+     "points": [
+      0,
+      0,
+      348,
+      0
+     ],
+     "stroke": "#000000",
+     "strokeWidth": 2,
+     "draggable": true,
+     "rotation": 0
+    }
+   ],
+   "240x400": [
+    {
+     "id": "split-outer",
+     "type": "rect",
+     "x": 20,
+     "y": 16,
+     "width": 200,
+     "height": 368,
+     "rotation": 0,
+     "fill": "#ffffff",
+     "stroke": "#000000",
+     "strokeWidth": 3
+    },
+    {
+     "id": "split-line",
+     "type": "line",
+     "x": 26,
+     "y": 68,
+     "points": [
+      0,
+      0,
+      188,
+      0
+     ],
+     "stroke": "#000000",
+     "strokeWidth": 2,
+     "draggable": true,
+     "rotation": 0
+    }
+   ],
+   "240x240": [
+    {
+     "id": "split-outer",
+     "type": "rect",
+     "x": 20,
+     "y": 16,
+     "width": 200,
+     "height": 208,
+     "rotation": 0,
+     "fill": "#ffffff",
+     "stroke": "#000000",
+     "strokeWidth": 3
+    },
+    {
+     "id": "split-line",
+     "type": "line",
+     "x": 26,
+     "y": 68,
+     "points": [
+      0,
+      0,
+      188,
+      0
+     ],
+     "stroke": "#000000",
+     "strokeWidth": 2,
+     "draggable": true,
+     "rotation": 0
+    }
+   ],
+   "640x240": [
+    {
+     "id": "split-outer",
+     "type": "rect",
+     "x": 20,
+     "y": 16,
+     "width": 600,
+     "height": 208,
+     "rotation": 0,
+     "fill": "#ffffff",
+     "stroke": "#000000",
+     "strokeWidth": 3
+    },
+    {
+     "id": "split-line",
+     "type": "line",
+     "x": 26,
+     "y": 68,
+     "points": [
+      0,
+      0,
+      588,
+      0
+     ],
+     "stroke": "#000000",
+     "strokeWidth": 2,
+     "draggable": true,
+     "rotation": 0
+    }
+   ],
+   "240x640": [
+    {
+     "id": "split-outer",
+     "type": "rect",
+     "x": 20,
+     "y": 16,
+     "width": 200,
+     "height": 608,
+     "rotation": 0,
+     "fill": "#ffffff",
+     "stroke": "#000000",
+     "strokeWidth": 3
+    },
+    {
+     "id": "split-line",
+     "type": "line",
+     "x": 26,
+     "y": 68,
+     "points": [
+      0,
+      0,
+      188,
+      0
+     ],
+     "stroke": "#000000",
+     "strokeWidth": 2,
+     "draggable": true,
+     "rotation": 0
+    }
+   ]
+  }
+ },
+ {
+  "id": "frame-three-sections",
+  "name": "Moldura Tríplice (3 Seções)",
+  "category": "Básicas",
+  "description": "Compartimentada em cabeçalho, corpo e rodapé para rótulos técnicos e lotes de produção.",
+  "nodes": {
+   "400x240": [
+    {
+     "id": "tri-outer",
+     "type": "rect",
+     "x": 20,
+     "y": 16,
+     "width": 360,
+     "height": 208,
+     "rotation": 0,
+     "fill": "#ffffff",
+     "stroke": "#000000",
+     "strokeWidth": 3
+    },
+    {
+     "id": "tri-line-1",
+     "type": "line",
+     "x": 26,
+     "y": 64,
+     "points": [
+      0,
+      0,
+      348,
+      0
+     ],
+     "stroke": "#000000",
+     "strokeWidth": 2,
+     "draggable": true,
+     "rotation": 0
+    },
+    {
+     "id": "tri-line-2",
+     "type": "line",
+     "x": 26,
+     "y": 176,
+     "points": [
+      0,
+      0,
+      348,
+      0
+     ],
+     "stroke": "#000000",
+     "strokeWidth": 2,
+     "draggable": true,
+     "rotation": 0
+    }
+   ],
+   "240x400": [
+    {
+     "id": "tri-outer",
+     "type": "rect",
+     "x": 20,
+     "y": 16,
+     "width": 200,
+     "height": 368,
+     "rotation": 0,
+     "fill": "#ffffff",
+     "stroke": "#000000",
+     "strokeWidth": 3
+    },
+    {
+     "id": "tri-line-1",
+     "type": "line",
+     "x": 26,
+     "y": 64,
+     "points": [
+      0,
+      0,
+      188,
+      0
+     ],
+     "stroke": "#000000",
+     "strokeWidth": 2,
+     "draggable": true,
+     "rotation": 0
+    },
+    {
+     "id": "tri-line-2",
+     "type": "line",
+     "x": 26,
+     "y": 336,
+     "points": [
+      0,
+      0,
+      188,
+      0
+     ],
+     "stroke": "#000000",
+     "strokeWidth": 2,
+     "draggable": true,
+     "rotation": 0
+    }
+   ],
+   "240x240": [
+    {
+     "id": "tri-outer",
+     "type": "rect",
+     "x": 20,
+     "y": 16,
+     "width": 200,
+     "height": 208,
+     "rotation": 0,
+     "fill": "#ffffff",
+     "stroke": "#000000",
+     "strokeWidth": 3
+    },
+    {
+     "id": "tri-line-1",
+     "type": "line",
+     "x": 26,
+     "y": 64,
+     "points": [
+      0,
+      0,
+      188,
+      0
+     ],
+     "stroke": "#000000",
+     "strokeWidth": 2,
+     "draggable": true,
+     "rotation": 0
+    },
+    {
+     "id": "tri-line-2",
+     "type": "line",
+     "x": 26,
+     "y": 176,
+     "points": [
+      0,
+      0,
+      188,
+      0
+     ],
+     "stroke": "#000000",
+     "strokeWidth": 2,
+     "draggable": true,
+     "rotation": 0
+    }
+   ],
+   "640x240": [
+    {
+     "id": "tri-outer",
+     "type": "rect",
+     "x": 20,
+     "y": 16,
+     "width": 600,
+     "height": 208,
+     "rotation": 0,
+     "fill": "#ffffff",
+     "stroke": "#000000",
+     "strokeWidth": 3
+    },
+    {
+     "id": "tri-line-1",
+     "type": "line",
+     "x": 26,
+     "y": 64,
+     "points": [
+      0,
+      0,
+      588,
+      0
+     ],
+     "stroke": "#000000",
+     "strokeWidth": 2,
+     "draggable": true,
+     "rotation": 0
+    },
+    {
+     "id": "tri-line-2",
+     "type": "line",
+     "x": 26,
+     "y": 176,
+     "points": [
+      0,
+      0,
+      588,
+      0
+     ],
+     "stroke": "#000000",
+     "strokeWidth": 2,
+     "draggable": true,
+     "rotation": 0
+    }
+   ],
+   "240x640": [
+    {
+     "id": "tri-outer",
+     "type": "rect",
+     "x": 20,
+     "y": 16,
+     "width": 200,
+     "height": 608,
+     "rotation": 0,
+     "fill": "#ffffff",
+     "stroke": "#000000",
+     "strokeWidth": 3
+    },
+    {
+     "id": "tri-line-1",
+     "type": "line",
+     "x": 26,
+     "y": 64,
+     "points": [
+      0,
+      0,
+      188,
+      0
+     ],
+     "stroke": "#000000",
+     "strokeWidth": 2,
+     "draggable": true,
+     "rotation": 0
+    },
+    {
+     "id": "tri-line-2",
+     "type": "line",
+     "x": 26,
+     "y": 576,
+     "points": [
+      0,
+      0,
+      188,
+      0
+     ],
+     "stroke": "#000000",
+     "strokeWidth": 2,
+     "draggable": true,
+     "rotation": 0
+    }
+   ]
+  }
+ }
+]

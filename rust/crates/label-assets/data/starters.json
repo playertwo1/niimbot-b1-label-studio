@@ -1,0 +1,458 @@
+[
+ {
+  "id": "starter-pantry",
+  "name": "Pote de Mantimentos",
+  "category": "Cozinha",
+  "description": "Identificação de potes com linha divisória, data e peso líquido.",
+  "content": {
+   "name": "Pote de Mantimentos",
+   "mode": "canvas",
+   "canvas_json": "{\"version\":1,\"nodes\":[{\"id\":\"pantry-frame\",\"type\":\"rect\",\"x\":24,\"y\":16,\"width\":352,\"height\":208,\"rotation\":0,\"fill\":\"#FFFFFF\",\"stroke\":\"#000000\",\"strokeWidth\":3},{\"id\":\"pantry-title\",\"type\":\"text\",\"x\":36,\"y\":42,\"width\":328,\"height\":42,\"rotation\":0,\"text\":\"ARROZ BRANCO\",\"fontSize\":32,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"pantry-div\",\"type\":\"line\",\"x\":50,\"y\":96,\"points\":[0,0,300,0],\"stroke\":\"#000000\",\"strokeWidth\":3,\"draggable\":true,\"rotation\":0},{\"id\":\"pantry-date\",\"type\":\"text\",\"x\":36,\"y\":114,\"width\":328,\"height\":32,\"rotation\":0,\"text\":\"ENTRADA: __/__/____\",\"fontSize\":22,\"fontStyle\":\"normal\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"pantry-weight\",\"type\":\"text\",\"x\":36,\"y\":154,\"width\":328,\"height\":30,\"rotation\":0,\"text\":\"PESO LÍQUIDO: 1 kg\",\"fontSize\":20,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"}]}",
+   "html": null,
+   "variables": [],
+   "label_profile": "simple-50x30",
+   "display_orientation": "landscape",
+   "corner_style": "rect",
+   "density": 3,
+   "print_rows": [],
+   "variable_text": null
+  }
+ },
+ {
+  "id": "starter-spice",
+  "name": "Tempero & Especiarias",
+  "category": "Cozinha",
+  "description": "Rótulo estético para frascos de especiarias com moldura dupla e gramatura.",
+  "content": {
+   "name": "Tempero & Especiarias",
+   "mode": "canvas",
+   "canvas_json": "{\"version\":1,\"nodes\":[{\"id\":\"spice-frame-out\",\"type\":\"rect\",\"x\":24,\"y\":16,\"width\":352,\"height\":208,\"rotation\":0,\"fill\":\"#FFFFFF\",\"stroke\":\"#000000\",\"strokeWidth\":3},{\"id\":\"spice-frame-in\",\"type\":\"rect\",\"x\":32,\"y\":24,\"width\":336,\"height\":192,\"rotation\":0,\"fill\":\"#FFFFFF\",\"stroke\":\"#000000\",\"strokeWidth\":1},{\"id\":\"spice-tag\",\"type\":\"text\",\"x\":40,\"y\":38,\"width\":320,\"height\":28,\"rotation\":0,\"text\":\"ESPECIARIAS NATURAIS\",\"fontSize\":18,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"spice-top-line\",\"type\":\"line\",\"x\":100,\"y\":70,\"points\":[0,0,200,0],\"stroke\":\"#000000\",\"strokeWidth\":2,\"draggable\":true,\"rotation\":0},{\"id\":\"spice-name\",\"type\":\"text\",\"x\":40,\"y\":88,\"width\":320,\"height\":36,\"rotation\":0,\"text\":\"PÁPRICA DEFUMADA\",\"fontSize\":26,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"spice-bot-line\",\"type\":\"line\",\"x\":100,\"y\":136,\"points\":[0,0,200,0],\"stroke\":\"#000000\",\"strokeWidth\":2,\"draggable\":true,\"rotation\":0},{\"id\":\"spice-details\",\"type\":\"text\",\"x\":40,\"y\":154,\"width\":320,\"height\":28,\"rotation\":0,\"text\":\"100% PURA · 80 g\",\"fontSize\":18,\"fontStyle\":\"normal\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"}]}",
+   "html": null,
+   "variables": [],
+   "label_profile": "simple-50x30",
+   "display_orientation": "landscape",
+   "corner_style": "rect",
+   "density": 3,
+   "print_rows": [],
+   "variable_text": null
+  }
+ },
+ {
+  "id": "starter-frozen",
+  "name": "Congelados & Marmitas",
+  "category": "Cozinha",
+  "description": "Etiqueta para marmitas e congelados com data de preparo e consumo limite.",
+  "content": {
+   "name": "Congelados & Marmitas",
+   "mode": "canvas",
+   "canvas_json": "{\"version\":1,\"nodes\":[{\"id\":\"frozen-banner\",\"type\":\"rect\",\"x\":24,\"y\":16,\"width\":352,\"height\":46,\"rotation\":0,\"fill\":\"#000000\",\"stroke\":\"#000000\",\"strokeWidth\":0},{\"id\":\"frozen-banner-text\",\"type\":\"text\",\"x\":24,\"y\":22,\"width\":352,\"height\":36,\"rotation\":0,\"text\":\"CONGELADO\",\"fontSize\":26,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#FFFFFF\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"frozen-body\",\"type\":\"rect\",\"x\":24,\"y\":62,\"width\":352,\"height\":162,\"rotation\":0,\"fill\":\"#FFFFFF\",\"stroke\":\"#000000\",\"strokeWidth\":3},{\"id\":\"frozen-food\",\"type\":\"text\",\"x\":38,\"y\":86,\"width\":324,\"height\":32,\"rotation\":0,\"text\":\"ITEM: ____________________\",\"fontSize\":22,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"left\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"frozen-div\",\"type\":\"line\",\"x\":24,\"y\":142,\"points\":[0,0,352,0],\"stroke\":\"#000000\",\"strokeWidth\":2,\"draggable\":true,\"rotation\":0},{\"id\":\"frozen-fab\",\"type\":\"text\",\"x\":38,\"y\":162,\"width\":160,\"height\":28,\"rotation\":0,\"text\":\"PREPARO: __/__/____\",\"fontSize\":18,\"fontStyle\":\"normal\",\"fontFamily\":\"Arial\",\"align\":\"left\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"frozen-val\",\"type\":\"text\",\"x\":204,\"y\":162,\"width\":160,\"height\":28,\"rotation\":0,\"text\":\"VALIDADE: __/__/____\",\"fontSize\":18,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"left\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"}]}",
+   "html": null,
+   "variables": [],
+   "label_profile": "simple-50x30",
+   "display_orientation": "landscape",
+   "corner_style": "rect",
+   "density": 3,
+   "print_rows": [],
+   "variable_text": null
+  }
+ },
+ {
+  "id": "starter-box",
+  "name": "Caixa",
+  "category": "Organização",
+  "description": "Etiqueta de caixa com símbolo geométrico de embalagem e campo de conteúdo.",
+  "content": {
+   "name": "Caixa",
+   "mode": "canvas",
+   "canvas_json": "{\"version\":1,\"nodes\":[{\"id\":\"box-front\",\"type\":\"rect\",\"x\":42,\"y\":92,\"width\":54,\"height\":48,\"rotation\":0,\"fill\":\"#FFFFFF\",\"stroke\":\"#000000\",\"strokeWidth\":3},{\"id\":\"box-top\",\"type\":\"line\",\"x\":42,\"y\":92,\"points\":[0,0,27,-15,54,0],\"stroke\":\"#000000\",\"strokeWidth\":3,\"draggable\":true,\"rotation\":0},{\"id\":\"box-seam\",\"type\":\"line\",\"x\":69,\"y\":77,\"points\":[0,0,0,63],\"stroke\":\"#000000\",\"strokeWidth\":3,\"draggable\":true,\"rotation\":0},{\"id\":\"box-flap\",\"type\":\"line\",\"x\":42,\"y\":92,\"points\":[27,15,54,0],\"stroke\":\"#000000\",\"strokeWidth\":3,\"draggable\":true,\"rotation\":0},{\"id\":\"box-title\",\"type\":\"text\",\"x\":122,\"y\":76,\"width\":226,\"height\":44,\"rotation\":0,\"text\":\"CAIXA\",\"fontSize\":34,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"left\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"box-detail\",\"type\":\"text\",\"x\":122,\"y\":118,\"width\":226,\"height\":32,\"rotation\":0,\"text\":\"CONTEÚDO: ______\",\"fontSize\":22,\"fontStyle\":\"normal\",\"fontFamily\":\"Arial\",\"align\":\"left\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"}]}",
+   "html": null,
+   "variables": [],
+   "label_profile": "simple-50x30",
+   "display_orientation": "landscape",
+   "corner_style": "rect",
+   "density": 3,
+   "print_rows": [],
+   "variable_text": null
+  }
+ },
+ {
+  "id": "starter-storage",
+  "name": "Caixa Organizadora",
+  "category": "Organização",
+  "description": "Identificação ampla para caixas de armário, roupas de inverno ou itens sazonais.",
+  "content": {
+   "name": "Caixa Organizadora",
+   "mode": "canvas",
+   "canvas_json": "{\"version\":1,\"nodes\":[{\"id\":\"storage-frame\",\"type\":\"rect\",\"x\":24,\"y\":16,\"width\":352,\"height\":208,\"rotation\":0,\"fill\":\"#FFFFFF\",\"stroke\":\"#000000\",\"strokeWidth\":4},{\"id\":\"storage-title\",\"type\":\"text\",\"x\":40,\"y\":36,\"width\":320,\"height\":38,\"rotation\":0,\"text\":\"ROUPAS DE INVERNO\",\"fontSize\":28,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"storage-line\",\"type\":\"line\",\"x\":48,\"y\":80,\"points\":[0,0,304,0],\"stroke\":\"#000000\",\"strokeWidth\":3,\"draggable\":true,\"rotation\":0},{\"id\":\"storage-items\",\"type\":\"text\",\"x\":50,\"y\":98,\"width\":300,\"height\":30,\"rotation\":0,\"text\":\"• Casacos e Jaquetas\\n• Cachecóis e Luvas\\n• Cobertores térmicos\",\"fontSize\":20,\"fontStyle\":\"normal\",\"fontFamily\":\"Arial\",\"align\":\"left\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"}]}",
+   "html": null,
+   "variables": [],
+   "label_profile": "simple-50x30",
+   "display_orientation": "landscape",
+   "corner_style": "rect",
+   "density": 3,
+   "print_rows": [],
+   "variable_text": null
+  }
+ },
+ {
+  "id": "starter-asset",
+  "name": "Patrimônio Corporativo",
+  "category": "Organização",
+  "description": "Identificação patrimonial com tarja invertida e código de controle.",
+  "content": {
+   "name": "Patrimônio Corporativo",
+   "mode": "canvas",
+   "canvas_json": "{\"version\":1,\"nodes\":[{\"id\":\"asset-banner\",\"type\":\"rect\",\"x\":24,\"y\":16,\"width\":352,\"height\":50,\"rotation\":0,\"fill\":\"#000000\",\"stroke\":\"#000000\",\"strokeWidth\":0},{\"id\":\"asset-banner-text\",\"type\":\"text\",\"x\":24,\"y\":24,\"width\":352,\"height\":36,\"rotation\":0,\"text\":\"CONTROLE PATRIMONIAL\",\"fontSize\":26,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#FFFFFF\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"asset-border\",\"type\":\"rect\",\"x\":24,\"y\":66,\"width\":352,\"height\":158,\"rotation\":0,\"fill\":\"#FFFFFF\",\"stroke\":\"#000000\",\"strokeWidth\":3},{\"id\":\"asset-code\",\"type\":\"text\",\"x\":36,\"y\":88,\"width\":328,\"height\":50,\"rotation\":0,\"text\":\"PAT-0042\",\"fontSize\":40,\"fontStyle\":\"bold\",\"fontFamily\":\"monospace\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"asset-div\",\"type\":\"line\",\"x\":40,\"y\":150,\"points\":[0,0,320,0],\"stroke\":\"#000000\",\"strokeWidth\":2,\"draggable\":true,\"rotation\":0},{\"id\":\"asset-sector\",\"type\":\"text\",\"x\":36,\"y\":168,\"width\":328,\"height\":28,\"rotation\":0,\"text\":\"SETOR: TI / HARDWARE · NÃO REMOVER\",\"fontSize\":18,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"}]}",
+   "html": null,
+   "variables": [],
+   "label_profile": "simple-50x30",
+   "display_orientation": "landscape",
+   "corner_style": "rect",
+   "density": 3,
+   "print_rows": [],
+   "variable_text": null
+  }
+ },
+ {
+  "id": "starter-price",
+  "name": "Preço com Código",
+  "category": "Comércio",
+  "description": "Etiqueta comercial de gôndola com nome do produto, código e preço em destaque.",
+  "content": {
+   "name": "Preço com Código",
+   "mode": "canvas",
+   "canvas_json": "{\"version\":1,\"nodes\":[{\"id\":\"price-prod-name\",\"type\":\"text\",\"x\":28,\"y\":22,\"width\":344,\"height\":34,\"rotation\":0,\"text\":\"PRODUTO ARTESANAL\",\"fontSize\":24,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"left\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"price-div\",\"type\":\"line\",\"x\":28,\"y\":58,\"points\":[0,0,344,0],\"stroke\":\"#000000\",\"strokeWidth\":2,\"draggable\":true,\"rotation\":0},{\"id\":\"bar-1\",\"type\":\"line\",\"x\":36,\"y\":74,\"points\":[0,0,0,60],\"stroke\":\"#000000\",\"strokeWidth\":5,\"draggable\":true,\"rotation\":0},{\"id\":\"bar-2\",\"type\":\"line\",\"x\":46,\"y\":74,\"points\":[0,0,0,60],\"stroke\":\"#000000\",\"strokeWidth\":2,\"draggable\":true,\"rotation\":0},{\"id\":\"bar-3\",\"type\":\"line\",\"x\":53,\"y\":74,\"points\":[0,0,0,60],\"stroke\":\"#000000\",\"strokeWidth\":4,\"draggable\":true,\"rotation\":0},{\"id\":\"bar-4\",\"type\":\"line\",\"x\":62,\"y\":74,\"points\":[0,0,0,60],\"stroke\":\"#000000\",\"strokeWidth\":6,\"draggable\":true,\"rotation\":0},{\"id\":\"bar-5\",\"type\":\"line\",\"x\":73,\"y\":74,\"points\":[0,0,0,60],\"stroke\":\"#000000\",\"strokeWidth\":2,\"draggable\":true,\"rotation\":0},{\"id\":\"bar-6\",\"type\":\"line\",\"x\":80,\"y\":74,\"points\":[0,0,0,60],\"stroke\":\"#000000\",\"strokeWidth\":5,\"draggable\":true,\"rotation\":0},{\"id\":\"bar-7\",\"type\":\"line\",\"x\":90,\"y\":74,\"points\":[0,0,0,60],\"stroke\":\"#000000\",\"strokeWidth\":3,\"draggable\":true,\"rotation\":0},{\"id\":\"bar-8\",\"type\":\"line\",\"x\":98,\"y\":74,\"points\":[0,0,0,60],\"stroke\":\"#000000\",\"strokeWidth\":6,\"draggable\":true,\"rotation\":0},{\"id\":\"bar-9\",\"type\":\"line\",\"x\":110,\"y\":74,\"points\":[0,0,0,60],\"stroke\":\"#000000\",\"strokeWidth\":2,\"draggable\":true,\"rotation\":0},{\"id\":\"bar-10\",\"type\":\"line\",\"x\":117,\"y\":74,\"points\":[0,0,0,60],\"stroke\":\"#000000\",\"strokeWidth\":4,\"draggable\":true,\"rotation\":0},{\"id\":\"bar-num\",\"type\":\"text\",\"x\":28,\"y\":142,\"width\":105,\"height\":24,\"rotation\":0,\"text\":\"789123456789\",\"fontSize\":14,\"fontStyle\":\"normal\",\"fontFamily\":\"monospace\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"price-val-label\",\"type\":\"text\",\"x\":160,\"y\":72,\"width\":210,\"height\":28,\"rotation\":0,\"text\":\"PREÇO:\",\"fontSize\":18,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"right\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"price-val\",\"type\":\"text\",\"x\":150,\"y\":96,\"width\":224,\"height\":54,\"rotation\":0,\"text\":\"R$ 49,90\",\"fontSize\":44,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"right\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"price-unit\",\"type\":\"text\",\"x\":150,\"y\":150,\"width\":224,\"height\":26,\"rotation\":0,\"text\":\"UNIDADE COM 250 g\",\"fontSize\":16,\"fontStyle\":\"normal\",\"fontFamily\":\"Arial\",\"align\":\"right\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"}]}",
+   "html": null,
+   "variables": [],
+   "label_profile": "simple-50x30",
+   "display_orientation": "landscape",
+   "corner_style": "rect",
+   "density": 3,
+   "print_rows": [],
+   "variable_text": null
+  }
+ },
+ {
+  "id": "starter-candle",
+  "name": "Vela & Cosméticos",
+  "category": "Comércio",
+  "description": "Rótulo minimalista estilo Pinterest para cosméticos, velas ou saboaria.",
+  "content": {
+   "name": "Vela & Cosméticos",
+   "mode": "canvas",
+   "canvas_json": "{\"version\":1,\"nodes\":[{\"id\":\"candle-frame\",\"type\":\"rect\",\"x\":28,\"y\":20,\"width\":344,\"height\":200,\"rotation\":0,\"fill\":\"#FFFFFF\",\"stroke\":\"#000000\",\"strokeWidth\":2},{\"id\":\"candle-brand\",\"type\":\"text\",\"x\":36,\"y\":36,\"width\":328,\"height\":28,\"rotation\":0,\"text\":\"ATELIÊ BOTÂNICO\",\"fontSize\":18,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"candle-div1\",\"type\":\"line\",\"x\":120,\"y\":64,\"points\":[0,0,160,0],\"stroke\":\"#000000\",\"strokeWidth\":2,\"draggable\":true,\"rotation\":0},{\"id\":\"candle-name\",\"type\":\"text\",\"x\":36,\"y\":78,\"width\":328,\"height\":36,\"rotation\":0,\"text\":\"LAVANDA & BAUNILHA\",\"fontSize\":26,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"candle-desc\",\"type\":\"text\",\"x\":36,\"y\":120,\"width\":328,\"height\":28,\"rotation\":0,\"text\":\"100% Cera Vegetal · Pavio de Algodão\",\"fontSize\":18,\"fontStyle\":\"normal\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"candle-div2\",\"type\":\"line\",\"x\":120,\"y\":152,\"points\":[0,0,160,0],\"stroke\":\"#000000\",\"strokeWidth\":2,\"draggable\":true,\"rotation\":0},{\"id\":\"candle-info\",\"type\":\"text\",\"x\":36,\"y\":166,\"width\":328,\"height\":26,\"rotation\":0,\"text\":\"150 g · LOTE #024 · 2026\",\"fontSize\":16,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"}]}",
+   "html": null,
+   "variables": [],
+   "label_profile": "simple-50x30",
+   "display_orientation": "landscape",
+   "corner_style": "rect",
+   "density": 3,
+   "print_rows": [],
+   "variable_text": null
+  }
+ },
+ {
+  "id": "starter-thankyou",
+  "name": "Agradecimento Cliente",
+  "category": "Comércio",
+  "description": "Adesivo de embalagem \"Feito com amor\" com agradecimento ao cliente.",
+  "content": {
+   "name": "Agradecimento Cliente",
+   "mode": "canvas",
+   "canvas_json": "{\"version\":1,\"nodes\":[{\"id\":\"ty-frame\",\"type\":\"rect\",\"x\":24,\"y\":16,\"width\":352,\"height\":208,\"rotation\":0,\"fill\":\"#FFFFFF\",\"stroke\":\"#000000\",\"strokeWidth\":3},{\"id\":\"ty-head\",\"type\":\"text\",\"x\":36,\"y\":38,\"width\":328,\"height\":36,\"rotation\":0,\"text\":\"FEITO COM CARINHO ♡\",\"fontSize\":26,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"ty-div\",\"type\":\"line\",\"x\":80,\"y\":78,\"points\":[0,0,240,0],\"stroke\":\"#000000\",\"strokeWidth\":2,\"draggable\":true,\"rotation\":0},{\"id\":\"ty-body\",\"type\":\"text\",\"x\":36,\"y\":96,\"width\":328,\"height\":32,\"rotation\":0,\"text\":\"Obrigado por apoiar\\no pequeno produtor!\",\"fontSize\":22,\"fontStyle\":\"normal\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"ty-footer\",\"type\":\"text\",\"x\":36,\"y\":162,\"width\":328,\"height\":28,\"rotation\":0,\"text\":\"Poste e marque @sualoja\",\"fontSize\":18,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"}]}",
+   "html": null,
+   "variables": [],
+   "label_profile": "simple-50x30",
+   "display_orientation": "landscape",
+   "corner_style": "rect",
+   "density": 3,
+   "print_rows": [],
+   "variable_text": null
+  }
+ },
+ {
+  "id": "starter-charger",
+  "name": "Carregador",
+  "category": "Eletrônicos",
+  "description": "Identificação de carregador com potência e conector editáveis.",
+  "content": {
+   "name": "Carregador",
+   "mode": "canvas",
+   "canvas_json": "{\"version\":1,\"nodes\":[{\"id\":\"charger-body\",\"type\":\"rect\",\"x\":42,\"y\":78,\"width\":48,\"height\":68,\"rotation\":0,\"fill\":\"#FFFFFF\",\"stroke\":\"#000000\",\"strokeWidth\":5},{\"id\":\"charger-prongs\",\"type\":\"line\",\"x\":54,\"y\":67,\"points\":[0,0,0,11,22,0,22,11],\"stroke\":\"#000000\",\"strokeWidth\":4,\"draggable\":true,\"rotation\":0},{\"id\":\"charger-cable\",\"type\":\"line\",\"x\":90,\"y\":109,\"points\":[0,0,17,0,17,18],\"stroke\":\"#000000\",\"strokeWidth\":4,\"draggable\":true,\"rotation\":0},{\"id\":\"charger-title\",\"type\":\"text\",\"x\":122,\"y\":76,\"width\":226,\"height\":44,\"rotation\":0,\"text\":\"CARREGADOR\",\"fontSize\":34,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"left\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"charger-detail\",\"type\":\"text\",\"x\":122,\"y\":118,\"width\":226,\"height\":36,\"rotation\":0,\"text\":\"USB-C · 65 W\",\"fontSize\":26,\"fontStyle\":\"normal\",\"fontFamily\":\"Arial\",\"align\":\"left\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"}]}",
+   "html": null,
+   "variables": [],
+   "label_profile": "simple-50x30",
+   "display_orientation": "landscape",
+   "corner_style": "rect",
+   "density": 3,
+   "print_rows": [],
+   "variable_text": null
+  }
+ },
+ {
+  "id": "starter-cable",
+  "name": "Cabo",
+  "category": "Eletrônicos",
+  "description": "Identificação de cabo com conectores esquemáticos e tipo editável.",
+  "content": {
+   "name": "Cabo",
+   "mode": "canvas",
+   "canvas_json": "{\"version\":1,\"nodes\":[{\"id\":\"cable-wire\",\"type\":\"line\",\"x\":42,\"y\":109,\"points\":[0,0,18,0,24,-16,41,-16,47,0,64,0],\"stroke\":\"#000000\",\"strokeWidth\":4,\"draggable\":true,\"rotation\":0},{\"id\":\"cable-left-connector\",\"type\":\"rect\",\"x\":32,\"y\":99,\"width\":12,\"height\":20,\"rotation\":0,\"fill\":\"#FFFFFF\",\"stroke\":\"#000000\",\"strokeWidth\":3},{\"id\":\"cable-right-connector\",\"type\":\"rect\",\"x\":104,\"y\":87,\"width\":16,\"height\":20,\"rotation\":0,\"fill\":\"#FFFFFF\",\"stroke\":\"#000000\",\"strokeWidth\":3},{\"id\":\"cable-right-tip\",\"type\":\"line\",\"x\":120,\"y\":92,\"points\":[0,0,8,0,8,10,0,10],\"stroke\":\"#000000\",\"strokeWidth\":3,\"draggable\":true,\"rotation\":0},{\"id\":\"cable-title\",\"type\":\"text\",\"x\":142,\"y\":76,\"width\":206,\"height\":42,\"rotation\":0,\"text\":\"CABO USB-C\",\"fontSize\":32,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"left\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"cable-detail\",\"type\":\"text\",\"x\":142,\"y\":118,\"width\":206,\"height\":32,\"rotation\":0,\"text\":\"1 m · dados e carga\",\"fontSize\":22,\"fontStyle\":\"normal\",\"fontFamily\":\"Arial\",\"align\":\"left\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"}]}",
+   "html": null,
+   "variables": [],
+   "label_profile": "simple-50x30",
+   "display_orientation": "landscape",
+   "corner_style": "rect",
+   "density": 3,
+   "print_rows": [],
+   "variable_text": null
+  }
+ },
+ {
+  "id": "starter-cable-flag",
+  "name": "Cabo Bandeira (Flag)",
+  "category": "Eletrônicos",
+  "description": "Etiqueta bandeira espelhada com dobra central para cabos de rede e energia.",
+  "content": {
+   "name": "Cabo Bandeira (Flag)",
+   "mode": "canvas",
+   "canvas_json": "{\"version\":1,\"nodes\":[{\"id\":\"flag-frame\",\"type\":\"rect\",\"x\":24,\"y\":16,\"width\":352,\"height\":208,\"rotation\":0,\"fill\":\"#FFFFFF\",\"stroke\":\"#000000\",\"strokeWidth\":3},{\"id\":\"flag-fold\",\"type\":\"line\",\"x\":200,\"y\":16,\"points\":[0,0,0,208],\"stroke\":\"#000000\",\"strokeWidth\":2,\"draggable\":true,\"rotation\":0},{\"id\":\"flag-a-head\",\"type\":\"text\",\"x\":32,\"y\":40,\"width\":160,\"height\":30,\"rotation\":0,\"text\":\"ROTEADOR 01\",\"fontSize\":20,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"flag-a-sub\",\"type\":\"text\",\"x\":32,\"y\":88,\"width\":160,\"height\":30,\"rotation\":0,\"text\":\"PORTA 04\\nCAT.6 GIGA\",\"fontSize\":20,\"fontStyle\":\"normal\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"flag-a-tip\",\"type\":\"text\",\"x\":32,\"y\":166,\"width\":160,\"height\":26,\"rotation\":0,\"text\":\"◄ DOBRA\",\"fontSize\":16,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"flag-b-head\",\"type\":\"text\",\"x\":208,\"y\":40,\"width\":160,\"height\":30,\"rotation\":0,\"text\":\"ROTEADOR 01\",\"fontSize\":20,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"flag-b-sub\",\"type\":\"text\",\"x\":208,\"y\":88,\"width\":160,\"height\":30,\"rotation\":0,\"text\":\"PORTA 04\\nCAT.6 GIGA\",\"fontSize\":20,\"fontStyle\":\"normal\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"flag-b-tip\",\"type\":\"text\",\"x\":208,\"y\":166,\"width\":160,\"height\":26,\"rotation\":0,\"text\":\"DOBRA ►\",\"fontSize\":16,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"}]}",
+   "html": null,
+   "variables": [],
+   "label_profile": "simple-50x30",
+   "display_orientation": "landscape",
+   "corner_style": "rect",
+   "density": 3,
+   "print_rows": [],
+   "variable_text": null
+  }
+ },
+ {
+  "id": "starter-power-supply",
+  "name": "Fonte AC/DC",
+  "category": "Eletrônicos",
+  "description": "Especificações elétricas de segurança para adaptadores AC/DC e carregadores.",
+  "content": {
+   "name": "Fonte AC/DC",
+   "mode": "canvas",
+   "canvas_json": "{\"version\":1,\"nodes\":[{\"id\":\"pwr-bar\",\"type\":\"rect\",\"x\":24,\"y\":16,\"width\":352,\"height\":46,\"rotation\":0,\"fill\":\"#000000\",\"stroke\":\"#000000\",\"strokeWidth\":0},{\"id\":\"pwr-bar-txt\",\"type\":\"text\",\"x\":24,\"y\":22,\"width\":352,\"height\":36,\"rotation\":0,\"text\":\"FONTE AC / DC\",\"fontSize\":26,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#FFFFFF\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"pwr-border\",\"type\":\"rect\",\"x\":24,\"y\":62,\"width\":352,\"height\":162,\"rotation\":0,\"fill\":\"#FFFFFF\",\"stroke\":\"#000000\",\"strokeWidth\":3},{\"id\":\"pwr-out\",\"type\":\"text\",\"x\":38,\"y\":78,\"width\":324,\"height\":28,\"rotation\":0,\"text\":\"TENSÃO / CORRENTE:\",\"fontSize\":18,\"fontStyle\":\"normal\",\"fontFamily\":\"Arial\",\"align\":\"left\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"pwr-val\",\"type\":\"text\",\"x\":38,\"y\":104,\"width\":324,\"height\":38,\"rotation\":0,\"text\":\"12 V ⎓ 3.0 A (36 W)\",\"fontSize\":28,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"left\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"pwr-div\",\"type\":\"line\",\"x\":38,\"y\":144,\"points\":[0,0,324,0],\"stroke\":\"#000000\",\"strokeWidth\":2,\"draggable\":true,\"rotation\":0},{\"id\":\"pwr-pol\",\"type\":\"text\",\"x\":38,\"y\":156,\"width\":324,\"height\":28,\"rotation\":0,\"text\":\"POLARIDADE: ⊝-C-⊕ CENTRAL\",\"fontSize\":18,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"left\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"pwr-dev\",\"type\":\"text\",\"x\":38,\"y\":184,\"width\":324,\"height\":28,\"rotation\":0,\"text\":\"USO: MODEM FIBRA OPTICA\",\"fontSize\":18,\"fontStyle\":\"normal\",\"fontFamily\":\"Arial\",\"align\":\"left\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"}]}",
+   "html": null,
+   "variables": [],
+   "label_profile": "simple-50x30",
+   "display_orientation": "landscape",
+   "corner_style": "rect",
+   "density": 3,
+   "print_rows": [],
+   "variable_text": null
+  }
+ },
+ {
+  "id": "starter-document",
+  "name": "Documento",
+  "category": "Escritório",
+  "description": "Identificação de documento com folha e linhas desenhadas por formas locais.",
+  "content": {
+   "name": "Documento",
+   "mode": "canvas",
+   "canvas_json": "{\"version\":1,\"nodes\":[{\"id\":\"document-page\",\"type\":\"rect\",\"x\":48,\"y\":70,\"width\":54,\"height\":78,\"rotation\":0,\"fill\":\"#FFFFFF\",\"stroke\":\"#000000\",\"strokeWidth\":3},{\"id\":\"document-fold\",\"type\":\"line\",\"x\":86,\"y\":70,\"points\":[0,0,16,16,0,16],\"stroke\":\"#000000\",\"strokeWidth\":3,\"draggable\":true,\"rotation\":0},{\"id\":\"document-line-1\",\"type\":\"line\",\"x\":58,\"y\":101,\"points\":[0,0,30,0],\"stroke\":\"#000000\",\"strokeWidth\":3,\"draggable\":true,\"rotation\":0},{\"id\":\"document-line-2\",\"type\":\"line\",\"x\":58,\"y\":113,\"points\":[0,0,30,0],\"stroke\":\"#000000\",\"strokeWidth\":3,\"draggable\":true,\"rotation\":0},{\"id\":\"document-line-3\",\"type\":\"line\",\"x\":58,\"y\":125,\"points\":[0,0,22,0],\"stroke\":\"#000000\",\"strokeWidth\":3,\"draggable\":true,\"rotation\":0},{\"id\":\"document-title\",\"type\":\"text\",\"x\":122,\"y\":76,\"width\":226,\"height\":42,\"rotation\":0,\"text\":\"DOCUMENTO\",\"fontSize\":32,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"left\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"document-detail\",\"type\":\"text\",\"x\":122,\"y\":118,\"width\":226,\"height\":32,\"rotation\":0,\"text\":\"ARQUIVO · 2026\",\"fontSize\":22,\"fontStyle\":\"normal\",\"fontFamily\":\"Arial\",\"align\":\"left\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"}]}",
+   "html": null,
+   "variables": [],
+   "label_profile": "simple-50x30",
+   "display_orientation": "landscape",
+   "corner_style": "rect",
+   "density": 3,
+   "print_rows": [],
+   "variable_text": null
+  }
+ },
+ {
+  "id": "starter-archive",
+  "name": "Arquivo Fiscal / Pastas",
+  "category": "Escritório",
+  "description": "Identificação para pastas suspensas, contratos e documentos contábeis.",
+  "content": {
+   "name": "Arquivo Fiscal / Pastas",
+   "mode": "canvas",
+   "canvas_json": "{\"version\":1,\"nodes\":[{\"id\":\"arch-frame-out\",\"type\":\"rect\",\"x\":24,\"y\":16,\"width\":352,\"height\":208,\"rotation\":0,\"fill\":\"#FFFFFF\",\"stroke\":\"#000000\",\"strokeWidth\":4},{\"id\":\"arch-frame-in\",\"type\":\"rect\",\"x\":32,\"y\":24,\"width\":336,\"height\":192,\"rotation\":0,\"fill\":\"#FFFFFF\",\"stroke\":\"#000000\",\"strokeWidth\":1},{\"id\":\"arch-head\",\"type\":\"text\",\"x\":40,\"y\":40,\"width\":320,\"height\":30,\"rotation\":0,\"text\":\"ARQUIVO FISCAL & CONTÁBIL\",\"fontSize\":20,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"arch-div\",\"type\":\"line\",\"x\":80,\"y\":72,\"points\":[0,0,240,0],\"stroke\":\"#000000\",\"strokeWidth\":2,\"draggable\":true,\"rotation\":0},{\"id\":\"arch-title\",\"type\":\"text\",\"x\":40,\"y\":90,\"width\":320,\"height\":40,\"rotation\":0,\"text\":\"COMPROVANTES\",\"fontSize\":30,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"arch-sub\",\"type\":\"text\",\"x\":40,\"y\":148,\"width\":320,\"height\":28,\"rotation\":0,\"text\":\"EXERCÍCIO: 2026 · GAVETA #03\",\"fontSize\":18,\"fontStyle\":\"normal\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"}]}",
+   "html": null,
+   "variables": [],
+   "label_profile": "simple-50x30",
+   "display_orientation": "landscape",
+   "corner_style": "rect",
+   "density": 3,
+   "print_rows": [],
+   "variable_text": null
+  }
+ },
+ {
+  "id": "starter-wifi",
+  "name": "Acesso Wi-Fi Visitas",
+  "category": "Rede",
+  "description": "Placa de identificação Wi-Fi com dados de conexão rápidos e legíveis.",
+  "content": {
+   "name": "Acesso Wi-Fi Visitas",
+   "mode": "canvas",
+   "canvas_json": "{\"version\":1,\"nodes\":[{\"id\":\"wifi-frame\",\"type\":\"rect\",\"x\":24,\"y\":16,\"width\":352,\"height\":208,\"rotation\":0,\"fill\":\"#FFFFFF\",\"stroke\":\"#000000\",\"strokeWidth\":3},{\"id\":\"wifi-dot\",\"type\":\"circle\",\"x\":68,\"y\":180,\"radiusX\":6,\"radiusY\":6,\"fill\":\"#FFFFFF\",\"stroke\":\"#000000\",\"strokeWidth\":3,\"draggable\":true,\"rotation\":0},{\"id\":\"wifi-arc1\",\"type\":\"line\",\"x\":68,\"y\":180,\"points\":[-18,-16,0,-26,18,-16],\"stroke\":\"#000000\",\"strokeWidth\":4,\"draggable\":true,\"rotation\":0},{\"id\":\"wifi-arc2\",\"type\":\"line\",\"x\":68,\"y\":180,\"points\":[-32,-32,0,-48,32,-32],\"stroke\":\"#000000\",\"strokeWidth\":4,\"draggable\":true,\"rotation\":0},{\"id\":\"wifi-title\",\"type\":\"text\",\"x\":120,\"y\":36,\"width\":240,\"height\":36,\"rotation\":0,\"text\":\"WI-FI CONVIDADOS\",\"fontSize\":26,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"left\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"wifi-div\",\"type\":\"line\",\"x\":120,\"y\":72,\"points\":[0,0,240,0],\"stroke\":\"#000000\",\"strokeWidth\":2,\"draggable\":true,\"rotation\":0},{\"id\":\"wifi-ssid-lbl\",\"type\":\"text\",\"x\":120,\"y\":88,\"width\":240,\"height\":26,\"rotation\":0,\"text\":\"REDE (SSID):\",\"fontSize\":16,\"fontStyle\":\"normal\",\"fontFamily\":\"Arial\",\"align\":\"left\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"wifi-ssid\",\"type\":\"text\",\"x\":120,\"y\":108,\"width\":240,\"height\":30,\"rotation\":0,\"text\":\"MinhaRede_Visitante\",\"fontSize\":20,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"left\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"wifi-pass-lbl\",\"type\":\"text\",\"x\":120,\"y\":140,\"width\":240,\"height\":26,\"rotation\":0,\"text\":\"SENHA:\",\"fontSize\":16,\"fontStyle\":\"normal\",\"fontFamily\":\"Arial\",\"align\":\"left\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"wifi-pass\",\"type\":\"text\",\"x\":120,\"y\":160,\"width\":240,\"height\":32,\"rotation\":0,\"text\":\"InternetLivre2026\",\"fontSize\":22,\"fontStyle\":\"bold\",\"fontFamily\":\"monospace\",\"align\":\"left\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"}]}",
+   "html": null,
+   "variables": [],
+   "label_profile": "simple-50x30",
+   "display_orientation": "landscape",
+   "corner_style": "rect",
+   "density": 3,
+   "print_rows": [],
+   "variable_text": null
+  }
+ },
+ {
+  "id": "starter-tool",
+  "name": "Ferramenta",
+  "category": "Oficina",
+  "description": "Identificação de ferramenta com pictograma original de chave e nome editável.",
+  "content": {
+   "name": "Ferramenta",
+   "mode": "canvas",
+   "canvas_json": "{\"version\":1,\"nodes\":[{\"id\":\"tool-handle\",\"type\":\"line\",\"x\":56,\"y\":128,\"points\":[0,0,31,-31],\"stroke\":\"#000000\",\"strokeWidth\":8,\"draggable\":true,\"rotation\":0},{\"id\":\"tool-joint\",\"type\":\"circle\",\"x\":55,\"y\":129,\"radiusX\":8,\"radiusY\":8,\"fill\":\"#FFFFFF\",\"stroke\":\"#000000\",\"strokeWidth\":3,\"draggable\":true,\"rotation\":0},{\"id\":\"tool-jaw\",\"type\":\"line\",\"x\":84,\"y\":100,\"points\":[0,0,13,-13,17,-9,11,-3,17,3,13,7],\"stroke\":\"#000000\",\"strokeWidth\":4,\"draggable\":true,\"rotation\":0},{\"id\":\"tool-title\",\"type\":\"text\",\"x\":122,\"y\":76,\"width\":226,\"height\":42,\"rotation\":0,\"text\":\"FERRAMENTA\",\"fontSize\":32,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"left\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"tool-detail\",\"type\":\"text\",\"x\":122,\"y\":118,\"width\":226,\"height\":34,\"rotation\":0,\"text\":\"CHAVE · 10 mm\",\"fontSize\":24,\"fontStyle\":\"normal\",\"fontFamily\":\"Arial\",\"align\":\"left\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"}]}",
+   "html": null,
+   "variables": [],
+   "label_profile": "simple-50x30",
+   "display_orientation": "landscape",
+   "corner_style": "rect",
+   "density": 3,
+   "print_rows": [],
+   "variable_text": null
+  }
+ },
+ {
+  "id": "starter-screw",
+  "name": "Parafusos & Fixadores",
+  "category": "Oficina",
+  "description": "Identificação de gaveteiros de peças com tamanho de rosca e medidas.",
+  "content": {
+   "name": "Parafusos & Fixadores",
+   "mode": "canvas",
+   "canvas_json": "{\"version\":1,\"nodes\":[{\"id\":\"screw-bar\",\"type\":\"rect\",\"x\":24,\"y\":16,\"width\":352,\"height\":44,\"rotation\":0,\"fill\":\"#000000\",\"stroke\":\"#000000\",\"strokeWidth\":0},{\"id\":\"screw-bar-t\",\"type\":\"text\",\"x\":24,\"y\":22,\"width\":352,\"height\":34,\"rotation\":0,\"text\":\"FIXADORES & PARAFUSOS\",\"fontSize\":24,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#FFFFFF\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"screw-frame\",\"type\":\"rect\",\"x\":24,\"y\":60,\"width\":352,\"height\":164,\"rotation\":0,\"fill\":\"#FFFFFF\",\"stroke\":\"#000000\",\"strokeWidth\":3},{\"id\":\"screw-main\",\"type\":\"text\",\"x\":40,\"y\":80,\"width\":320,\"height\":48,\"rotation\":0,\"text\":\"M4 × 16 mm\",\"fontSize\":38,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"screw-div\",\"type\":\"line\",\"x\":60,\"y\":134,\"points\":[0,0,280,0],\"stroke\":\"#000000\",\"strokeWidth\":2,\"draggable\":true,\"rotation\":0},{\"id\":\"screw-sub1\",\"type\":\"text\",\"x\":40,\"y\":148,\"width\":320,\"height\":30,\"rotation\":0,\"text\":\"CABEÇA PANELA PHILIPS\",\"fontSize\":20,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"screw-sub2\",\"type\":\"text\",\"x\":40,\"y\":180,\"width\":320,\"height\":28,\"rotation\":0,\"text\":\"AÇO INOX 304 · 50 UNIDADES\",\"fontSize\":18,\"fontStyle\":\"normal\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"}]}",
+   "html": null,
+   "variables": [],
+   "label_profile": "simple-50x30",
+   "display_orientation": "landscape",
+   "corner_style": "rect",
+   "density": 3,
+   "print_rows": [],
+   "variable_text": null
+  }
+ },
+ {
+  "id": "starter-fragile",
+  "name": "Aviso Frágil / Cuidado",
+  "category": "Logística",
+  "description": "Etiqueta de alerta para transporte e caixas frágeis com pictograma de taça.",
+  "content": {
+   "name": "Aviso Frágil / Cuidado",
+   "mode": "canvas",
+   "canvas_json": "{\"version\":1,\"nodes\":[{\"id\":\"fragile-bar\",\"type\":\"rect\",\"x\":24,\"y\":16,\"width\":352,\"height\":52,\"rotation\":0,\"fill\":\"#000000\",\"stroke\":\"#000000\",\"strokeWidth\":0},{\"id\":\"fragile-bar-t\",\"type\":\"text\",\"x\":24,\"y\":24,\"width\":352,\"height\":38,\"rotation\":0,\"text\":\"⚠ ATENÇÃO: FRÁGIL ⚠\",\"fontSize\":28,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#FFFFFF\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"fragile-frame\",\"type\":\"rect\",\"x\":24,\"y\":68,\"width\":352,\"height\":156,\"rotation\":0,\"fill\":\"#FFFFFF\",\"stroke\":\"#000000\",\"strokeWidth\":3},{\"id\":\"glass-bowl\",\"type\":\"line\",\"x\":68,\"y\":92,\"points\":[-18,0,18,0,12,24,-12,24,-18,0],\"stroke\":\"#000000\",\"strokeWidth\":3,\"draggable\":true,\"rotation\":0},{\"id\":\"glass-stem\",\"type\":\"line\",\"x\":68,\"y\":116,\"points\":[0,0,0,26],\"stroke\":\"#000000\",\"strokeWidth\":4,\"draggable\":true,\"rotation\":0},{\"id\":\"glass-base\",\"type\":\"line\",\"x\":68,\"y\":142,\"points\":[-16,0,16,0],\"stroke\":\"#000000\",\"strokeWidth\":4,\"draggable\":true,\"rotation\":0},{\"id\":\"fragile-msg\",\"type\":\"text\",\"x\":110,\"y\":92,\"width\":250,\"height\":34,\"rotation\":0,\"text\":\"MANUSEIE COM CUIDADO\",\"fontSize\":24,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"fragile-div\",\"type\":\"line\",\"x\":120,\"y\":130,\"points\":[0,0,230,0],\"stroke\":\"#000000\",\"strokeWidth\":2,\"draggable\":true,\"rotation\":0},{\"id\":\"fragile-side\",\"type\":\"text\",\"x\":110,\"y\":148,\"width\":250,\"height\":30,\"rotation\":0,\"text\":\"↑↑ ESTE LADO P/ CIMA ↑↑\",\"fontSize\":20,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"}]}",
+   "html": null,
+   "variables": [],
+   "label_profile": "simple-50x30",
+   "display_orientation": "landscape",
+   "corner_style": "rect",
+   "density": 3,
+   "print_rows": [],
+   "variable_text": null
+  }
+ },
+ {
+  "id": "starter-medication",
+  "name": "Medicamento & Posologia",
+  "category": "Saúde",
+  "description": "Etiqueta para frascos de remédio com posologia e caixas de horários.",
+  "content": {
+   "name": "Medicamento & Posologia",
+   "mode": "canvas",
+   "canvas_json": "{\"version\":1,\"nodes\":[{\"id\":\"med-frame\",\"type\":\"rect\",\"x\":24,\"y\":16,\"width\":352,\"height\":208,\"rotation\":0,\"fill\":\"#FFFFFF\",\"stroke\":\"#000000\",\"strokeWidth\":3},{\"id\":\"cross-v\",\"type\":\"rect\",\"x\":58,\"y\":30,\"width\":14,\"height\":36,\"rotation\":0,\"fill\":\"#000000\",\"stroke\":\"#000000\",\"strokeWidth\":0},{\"id\":\"cross-h\",\"type\":\"rect\",\"x\":47,\"y\":41,\"width\":36,\"height\":14,\"rotation\":0,\"fill\":\"#000000\",\"stroke\":\"#000000\",\"strokeWidth\":0},{\"id\":\"med-title\",\"type\":\"text\",\"x\":100,\"y\":34,\"width\":260,\"height\":38,\"rotation\":0,\"text\":\"MEDICAMENTO\",\"fontSize\":28,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"left\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"med-div1\",\"type\":\"line\",\"x\":34,\"y\":76,\"points\":[0,0,332,0],\"stroke\":\"#000000\",\"strokeWidth\":2,\"draggable\":true,\"rotation\":0},{\"id\":\"med-name\",\"type\":\"text\",\"x\":34,\"y\":94,\"width\":332,\"height\":30,\"rotation\":0,\"text\":\"NOME: ____________________\",\"fontSize\":20,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"left\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"med-dose\",\"type\":\"text\",\"x\":34,\"y\":130,\"width\":332,\"height\":28,\"rotation\":0,\"text\":\"DOSE: 1 COMPRIMIDO\",\"fontSize\":18,\"fontStyle\":\"normal\",\"fontFamily\":\"Arial\",\"align\":\"left\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"med-div2\",\"type\":\"line\",\"x\":34,\"y\":164,\"points\":[0,0,332,0],\"stroke\":\"#000000\",\"strokeWidth\":2,\"draggable\":true,\"rotation\":0},{\"id\":\"chk-1\",\"type\":\"rect\",\"x\":40,\"y\":180,\"width\":18,\"height\":18,\"rotation\":0,\"fill\":\"#FFFFFF\",\"stroke\":\"#000000\",\"strokeWidth\":2},{\"id\":\"lbl-1\",\"type\":\"text\",\"x\":64,\"y\":178,\"width\":60,\"height\":28,\"rotation\":0,\"text\":\"Manhã\",\"fontSize\":18,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"left\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"chk-2\",\"type\":\"rect\",\"x\":150,\"y\":180,\"width\":18,\"height\":18,\"rotation\":0,\"fill\":\"#FFFFFF\",\"stroke\":\"#000000\",\"strokeWidth\":2},{\"id\":\"lbl-2\",\"type\":\"text\",\"x\":174,\"y\":178,\"width\":60,\"height\":28,\"rotation\":0,\"text\":\"Tarde\",\"fontSize\":18,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"left\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"chk-3\",\"type\":\"rect\",\"x\":260,\"y\":180,\"width\":18,\"height\":18,\"rotation\":0,\"fill\":\"#FFFFFF\",\"stroke\":\"#000000\",\"strokeWidth\":2},{\"id\":\"lbl-3\",\"type\":\"text\",\"x\":284,\"y\":178,\"width\":60,\"height\":28,\"rotation\":0,\"text\":\"Noite\",\"fontSize\":18,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"left\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"}]}",
+   "html": null,
+   "variables": [],
+   "label_profile": "simple-50x30",
+   "display_orientation": "landscape",
+   "corner_style": "rect",
+   "density": 3,
+   "print_rows": [],
+   "variable_text": null
+  }
+ },
+ {
+  "id": "starter-apothecary-luxury",
+  "name": "Apothecary Pote Luxo",
+  "category": "Cozinha",
+  "description": "Estilo botica vintage minimalista com moldura dupla fina, tipografia em caixa alta, peso e lote.",
+  "content": {
+   "name": "Apothecary Pote Luxo",
+   "mode": "canvas",
+   "canvas_json": "{\"version\":1,\"nodes\":[{\"id\":\"apoth-outer\",\"type\":\"rect\",\"x\":24,\"y\":16,\"width\":352,\"height\":208,\"rotation\":0,\"fill\":\"#FFFFFF\",\"stroke\":\"#000000\",\"strokeWidth\":2},{\"id\":\"apoth-inner\",\"type\":\"rect\",\"x\":30,\"y\":22,\"width\":340,\"height\":196,\"rotation\":0,\"fill\":\"#FFFFFF\",\"stroke\":\"#000000\",\"strokeWidth\":1},{\"id\":\"apoth-header\",\"type\":\"text\",\"x\":40,\"y\":34,\"width\":320,\"height\":26,\"rotation\":0,\"text\":\"— PROVISÕES & DESPENSA —\",\"fontSize\":16,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"apoth-line1\",\"type\":\"line\",\"x\":50,\"y\":64,\"points\":[0,0,300,0],\"stroke\":\"#000000\",\"strokeWidth\":2,\"draggable\":true,\"rotation\":0},{\"id\":\"apoth-title\",\"type\":\"text\",\"x\":40,\"y\":76,\"width\":320,\"height\":38,\"rotation\":0,\"text\":\"CAFÉ EM GRÃOS\",\"fontSize\":28,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"apoth-sub\",\"type\":\"text\",\"x\":40,\"y\":114,\"width\":320,\"height\":26,\"rotation\":0,\"text\":\"TORRA MÉDIA • 100% ARÁBICA\",\"fontSize\":16,\"fontStyle\":\"normal\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"apoth-line2\",\"type\":\"line\",\"x\":50,\"y\":146,\"points\":[0,0,300,0],\"stroke\":\"#000000\",\"strokeWidth\":2,\"draggable\":true,\"rotation\":0},{\"id\":\"apoth-weight\",\"type\":\"text\",\"x\":45,\"y\":164,\"width\":140,\"height\":26,\"rotation\":0,\"text\":\"PESO: 500 G\",\"fontSize\":16,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"left\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"apoth-date\",\"type\":\"text\",\"x\":215,\"y\":164,\"width\":140,\"height\":26,\"rotation\":0,\"text\":\"LOTE: #2026-A\",\"fontSize\":16,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"right\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"}]}",
+   "html": null,
+   "variables": [],
+   "label_profile": "simple-50x30",
+   "display_orientation": "landscape",
+   "corner_style": "rect",
+   "density": 3,
+   "print_rows": [],
+   "variable_text": null
+  }
+ },
+ {
+  "id": "starter-artisan-candle",
+  "name": "Vela Aromática / Artesanal",
+  "category": "Comércio",
+  "description": "Design minimalista para velas, aromatizadores e cosméticos artesanais com notas e tempo de queima.",
+  "content": {
+   "name": "Vela Aromática / Artesanal",
+   "mode": "canvas",
+   "canvas_json": "{\"version\":1,\"nodes\":[{\"id\":\"candle-tag\",\"type\":\"text\",\"x\":24,\"y\":20,\"width\":352,\"height\":26,\"rotation\":0,\"text\":\"VELA ARTESANAL DE CERA VEGETAL\",\"fontSize\":16,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"candle-div1\",\"type\":\"line\",\"x\":40,\"y\":50,\"points\":[0,0,320,0],\"stroke\":\"#000000\",\"strokeWidth\":2,\"draggable\":true,\"rotation\":0},{\"id\":\"candle-title\",\"type\":\"text\",\"x\":24,\"y\":64,\"width\":352,\"height\":36,\"rotation\":0,\"text\":\"LAVANDA & BAUNILHA\",\"fontSize\":26,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"candle-desc\",\"type\":\"text\",\"x\":24,\"y\":104,\"width\":352,\"height\":26,\"rotation\":0,\"text\":\"NOTAS FLORAIS COM TOQUE AMADEIRADO\",\"fontSize\":16,\"fontStyle\":\"normal\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"candle-div2\",\"type\":\"line\",\"x\":40,\"y\":138,\"points\":[0,0,320,0],\"stroke\":\"#000000\",\"strokeWidth\":2,\"draggable\":true,\"rotation\":0},{\"id\":\"candle-burn\",\"type\":\"text\",\"x\":40,\"y\":154,\"width\":150,\"height\":26,\"rotation\":0,\"text\":\"QUEIMA: ~35 HORAS\",\"fontSize\":16,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"left\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"candle-weight\",\"type\":\"text\",\"x\":210,\"y\":154,\"width\":150,\"height\":26,\"rotation\":0,\"text\":\"PESO LÍQ: 180 G\",\"fontSize\":16,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"right\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"candle-batch\",\"type\":\"text\",\"x\":24,\"y\":188,\"width\":352,\"height\":26,\"rotation\":0,\"text\":\"FEITO À MÃO • LOTE 042 • RIO DE JANEIRO\",\"fontSize\":16,\"fontStyle\":\"normal\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"}]}",
+   "html": null,
+   "variables": [],
+   "label_profile": "simple-50x30",
+   "display_orientation": "landscape",
+   "corner_style": "rect",
+   "density": 3,
+   "print_rows": [],
+   "variable_text": null
+  }
+ },
+ {
+  "id": "starter-vintage-ticket",
+  "name": "Cupom / Ticket Retrô",
+  "category": "Comércio",
+  "description": "Layout retrô inspirado em bilhete com serrilhado, selo de desconto e mensagem de agradecimento.",
+  "content": {
+   "name": "Cupom / Ticket Retrô",
+   "mode": "canvas",
+   "canvas_json": "{\"version\":1,\"nodes\":[{\"id\":\"ticket-frame\",\"type\":\"rect\",\"x\":20,\"y\":16,\"width\":360,\"height\":208,\"rotation\":0,\"fill\":\"#FFFFFF\",\"stroke\":\"#000000\",\"strokeWidth\":2},{\"id\":\"ticket-stub\",\"type\":\"line\",\"x\":110,\"y\":20,\"points\":[0,0,0,200],\"stroke\":\"#000000\",\"strokeWidth\":2,\"draggable\":true,\"rotation\":0},{\"id\":\"ticket-punch-t\",\"type\":\"circle\",\"x\":110,\"y\":18,\"radiusX\":10,\"radiusY\":10,\"fill\":\"#FFFFFF\",\"stroke\":\"#000000\",\"strokeWidth\":3,\"draggable\":true,\"rotation\":0},{\"id\":\"ticket-punch-b\",\"type\":\"circle\",\"x\":110,\"y\":222,\"radiusX\":10,\"radiusY\":10,\"fill\":\"#FFFFFF\",\"stroke\":\"#000000\",\"strokeWidth\":3,\"draggable\":true,\"rotation\":0},{\"id\":\"ticket-stub-txt\",\"type\":\"text\",\"x\":22,\"y\":98,\"width\":80,\"height\":26,\"rotation\":0,\"text\":\"CUPOM\",\"fontSize\":16,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"ticket-stub-num\",\"type\":\"text\",\"x\":22,\"y\":126,\"width\":80,\"height\":26,\"rotation\":0,\"text\":\"Nº 0842\",\"fontSize\":16,\"fontStyle\":\"normal\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"ticket-title\",\"type\":\"text\",\"x\":130,\"y\":32,\"width\":235,\"height\":30,\"rotation\":0,\"text\":\"ESPECIAL PARA VOCÊ\",\"fontSize\":20,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"ticket-msg\",\"type\":\"text\",\"x\":130,\"y\":64,\"width\":235,\"height\":28,\"rotation\":0,\"text\":\"Obrigado pelo seu pedido!\",\"fontSize\":18,\"fontStyle\":\"normal\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"ticket-box\",\"type\":\"rect\",\"x\":145,\"y\":98,\"width\":205,\"height\":52,\"rotation\":0,\"fill\":\"#000000\",\"stroke\":\"#000000\",\"strokeWidth\":2},{\"id\":\"ticket-promo\",\"type\":\"text\",\"x\":150,\"y\":106,\"width\":195,\"height\":28,\"rotation\":0,\"text\":\"10% DE DESCONTO\",\"fontSize\":18,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#FFFFFF\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"ticket-code\",\"type\":\"text\",\"x\":150,\"y\":126,\"width\":195,\"height\":26,\"rotation\":0,\"text\":\"CÓDIGO: OBRIGADO10\",\"fontSize\":16,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#FFFFFF\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"ticket-exp\",\"type\":\"text\",\"x\":130,\"y\":172,\"width\":235,\"height\":26,\"rotation\":0,\"text\":\"VÁLIDO POR 30 DIAS • APROVEITE\",\"fontSize\":16,\"fontStyle\":\"normal\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"}]}",
+   "html": null,
+   "variables": [],
+   "label_profile": "simple-50x30",
+   "display_orientation": "landscape",
+   "corner_style": "rect",
+   "density": 3,
+   "print_rows": [],
+   "variable_text": null
+  }
+ },
+ {
+  "id": "starter-cable-flag-dual",
+  "name": "Identificador Duplo de Cabos",
+  "category": "Rede",
+  "description": "Etiqueta para cabos com layout espelhado nas duas faces para leitura em ambos os lados.",
+  "content": {
+   "name": "Identificador Duplo de Cabos",
+   "mode": "canvas",
+   "canvas_json": "{\"version\":1,\"nodes\":[{\"id\":\"cable-frame\",\"type\":\"rect\",\"x\":20,\"y\":16,\"width\":360,\"height\":208,\"rotation\":0,\"fill\":\"#FFFFFF\",\"stroke\":\"#000000\",\"strokeWidth\":2},{\"id\":\"cable-fold\",\"type\":\"line\",\"x\":200,\"y\":20,\"points\":[0,0,0,200],\"stroke\":\"#000000\",\"strokeWidth\":2,\"draggable\":true,\"rotation\":0},{\"id\":\"cable-side-a-name\",\"type\":\"text\",\"x\":30,\"y\":30,\"width\":160,\"height\":30,\"rotation\":0,\"text\":\"CABO REDE #01\",\"fontSize\":20,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"cable-side-a-type\",\"type\":\"text\",\"x\":30,\"y\":60,\"width\":160,\"height\":26,\"rotation\":0,\"text\":\"CAT 6 • GIGABIT\",\"fontSize\":16,\"fontStyle\":\"normal\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"cable-side-a-box\",\"type\":\"rect\",\"x\":40,\"y\":92,\"width\":140,\"height\":42,\"rotation\":0,\"fill\":\"#000000\",\"stroke\":\"#000000\",\"strokeWidth\":2},{\"id\":\"cable-side-a-box-t\",\"type\":\"text\",\"x\":42,\"y\":102,\"width\":136,\"height\":28,\"rotation\":0,\"text\":\"SW-01 / P-24\",\"fontSize\":18,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#FFFFFF\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"cable-side-a-tag\",\"type\":\"text\",\"x\":30,\"y\":152,\"width\":160,\"height\":26,\"rotation\":0,\"text\":\"PATCH PANEL A\",\"fontSize\":16,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"cable-side-b-name\",\"type\":\"text\",\"x\":210,\"y\":30,\"width\":160,\"height\":30,\"rotation\":0,\"text\":\"CABO REDE #01\",\"fontSize\":20,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"cable-side-b-type\",\"type\":\"text\",\"x\":210,\"y\":60,\"width\":160,\"height\":26,\"rotation\":0,\"text\":\"CAT 6 • GIGABIT\",\"fontSize\":16,\"fontStyle\":\"normal\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"cable-side-b-box\",\"type\":\"rect\",\"x\":220,\"y\":92,\"width\":140,\"height\":42,\"rotation\":0,\"fill\":\"#000000\",\"stroke\":\"#000000\",\"strokeWidth\":2},{\"id\":\"cable-side-b-box-t\",\"type\":\"text\",\"x\":222,\"y\":102,\"width\":136,\"height\":28,\"rotation\":0,\"text\":\"SW-01 / P-24\",\"fontSize\":18,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#FFFFFF\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"cable-side-b-tag\",\"type\":\"text\",\"x\":210,\"y\":152,\"width\":160,\"height\":26,\"rotation\":0,\"text\":\"PATCH PANEL A\",\"fontSize\":16,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"}]}",
+   "html": null,
+   "variables": [],
+   "label_profile": "simple-50x30",
+   "display_orientation": "landscape",
+   "corner_style": "rect",
+   "density": 3,
+   "print_rows": [],
+   "variable_text": null
+  }
+ }
+]
