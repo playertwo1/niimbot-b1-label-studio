@@ -33,6 +33,12 @@ pub enum LabelError {
     #[error("Erro de renderização: {0}")]
     Render(String),
 
+    #[error("Fonte indisponível: {0}")]
+    MissingFont(String),
+
+    #[error("Limite de segurança excedido: {0}")]
+    LimitExceeded(String),
+
     #[error("O renderizador HTML será implementado na Fase R8 e não faz parte da Fase R2.")]
     HtmlRendererNotImplemented,
 }

@@ -24,7 +24,12 @@ fn js_round_usize(v: f64) -> usize {
 
 /// Fits an RGBA icon into the B1 content box inside `400x240` and thresholds it cleanly (`no dither`).
 pub fn icon_to_b1_bitmap(src: &[u8], src_w: u32, src_h: u32) -> Result<Bitmap1Bit> {
-    if src_w == 0 || src_h == 0 || src.len() < (src_w as usize) * (src_h as usize) * 4 {
+    crate::limits::validate_raster_dims(src_w, src_h)?;
+    let expected = (src_w as usize)
+        .checked_mul(src_h as usize)
+        .and_then(|p| p.checked_mul(4))
+        .ok_or_else(|| LabelError::LimitExceeded("Overflow nas dimensões do ícone.".into()))?;
+    if src.len() < expected {
         return Err(LabelError::Image(
             "icon source must be at least 1x1 RGBA pixels".into(),
         ));
@@ -227,7 +232,13 @@ pub fn process_icon_for_b1(
     src_h: u32,
     options: &IconB1ProcessingOptions,
 ) -> Result<ProcessedIconB1Raster> {
-    if src_w == 0 || src_h == 0 || src.len() < (src_w as usize) * (src_h as usize) * 4 {
+    crate::limits::validate_raster_dims(src_w, src_h)?;
+    crate::limits::validate_raster_dims(options.object_width, options.object_height)?;
+    let expected = (src_w as usize)
+        .checked_mul(src_h as usize)
+        .and_then(|p| p.checked_mul(4))
+        .ok_or_else(|| LabelError::LimitExceeded("Overflow nas dimensões do ícone.".into()))?;
+    if src.len() < expected {
         return Err(LabelError::Image(
             "O PNG original precisa ter dimensões RGBA válidas.".into(),
         ));
@@ -245,11 +256,6 @@ pub fn process_icon_for_b1(
     {
         return Err(LabelError::Image(
             "O recorte precisa estar normalizado entre 0 e 1 e dentro do PNG.".into(),
-        ));
-    }
-    if options.object_width == 0 || options.object_height == 0 {
-        return Err(LabelError::Image(
-            "O tamanho final do ícone precisa usar pixels inteiros positivos.".into(),
         ));
     }
     if options.thickening > 2 {

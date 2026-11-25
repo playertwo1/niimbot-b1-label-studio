@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "generate": "node generate-golden.mjs"
+    "generate": "node generate-golden.mjs",
+    "generate:r2": "node generate-r2-golden.mjs"
   },
   "dependencies": {
     "esbuild": "^0.24.0",

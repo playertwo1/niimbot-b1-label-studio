@@ -1,15 +1,22 @@
+use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
+use base64::Engine;
 use label_core::barcode::{encode_code128_auto, render_code128_rgba, render_code128_svg};
+use label_core::fonts::{FontSourceKind, MissingFontBehavior, EMBEDDED_CURATED_FONTS};
 use label_core::icon_b1::{icon_to_b1_bitmap, process_icon_for_b1, IconB1ProcessingOptions};
+use label_core::limits::{
+    MAX_BARCODE_CONTENT_BYTES, MAX_CANVAS_NODES, MAX_POLYLINE_POINTS, MAX_QR_CONTENT_BYTES,
+    MAX_SVG_SIZE_BYTES,
+};
 use label_core::model::{
     analyze_restore_conflicts, calculate_backup_summary, create_backup_package, parse_backup,
     parse_canvas_json, prepare_restore_payload, sanitize_svg_icon, serialize_backup,
     validate_backup_for_restore, validate_material_config, BackupExportOptions, BackupPackage,
-    BackupSettings, DraftRecord, IconGenerationMetadata, IconProcessingParameters, IconSource,
-    IconSourceFormat, LabelCornerStyle, LabelDisplayOrientation, LabelMode, LabelPrintDirection,
-    MaterialConfig, MaterialOrigin, MaterialTestStatus, NormalizedIconCrop, PersonalIcon,
-    PrintJobRecord, RawDbSnapshot, RestoreMode, RestoreOptions, SettingEntry, Template,
-    TemplateVersion, Variable, VariableType, VersionReason, BACKUP_APP_ID, BACKUP_FORMAT_ID,
-    BACKUP_SCHEMA_VERSION,
+    BackupSettings, CanvasNode, DraftRecord, IconGenerationMetadata, IconProcessingParameters,
+    IconSource, IconSourceFormat, LabelCornerStyle, LabelDisplayOrientation, LabelMode,
+    LabelPrintDirection, MaterialConfig, MaterialOrigin, MaterialTestStatus, NormalizedIconCrop,
+    PersonalIcon, PrintJobRecord, RawDbSnapshot, RestoreMode, RestoreOptions, SettingEntry,
+    Template, TemplateVersion, Variable, VariableType, VersionReason, BACKUP_APP_ID,
+    BACKUP_FORMAT_ID, BACKUP_SCHEMA_VERSION,
 };
 use label_core::preflight::{
     get_print_preflight_warnings, PrintPreflightOptions, CALIBRATION_WARNING, CROP_WARNING,
@@ -24,11 +31,13 @@ use label_core::{
     apply_variables, canvas_rgba_to_1bit_bitmap, get_canvas_dims, get_effective_print_direction,
     get_profile_by_id, prepare_bitmap_for_b1, render_label, rgba_to_1bit_bitmap,
     rotate_bitmap_90_ccw, rotate_bitmap_90_cw, select_bitmap_half_for_b1, B1PrepareOptions,
-    Bitmap1Bit, DitherAlgorithm, FontStore, HtmlRenderer, ImageDitherRegion, LabelError, PrintHalf,
-    UnimplementedHtmlRenderer,
+    Bitmap1Bit, CanvasRenderer, DitherAlgorithm, FontStore, HtmlRenderer, ImageDitherRegion,
+    LabelError, PrintHalf, RenderOptions, UnimplementedHtmlRenderer,
 };
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
+use std::path::Path;
+use std::time::Instant;
 
 const ONE_PX_PNG_B64: &str =
     "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
@@ -873,3 +882,445 @@ fn barcode_qr_icon_b1_and_public_render_label_contract() {
         Err(LabelError::HtmlRendererNotImplemented)
     ));
 }
+
+fn crc32_ieee(bytes: &[u8]) -> u32 {
+    let mut crc = 0xffff_ffffu32;
+    for &b in bytes {
+        crc ^= b as u32;
+        for _ in 0..8 {
+            let mask = (crc & 1).wrapping_neg();
+            crc = (crc >> 1) ^ (0xedb8_8320 & mask);
+        }
+    }
+    !crc
+}
+
+fn minimal_png_header_bytes(width: u32, height: u32) -> Vec<u8> {
+    let mut out = Vec::new();
+    // PNG signature
+    out.extend_from_slice(&[137, 80, 78, 71, 13, 10, 26, 10]);
+    // IHDR chunk (length 13)
+    out.extend_from_slice(&13u32.to_be_bytes());
+    let mut ihdr = Vec::with_capacity(17);
+    ihdr.extend_from_slice(b"IHDR");
+    ihdr.extend_from_slice(&width.to_be_bytes());
+    ihdr.extend_from_slice(&height.to_be_bytes());
+    ihdr.push(8); // bit depth
+    ihdr.push(6); // RGBA
+    ihdr.push(0); // compression
+    ihdr.push(0); // filter
+    ihdr.push(0); // interlace
+    let crc = crc32_ieee(&ihdr);
+    out.extend_from_slice(&ihdr);
+    out.extend_from_slice(&crc.to_be_bytes());
+    // Empty IDAT chunk header so png::Decoder::read_info() stops right before pixel decoding
+    out.extend_from_slice(&0u32.to_be_bytes());
+    out.extend_from_slice(b"IDAT");
+    out.extend_from_slice(&crc32_ieee(b"IDAT").to_be_bytes());
+    // IEND chunk
+    out.extend_from_slice(&0u32.to_be_bytes());
+    out.extend_from_slice(b"IEND");
+    out.extend_from_slice(&crc32_ieee(b"IEND").to_be_bytes());
+    out
+}
+
+#[test]
+fn f1_security_limits_reject_dos_at_parse_and_render_without_panics() {
+    let mut renderer = CanvasRenderer::new(FontStore::embedded_only());
+    let vars = BTreeMap::new();
+
+    // 1. Giant fontSize=100000 must fail fast (< 250ms) at BOTH parse and render (plus text-fit).
+    let giant_font_json = r##"{"version":1,"nodes":[{"id":"t1","type":"text","x":10,"y":10,"width":200,"text":"BOOM","fontSize":100000,"fontFamily":"Inter"}]}"##;
+    let t0 = Instant::now();
+    let parse_err = parse_canvas_json(giant_font_json);
+    assert!(
+        matches!(parse_err, Err(LabelError::LimitExceeded(_))),
+        "Expected LimitExceeded on parse for fontSize=100000, got {parse_err:?}"
+    );
+    assert!(t0.elapsed().as_millis() < 250);
+
+    let raw_giant_node = vec![CanvasNode::Text {
+        id: "t1".into(),
+        x: 10.0,
+        y: 10.0,
+        width: 200.0,
+        rotation: 0.0,
+        text: "BOOM".into(),
+        font_size: 100_000.0,
+        font_style: "normal".into(),
+        font_family: "Inter".into(),
+        align: "left".into(),
+        fill: "#000000".into(),
+        height: None,
+        height_mode: None,
+        vertical_align: None,
+        extra: BTreeMap::new(),
+    }];
+    let t1 = Instant::now();
+    let render_err = renderer.render_canvas_nodes(&raw_giant_node, 400, 240, LabelPrintDirection::Top, &vars);
+    assert!(
+        matches!(render_err, Err(LabelError::LimitExceeded(_))),
+        "Expected LimitExceeded on render for fontSize=100000, got {render_err:?}"
+    );
+    assert!(t1.elapsed().as_millis() < 250);
+
+    // Negative / zero / NaN font sizes
+    for bad_fs in [0.0, -5.0, 0.5, f64::NAN] {
+        let mut node = raw_giant_node.clone();
+        if let CanvasNode::Text { ref mut font_size, .. } = node[0] {
+            *font_size = bad_fs;
+        }
+        assert!(matches!(
+            renderer.render_canvas_nodes(&node, 400, 240, LabelPrintDirection::Top, &vars),
+            Err(LabelError::LimitExceeded(_))
+        ));
+    }
+
+    // Text-fit bounds on giant fontSize, giant region, and giant text
+    let mut store = FontStore::embedded_only();
+    let mut measurer = CosmicTextMeasurer::new(&mut store);
+    let t2 = Instant::now();
+    let fit_giant = suggest_text_fit(
+        "TESTE",
+        TextFitRegion { width: 200.0, height: 80.0 },
+        &TextFitTypography {
+            font_size: 100_000.0,
+            font_family: "Inter".into(),
+            font_style: "normal".into(),
+            line_height_multiplier: 1.2,
+        },
+        &mut measurer,
+    );
+    assert!(matches!(fit_giant, TextFitResult::InvalidInput { .. }));
+    assert!(t2.elapsed().as_millis() < 250);
+
+    let layout_giant = layout_text_at_size(
+        "TESTE",
+        TextFitRegion { width: 200.0, height: 80.0 },
+        &TextFitTypography {
+            font_size: 100_000.0,
+            font_family: "Inter".into(),
+            font_style: "normal".into(),
+            line_height_multiplier: 1.2,
+        },
+        &mut measurer,
+    );
+    assert!(!layout_giant.fits);
+
+    // 2. Crafted 20000x20000 PNG header rejected BEFORE pixel allocation at parse, backup, render & load_png.
+    let png_20k = minimal_png_header_bytes(20_000, 20_000);
+    let uri_20k = format!("data:image/png;base64,{}", BASE64_STANDARD.encode(&png_20k));
+    let json_20k = json!({
+        "version": 1,
+        "nodes": [{
+            "id": "img-huge",
+            "type": "image",
+            "x": 0,
+            "y": 0,
+            "width": 100,
+            "height": 100,
+            "src": uri_20k
+        }]
+    })
+    .to_string();
+
+    let t3 = Instant::now();
+    assert!(matches!(
+        parse_canvas_json(&json_20k),
+        Err(LabelError::LimitExceeded(_))
+    ));
+    let node_20k = vec![CanvasNode::Image {
+        id: "img-huge".into(),
+        x: 0.0,
+        y: 0.0,
+        width: 100.0,
+        height: 100.0,
+        rotation: 0.0,
+        src: uri_20k.clone(),
+        dither_algorithm: None,
+        dither_threshold: None,
+        b1_preparation: None,
+        icon_generation: None,
+        composition_icon: None,
+        extra: BTreeMap::new(),
+    }];
+    assert!(matches!(
+        renderer.render_canvas_nodes(&node_20k, 400, 240, LabelPrintDirection::Top, &vars),
+        Err(LabelError::LimitExceeded(_))
+    ));
+    let mut bad_backup = synthetic_backup_package();
+    bad_backup.personal_icons[0].original_png = uri_20k;
+    assert!(matches!(
+        parse_backup(&serde_json::to_string(&bad_backup).unwrap()),
+        Err(LabelError::LimitExceeded(_)) | Err(LabelError::InvalidBackup(_))
+    ));
+    let tmp_png = std::env::temp_dir().join("label_core_f1_20000x20000.png");
+    std::fs::write(&tmp_png, &png_20k).unwrap();
+    let load_err = Bitmap1Bit::load_png(&tmp_png);
+    let _ = std::fs::remove_file(&tmp_png);
+    assert!(matches!(load_err, Err(LabelError::LimitExceeded(_))));
+    assert!(t3.elapsed().as_millis() < 250);
+
+    // 3. Node count > MAX_CANVAS_NODES (512)
+    let too_many: Vec<Value> = (0..=MAX_CANVAS_NODES)
+        .map(|i| json!({"id": format!("r{i}"), "type": "rect", "x": 0, "y": 0, "width": 10, "height": 10}))
+        .collect();
+    let json_many = json!({"version": 1, "nodes": too_many}).to_string();
+    assert!(matches!(
+        parse_canvas_json(&json_many),
+        Err(LabelError::LimitExceeded(_))
+    ));
+
+    // 4. Oversized SVG (> 2 MiB) & degenerate 0x0 SVG
+    let huge_svg = format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 10 10\"><!--{}--></svg>",
+        "a".repeat(MAX_SVG_SIZE_BYTES + 16)
+    );
+    let huge_svg_json = json!({
+        "version": 1,
+        "nodes": [{"id": "s1", "type": "image", "x": 0, "y": 0, "width": 40, "height": 40, "src": huge_svg}]
+    })
+    .to_string();
+    assert!(matches!(
+        parse_canvas_json(&huge_svg_json),
+        Err(LabelError::LimitExceeded(_))
+    ));
+
+    let zero_svg_nodes = vec![CanvasNode::Image {
+        id: "s0".into(),
+        x: 0.0,
+        y: 0.0,
+        width: 40.0,
+        height: 40.0,
+        rotation: 0.0,
+        src: r#"<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0"></svg>"#.into(),
+        dither_algorithm: None,
+        dither_threshold: None,
+        b1_preparation: None,
+        icon_generation: None,
+        composition_icon: None,
+        extra: BTreeMap::new(),
+    }];
+    assert!(matches!(
+        renderer.render_canvas_nodes(&zero_svg_nodes, 400, 240, LabelPrintDirection::Top, &vars),
+        Err(LabelError::InvalidSvg(_))
+    ));
+
+    // 5. Giant line.points, extreme coords, oversized canvas dims, rotated scratch overflow, QR/Barcode limits
+    let giant_line = json!({
+        "version": 1,
+        "nodes": [{"id": "l", "type": "line", "points": vec![1.0; MAX_POLYLINE_POINTS + 2]}]
+    })
+    .to_string();
+    assert!(matches!(
+        parse_canvas_json(&giant_line),
+        Err(LabelError::LimitExceeded(_))
+    ));
+
+    let huge_coord = json!({
+        "version": 1,
+        "nodes": [{"id": "r", "type": "rect", "x": 999999.0, "y": 0.0, "width": 10.0, "height": 10.0}]
+    })
+    .to_string();
+    assert!(matches!(
+        parse_canvas_json(&huge_coord),
+        Err(LabelError::LimitExceeded(_))
+    ));
+
+    assert!(matches!(
+        renderer.render_canvas_nodes(&[], 5000, 5000, LabelPrintDirection::Top, &vars),
+        Err(LabelError::LimitExceeded(_))
+    ));
+
+    let rot_overflow = vec![CanvasNode::Text {
+        id: "rot".into(),
+        x: 10.0,
+        y: 10.0,
+        width: 4000.0,
+        rotation: 15.0,
+        text: "A\n".repeat(12),
+        font_size: 512.0,
+        font_style: "normal".into(),
+        font_family: "Inter".into(),
+        align: "left".into(),
+        fill: "#000000".into(),
+        height: None,
+        height_mode: None,
+        vertical_align: None,
+        extra: BTreeMap::new(),
+    }];
+    assert!(matches!(
+        renderer.render_canvas_nodes(&rot_overflow, 400, 240, LabelPrintDirection::Top, &vars),
+        Err(LabelError::LimitExceeded(_))
+    ));
+
+    assert!(matches!(
+        generate_qr_modules(&"A".repeat(MAX_QR_CONTENT_BYTES + 1), QrEcLevel::M),
+        Err(LabelError::LimitExceeded(_))
+    ));
+    assert!(matches!(
+        encode_code128_auto(&"A".repeat(MAX_BARCODE_CONTENT_BYTES + 1)),
+        Err(LabelError::LimitExceeded(_))
+    ));
+
+    // 6. Malformed JSON must never panic
+    for malformed in [
+        "",
+        "{",
+        "null",
+        "42",
+        r#"{"nodes": "not-an-array"}"#,
+        r#"{"version": 1, "nodes": [{"type": "nonexistent"}]}"#,
+        r#"{"version": 1, "nodes": [{"type": "text", "fontSize": "abc"}]}"#,
+        r#"{"version": 1, "nodes": [{"type": "text", "x": 1e500}]}"#,
+    ] {
+        let _ = parse_canvas_json(malformed);
+        assert!(parse_backup(malformed).is_err());
+    }
+    for bad_canvas_syntax in [
+        "{",
+        r#"{"version": 1, "nodes": [{"type": "nonexistent"}]}"#,
+        r#"{"version": 1, "nodes": [{"type": "text", "fontSize": "abc"}]}"#,
+        r#"{"version": 1, "nodes": [{"type": "text", "x": 1e500}]}"#,
+    ] {
+        assert!(parse_canvas_json(bad_canvas_syntax).is_err());
+    }
+}
+
+#[test]
+fn f2_embedded_curated_fonts_and_licenses_are_self_contained() {
+    assert_eq!(EMBEDDED_CURATED_FONTS.len(), 25);
+    let fonts_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("assets")
+        .join("fonts");
+    let manifest_text = std::fs::read_to_string(fonts_dir.join("manifest.json")).unwrap();
+    let manifest_json: Value = serde_json::from_str(&manifest_text).unwrap();
+    assert_eq!(manifest_json["fonts"].as_array().unwrap().len(), 25);
+
+    let mut renderer = CanvasRenderer::new(FontStore::embedded_only());
+    let vars = BTreeMap::new();
+    let strict_opts = RenderOptions {
+        missing_font_behavior: MissingFontBehavior::Error,
+        ..RenderOptions::b1_ready()
+    };
+
+    for meta in EMBEDDED_CURATED_FONTS {
+        let lic_path = fonts_dir.join(meta.license_file);
+        assert!(
+            lic_path.exists() && std::fs::metadata(&lic_path).unwrap().len() > 100,
+            "Missing license file for {}: {:?}",
+            meta.family,
+            lic_path
+        );
+        for fname in meta.file_names {
+            let ttf_path = fonts_dir.join(fname);
+            assert!(
+                ttf_path.exists() && std::fs::metadata(&ttf_path).unwrap().len() > 5000,
+                "Missing font file for {}: {:?}",
+                meta.family,
+                ttf_path
+            );
+        }
+
+        let nodes = vec![CanvasNode::Text {
+            id: "t".into(),
+            x: 16.0,
+            y: 40.0,
+            width: 340.0,
+            rotation: 0.0,
+            text: "Café B1 203 DPI".into(),
+            font_size: 26.0,
+            font_style: "normal".into(),
+            font_family: meta.family.into(),
+            align: "left".into(),
+            fill: "#000000".into(),
+            height: None,
+            height_mode: None,
+            vertical_align: None,
+            extra: BTreeMap::new(),
+        }];
+        let report = renderer
+            .render_canvas_nodes_with_report(
+                &nodes,
+                400,
+                240,
+                LabelPrintDirection::Top,
+                &vars,
+                strict_opts,
+            )
+            .unwrap_or_else(|e| panic!("Embedded curated font {} failed: {e}", meta.family));
+        assert!(report.warnings.is_empty(), "Unexpected warning for {}", meta.family);
+        assert_eq!(report.font_resolutions[0].source_kind, FontSourceKind::EmbeddedCurated);
+        assert!(
+            report.bitmap.black_pixel_count() > 50,
+            "Embedded curated font {} produced empty ink",
+            meta.family
+        );
+    }
+}
+
+#[test]
+fn f2_missing_system_font_reports_warning_or_error_deterministically() {
+    let mut renderer = CanvasRenderer::new(FontStore::embedded_only());
+    let vars = BTreeMap::new();
+
+    // Arial & Courier New are NOT embedded (proprietary Windows fonts).
+    // With DeterministicFallback, Arial -> Inter and Courier New -> Courier Prime with clear warning.
+    for (req, expected_fb) in [
+        ("Arial", "Inter"),
+        ("Courier New", "Courier Prime"),
+        ("Consolas", "Courier Prime"),
+        ("Times New Roman", "Lora"),
+    ] {
+        let nodes = vec![CanvasNode::Text {
+            id: "t".into(),
+            x: 20.0,
+            y: 60.0,
+            width: 320.0,
+            rotation: 0.0,
+            text: "Teste Fallback".into(),
+            font_size: 24.0,
+            font_style: "normal".into(),
+            font_family: req.into(),
+            align: "left".into(),
+            fill: "#000000".into(),
+            height: None,
+            height_mode: None,
+            vertical_align: None,
+            extra: BTreeMap::new(),
+        }];
+
+        let report = renderer
+            .render_canvas_nodes_with_report(
+                &nodes,
+                400,
+                240,
+                LabelPrintDirection::Top,
+                &vars,
+                RenderOptions::b1_ready(),
+            )
+            .expect("deterministic fallback succeeds");
+        assert_eq!(report.warnings.len(), 1);
+        assert_eq!(report.font_resolutions[0].resolved_family, expected_fb);
+        assert_eq!(
+            report.font_resolutions[0].source_kind,
+            FontSourceKind::DeterministicFallback
+        );
+        assert!(report.bitmap.black_pixel_count() > 50);
+
+        // Under MissingFontBehavior::Error, missing system/unknown fonts fail cleanly with LabelError::MissingFont.
+        let err = renderer.render_canvas_nodes_with_report(
+            &nodes,
+            400,
+            240,
+            LabelPrintDirection::Top,
+            &vars,
+            RenderOptions {
+                missing_font_behavior: MissingFontBehavior::Error,
+                ..RenderOptions::b1_ready()
+            },
+        );
+        assert!(matches!(err, Err(LabelError::MissingFont(_))));
+    }
+}
+

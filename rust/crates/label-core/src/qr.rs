@@ -24,6 +24,13 @@ impl From<QrEcLevel> for EcLevel {
 
 /// Generates a 2D boolean matrix (`true` = dark module) without quiet zone.
 pub fn generate_qr_modules(content: &str, ec_level: QrEcLevel) -> Result<Vec<Vec<bool>>> {
+    if content.len() > crate::limits::MAX_QR_CONTENT_BYTES {
+        return Err(LabelError::LimitExceeded(format!(
+            "Conteúdo QR de {} bytes excede o limite máximo de {} bytes.",
+            content.len(),
+            crate::limits::MAX_QR_CONTENT_BYTES
+        )));
+    }
     let code = QrCode::with_error_correction_level(content.as_bytes(), ec_level.into())
         .map_err(|e| LabelError::QrCode(e.to_string()))?;
     let side = code.width();
@@ -48,7 +55,11 @@ pub fn render_qr_rgba(content: &str, size_hint: u32, ec_level: QrEcLevel) -> Res
 
     // Match node-qrcode canvas renderer (`width: max(size*4, 400), margin: 1`):
     // modules fill `img_side x img_side` proportionally with `margin` quiet-zone modules.
-    let img_side = (size_hint.saturating_mul(4)).max(400).max(total_modules);
+    let img_side = (size_hint.saturating_mul(4))
+        .max(400)
+        .max(total_modules)
+        .min(crate::limits::MAX_RASTER_DIM);
+    crate::limits::validate_raster_dims(img_side, img_side)?;
 
     let mut rgba = vec![255u8; (img_side as usize) * (img_side as usize) * 4];
     for (my, row) in modules.iter().enumerate() {

@@ -581,35 +581,74 @@ impl CanvasDocument {
     }
 }
 
-/// Parses `canvas_json` in either legacy array `[...]` or versioned `{ "version": 1, "nodes": [...] }` form.
+/// Parses `canvas_json` in either legacy array `[...]` or versioned `{ "version": 1, "nodes": [...] }` form,
+/// enforcing all safety bounds at parse time.
 pub fn parse_canvas_json(canvas_json: &str) -> Result<Vec<CanvasNode>> {
+    if canvas_json.len() > crate::limits::MAX_CANVAS_JSON_BYTES {
+        return Err(LabelError::LimitExceeded(format!(
+            "canvas_json de {} bytes excede o limite de {} bytes.",
+            canvas_json.len(),
+            crate::limits::MAX_CANVAS_JSON_BYTES
+        )));
+    }
     let trimmed = canvas_json.trim();
     if trimmed.is_empty() {
         return Ok(Vec::new());
     }
     let val: Value = serde_json::from_str(trimmed)?;
-    match val {
-        Value::Array(items) => items
-            .into_iter()
-            .filter_map(|v| {
-                if v.is_object() && v.get("type").is_some() {
-                    Some(serde_json::from_value::<CanvasNode>(v).map_err(LabelError::from))
-                } else {
-                    None
-                }
-            })
-            .collect(),
+    let nodes = match val {
+        Value::Array(items) => {
+            if items.len() > crate::limits::MAX_CANVAS_NODES * 2 {
+                return Err(LabelError::LimitExceeded(format!(
+                    "Quantidade de itens no canvas ({}) excede o limite máximo.",
+                    items.len()
+                )));
+            }
+            let filtered: Vec<Value> = items
+                .into_iter()
+                .filter(|v| v.is_object() && v.get("type").is_some())
+                .collect();
+            if filtered.len() > crate::limits::MAX_CANVAS_NODES {
+                return Err(LabelError::LimitExceeded(format!(
+                    "Quantidade de nós ({}) excede o limite máximo de {}.",
+                    filtered.len(),
+                    crate::limits::MAX_CANVAS_NODES
+                )));
+            }
+            filtered
+                .into_iter()
+                .map(|v| serde_json::from_value::<CanvasNode>(v).map_err(LabelError::from))
+                .collect::<Result<Vec<CanvasNode>>>()?
+        }
         Value::Object(ref obj) => {
-            if let Some(Value::Array(nodes)) = obj.get("nodes") {
-                nodes
+            if let Some(Value::Array(items)) = obj.get("nodes") {
+                if items.len() > crate::limits::MAX_CANVAS_NODES * 2 {
+                    return Err(LabelError::LimitExceeded(format!(
+                        "Quantidade de itens no canvas ({}) excede o limite máximo.",
+                        items.len()
+                    )));
+                }
+                let filtered: Vec<&Value> = items
                     .iter()
                     .filter(|v| v.is_object() && v.get("type").is_some())
+                    .collect();
+                if filtered.len() > crate::limits::MAX_CANVAS_NODES {
+                    return Err(LabelError::LimitExceeded(format!(
+                        "Quantidade de nós ({}) excede o limite máximo de {}.",
+                        filtered.len(),
+                        crate::limits::MAX_CANVAS_NODES
+                    )));
+                }
+                filtered
+                    .into_iter()
                     .map(|v| serde_json::from_value::<CanvasNode>(v.clone()).map_err(LabelError::from))
-                    .collect()
+                    .collect::<Result<Vec<CanvasNode>>>()?
             } else {
-                Ok(Vec::new())
+                Vec::new()
             }
         }
-        _ => Ok(Vec::new()),
-    }
+        _ => Vec::new(),
+    };
+    crate::limits::validate_canvas_nodes(&nodes)?;
+    Ok(nodes)
 }

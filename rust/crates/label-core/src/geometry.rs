@@ -157,11 +157,7 @@ pub struct Bitmap1Bit {
 
 impl Bitmap1Bit {
     pub fn new_white(width: u32, height: u32) -> Result<Self> {
-        if width == 0 || height == 0 {
-            return Err(LabelError::InvalidBitmap(
-                "Bitmap dimensions must be positive integers".into(),
-            ));
-        }
+        crate::limits::validate_raster_dims(width, height)?;
         let len = (width as usize)
             .checked_mul(height as usize)
             .ok_or_else(|| LabelError::InvalidBitmap("Bitmap dimensions overflow".into()))?;
@@ -173,12 +169,11 @@ impl Bitmap1Bit {
     }
 
     pub fn from_raw(data: Vec<u8>, width: u32, height: u32) -> Result<Self> {
-        if width == 0 || height == 0 {
-            return Err(LabelError::InvalidBitmap(
-                "Bitmap dimensions must be positive integers".into(),
-            ));
-        }
-        if data.len() != (width as usize) * (height as usize) {
+        crate::limits::validate_raster_dims(width, height)?;
+        let expected = (width as usize)
+            .checked_mul(height as usize)
+            .ok_or_else(|| LabelError::InvalidBitmap("Bitmap dimensions overflow".into()))?;
+        if data.len() != expected {
             return Err(LabelError::InvalidBitmap(
                 "Bitmap data length must match its dimensions".into(),
             ));
@@ -210,7 +205,20 @@ impl Bitmap1Bit {
     }
 
     pub fn load_png(path: &Path) -> Result<Self> {
-        let img = image::open(path)
+        let meta = std::fs::metadata(path)
+            .map_err(|e| LabelError::Image(format!("Failed to stat {}: {e}", path.display())))?;
+        if meta.len() > crate::limits::MAX_IMAGE_ENCODED_BYTES as u64 {
+            return Err(LabelError::LimitExceeded(format!(
+                "Arquivo de imagem {} ({} bytes) excede o limite de {} bytes.",
+                path.display(),
+                meta.len(),
+                crate::limits::MAX_IMAGE_ENCODED_BYTES
+            )));
+        }
+        let raw = std::fs::read(path)
+            .map_err(|e| LabelError::Image(format!("Failed to read {}: {e}", path.display())))?;
+        crate::limits::inspect_raster_dimensions_before_decode(&raw)?;
+        let img = image::load_from_memory(&raw)
             .map_err(|e| LabelError::Image(format!("Failed to open {}: {e}", path.display())))?;
         let gray = img.to_luma8();
         let (w, h) = gray.dimensions();

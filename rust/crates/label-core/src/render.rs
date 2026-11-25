@@ -1,185 +1,41 @@
 use crate::barcode::render_code128_rgba;
 use crate::error::{LabelError, Result};
+pub use crate::fonts::{
+    resolve_family_name, FontResolutionReport, FontSourceKind, FontStore, MissingFontBehavior,
+};
 use crate::geometry::{
     canvas_rgba_to_1bit_bitmap, get_canvas_dims, get_effective_print_direction, get_profile_by_id,
     prepare_bitmap_for_b1, B1PrepareOptions, Bitmap1Bit, DitherAlgorithm, ImageDitherRegion,
 };
 use crate::icon_b1::{process_icon_for_b1, IconB1ProcessingOptions};
+use crate::limits::{
+    decode_base64_bounded, inspect_raster_dimensions_before_decode, validate_canvas_dims,
+    validate_canvas_nodes, validate_raster_dims, validate_svg_bytes, MAX_CANVAS_DIM,
+    MAX_IMAGE_DATA_URI_BYTES, MAX_IMAGE_ENCODED_BYTES, MAX_SVG_SIZE_BYTES,
+};
 use crate::model::{
     parse_canvas_json, CanvasNode, LabelMode, LabelPrintDirection, Template, TextHeightMode,
 };
 use crate::qr::{render_qr_rgba, QrEcLevel};
-use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
-use base64::Engine;
 use cosmic_text::{
-    Attrs, Buffer as TextBuffer, Color as TextColor, Family, FontSystem, Metrics, Shaping,
-    Style as FontStyle, SwashCache, Weight, Wrap,
+    Attrs, Buffer as TextBuffer, Color as TextColor, Family, Metrics, Shaping, Style as FontStyle,
+    Weight, Wrap,
 };
 use regex::Regex;
 use resvg::usvg;
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 use std::sync::OnceLock;
 use tiny_skia::{
     Color as SkiaColor, FilterQuality, IntSize, LineCap, LineJoin, Paint, PathBuilder, Pixmap,
     PixmapPaint, Rect as SkiaRect, Stroke, Transform,
 };
 
-/// Resolves CSS font family names into installed concrete font names.
-pub fn resolve_family_name(family: &str) -> &str {
-    let primary = family
-        .split(',')
-        .next()
-        .unwrap_or("Arial")
-        .trim()
-        .trim_matches(|c| c == '\'' || c == '"');
-    match primary.to_ascii_lowercase().as_str() {
-        "arial" | "helvetica" | "sans-serif" | "system-ui" | "" => "Arial",
-        "monospace" | "consolas" => "Consolas",
-        "courier" | "courier new" => "Courier New",
-        "times" | "times new roman" | "serif" => "Times New Roman",
-        "tahoma" => "Tahoma",
-        "segoe ui" => "Segoe UI",
-        _ => primary,
-    }
-}
-
-fn resolve_family_with_fallback<'a>(font_store: &FontStore, family: &'a str) -> &'a str {
-    let resolved = resolve_family_name(family);
-    if resolved == "Consolas" {
-        let has_consolas = font_store
-            .font_system
-            .db()
-            .faces()
-            .any(|f| f.families.iter().any(|(name, _)| name.eq_ignore_ascii_case("Consolas")));
-        if !has_consolas {
-            return "Courier New";
-        }
-    }
-    resolved
-}
-
-/// Self-contained local font store backed by `cosmic-text` (`no network, no system font download`).
-pub struct FontStore {
-    font_system: FontSystem,
-    swash_cache: SwashCache,
-}
-
-impl Default for FontStore {
-    fn default() -> Self {
-        Self::from_system_fonts()
-    }
-}
-
-impl FontStore {
-    /// Creates an empty font store. Add fonts via [`FontStore::add_font_bytes`].
-    pub fn empty() -> Self {
-        let db = cosmic_text::fontdb::Database::new();
-        let font_system = FontSystem::new_with_locale_and_db("pt-BR".to_string(), db);
-        Self {
-            font_system,
-            swash_cache: SwashCache::new(),
-        }
-    }
-
-    /// Loads standard offline local fonts (`Arial`, `Courier New`, `Segoe UI`, `Segoe UI Symbol`,
-    /// `Tahoma`, `Consolas`, `Times New Roman`) from standard OS font directories when available.
-    pub fn from_system_fonts() -> Self {
-        let mut db = cosmic_text::fontdb::Database::new();
-        let candidate_dirs = [
-            PathBuf::from(r"C:\Windows\Fonts"),
-            PathBuf::from("/usr/share/fonts"),
-            PathBuf::from("/Library/Fonts"),
-        ];
-        let files = [
-            "arial.ttf",
-            "arialbd.ttf",
-            "ariali.ttf",
-            "arialbi.ttf",
-            "cour.ttf",
-            "courbd.ttf",
-            "couri.ttf",
-            "courbi.ttf",
-            "segoeui.ttf",
-            "segoeuib.ttf",
-            "segoeuii.ttf",
-            "segoeuiz.ttf",
-            "seguisym.ttf",
-            "tahoma.ttf",
-            "tahomabd.ttf",
-            "consola.ttf",
-            "consolab.ttf",
-            "times.ttf",
-            "timesbd.ttf",
-            "timesi.ttf",
-            "timesbi.ttf",
-        ];
-        // Note: load cambria.ttc BEFORE seguisym.ttf when available so DirectWrite fallback order
-        // for symbols like U+2393 (⎓) and U+229D (⊝) matches Windows Edge.
-        let ordered_files = [
-            "arial.ttf",
-            "arialbd.ttf",
-            "ariali.ttf",
-            "arialbi.ttf",
-            "cour.ttf",
-            "courbd.ttf",
-            "couri.ttf",
-            "courbi.ttf",
-            "segoeui.ttf",
-            "segoeuib.ttf",
-            "segoeuii.ttf",
-            "segoeuiz.ttf",
-            "cambria.ttc",
-            "seguisym.ttf",
-            "tahoma.ttf",
-            "tahomabd.ttf",
-            "consola.ttf",
-            "consolab.ttf",
-            "times.ttf",
-            "timesbd.ttf",
-            "timesi.ttf",
-            "timesbi.ttf",
-        ];
-        let _ = files;
-
-        let mut loaded_any = false;
-        for dir in &candidate_dirs {
-            if !dir.exists() {
-                continue;
-            }
-            for file in &ordered_files {
-                let p = dir.join(file);
-                if p.exists() {
-                    if let Ok(bytes) = std::fs::read(&p) {
-                        db.load_font_data(bytes);
-                        loaded_any = true;
-                    }
-                }
-            }
-        }
-        if !loaded_any {
-            db.load_system_fonts();
-        }
-        let font_system = FontSystem::new_with_locale_and_db("pt-BR".to_string(), db);
-        Self {
-            font_system,
-            swash_cache: SwashCache::new(),
-        }
-    }
-
-    pub fn add_font_bytes(&mut self, bytes: Vec<u8>) {
-        self.font_system.db_mut().load_font_data(bytes);
-    }
-
-    pub fn font_system_mut(&mut self) -> &mut FontSystem {
-        &mut self.font_system
-    }
-}
-
 /// Replaces `{{name}}` placeholders matching `frontend/src/lib/canvas-utils.ts`.
 pub fn apply_variables(text: &str, vars: &BTreeMap<String, String>) -> String {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    let re = RE.get_or_init(|| Regex::new(r"\{\{(\w+)\}\}").unwrap());
+    static RE: OnceLock<Option<Regex>> = OnceLock::new();
+    let Some(re) = RE.get_or_init(|| Regex::new(r"\{\{(\w+)\}\}").ok()).as_ref() else {
+        return text.to_string();
+    };
     re.replace_all(text, |caps: &regex::Captures<'_>| {
         let name = &caps[1];
         vars.get(name)
@@ -189,12 +45,14 @@ pub fn apply_variables(text: &str, vars: &BTreeMap<String, String>) -> String {
     .into_owned()
 }
 
-/// Options controlling label rendering and B1 window preparation.
+/// Options controlling label rendering, font fallback strictness, and B1 window preparation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct RenderOptions {
     pub b1_prepare: B1PrepareOptions,
     /// When `true` (default via `render_label`), applies the 384-dot `prepare_bitmap_for_b1` crop.
     pub crop_to_b1: bool,
+    /// Behavior when a requested text font family is missing from the active [`FontStore`].
+    pub missing_font_behavior: MissingFontBehavior,
 }
 
 impl RenderOptions {
@@ -202,8 +60,17 @@ impl RenderOptions {
         Self {
             b1_prepare: B1PrepareOptions::default(),
             crop_to_b1: true,
+            missing_font_behavior: MissingFontBehavior::DeterministicFallback,
         }
     }
+}
+
+/// Rendering output including diagnostic warnings and font resolution reports.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RenderReport {
+    pub bitmap: Bitmap1Bit,
+    pub warnings: Vec<String>,
+    pub font_resolutions: Vec<FontResolutionReport>,
 }
 
 /// Extension point for HTML label templates (implemented in Phase R8; unused in Phase R2).
@@ -271,6 +138,16 @@ impl CanvasRenderer {
         vars: &BTreeMap<String, String>,
         options: RenderOptions,
     ) -> Result<Bitmap1Bit> {
+        Ok(self.render_label_with_report(model, vars, options)?.bitmap)
+    }
+
+    /// Renders a [`Template`] returning both the 1-bit bitmap and font resolution warnings.
+    pub fn render_label_with_report(
+        &mut self,
+        model: &Template,
+        vars: &BTreeMap<String, String>,
+        options: RenderOptions,
+    ) -> Result<RenderReport> {
         if model.mode == LabelMode::Html {
             return Err(LabelError::HtmlRendererNotImplemented);
         }
@@ -291,7 +168,7 @@ impl CanvasRenderer {
             merged_vars.insert(k.clone(), v.clone());
         }
 
-        self.render_canvas_nodes_with_options(
+        self.render_canvas_nodes_with_report(
             &nodes,
             dims.w,
             dims.h,
@@ -329,14 +206,50 @@ impl CanvasRenderer {
         vars: &BTreeMap<String, String>,
         options: RenderOptions,
     ) -> Result<Bitmap1Bit> {
-        let (rgba, dither_regions) =
-            self.render_canvas_rgba(nodes, canvas_w, canvas_h, vars)?;
+        Ok(self
+            .render_canvas_nodes_with_report(
+                nodes,
+                canvas_w,
+                canvas_h,
+                print_direction,
+                vars,
+                options,
+            )?
+            .bitmap)
+    }
+
+    /// Renders raw [`CanvasNode`] slices returning the 1-bit bitmap plus font warnings/resolutions.
+    pub fn render_canvas_nodes_with_report(
+        &mut self,
+        nodes: &[CanvasNode],
+        canvas_w: u32,
+        canvas_h: u32,
+        print_direction: LabelPrintDirection,
+        vars: &BTreeMap<String, String>,
+        options: RenderOptions,
+    ) -> Result<RenderReport> {
+        let (rgba, dither_regions, font_resolutions) = self.render_canvas_rgba_inner(
+            nodes,
+            canvas_w,
+            canvas_h,
+            vars,
+            options.missing_font_behavior,
+        )?;
         let raw_bitmap = canvas_rgba_to_1bit_bitmap(&rgba, canvas_w, canvas_h, &dither_regions)?;
-        if options.crop_to_b1 {
-            prepare_bitmap_for_b1(&raw_bitmap, print_direction, options.b1_prepare)
+        let bitmap = if options.crop_to_b1 {
+            prepare_bitmap_for_b1(&raw_bitmap, print_direction, options.b1_prepare)?
         } else {
-            Ok(raw_bitmap)
-        }
+            raw_bitmap
+        };
+        let warnings = font_resolutions
+            .iter()
+            .filter_map(|r| r.warning.clone())
+            .collect();
+        Ok(RenderReport {
+            bitmap,
+            warnings,
+            font_resolutions,
+        })
     }
 
     /// Renders [`CanvasNode`] elements onto an opaque white `canvas_w x canvas_h` RGBA buffer and
@@ -348,11 +261,33 @@ impl CanvasRenderer {
         canvas_h: u32,
         vars: &BTreeMap<String, String>,
     ) -> Result<(Vec<u8>, Vec<ImageDitherRegion>)> {
+        let (rgba, dither_regions, _) = self.render_canvas_rgba_inner(
+            nodes,
+            canvas_w,
+            canvas_h,
+            vars,
+            MissingFontBehavior::DeterministicFallback,
+        )?;
+        Ok((rgba, dither_regions))
+    }
+
+    fn render_canvas_rgba_inner(
+        &mut self,
+        nodes: &[CanvasNode],
+        canvas_w: u32,
+        canvas_h: u32,
+        vars: &BTreeMap<String, String>,
+        missing_font_behavior: MissingFontBehavior,
+    ) -> Result<(Vec<u8>, Vec<ImageDitherRegion>, Vec<FontResolutionReport>)> {
+        validate_canvas_dims(canvas_w, canvas_h)?;
+        validate_canvas_nodes(nodes)?;
+
         let mut pixmap = Pixmap::new(canvas_w, canvas_h)
             .ok_or_else(|| LabelError::Render(format!("Invalid canvas size {canvas_w}x{canvas_h}")))?;
         pixmap.fill(SkiaColor::WHITE);
 
         let mut dither_regions = Vec::new();
+        let mut font_resolutions = Vec::new();
 
         for node in nodes {
             match node {
@@ -438,6 +373,11 @@ impl CanvasRenderer {
                     ..
                 } => {
                     let resolved = apply_variables(text, vars);
+                    let font_res = self
+                        .font_store
+                        .resolve_font_checked(font_family, missing_font_behavior)?;
+                    let resolved_family = font_res.resolved_family.clone();
+                    font_resolutions.push(font_res);
                     draw_text_node(
                         &mut pixmap,
                         &mut self.font_store,
@@ -451,10 +391,10 @@ impl CanvasRenderer {
                         &resolved,
                         *font_size,
                         font_style,
-                        font_family,
+                        &resolved_family,
                         align,
                         fill,
-                    );
+                    )?;
                 }
                 CanvasNode::Qr {
                     x,
@@ -579,7 +519,7 @@ impl CanvasRenderer {
         }
 
         // Pixmap has opaque white background, so premultiplied RGBA equals straight RGBA.
-        Ok((pixmap.data().to_vec(), dither_regions))
+        Ok((pixmap.data().to_vec(), dither_regions, font_resolutions))
     }
 }
 
@@ -794,16 +734,29 @@ fn draw_text_node(
     text: &str,
     font_size: f64,
     font_style: &str,
-    font_family: &str,
+    resolved_family: &str,
     align: &str,
     fill: &str,
-) {
+) -> Result<()> {
     let Some(color) = parse_css_color(fill) else {
-        return;
+        return Ok(());
     };
     if text.is_empty() || font_size <= 0.0 || width <= 0.0 {
-        return;
+        return Ok(());
     }
+    if text.len() > crate::limits::MAX_TEXT_BYTES {
+        return Err(LabelError::LimitExceeded(format!(
+            "Texto expandido de {} bytes excede o limite de {} bytes.",
+            text.len(),
+            crate::limits::MAX_TEXT_BYTES
+        )));
+    }
+    crate::limits::validate_finite_range(
+        "text.fontSize",
+        font_size,
+        crate::limits::MIN_FONT_SIZE,
+        crate::limits::MAX_FONT_SIZE,
+    )?;
 
     let color_u8 = color.to_color_u8();
     let r_c = color_u8.red() as f32;
@@ -816,7 +769,6 @@ fn draw_text_node(
     let line_h = fs;
     let metrics = Metrics::new(fs, line_h);
 
-    let resolved_family = resolve_family_with_fallback(font_store, font_family);
     let style_lower = font_style.to_ascii_lowercase();
     let weight = if style_lower.contains("bold") {
         Weight::BOLD
@@ -829,7 +781,9 @@ fn draw_text_node(
         FontStyle::Normal
     };
 
-    let mut buf = TextBuffer::new(&mut font_store.font_system, metrics);
+    let (font_system, swash_cache) = font_store.split_mut_for_family(resolved_family);
+
+    let mut buf = TextBuffer::new(font_system, metrics);
     // Konva's default wrap ("word") splits on whitespace and only breaks mid-token if a whole
     // word exceeds box width; prevent UAX #14 breaks after `/` (e.g. `__/__/____`) via U+2060.
     let konva_text = if text.contains('/') {
@@ -843,13 +797,8 @@ fn draw_text_node(
         .family(Family::Name(resolved_family))
         .weight(weight)
         .style(style);
-    buf.set_text(
-        &konva_text,
-        &attrs,
-        Shaping::Advanced,
-        None,
-    );
-    buf.shape_until_scroll(&mut font_store.font_system, false);
+    buf.set_text(&konva_text, &attrs, Shaping::Advanced, None);
+    buf.shape_until_scroll(font_system, false);
 
     // Konva drops lines that would exceed an explicit `height` (e.g. `heightMode: 'manual'`)
     // before computing `textHeight` and `verticalAlign` offset.
@@ -933,57 +882,68 @@ fn draw_text_node(
         let ph = pixmap.height() as i32;
         let data = pixmap.data_mut();
         for g in draws {
-            font_store.swash_cache.with_pixels(
-                &mut font_store.font_system,
-                g.cache_key,
-                text_color,
-                |gx, gy, c| {
-                    let px = g.phys_x + gx;
-                    let py = g.phys_y + gy;
-                    if px >= 0 && py >= 0 && px < pw && py < ph {
-                        let a = (c.a() as f32 / 255.0) * base_alpha;
-                        if a > 0.0 {
-                            let idx = ((py as usize) * (pw as usize) + (px as usize)) * 4;
-                            data[idx] = (data[idx] as f32 * (1.0 - a) + r_c * a).round().clamp(0.0, 255.0) as u8;
-                            data[idx + 1] = (data[idx + 1] as f32 * (1.0 - a) + g_c * a).round().clamp(0.0, 255.0) as u8;
-                            data[idx + 2] = (data[idx + 2] as f32 * (1.0 - a) + b_c * a).round().clamp(0.0, 255.0) as u8;
-                            data[idx + 3] = 255;
-                        }
+            swash_cache.with_pixels(font_system, g.cache_key, text_color, |gx, gy, c| {
+                let px = g.phys_x + gx;
+                let py = g.phys_y + gy;
+                if px >= 0 && py >= 0 && px < pw && py < ph {
+                    let a = (c.a() as f32 / 255.0) * base_alpha;
+                    if a > 0.0 {
+                        let idx = ((py as usize) * (pw as usize) + (px as usize)) * 4;
+                        data[idx] =
+                            (data[idx] as f32 * (1.0 - a) + r_c * a).round().clamp(0.0, 255.0) as u8;
+                        data[idx + 1] = (data[idx + 1] as f32 * (1.0 - a) + g_c * a)
+                            .round()
+                            .clamp(0.0, 255.0) as u8;
+                        data[idx + 2] = (data[idx + 2] as f32 * (1.0 - a) + b_c * a)
+                            .round()
+                            .clamp(0.0, 255.0) as u8;
+                        data[idx + 3] = 255;
                     }
-                },
-            );
+                }
+            });
         }
     } else {
         // Render rotated text into a scratch pixmap with padding around local origin (0,0), then composite rotated.
-        let pad = (fs * 1.5).ceil() as i32;
-        let scratch_w = (width.ceil() as i32 + pad * 2).max(16) as u32;
-        let scratch_h = (total_h.ceil() as i32 + pad * 2 + (y_off.abs().ceil() as i32 * 2)).max(16) as u32;
-        let mut scratch = Pixmap::new(scratch_w, scratch_h).unwrap();
+        let pad_f = (fs * 1.5).ceil();
+        let scratch_w_i = (width.ceil() as i64).saturating_add(pad_f as i64 * 2).max(16);
+        let scratch_h_i = (total_h.ceil() as i64)
+            .saturating_add(pad_f as i64 * 2)
+            .saturating_add((y_off.abs().ceil() as i64).saturating_mul(2))
+            .max(16);
+        if scratch_w_i > MAX_CANVAS_DIM as i64 || scratch_h_i > MAX_CANVAS_DIM as i64 {
+            return Err(LabelError::LimitExceeded(format!(
+                "Buffer de texto rotacionado ({scratch_w_i}x{scratch_h_i}) excede o limite de {MAX_CANVAS_DIM}x{MAX_CANVAS_DIM}."
+            )));
+        }
+        let pad = pad_f as i32;
+        let scratch_w = scratch_w_i as u32;
+        let scratch_h = scratch_h_i as u32;
+        validate_canvas_dims(scratch_w, scratch_h)?;
+        let mut scratch = Pixmap::new(scratch_w, scratch_h).ok_or_else(|| {
+            LabelError::LimitExceeded(format!(
+                "Falha ao alocar buffer temporário de texto rotacionado ({scratch_w}x{scratch_h})."
+            ))
+        })?;
         let sw = scratch_w as i32;
         let sh = scratch_h as i32;
         let sdata = scratch.data_mut();
         for g in draws {
-            font_store.swash_cache.with_pixels(
-                &mut font_store.font_system,
-                g.cache_key,
-                text_color,
-                |gx, gy, c| {
-                    let px = g.phys_x + gx + pad;
-                    let py = g.phys_y + gy + pad;
-                    if px >= 0 && py >= 0 && px < sw && py < sh {
-                        let a = (c.a() as f32 / 255.0) * base_alpha;
-                        if a > 0.0 {
-                            let idx = ((py as usize) * (sw as usize) + (px as usize)) * 4;
-                            let prev_a = sdata[idx + 3] as f32 / 255.0;
-                            let out_a = (a + prev_a * (1.0 - a)).min(1.0);
-                            sdata[idx] = (r_c * out_a).round().clamp(0.0, 255.0) as u8;
-                            sdata[idx + 1] = (g_c * out_a).round().clamp(0.0, 255.0) as u8;
-                            sdata[idx + 2] = (b_c * out_a).round().clamp(0.0, 255.0) as u8;
-                            sdata[idx + 3] = (out_a * 255.0).round().clamp(0.0, 255.0) as u8;
-                        }
+            swash_cache.with_pixels(font_system, g.cache_key, text_color, |gx, gy, c| {
+                let px = g.phys_x + gx + pad;
+                let py = g.phys_y + gy + pad;
+                if px >= 0 && py >= 0 && px < sw && py < sh {
+                    let a = (c.a() as f32 / 255.0) * base_alpha;
+                    if a > 0.0 {
+                        let idx = ((py as usize) * (sw as usize) + (px as usize)) * 4;
+                        let prev_a = sdata[idx + 3] as f32 / 255.0;
+                        let out_a = (a + prev_a * (1.0 - a)).min(1.0);
+                        sdata[idx] = (r_c * out_a).round().clamp(0.0, 255.0) as u8;
+                        sdata[idx + 1] = (g_c * out_a).round().clamp(0.0, 255.0) as u8;
+                        sdata[idx + 2] = (b_c * out_a).round().clamp(0.0, 255.0) as u8;
+                        sdata[idx + 3] = (out_a * 255.0).round().clamp(0.0, 255.0) as u8;
                     }
-                },
-            );
+                }
+            });
         }
         let _ = (cos_r, sin_r);
         let tr = Transform::from_translate(-(pad as f32), -(pad as f32))
@@ -1001,13 +961,25 @@ fn draw_text_node(
             None,
         );
     }
+    Ok(())
 }
 
 fn percent_decode(input: &str) -> Result<String> {
     let bytes = input.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
+    if bytes.len() > MAX_SVG_SIZE_BYTES.saturating_mul(3) {
+        return Err(LabelError::LimitExceeded(format!(
+            "Data URI de {} bytes excede o limite de SVG permitido.",
+            bytes.len()
+        )));
+    }
+    let mut out = Vec::with_capacity(bytes.len().min(MAX_SVG_SIZE_BYTES));
     let mut i = 0usize;
     while i < bytes.len() {
+        if out.len() >= MAX_SVG_SIZE_BYTES {
+            return Err(LabelError::LimitExceeded(format!(
+                "SVG decodificado excede o limite máximo de {MAX_SVG_SIZE_BYTES} bytes."
+            )));
+        }
         if bytes[i] == b'%' && i + 2 < bytes.len() {
             let hex = std::str::from_utf8(&bytes[i + 1..i + 3])
                 .map_err(|e| LabelError::Image(format!("Invalid percent encoding: {e}")))?;
@@ -1030,7 +1002,14 @@ enum DecodedSource {
 
 fn decode_image_source(src: &str) -> Result<DecodedSource> {
     let trimmed = src.trim();
+    if trimmed.len() > MAX_IMAGE_DATA_URI_BYTES {
+        return Err(LabelError::LimitExceeded(format!(
+            "Fonte de imagem ({} bytes) excede o limite de {MAX_IMAGE_DATA_URI_BYTES} bytes.",
+            trimmed.len()
+        )));
+    }
     if trimmed.starts_with('<') {
+        validate_svg_bytes(trimmed)?;
         return Ok(DecodedSource::Svg(trimmed.to_string()));
     }
     if let Some(rest) = trimmed.strip_prefix("data:") {
@@ -1041,24 +1020,23 @@ fn decode_image_source(src: &str) -> Result<DecodedSource> {
         let is_base64 = header_lower.contains(";base64");
         if header_lower.starts_with("image/svg+xml") {
             let svg = if is_base64 {
-                let raw = BASE64_STANDARD
-                    .decode(payload.trim())
-                    .map_err(|e| LabelError::Image(format!("Invalid SVG base64: {e}")))?;
+                let raw = decode_base64_bounded(payload, MAX_SVG_SIZE_BYTES)?;
                 String::from_utf8(raw)
                     .map_err(|e| LabelError::Image(format!("Invalid UTF-8 SVG: {e}")))?
             } else {
                 percent_decode(payload)?
             };
+            validate_svg_bytes(&svg)?;
             return Ok(DecodedSource::Svg(svg));
         }
         if header_lower.starts_with("image/") && is_base64 {
-            let raw = BASE64_STANDARD
-                .decode(payload.trim())
-                .map_err(|e| LabelError::Image(format!("Invalid image base64: {e}")))?;
+            let raw = decode_base64_bounded(payload, MAX_IMAGE_ENCODED_BYTES)?;
+            inspect_raster_dimensions_before_decode(&raw)?;
             let img = image::load_from_memory(&raw)
                 .map_err(|e| LabelError::Image(format!("Failed to decode raster image: {e}")))?;
             let rgba_img = img.to_rgba8();
             let (w, h) = rgba_img.dimensions();
+            validate_raster_dims(w, h)?;
             return Ok(DecodedSource::Raster {
                 rgba: rgba_img.into_raw(),
                 width: w,
@@ -1087,6 +1065,7 @@ fn draw_rgba_image(
     if img_w == 0 || img_h == 0 || width <= 0.0 || height <= 0.0 {
         return Ok(());
     }
+    validate_raster_dims(img_w, img_h)?;
     let size = IntSize::from_wh(img_w, img_h)
         .ok_or_else(|| LabelError::Image("Invalid image dimensions".into()))?;
     // Convert straight RGBA -> premultiplied RGBA as required by tiny_skia::PixmapRef.
@@ -1140,10 +1119,20 @@ fn draw_src_image(
             let tree = usvg::Tree::from_str(&svg_str, &opt)
                 .map_err(|e| LabelError::InvalidSvg(e.to_string()))?;
             let svg_size = tree.size();
+            if !svg_size.width().is_finite()
+                || !svg_size.height().is_finite()
+                || svg_size.width() <= 0.0
+                || svg_size.height() <= 0.0
+            {
+                return Err(LabelError::InvalidSvg(
+                    "SVG com dimensões inválidas ou nulas.".into(),
+                ));
+            }
             if let Some(prep) = b1_preparation {
                 // Rasterize SVG first if b1_preparation was requested on an SVG node.
                 let rw = width.round().max(1.0) as u32;
                 let rh = height.round().max(1.0) as u32;
+                validate_raster_dims(rw, rh)?;
                 let mut tmp = Pixmap::new(rw, rh)
                     .ok_or_else(|| LabelError::Image("Invalid SVG target size".into()))?;
                 let tr = Transform::from_scale(
@@ -1192,6 +1181,7 @@ fn draw_src_image(
             if let Some(prep) = b1_preparation {
                 let obj_w = width.round().max(1.0) as u32;
                 let obj_h = height.round().max(1.0) as u32;
+                validate_raster_dims(obj_w, obj_h)?;
                 let processed = process_icon_for_b1(
                     &rgba,
                     iw,

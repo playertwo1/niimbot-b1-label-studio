@@ -1,7 +1,7 @@
 {
-  "generated_at": "2026-11-25T00:07:30.242Z",
+  "generated_at": "2026-11-25T01:16:53.642Z",
   "oracle": "frontend TS (Konva + qrcode + JsBarcode + canvasTo1BitBitmap + prepareBitmapForB1)",
-  "browser": "Microsoft Edge Headless via playwright-core",
+  "browser": "Chromium/Edge Headless via playwright-core",
   "count": 40,
   "items": [
     {
@@ -14,7 +14,8 @@
       "black_pixels": 8192,
       "total_pixels": 92160,
       "png_file": "a_calibration_50x30.png",
-      "raw_bitmap_sha256": "8dcdcab6f231e93271b7d73da1eae78ad10cf007f2076d49adf45efe871c07ef"
+      "raw_bitmap_sha256": "b67ae2781284cf6c32e66efecba60e06437e30a779d49bf05f89717a796b7be7",
+      "system_font_dependent": false
     },
     {
       "id": "a_calibration_no_qr",
@@ -26,7 +27,8 @@
       "black_pixels": 6230,
       "total_pixels": 92160,
       "png_file": "a_calibration_no_qr.png",
-      "raw_bitmap_sha256": "ac3551e1f580ace6d6bade5c1d8db9a1c79b59ab4b8f51030f9d6c06a69dae72"
+      "raw_bitmap_sha256": "ac3551e1f580ace6d6bade5c1d8db9a1c79b59ab4b8f51030f9d6c06a69dae72",
+      "system_font_dependent": false
     },
     {
       "id": "b_starter_pantry",
@@ -42,7 +44,8 @@
       "starter_id": "starter-pantry",
       "canvas_width": 400,
       "canvas_height": 240,
-      "input_canvas_json": "inputs/b_starter_pantry.json"
+      "input_canvas_json": "inputs/b_starter_pantry.json",
+      "system_font_dependent": true
     },
     {
       "id": "b_starter_spice",
@@ -58,7 +61,8 @@
       "starter_id": "starter-spice",
       "canvas_width": 400,
       "canvas_height": 240,
-      "input_canvas_json": "inputs/b_starter_spice.json"
+      "input_canvas_json": "inputs/b_starter_spice.json",
+      "system_font_dependent": true
     },
     {
       "id": "b_starter_frozen",
@@ -74,7 +78,8 @@
       "starter_id": "starter-frozen",
       "canvas_width": 400,
       "canvas_height": 240,
-      "input_canvas_json": "inputs/b_starter_frozen.json"
+      "input_canvas_json": "inputs/b_starter_frozen.json",
+      "system_font_dependent": true
     },
     {
       "id": "b_starter_box",
@@ -90,7 +95,8 @@
       "starter_id": "starter-box",
       "canvas_width": 400,
       "canvas_height": 240,
-      "input_canvas_json": "inputs/b_starter_box.json"
+      "input_canvas_json": "inputs/b_starter_box.json",
+      "system_font_dependent": true
     },
     {
       "id": "b_starter_storage",
@@ -106,7 +112,8 @@
       "starter_id": "starter-storage",
       "canvas_width": 400,
       "canvas_height": 240,
-      "input_canvas_json": "inputs/b_starter_storage.json"
+      "input_canvas_json": "inputs/b_starter_storage.json",
+      "system_font_dependent": true
     },
     {
       "id": "b_starter_asset",
@@ -122,7 +129,8 @@
       "starter_id": "starter-asset",
       "canvas_width": 400,
       "canvas_height": 240,
-      "input_canvas_json": "inputs/b_starter_asset.json"
+      "input_canvas_json": "inputs/b_starter_asset.json",
+      "system_font_dependent": true
     },
     {
       "id": "b_starter_price",
@@ -138,7 +146,8 @@
       "starter_id": "starter-price",
       "canvas_width": 400,
       "canvas_height": 240,
-      "input_canvas_json": "inputs/b_starter_price.json"
+      "input_canvas_json": "inputs/b_starter_price.json",
+      "system_font_dependent": true
     },
     {
       "id": "b_starter_candle",
@@ -154,7 +163,8 @@
       "starter_id": "starter-candle",
       "canvas_width": 400,
       "canvas_height": 240,
-      "input_canvas_json": "inputs/b_starter_candle.json"
+      "input_canvas_json": "inputs/b_starter_candle.json",
+      "system_font_dependent": true
     },
     {
       "id": "b_starter_thankyou",
@@ -170,7 +180,8 @@
       "starter_id": "starter-thankyou",
       "canvas_width": 400,
       "canvas_height": 240,
-      "input_canvas_json": "inputs/b_starter_thankyou.json"
+      "input_canvas_json": "inputs/b_starter_thankyou.json",
+      "system_font_dependent": true
     },
     {
       "id": "b_starter_charger",
@@ -186,7 +197,8 @@
       "starter_id": "starter-charger",
       "canvas_width": 400,
       "canvas_height": 240,
-      "input_canvas_json": "inputs/b_starter_charger.json"
+      "input_canvas_json": "inputs/b_starter_charger.json",
+      "system_font_dependent": true
     },
     {
       "id": "b_starter_cable",
@@ -202,7 +214,8 @@
       "starter_id": "starter-cable",
       "canvas_width": 400,
       "canvas_height": 240,
-      "input_canvas_json": "inputs/b_starter_cable.json"
+      "input_canvas_json": "inputs/b_starter_cable.json",
+      "system_font_dependent": true
     },
     {
       "id": "b_starter_cable_flag",
@@ -218,7 +231,8 @@
       "starter_id": "starter-cable-flag",
       "canvas_width": 400,
       "canvas_height": 240,
-      "input_canvas_json": "inputs/b_starter_cable_flag.json"
+      "input_canvas_json": "inputs/b_starter_cable_flag.json",
+      "system_font_dependent": true
     },
     {
       "id": "b_starter_power_supply",
@@ -234,7 +248,8 @@
       "starter_id": "starter-power-supply",
       "canvas_width": 400,
       "canvas_height": 240,
-      "input_canvas_json": "inputs/b_starter_power_supply.json"
+      "input_canvas_json": "inputs/b_starter_power_supply.json",
+      "system_font_dependent": true
     },
     {
       "id": "b_starter_document",
@@ -250,7 +265,8 @@
       "starter_id": "starter-document",
       "canvas_width": 400,
       "canvas_height": 240,
-      "input_canvas_json": "inputs/b_starter_document.json"
+      "input_canvas_json": "inputs/b_starter_document.json",
+      "system_font_dependent": true
     },
     {
       "id": "b_starter_archive",
@@ -266,7 +282,8 @@
       "starter_id": "starter-archive",
       "canvas_width": 400,
       "canvas_height": 240,
-      "input_canvas_json": "inputs/b_starter_archive.json"
+      "input_canvas_json": "inputs/b_starter_archive.json",
+      "system_font_dependent": true
     },
     {
       "id": "b_starter_wifi",
@@ -282,7 +299,8 @@
       "starter_id": "starter-wifi",
       "canvas_width": 400,
       "canvas_height": 240,
-      "input_canvas_json": "inputs/b_starter_wifi.json"
+      "input_canvas_json": "inputs/b_starter_wifi.json",
+      "system_font_dependent": true
     },
     {
       "id": "b_starter_tool",
@@ -298,7 +316,8 @@
       "starter_id": "starter-tool",
       "canvas_width": 400,
       "canvas_height": 240,
-      "input_canvas_json": "inputs/b_starter_tool.json"
+      "input_canvas_json": "inputs/b_starter_tool.json",
+      "system_font_dependent": true
     },
     {
       "id": "b_starter_screw",
@@ -314,7 +333,8 @@
       "starter_id": "starter-screw",
       "canvas_width": 400,
       "canvas_height": 240,
-      "input_canvas_json": "inputs/b_starter_screw.json"
+      "input_canvas_json": "inputs/b_starter_screw.json",
+      "system_font_dependent": true
     },
     {
       "id": "b_starter_fragile",
@@ -330,7 +350,8 @@
       "starter_id": "starter-fragile",
       "canvas_width": 400,
       "canvas_height": 240,
-      "input_canvas_json": "inputs/b_starter_fragile.json"
+      "input_canvas_json": "inputs/b_starter_fragile.json",
+      "system_font_dependent": true
     },
     {
       "id": "b_starter_medication",
@@ -346,7 +367,8 @@
       "starter_id": "starter-medication",
       "canvas_width": 400,
       "canvas_height": 240,
-      "input_canvas_json": "inputs/b_starter_medication.json"
+      "input_canvas_json": "inputs/b_starter_medication.json",
+      "system_font_dependent": true
     },
     {
       "id": "b_starter_apothecary_luxury",
@@ -362,7 +384,8 @@
       "starter_id": "starter-apothecary-luxury",
       "canvas_width": 400,
       "canvas_height": 240,
-      "input_canvas_json": "inputs/b_starter_apothecary_luxury.json"
+      "input_canvas_json": "inputs/b_starter_apothecary_luxury.json",
+      "system_font_dependent": true
     },
     {
       "id": "b_starter_artisan_candle",
@@ -378,7 +401,8 @@
       "starter_id": "starter-artisan-candle",
       "canvas_width": 400,
       "canvas_height": 240,
-      "input_canvas_json": "inputs/b_starter_artisan_candle.json"
+      "input_canvas_json": "inputs/b_starter_artisan_candle.json",
+      "system_font_dependent": true
     },
     {
       "id": "b_starter_vintage_ticket",
@@ -394,7 +418,8 @@
       "starter_id": "starter-vintage-ticket",
       "canvas_width": 400,
       "canvas_height": 240,
-      "input_canvas_json": "inputs/b_starter_vintage_ticket.json"
+      "input_canvas_json": "inputs/b_starter_vintage_ticket.json",
+      "system_font_dependent": true
     },
     {
       "id": "b_starter_cable_flag_dual",
@@ -410,7 +435,8 @@
       "starter_id": "starter-cable-flag-dual",
       "canvas_width": 400,
       "canvas_height": 240,
-      "input_canvas_json": "inputs/b_starter_cable_flag_dual.json"
+      "input_canvas_json": "inputs/b_starter_cable_flag_dual.json",
+      "system_font_dependent": true
     },
     {
       "id": "c_qr_code",
@@ -425,7 +451,8 @@
       "raw_bitmap_sha256": "e03631f545d17dc5666aa3882d73ec2de6211a70b99831542bd6f8f6030a1602",
       "canvas_width": 400,
       "canvas_height": 240,
-      "input_canvas_json": "inputs/c_qr_code.json"
+      "input_canvas_json": "inputs/c_qr_code.json",
+      "system_font_dependent": true
     },
     {
       "id": "c_accented_text",
@@ -440,7 +467,8 @@
       "raw_bitmap_sha256": "f33ba1072adea0ee2b7ef0765fd9c5fbda74ceb8f693c3a6aaca713655a53be0",
       "canvas_width": 400,
       "canvas_height": 240,
-      "input_canvas_json": "inputs/c_accented_text.json"
+      "input_canvas_json": "inputs/c_accented_text.json",
+      "system_font_dependent": true
     },
     {
       "id": "c_icon_svg_food_coffee",
@@ -455,7 +483,8 @@
       "raw_bitmap_sha256": "3906913ac5c18d8f4c2d8e528a4ec31d6d173b9366209287e5022c28ce6cf12f",
       "canvas_width": 400,
       "canvas_height": 240,
-      "input_canvas_json": "inputs/c_icon_svg_food_coffee.json"
+      "input_canvas_json": "inputs/c_icon_svg_food_coffee.json",
+      "system_font_dependent": false
     },
     {
       "id": "c_icon_svg_org_box",
@@ -470,7 +499,8 @@
       "raw_bitmap_sha256": "f81fef33df55f94b54625470c184159577be087e48de7ff782ad0bbb75226590",
       "canvas_width": 400,
       "canvas_height": 240,
-      "input_canvas_json": "inputs/c_icon_svg_org_box.json"
+      "input_canvas_json": "inputs/c_icon_svg_org_box.json",
+      "system_font_dependent": false
     },
     {
       "id": "c_icon_png_caixa",
@@ -485,7 +515,8 @@
       "raw_bitmap_sha256": "6b47e4c9493cc89281835e2eefb41c0be74d6c47ee0c7fc2d04939e1a4e9b02e",
       "canvas_width": 400,
       "canvas_height": 240,
-      "input_canvas_json": "inputs/c_icon_png_caixa.json"
+      "input_canvas_json": "inputs/c_icon_png_caixa.json",
+      "system_font_dependent": false
     },
     {
       "id": "e_barcode_code128",
@@ -503,7 +534,8 @@
       "vars": {
         "dyn": "LOT-90"
       },
-      "input_canvas_json": "inputs/e_barcode_code128.json"
+      "input_canvas_json": "inputs/e_barcode_code128.json",
+      "system_font_dependent": false
     },
     {
       "id": "e_qr_ecc_var_rot",
@@ -521,7 +553,8 @@
       "vars": {
         "code": "ITEM-77"
       },
-      "input_canvas_json": "inputs/e_qr_ecc_var_rot.json"
+      "input_canvas_json": "inputs/e_qr_ecc_var_rot.json",
+      "system_font_dependent": false
     },
     {
       "id": "e_shapes_geometry",
@@ -537,7 +570,8 @@
       "canvas_width": 400,
       "canvas_height": 240,
       "vars": {},
-      "input_canvas_json": "inputs/e_shapes_geometry.json"
+      "input_canvas_json": "inputs/e_shapes_geometry.json",
+      "system_font_dependent": false
     },
     {
       "id": "e_text_variants",
@@ -556,7 +590,8 @@
         "item": "CABO",
         "qty": "12"
       },
-      "input_canvas_json": "inputs/e_text_variants.json"
+      "input_canvas_json": "inputs/e_text_variants.json",
+      "system_font_dependent": true
     },
     {
       "id": "e_dither_algorithms",
@@ -572,7 +607,8 @@
       "canvas_width": 400,
       "canvas_height": 240,
       "vars": {},
-      "input_canvas_json": "inputs/e_dither_algorithms.json"
+      "input_canvas_json": "inputs/e_dither_algorithms.json",
+      "system_font_dependent": true
     },
     {
       "id": "e_b1_preparation",
@@ -588,7 +624,8 @@
       "canvas_width": 400,
       "canvas_height": 240,
       "vars": {},
-      "input_canvas_json": "inputs/e_b1_preparation.json"
+      "input_canvas_json": "inputs/e_b1_preparation.json",
+      "system_font_dependent": false
     },
     {
       "id": "e_profile_double_30x15",
@@ -604,7 +641,8 @@
       "canvas_width": 240,
       "canvas_height": 240,
       "vars": {},
-      "input_canvas_json": "inputs/e_profile_double_30x15.json"
+      "input_canvas_json": "inputs/e_profile_double_30x15.json",
+      "system_font_dependent": true
     },
     {
       "id": "e_profile_cable_40x30_left",
@@ -620,7 +658,8 @@
       "canvas_width": 640,
       "canvas_height": 240,
       "vars": {},
-      "input_canvas_json": "inputs/e_profile_cable_40x30_left.json"
+      "input_canvas_json": "inputs/e_profile_cable_40x30_left.json",
+      "system_font_dependent": true
     },
     {
       "id": "e_profile_simple_portrait_left",
@@ -636,7 +675,8 @@
       "canvas_width": 240,
       "canvas_height": 400,
       "vars": {},
-      "input_canvas_json": "inputs/e_profile_simple_portrait_left.json"
+      "input_canvas_json": "inputs/e_profile_simple_portrait_left.json",
+      "system_font_dependent": true
     }
   ]
 }

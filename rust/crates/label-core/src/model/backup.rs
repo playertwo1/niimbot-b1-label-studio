@@ -12,9 +12,13 @@ use std::sync::OnceLock;
 pub const BACKUP_FORMAT_ID: &str = "niimbot-b1-backup";
 pub const BACKUP_SCHEMA_VERSION: u32 = 1;
 pub const BACKUP_APP_ID: &str = "niimbot-b1-label-studio";
-pub const MAX_SVG_SIZE_BYTES: usize = 2 * 1024 * 1024;
+pub use crate::limits::MAX_SVG_SIZE_BYTES;
 pub const B1_MAX_ICON_WIDTH: u32 = 384;
 pub const B1_MAX_ICON_HEIGHT: u32 = 240;
+
+fn cached_regex(cell: &'static OnceLock<Option<Regex>>, pattern: &str) -> Option<&'static Regex> {
+    cell.get_or_init(|| Regex::new(pattern).ok()).as_ref()
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -160,23 +164,60 @@ fn svg_forbidden_tags() -> &'static [(&'static str, &'static str)] {
 }
 
 pub(crate) fn is_valid_backup_svg_quick(svg: &str) -> bool {
+    if crate::limits::validate_svg_bytes(svg).is_err() {
+        return false;
+    }
     let lower = svg.to_ascii_lowercase();
     if !lower.contains("<svg") {
         return false;
     }
-    let re_forbidden =
-        Regex::new(r"(?i)\b(script|animate|foreignobject|iframe|embed|object)\b").unwrap();
+    static RE_FORBIDDEN: OnceLock<Option<Regex>> = OnceLock::new();
+    static RE_EVENT: OnceLock<Option<Regex>> = OnceLock::new();
+    static RE_XMLNS: OnceLock<Option<Regex>> = OnceLock::new();
+    static RE_URL: OnceLock<Option<Regex>> = OnceLock::new();
+
+    let Some(re_forbidden) = cached_regex(
+        &RE_FORBIDDEN,
+        r"(?i)\b(script|animate|foreignobject|iframe|embed|object)\b",
+    ) else {
+        return false;
+    };
     if re_forbidden.is_match(svg) {
         return false;
     }
-    let re_event = Regex::new(r"(?i)\bon[a-z]+\s*=").unwrap();
+    let Some(re_event) = cached_regex(&RE_EVENT, r"(?i)\bon[a-z]+\s*=") else {
+        return false;
+    };
     if re_event.is_match(svg) {
         return false;
     }
-    let re_xmlns = Regex::new(r#"(?i)xmlns[^=]*=["']https?://www\.w3\.org/[^"']+["']"#).unwrap();
+    let Some(re_xmlns) = cached_regex(
+        &RE_XMLNS,
+        r#"(?i)xmlns[^=]*=["']https?://www\.w3\.org/[^"']+["']"#,
+    ) else {
+        return false;
+    };
     let clean = re_xmlns.replace_all(svg, "");
-    let re_url = Regex::new(r"(?i)https?://|javascript:|//").unwrap();
+    let Some(re_url) = cached_regex(&RE_URL, r"(?i)https?://|javascript:|//") else {
+        return false;
+    };
     !re_url.is_match(&clean)
+}
+
+type ForbiddenSvgPattern = (&'static str, &'static str, Regex);
+
+fn forbidden_tag_regexes() -> Option<&'static Vec<ForbiddenSvgPattern>> {
+    static FORBIDDEN: OnceLock<Option<Vec<ForbiddenSvgPattern>>> = OnceLock::new();
+    FORBIDDEN
+        .get_or_init(|| {
+            let mut out = Vec::with_capacity(svg_forbidden_tags().len());
+            for &(tag, msg) in svg_forbidden_tags() {
+                let re = Regex::new(&format!(r"(?i)<\s*{tag}(\s|>|/)")).ok()?;
+                out.push((tag, msg, re));
+            }
+            Some(out)
+        })
+        .as_ref()
 }
 
 /// Validates and sanitizes an SVG icon using the same offline whitelist as `frontend/src/lib/svg-icon.ts`.
@@ -197,28 +238,49 @@ pub fn sanitize_svg_icon(svg_content: &str) -> SvgSanitizeResult {
         return fail("O arquivo SVG excede o limite máximo de 2 MB.");
     }
 
-    let re_xmlns =
-        Regex::new(r#"(?i)xmlns(:[a-zA-Z0-9_\-]+)?\s*=\s*["']https?://www\.w3\.org/[^"']+["']"#)
-            .unwrap();
+    static RE_XMLNS: OnceLock<Option<Regex>> = OnceLock::new();
+    static RE_HTTP: OnceLock<Option<Regex>> = OnceLock::new();
+    static RE_FTP: OnceLock<Option<Regex>> = OnceLock::new();
+    static RE_PROTO_REL: OnceLock<Option<Regex>> = OnceLock::new();
+    static RE_JS: OnceLock<Option<Regex>> = OnceLock::new();
+    static RE_DATA: OnceLock<Option<Regex>> = OnceLock::new();
+    static RE_CSS_URL: OnceLock<Option<Regex>> = OnceLock::new();
+    static RE_EVENT: OnceLock<Option<Regex>> = OnceLock::new();
+    static RE_TAGS: OnceLock<Option<Regex>> = OnceLock::new();
+    static RE_SVG_ROOT: OnceLock<Option<Regex>> = OnceLock::new();
+    static RE_VIEWBOX: OnceLock<Option<Regex>> = OnceLock::new();
+    static RE_WIDTH: OnceLock<Option<Regex>> = OnceLock::new();
+    static RE_HEIGHT: OnceLock<Option<Regex>> = OnceLock::new();
+    static RE_COMMENTS: OnceLock<Option<Regex>> = OnceLock::new();
+
+    let Some(re_xmlns) = cached_regex(
+        &RE_XMLNS,
+        r#"(?i)xmlns(:[a-zA-Z0-9_\-]+)?\s*=\s*["']https?://www\.w3\.org/[^"']+["']"#,
+    ) else {
+        return fail("Erro interno ao validar SVG.");
+    };
     let without_ns = re_xmlns.replace_all(svg_content, "");
 
-    let dangerous = [
-        r"(?i)https?://",
-        r"(?i)ftp://",
-        r"//",
-        r"(?i)javascript:",
-        r"(?i)data:(image/svg\+xml)?", // allow data:image/svg+xml only below
-        r#"(?i)url\s*\(\s*["']?https?:"#,
+    let dangerous_patterns = [
+        (&RE_HTTP, r"(?i)https?://"),
+        (&RE_FTP, r"(?i)ftp://"),
+        (&RE_PROTO_REL, r"//"),
+        (&RE_JS, r"(?i)javascript:"),
     ];
-    for pat in &dangerous[..4] {
-        if Regex::new(pat).unwrap().is_match(&without_ns) {
+    for (cell, pat) in dangerous_patterns {
+        let Some(re) = cached_regex(cell, pat) else {
+            return fail("Erro interno ao validar SVG.");
+        };
+        if re.is_match(&without_ns) {
             return fail(
                 "O SVG contém referências a recursos externos ou scripts, o que é proibido.",
             );
         }
     }
     // Check `data:` except `data:image/svg+xml` (matching `data:(?!image/svg\+xml)` without lookahead).
-    let re_data = Regex::new(r"(?i)data:([a-z0-9+/._-]+)?").unwrap();
+    let Some(re_data) = cached_regex(&RE_DATA, r"(?i)data:([a-z0-9+/._-]+)?") else {
+        return fail("Erro interno ao validar SVG.");
+    };
     for m in re_data.find_iter(&without_ns) {
         if !without_ns[m.start()..]
             .to_ascii_lowercase()
@@ -229,24 +291,34 @@ pub fn sanitize_svg_icon(svg_content: &str) -> SvgSanitizeResult {
             );
         }
     }
-    if Regex::new(dangerous[5]).unwrap().is_match(&without_ns) {
+    let Some(re_css_url) = cached_regex(&RE_CSS_URL, r#"(?i)url\s*\(\s*["']?https?:"#) else {
+        return fail("Erro interno ao validar SVG.");
+    };
+    if re_css_url.is_match(&without_ns) {
         return fail("O SVG contém referências a recursos externos ou scripts, o que é proibido.");
     }
 
-    if Regex::new(r"(?i)\bon[a-z]+\s*=").unwrap().is_match(svg_content) {
+    let Some(re_event) = cached_regex(&RE_EVENT, r"(?i)\bon[a-z]+\s*=") else {
+        return fail("Erro interno ao validar SVG.");
+    };
+    if re_event.is_match(svg_content) {
         return fail(
             "O SVG contém manipuladores de eventos inline (ex.: onload, onclick), o que é proibido.",
         );
     }
 
-    for &(tag, msg) in svg_forbidden_tags() {
-        let re = Regex::new(&format!(r"(?i)<\s*{tag}(\s|>|/)")).unwrap();
+    let Some(forbidden) = forbidden_tag_regexes() else {
+        return fail("Erro interno ao validar SVG.");
+    };
+    for (tag, msg, re) in forbidden {
         if re.is_match(svg_content) {
             return fail(&format!("Elemento incompatível no SVG: \"{tag}\". {msg}"));
         }
     }
 
-    let re_tags = Regex::new(r"<\s*([a-zA-Z0-9_\-:]+)").unwrap();
+    let Some(re_tags) = cached_regex(&RE_TAGS, r"<\s*([a-zA-Z0-9_\-:]+)") else {
+        return fail("Erro interno ao validar SVG.");
+    };
     for cap in re_tags.captures_iter(svg_content) {
         let raw_tag = cap[1].to_ascii_lowercase();
         if raw_tag.starts_with('?') || raw_tag.starts_with('!') {
@@ -260,7 +332,9 @@ pub fn sanitize_svg_icon(svg_content: &str) -> SvgSanitizeResult {
         }
     }
 
-    let re_svg_root = Regex::new(r"(?is)<svg\b([^>]*)>").unwrap();
+    let Some(re_svg_root) = cached_regex(&RE_SVG_ROOT, r"(?is)<svg\b([^>]*)>") else {
+        return fail("Erro interno ao validar SVG.");
+    };
     let Some(svg_cap) = re_svg_root.captures(svg_content) else {
         return fail("Tag <svg> raiz não encontrada no arquivo.");
     };
@@ -270,44 +344,46 @@ pub fn sanitize_svg_icon(svg_content: &str) -> SvgSanitizeResult {
     let mut height = 0.0f64;
     let mut view_box: Option<String> = None;
 
-    if let Some(vb_cap) = Regex::new(r#"(?i)viewBox\s*=\s*["']([^"']+)["']"#)
-        .unwrap()
-        .captures(attrs)
-    {
-        let vb = vb_cap[1].trim().to_string();
-        let parts: Vec<f64> = vb
-            .split(|c: char| c.is_whitespace() || c == ',')
-            .filter(|s| !s.is_empty())
-            .filter_map(|s| s.parse::<f64>().ok())
-            .collect();
-        if parts.len() == 4 && parts[2] > 0.0 && parts[3] > 0.0 {
-            width = parts[2];
-            height = parts[3];
+    if let Some(re_vb) = cached_regex(&RE_VIEWBOX, r#"(?i)viewBox\s*=\s*["']([^"']+)["']"#) {
+        if let Some(vb_cap) = re_vb.captures(attrs) {
+            let vb = vb_cap[1].trim().to_string();
+            let parts: Vec<f64> = vb
+                .split(|c: char| c.is_whitespace() || c == ',')
+                .filter(|s| !s.is_empty())
+                .filter_map(|s| s.parse::<f64>().ok())
+                .collect();
+            if parts.len() == 4 && parts[2] > 0.0 && parts[3] > 0.0 {
+                width = parts[2];
+                height = parts[3];
+            }
+            view_box = Some(vb);
         }
-        view_box = Some(vb);
     }
 
     if width <= 0.0 {
-        if let Some(w_cap) = Regex::new(r#"(?i)\bwidth\s*=\s*["']\s*([0-9]+(?:\.[0-9]+)?)"#)
-            .unwrap()
-            .captures(attrs)
+        if let Some(re_w) =
+            cached_regex(&RE_WIDTH, r#"(?i)\bwidth\s*=\s*["']\s*([0-9]+(?:\.[0-9]+)?)"#)
         {
-            if let Ok(w) = w_cap[1].parse::<f64>() {
-                if w > 0.0 {
-                    width = w;
+            if let Some(w_cap) = re_w.captures(attrs) {
+                if let Ok(w) = w_cap[1].parse::<f64>() {
+                    if w > 0.0 {
+                        width = w;
+                    }
                 }
             }
         }
     }
 
     if height <= 0.0 {
-        if let Some(h_cap) = Regex::new(r#"(?i)\bheight\s*=\s*["']\s*([0-9]+(?:\.[0-9]+)?)"#)
-            .unwrap()
-            .captures(attrs)
-        {
-            if let Ok(h) = h_cap[1].parse::<f64>() {
-                if h > 0.0 {
-                    height = h;
+        if let Some(re_h) = cached_regex(
+            &RE_HEIGHT,
+            r#"(?i)\bheight\s*=\s*["']\s*([0-9]+(?:\.[0-9]+)?)"#,
+        ) {
+            if let Some(h_cap) = re_h.captures(attrs) {
+                if let Ok(h) = h_cap[1].parse::<f64>() {
+                    if h > 0.0 {
+                        height = h;
+                    }
                 }
             }
         }
@@ -317,14 +393,17 @@ pub fn sanitize_svg_icon(svg_content: &str) -> SvgSanitizeResult {
         return fail("O arquivo SVG não possui dimensões válidas nem atributo \"viewBox\" calculável.");
     }
 
-    let re_comments = Regex::new(r"<!--[\s\S]*?-->").unwrap();
-    let cleaned = re_comments.replace_all(svg_content, "").trim().to_string();
+    let cleaned = if let Some(re_comments) = cached_regex(&RE_COMMENTS, r"<!--[\s\S]*?-->") {
+        re_comments.replace_all(svg_content, "").trim().to_string()
+    } else {
+        svg_content.trim().to_string()
+    };
 
     SvgSanitizeResult {
         valid: true,
         sanitized_svg: cleaned,
-        width: width.round() as u32,
-        height: height.round() as u32,
+        width: width.round().clamp(1.0, crate::limits::MAX_RASTER_DIM as f64) as u32,
+        height: height.round().clamp(1.0, crate::limits::MAX_RASTER_DIM as f64) as u32,
         view_box,
         error: None,
     }
@@ -419,8 +498,13 @@ fn is_non_empty_iso_timestamp(value: &str) -> bool {
     if trimmed.is_empty() {
         return false;
     }
-    let re = Regex::new(r"^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$")
-        .unwrap();
+    static RE_ISO: OnceLock<Option<Regex>> = OnceLock::new();
+    let Some(re) = cached_regex(
+        &RE_ISO,
+        r"^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$",
+    ) else {
+        return false;
+    };
     re.is_match(trimmed)
 }
 
@@ -455,6 +539,20 @@ pub fn validate_backup_package(pkg: &BackupPackage) -> Result<()> {
                 tpl.id
             )));
         }
+        if let Some(cj) = &tpl.canvas_json {
+            crate::model::types::parse_canvas_json(cj)?;
+        }
+    }
+
+    for (i, ver) in pkg.template_versions.iter().enumerate() {
+        if ver.id.trim().is_empty() {
+            return Err(LabelError::InvalidBackup(format!(
+                "Versão no índice {i} não possui um ID válido."
+            )));
+        }
+        if let Some(cj) = &ver.canvas_json {
+            crate::model::types::parse_canvas_json(cj)?;
+        }
     }
 
     for (i, icon) in pkg.personal_icons.iter().enumerate() {
@@ -475,7 +573,12 @@ pub fn validate_backup_package(pkg: &BackupPackage) -> Result<()> {
                 icon.name
             )));
         }
+        crate::limits::validate_image_source_bounds(&icon.original_png)?;
+        if icon.width > 0 || icon.height > 0 {
+            crate::limits::validate_raster_dims(icon.width, icon.height)?;
+        }
         if let Some(svg) = &icon.original_svg {
+            crate::limits::validate_svg_bytes(svg)?;
             if !is_valid_backup_svg_quick(svg) {
                 return Err(LabelError::InvalidBackup(format!(
                     "Ícone \"{}\" possui dados SVG inválidos ou não suportados.",
@@ -500,6 +603,13 @@ pub fn validate_backup_package(pkg: &BackupPackage) -> Result<()> {
 
 /// Parses and validates a `"niimbot-b1-backup"` schema v1 JSON string.
 pub fn parse_backup(json: &str) -> Result<BackupPackage> {
+    if json.len() > crate::limits::MAX_BACKUP_JSON_BYTES {
+        return Err(LabelError::LimitExceeded(format!(
+            "Pacote de backup de {} bytes excede o limite de {} bytes.",
+            json.len(),
+            crate::limits::MAX_BACKUP_JSON_BYTES
+        )));
+    }
     let raw: Value = serde_json::from_str(json)?;
     let obj = raw.as_object().ok_or_else(|| {
         LabelError::InvalidBackup("O arquivo de backup deve ser um objeto JSON válido.".into())

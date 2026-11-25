@@ -134,7 +134,7 @@ export async function renderHtmlToB1(
 export async function renderCalibrationToB1(): Promise<{ bitmap: number[]; width: number; height: number }> {
   const qr = QRCode.create('B1 50x30 CAL').modules
   const qrModules = Array.from({ length: qr.size }, (_, y) =>
-    Array.from({ length: qr.size }, (_, x) => qr.get(x, y)),
+    Array.from({ length: qr.size }, (_, x) => qr.get(y, x)),
   )
   const { bitmap, width, height } = renderB1Calibration(qrModules)
   const prepared = prepareBitmapForB1(bitmap, width, height, 'top')

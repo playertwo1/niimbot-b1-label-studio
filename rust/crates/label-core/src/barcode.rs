@@ -74,6 +74,13 @@ fn should_choose_set_a(bytes: &[u8]) -> bool {
 /// Encodes `content` using `JsBarcode`'s exact `CODE128` auto-selection rules and returns
 /// the sequence of `'0'`/`'1'` module bits.
 pub fn encode_code128_auto(content: &str) -> Result<String> {
+    if content.len() > crate::limits::MAX_BARCODE_CONTENT_BYTES {
+        return Err(LabelError::LimitExceeded(format!(
+            "Conteúdo de código de barras de {} bytes excede o limite máximo de {} bytes.",
+            content.len(),
+            crate::limits::MAX_BARCODE_CONTENT_BYTES
+        )));
+    }
     if !is_valid_code128_ascii(content) {
         return Err(LabelError::Barcode(format!(
             "Código de barras CODE128 requer texto ASCII não vazio (recebido: {:?}).",
@@ -211,8 +218,11 @@ pub fn render_code128_rgba(content: &str, bar_height: u32) -> Result<(Vec<u8>, u
     let module_w = 2u32;
     let margin = 10u32;
     let h_bars = bar_height.max(1);
-    let svg_w = (bits.len() as u32) * module_w + margin * 2;
-    let svg_h = h_bars + margin * 2;
+    let svg_w = (bits.len() as u32)
+        .saturating_mul(module_w)
+        .saturating_add(margin * 2);
+    let svg_h = h_bars.saturating_add(margin * 2);
+    crate::limits::validate_raster_dims(svg_w, svg_h)?;
 
     let mut rgba = vec![255u8; (svg_w as usize) * (svg_h as usize) * 4];
     for (idx, byte) in bits.bytes().enumerate() {
