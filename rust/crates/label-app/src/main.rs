@@ -1,0 +1,132 @@
+#![forbid(unsafe_code)]
+
+use eframe::egui;
+use label_app::preview::PreviewMode;
+use label_app::state::StudioState;
+use label_app::ui::{LabelStudioApp, QaOptions};
+use std::path::PathBuf;
+
+struct CliArgs {
+    smoke: bool,
+    db_path: Option<PathBuf>,
+    starter_id: Option<String>,
+    qa_screenshot: Option<PathBuf>,
+    qa_preview: PreviewMode,
+    qa_icons: bool,
+    qa_icon_query: String,
+    qa_select_first: bool,
+}
+
+fn parse_args() -> CliArgs {
+    let mut out = CliArgs {
+        smoke: false,
+        db_path: None,
+        starter_id: None,
+        qa_screenshot: None,
+        qa_preview: PreviewMode::B1,
+        qa_icons: false,
+        qa_icon_query: String::new(),
+        qa_select_first: false,
+    };
+
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--smoke" => out.smoke = true,
+            "--qa-icons" => out.qa_icons = true,
+            "--qa-select-first" => out.qa_select_first = true,
+            "--db" => {
+                if let Some(p) = args.next() {
+                    out.db_path = Some(PathBuf::from(p));
+                }
+            }
+            "--starter" => {
+                if let Some(s) = args.next() {
+                    out.starter_id = Some(s);
+                }
+            }
+            "--qa-screenshot" => {
+                if let Some(p) = args.next() {
+                    out.qa_screenshot = Some(PathBuf::from(p));
+                }
+            }
+            "--qa-preview" => {
+                if let Some(m) = args.next() {
+                    out.qa_preview = if m.eq_ignore_ascii_case("tonal") {
+                        PreviewMode::Tonal
+                    } else {
+                        PreviewMode::B1
+                    };
+                }
+            }
+            "--qa-icon-query" => {
+                if let Some(q) = args.next() {
+                    out.qa_icon_query = q;
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+fn main() -> eframe::Result<()> {
+    let cli = parse_args();
+
+    if cli.smoke {
+        let state = StudioState::open_in_memory(cli.starter_id.as_deref())
+            .expect("smoke StudioState initialization");
+        let ctx = egui::Context::default();
+        ctx.set_visuals(egui::Visuals::dark());
+        let mut app = LabelStudioApp::new(state, None);
+        let raw_input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1340.0, 820.0),
+            )),
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(raw_input, |ui| {
+            app.render_ui(ui);
+        });
+        output.textures_delta.clear();
+        let snap = app.state.preview.as_ref().expect("preview snapshot");
+        println!(
+            "label-app smoke ok: template={}, nodes={}, b1={}x{} ({} black dots)",
+            app.state.active_template_name,
+            app.state.nodes.len(),
+            snap.b1_bitmap.width,
+            snap.b1_bitmap.height,
+            snap.black_pixels
+        );
+        return Ok(());
+    }
+
+    let state = match cli.db_path {
+        Some(ref path) => StudioState::open_path(path, cli.starter_id.as_deref()),
+        None => StudioState::open_default(),
+    }
+    .expect("Failed to initialize NIIMBOT B1 Label Studio store");
+
+    let qa = cli.qa_screenshot.map(|path| QaOptions {
+        screenshot_path: path,
+        preview_mode: cli.qa_preview,
+        open_icons_modal: cli.qa_icons,
+        icon_query: cli.qa_icon_query,
+        select_first_node: cli.qa_select_first,
+    });
+
+    let native_options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_inner_size([1340.0, 820.0])
+            .with_min_inner_size([960.0, 620.0])
+            .with_title("NIIMBOT B1 Label Studio"),
+        ..Default::default()
+    };
+
+    eframe::run_native(
+        "niimbot-b1-label-studio",
+        native_options,
+        Box::new(move |_cc| Ok(Box::new(LabelStudioApp::new(state, qa)))),
+    )
+}

@@ -1,0 +1,26 @@
+[package]
+name = "label-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Native egui/eframe desktop studio for NIIMBOT B1 Label Studio (Phase R6)"
+
+[[bin]]
+name = "label-app"
+path = "src/main.rs"
+
+[dependencies]
+base64 = "0.22"
+eframe = "0.37"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+label-assets = { path = "../label-assets" }
+label-core = { path = "../label-core" }
+label-store = { path = "../label-store" }
+resvg = "0.50"
+rfd = "0.17"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+tempfile = "3"

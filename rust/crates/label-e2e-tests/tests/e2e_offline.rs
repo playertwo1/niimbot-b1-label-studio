@@ -567,3 +567,98 @@ async fn e2e_offline_relay_loopback_enqueues_review_job_and_bridges_to_printer_f
     assert!(log.lock().expect("mock log").closed);
     handle.shutdown().await;
 }
+
+#[tokio::test]
+async fn e2e_offline_relay_without_session_send_writes_zero_printer_packets() {
+    // 1. Start label-relay strictly on loopback (127.0.0.1:0) and attach an open printer Session
+    //    that never receives Session::send(...) (simulating queued review without explicit confirm).
+    let cfg = label_relay::RelayConfig {
+        enabled: true,
+        bind: "127.0.0.1:0".parse().expect("loopback socket addr"),
+        ..Default::default()
+    };
+    let handle = label_relay::start(cfg).await.expect("start loopback relay");
+    let mut review_rx = handle.subscribe();
+    let base_url = format!("http://{}", handle.local_addr());
+
+    let log = std::sync::Arc::new(std::sync::Mutex::new(MockTransportLog::default()));
+    let session = label_printer::Session::new(MockB1Transport::new(std::sync::Arc::clone(&log)));
+
+    // 2. Enqueue both a parameterized variables job and a raw bitmap job over loopback HTTP.
+    let client = reqwest::Client::new();
+    let vars_res = client
+        .post(format!("{base_url}/api/starter-box/print"))
+        .json(&serde_json::json!([{"produto": "Parafuso M4", "qtd": "100"}]))
+        .send()
+        .await
+        .expect("POST /api/starter-box/print");
+    assert_eq!(vars_res.status(), 202);
+
+    let first_job = tokio::time::timeout(std::time::Duration::from_secs(2), review_rx.recv())
+        .await
+        .expect("receive variables job within timeout")
+        .expect("review channel open");
+    let vars_job = match first_job {
+        label_relay::ReviewJob::Variables(v) => v,
+        other => panic!("expected Variables review job, got {other:?}"),
+    };
+
+    // Prepare the review snapshot (without calling job.confirm() or session.send(...)).
+    let starter = starter_by_id(&vars_job.template_id).expect("starter exists");
+    let tpl = starter.to_template().expect("starter to_template");
+    let vars: BTreeMap<String, String> = vars_job.rows[0]
+        .iter()
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
+    let mut canvas_renderer = CanvasRenderer::default();
+    let bmp = canvas_renderer
+        .render_label_with_options(&tpl, &vars, RenderOptions::b1_ready())
+        .expect("render relayed variables");
+
+    let prepared_review = label_printer::PrintJob::prepare(
+        bmp.data.clone(),
+        label_printer::Settings {
+            width: bmp.width as u16,
+            height: bmp.height as u16,
+            direction: label_printer::Direction::Top,
+            density: 3,
+            paper: label_printer::Paper::WithGaps,
+            copies: 1,
+        },
+    )
+    .expect("prepare print job for review");
+    assert!(prepared_review.packets().len() > 0);
+
+    let raw_res = client
+        .post(format!("{base_url}/api/print"))
+        .json(&serde_json::json!({
+            "bitmap_b64": base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &bmp.data),
+            "width": bmp.width,
+            "height": bmp.height,
+        }))
+        .send()
+        .await
+        .expect("POST /api/print");
+    assert_eq!(raw_res.status(), 202);
+
+    let second_job = tokio::time::timeout(std::time::Duration::from_secs(2), review_rx.recv())
+        .await
+        .expect("receive bitmap job within timeout")
+        .expect("review channel open");
+    assert!(matches!(second_job, label_relay::ReviewJob::Bitmap(_)));
+
+    // 3. Close the printer session without ever calling Session::send and verify zero bytes were written.
+    drop(prepared_review);
+    session.close().await.expect("close idle mock session");
+    handle.shutdown().await;
+
+    let guard = log.lock().expect("mock log");
+    assert!(guard.closed);
+    assert_eq!(
+        guard.packet_count, 0,
+        "relay + unconfirmed review must never write packets to printer (got commands: {:?})",
+        guard.commands
+    );
+    assert!(guard.commands.is_empty());
+}
+

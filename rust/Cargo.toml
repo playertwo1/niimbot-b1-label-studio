@@ -7,6 +7,7 @@ members = [
   "crates/label-assets",
   "crates/label-html",
   "crates/label-relay",
+  "crates/label-app",
   "crates/label-e2e-tests",
 ]
 
