@@ -691,7 +691,7 @@ struct MockB1Transport {
     fail_on_write: Option<usize>,
     writes_this_conn: usize,
     a3_polls: u16,
-    gate_on_first_write: Option<MockGate>,
+    gate_on_write_step: Option<(usize, MockGate)>,
     gate_on_close: Option<MockGate>,
 }
 
@@ -703,7 +703,7 @@ impl MockB1Transport {
             fail_on_write,
             writes_this_conn: 0,
             a3_polls: 0,
-            gate_on_first_write: None,
+            gate_on_write_step: None,
             gate_on_close: None,
         }
     }
@@ -736,9 +736,11 @@ impl label_printer::Transport for MockB1Transport {
             log.commands.push(cmd);
             log.write_threads.push(std::thread::current().id());
         }
-        if self.writes_this_conn == 1 {
-            if let Some(gate) = self.gate_on_first_write.take() {
-                gate.wait();
+        if let Some((step, _)) = &self.gate_on_write_step {
+            if self.writes_this_conn == *step {
+                if let Some((_, gate)) = self.gate_on_write_step.take() {
+                    gate.wait();
+                }
             }
         }
         if self.fail_on_write == Some(self.writes_this_conn) {
@@ -1085,7 +1087,9 @@ fn m1_async_print_batch_cancel_midway_double_click_failure_and_nonblocking_ui() 
                 move |_| {
                     log_conn.lock().unwrap().connect_count += 1;
                     let mut tr = MockB1Transport::new(Arc::clone(&log_conn), None);
-                    tr.gate_on_first_write = write_gate_slot.lock().unwrap().take();
+                    if let Some(gate) = write_gate_slot.lock().unwrap().take() {
+                        tr.gate_on_write_step = Some((1, gate));
+                    }
                     Ok(tr)
                 },
                 None,
@@ -1154,6 +1158,71 @@ fn m1_async_print_batch_cancel_midway_double_click_failure_and_nonblocking_ui() 
         assert_eq!(log.lock().unwrap().connect_count, 1);
         assert_eq!(log.lock().unwrap().packet_count, 3);
     }
+}
+
+#[test]
+fn golfinho_single_label_cancel_mid_session_send_aborts_before_completion() {
+    let rt = test_runtime();
+    let mut state = StudioState::open_in_memory(Some("starter-box")).expect("open");
+    let mut session = PrintReviewSession::prepare_from_state(&mut state).expect("prepare");
+    session.set_candidates(vec![mock_candidate()]);
+    assert_eq!(session.entries.len(), 1);
+    let total_packets_for_single_label = session.entries[0].packet_count;
+    assert!(total_packets_for_single_label > 20);
+
+    // Pausa exatamente no pacote 10 dentro de `Session::send` (bem no meio da única etiqueta).
+    // Com `cancelled = || false`, `Session::send` enviaria todos os >60 pacotes e terminaria
+    // em `Completed { printed_labels: 1 }`, fazendo este teste falhar.
+    let stop_at_packet = 10usize;
+    let (mid_gate, mid_started_rx, mid_release_tx) = MockGate::pair();
+    let mid_gate_slot = Mutex::new(Some(mid_gate));
+    let log = Arc::new(Mutex::new(MockTransportLog::default()));
+    let log_conn = Arc::clone(&log);
+
+    let mut task = session
+        .start_send_with_connector(
+            rt.handle().clone(),
+            move |_| {
+                log_conn.lock().unwrap().connect_count += 1;
+                let mut tr = MockB1Transport::new(Arc::clone(&log_conn), None);
+                if let Some(gate) = mid_gate_slot.lock().unwrap().take() {
+                    tr.gate_on_write_step = Some((stop_at_packet, gate));
+                }
+                Ok(tr)
+            },
+            None,
+        )
+        .expect("start single label send");
+
+    mid_started_rx
+        .recv()
+        .expect("worker reached packet 10 inside Session::send");
+    task.request_cancel();
+    session.cancel();
+    let _ = mid_release_tx.send(());
+
+    while !session.apply_worker_events(&mut task, Some(&mut state.store)) {
+        std::thread::yield_now();
+    }
+    task.join();
+
+    // A única etiqueta NÃO pode ter terminado:
+    assert_eq!(
+        session.status,
+        PrintReviewState::Cancelled { sent_labels: 0 },
+        "cancel_flag during Session::send must abort the in-flight single label"
+    );
+    let guard = log.lock().unwrap();
+    assert_eq!(guard.connect_count, 1);
+    assert_eq!(guard.packet_count, stop_at_packet);
+    assert!(guard.packet_count < total_packets_for_single_label);
+    assert!(guard.closed);
+
+    let hist = state.store.get_print_history(1, 10).unwrap();
+    assert!(
+        hist.items.iter().all(|h| !h.success),
+        "aborted single label must never be recorded as printed successfully"
+    );
 }
 
 #[test]
