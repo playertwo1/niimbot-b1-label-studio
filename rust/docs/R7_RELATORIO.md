@@ -76,26 +76,44 @@
 
 ---
 
+## Ajustes de Escalação pós-R7-M2 (E1, E2 e E3)
+
+1. **E1 — Relay SEMPRE inicia desligado (`relay_host.rs`, `ui.rs`, `modals_r7_m2.rs`):**
+   - `load_relay_settings` passou a inicializar `enabled: false` incondicionalmente, ignorando qualquer valor legado `relayEnabled=true` salvo no SQLite; `save_relay_settings` remove `relayEnabled` do banco enquanto preserva preferências de porta/token/backend URL (Backup v1 segue sem exportar token nem flag `enabled`).
+   - Removido o auto-start do relay no construtor `LabelStudioApp::new` em [ui.rs](../crates/label-app/src/ui.rs); o modal `Configurações do Relay & Backend` separa `"Salvar preferências"` do controle explícito por sessão `"Ligar relay"` / `"Desligar relay"` com aviso explícito da porta `127.0.0.1:<porta>` e campo de token permanentemente mascarado (`.password(true)`).
+   - Teste de regressão: `r7_e1_relay_always_starts_off_even_if_db_had_relay_enabled_true` em [studio_tests.rs](../crates/label-app/tests/studio_tests.rs).
+
+2. **E2 — Limite de dimensões no cabeçalho ANTES da decodificação em todo `label-app` (`preview.rs`, `icon_prepare.rs`, `modals_r7_m2.rs`, `print.rs`):**
+   - Criado o helper compartilhado `decode_bounded_image` em [preview.rs](../crates/label-app/src/preview.rs), que configura `image::Limits` (`max_image_width = MAX_RASTER_DIM = 4096`, `max_image_height = 4096`, `max_alloc = MAX_RASTER_PIXELS * 4`), lê `ImageReader::into_dimensions()` do cabeçalho **antes** de alocar buffer de pixels e recusa dimensões fora do limite em pt-BR.
+   - Eliminadas todas as chamadas diretas a `image::load_from_memory` / `load_from_memory_with_format` em `label-app` (`encode_image_bytes_to_data_uri`, `decode_image_src_to_rgba`, `import_personal_png_bytes` e `ensure_png_data_url_texture`), além de guarda prévia de tamanho/dimensões em `ReviewJob::Bitmap` no [print.rs](../crates/label-app/src/print.rs).
+   - Teste de regressão: `r7_e2_image_decode_enforces_header_bounds_before_allocating` comprovando rejeição rápida de PNG `20000×20000` sem alocação de buffer e funcionamento preservado para PNGs válidos.
+
+3. **E3 — Estabilização de `label-relay/tests/security.rs::huge_body_is_413`:**
+   - Diagnóstico: sob carga paralela no Windows loopback, quando o servidor (`axum`/`hyper` + `RequestBodyLimitLayer`) responde `413 Payload Too Large` e encerra o socket ao detectar corpo >1024 bytes, `reqwest::RequestBuilder::send()` abortava a escrita dos 64 KiB em TCP reset antes de ler a resposta `413` já entregue no buffer de entrada.
+   - Correção mínima em [security.rs](../crates/label-relay/tests/security.rs): mantida a porta efêmera (`127.0.0.1:0` via `spawn_relay`), enviando a requisição HTTP/1.1 via `tokio::net::TcpStream` com escrita/leitura tolerantes a reset de encerramento antecipado do servidor e **asserção estrita mantida** (`HTTP/1.1 413`).
+
+---
+
 ## Validações executadas após a última edição de código
 
-- **Testes automatizados (`cargo test --manifest-path rust/Cargo.toml --workspace`) — executados 2× consecutivas sem falhas:**
-  - Execução 1 (`task-706`) e Execução 2 (`task-711`): **136 aprovados, 0 falhas** (`135` unit/integration + `1` doc-test):
-    - `label-app`: `26` (`tests/studio_tests.rs`, incluindo `r7_r2_*`, `r7_m1_*` e `r7_m2_*`)
+- **Testes automatizados (`cargo test --manifest-path rust/Cargo.toml --workspace`) — executados 3× consecutivas sem falhas (`task-786`, e `task-792` execuções 2 e 3):**
+  - Em cada uma das 3 execuções: **138 aprovados, 0 falhas** (`137` unit/integration + `1` doc-test):
+    - `label-app`: `28` (`tests/studio_tests.rs`, incluindo `r7_e1_*`, `r7_e2_*`, `r7_r2_*`, `r7_m1_*` e `r7_m2_*`)
     - `label-assets`: `18` (`catalog`: 9, `starters`: 3, `svg_import`: 6)
     - `label-core`: `16` (`parity`: 4, `unit_tests`: 12)
     - `label-e2e-tests`: `5`
     - `label-html`: `14` (`table_grid`: 1, `limits_security`: 4, `renderer_tests`: 9)
     - `label-printer`: `9` + `1` doc-test (`protocol`: 2, `safety`: 7, doc-test: 1)
-    - `label-relay`: `30` (`lib`: 10 + `contract`: 2 + `print_image`: 2 + `routes`: 6 + `security`: 10 — todas aprovadas)
+    - `label-relay`: `30` (`lib`: 10 + `contract`: 2 + `print_image`: 2 + `routes`: 6 + `security`: 10 — incluindo `huge_body_is_413` nas 3 execuções)
     - `label-store`: `17` (`backup_restore_tests`: 8, `store_tests`: 9)
 - **Lint (`cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets -- -D warnings`):** aprovado com **0 avisos**.
 - **Documentação (`cargo doc --manifest-path rust/Cargo.toml --workspace --no-deps`):** aprovada com **0 avisos**.
 - **Build release (`cargo build --manifest-path rust/Cargo.toml --release`):** aprovado.
 - **Smoke CLI (`.\rust\target\release\label-app.exe --smoke`):** aprovado (`label-app smoke ok: template=Caixa, nodes=6, b1=384x240 (3050 black dots)`).
-- **Auditoria estática em `rust/crates/label-app/src/`:** `#![forbid(unsafe_code)]`, **0** `.unwrap()`, **0** `panic!()`, apenas 3 `.expect()` de bootstrap/smoke em `main.rs`.
+- **Auditoria estática em `rust/crates/label-app/src/`:** `#![forbid(unsafe_code)]`, **0** `.unwrap()`, **0** `panic!()`, **0** `load_from_memory`, apenas 3 `.expect()` de bootstrap/smoke em `main.rs`.
 - **Screenshots em janela real (com `--db` temporário e caminho neutro em `%APPDATA%`):**
   - R7-M1: [r7-m1-qr-wizard.png](screenshots/r7-m1-qr-wizard.png), [r7-m1-sequencias.png](screenshots/r7-m1-sequencias.png), [r7-m1-datas.png](screenshots/r7-m1-datas.png), [r7-m1-etiqueta-rapida.png](screenshots/r7-m1-etiqueta-rapida.png), [r7-m1-materiais.png](screenshots/r7-m1-materiais.png)
-  - R7-M2: [r7-m2-composicao.png](screenshots/r7-m2-composicao.png), [r7-m2-preparar-icone.png](screenshots/r7-m2-preparar-icone.png), [r7-m2-cesta.png](screenshots/r7-m2-cesta.png), [r7-m2-relay.png](screenshots/r7-m2-relay.png) (token mascarado), [r7-m2-sobre.png](screenshots/r7-m2-sobre.png)
+  - R7-M2 / E1: [r7-m2-composicao.png](screenshots/r7-m2-composicao.png), [r7-m2-preparar-icone.png](screenshots/r7-m2-preparar-icone.png), [r7-m2-cesta.png](screenshots/r7-m2-cesta.png), [r7-m2-relay.png](screenshots/r7-m2-relay.png) (aviso E1 + token mascarado), [r7-m2-sobre.png](screenshots/r7-m2-sobre.png)
 
 ---
 

@@ -9,7 +9,11 @@ use label_app::geometry::{
     set_node_xy, AlignDirection, AlignDocDirection, DistributeDirection, Vec2,
 };
 use label_app::html_highlight::{tokenize_html_spans, HtmlTokenKind};
-use label_app::preview::{encode_image_bytes_to_data_uri, render_svg_thumbnail, PreviewMode};
+use base64::Engine as _;
+use label_app::preview::{
+    decode_bounded_image, encode_image_bytes_to_data_uri, render_svg_thumbnail, PreviewMode,
+};
+use label_app::ui::LabelStudioApp;
 use label_app::print::{
     PrintReviewSession, PrintReviewState, PrinterCandidate, PrinterTransportKind,
 };
@@ -2362,4 +2366,165 @@ fn r7_m2_about_attributions_fonts_icons_and_third_party_notices() {
 
     assert!(THIRD_PARTY_NOTICES_MD.contains("niimbot-label-designer"));
     assert!(THIRD_PARTY_NOTICES_MD.contains("niimbluelib"));
+}
+
+fn minimal_png_ihdr_only(width: u32, height: u32) -> Vec<u8> {
+    fn crc32(data: &[u8]) -> u32 {
+        let mut crc = 0xFFFF_FFFFu32;
+        for &b in data {
+            crc ^= u32::from(b);
+            for _ in 0..8 {
+                let mask = if crc & 1 == 0 { 0 } else { 0xEDB8_8320 };
+                crc = (crc >> 1) ^ mask;
+            }
+        }
+        !crc
+    }
+    fn chunk(kind: &[u8; 4], data: &[u8]) -> Vec<u8> {
+        let mut body = Vec::with_capacity(4 + data.len());
+        body.extend_from_slice(kind);
+        body.extend_from_slice(data);
+        let crc = crc32(&body);
+        let mut out = Vec::with_capacity(12 + data.len());
+        out.extend_from_slice(&(data.len() as u32).to_be_bytes());
+        out.extend_from_slice(&body);
+        out.extend_from_slice(&crc.to_be_bytes());
+        out
+    }
+    let mut ihdr = Vec::with_capacity(13);
+    ihdr.extend_from_slice(&width.to_be_bytes());
+    ihdr.extend_from_slice(&height.to_be_bytes());
+    ihdr.extend_from_slice(&[8, 0, 0, 0, 0]);
+    let mut png = vec![137, 80, 78, 71, 13, 10, 26, 10];
+    png.extend(chunk(b"IHDR", &ihdr));
+    png.extend(chunk(b"IEND", &[]));
+    png
+}
+
+#[test]
+fn r7_e1_relay_always_starts_off_even_if_db_had_relay_enabled_true() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let db_path = dir.path().join("e1-relay-boot.db");
+
+    // Simulate a legacy DB that persisted `relayEnabled = "true"` and custom port/token.
+    {
+        let mut store = label_store::LabelStore::open(&db_path).expect("open store");
+        store
+            .set_setting("relayEnabled", "true")
+            .expect("set legacy relayEnabled");
+        store.set_setting("relayPort", "18765").expect("set port");
+        store
+            .set_setting("relayToken", "tok-e1-secreto")
+            .expect("set token");
+    }
+
+    // Booting StudioState + LabelStudioApp MUST ignore `relayEnabled=true` and bind ZERO ports.
+    let state = StudioState::open_path(&db_path, None).expect("open StudioState");
+    assert!(!state.relay_settings.enabled);
+    assert_eq!(state.relay_settings.port, 18765);
+    assert_eq!(
+        state.relay_settings.token.as_deref(),
+        Some("tok-e1-secreto")
+    );
+
+    let mut app = LabelStudioApp::new(state, None);
+    assert!(!app.state.relay_settings.enabled);
+    assert!(!app.relay_runtime.is_running());
+    assert!(app.relay_runtime.bound_addr().is_none());
+
+    // Saving relay preferences removes any legacy `relayEnabled` setting and keeps boot OFF.
+    app.state
+        .save_relay_settings(RelaySettings {
+            enabled: true,
+            port: 18765,
+            token: Some("tok-e1-secreto".to_string()),
+            backend_url: String::new(),
+        })
+        .expect("save prefs");
+    assert!(app
+        .state
+        .store
+        .get_setting("relayEnabled")
+        .expect("query")
+        .is_none());
+
+    drop(app);
+    let reopened = StudioState::open_path(&db_path, None).expect("reopen");
+    assert!(!reopened.relay_settings.enabled);
+
+    // Explicit per-session start activates loopback port ONLY when operator triggers it.
+    let rt = test_runtime();
+    let mut relay = RelayRuntime::new();
+    relay
+        .sync_with_settings(
+            rt.handle(),
+            &RelaySettings {
+                enabled: true,
+                port: 0,
+                token: None,
+                backend_url: String::new(),
+            },
+        )
+        .expect("explicit start");
+    assert!(relay.is_running());
+    assert!(relay.bound_addr().is_some());
+    relay.stop(Some(rt.handle()));
+}
+
+#[test]
+fn r7_e2_image_decode_enforces_header_bounds_before_allocating() {
+    let bomb_png = minimal_png_ihdr_only(20_000, 20_000);
+    let bomb_data_uri = format!(
+        "data:image/png;base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(&bomb_png)
+    );
+
+    let start = std::time::Instant::now();
+    assert!(decode_bounded_image(&bomb_png, Some(image::ImageFormat::Png)).is_err());
+    assert!(encode_image_bytes_to_data_uri(&bomb_png, "bomb.png").is_err());
+    assert!(decode_image_src_to_rgba(&bomb_data_uri).is_err());
+
+    let mut state = StudioState::open_in_memory(None).expect("open");
+    assert!(state
+        .save_personal_icon_bytes(PersonalIconImportRequest {
+            name: "Bomb",
+            categories_csv: "Teste",
+            bytes: &bomb_png,
+            is_svg: false,
+            threshold: 128,
+            thickening: 0,
+            source: IconSource::Local,
+            generation: None,
+        })
+        .is_err());
+    assert!(
+        start.elapsed() < Duration::from_secs(1),
+        "20000x20000 PNG bomb must fail fast from header without allocating pixel buffer"
+    );
+
+    // Normal 32x32 PNG still succeeds cleanly through all decode paths
+    let mut img = image::RgbaImage::new(32, 32);
+    for p in img.pixels_mut() {
+        *p = image::Rgba([0, 0, 0, 255]);
+    }
+    let mut ok_png = Vec::new();
+    img.write_to(&mut std::io::Cursor::new(&mut ok_png), image::ImageFormat::Png)
+        .unwrap();
+
+    let (ok_uri, w, h) = encode_image_bytes_to_data_uri(&ok_png, "ok.png").expect("ok import");
+    assert_eq!((w, h), (32, 32));
+    let decoded = decode_image_src_to_rgba(&ok_uri).expect("ok decode");
+    assert_eq!((decoded.width, decoded.height), (32, 32));
+    state
+        .save_personal_icon_bytes(PersonalIconImportRequest {
+            name: "Ok Icon",
+            categories_csv: "Teste",
+            bytes: &ok_png,
+            is_svg: false,
+            threshold: 128,
+            thickening: 0,
+            source: IconSource::Local,
+            generation: None,
+        })
+        .expect("ok personal icon");
 }

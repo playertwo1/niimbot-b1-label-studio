@@ -80,13 +80,10 @@ impl RelaySettings {
     }
 }
 
-/// Loads relay settings from SQLite `settings`. Missing keys safely default to OFF / 127.0.0.1:8000 / no token.
+/// Loads relay preferences (`port`, `token`, `backend_url`) from SQLite `settings`.
+/// E1 safety invariant: `enabled` ALWAYS initializes `false`; any persisted `relayEnabled`
+/// key is ignored so the app never auto-binds a network listener on startup.
 pub fn load_relay_settings(store: &LabelStore) -> RelaySettings {
-    let enabled = store
-        .get_setting(RELAY_ENABLED_SETTING_KEY)
-        .ok()
-        .flatten()
-        .is_some_and(|v| v.trim().eq_ignore_ascii_case("true"));
     let port = store
         .get_setting(RELAY_PORT_SETTING_KEY)
         .ok()
@@ -106,24 +103,19 @@ pub fn load_relay_settings(store: &LabelStore) -> RelaySettings {
         .unwrap_or_default();
 
     RelaySettings {
-        enabled,
+        enabled: false,
         port,
         token,
         backend_url,
     }
 }
 
-/// Persists relay settings in SQLite without logging or exposing secrets.
+/// Persists relay preferences (`port`, `token`, `backend_url`) in SQLite without logging secrets.
+/// Removes any legacy `relayEnabled` key so startup never auto-activates the relay.
 pub fn save_relay_settings(store: &mut LabelStore, settings: &RelaySettings) -> Result<(), String> {
-    if settings.port == 0 && settings.enabled {
-        // Port 0 is permitted programmatically for ephemeral loopback binds; warn only if negative/invalid in UI.
-    }
     store
-        .set_setting(
-            RELAY_ENABLED_SETTING_KEY,
-            if settings.enabled { "true" } else { "false" },
-        )
-        .map_err(|e| format!("Falha ao salvar estado do relay: {e}"))?;
+        .delete_setting(RELAY_ENABLED_SETTING_KEY)
+        .map_err(|e| format!("Falha ao limpar flag legado do relay: {e}"))?;
     store
         .set_setting(RELAY_PORT_SETTING_KEY, &settings.port.to_string())
         .map_err(|e| format!("Falha ao salvar porta do relay: {e}"))?;

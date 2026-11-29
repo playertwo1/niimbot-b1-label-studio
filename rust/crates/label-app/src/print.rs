@@ -573,12 +573,16 @@ impl PrintReviewSession {
                 })
             }
             ReviewJob::Bitmap(bjob) => {
+                if bjob.width == 0 || bjob.width > 384 || bjob.height == 0 || bjob.height > 4096 {
+                    return Err("Dimensões do bitmap do relay fora do limite B1.".to_string());
+                }
+                let max_b64 = ((bjob.width as usize * bjob.height as usize) * 4) / 3 + 16;
+                if bjob.bitmap_b64.len() > max_b64.max(2 * 1024 * 1024) {
+                    return Err("Payload base64 do bitmap do relay excede o tamanho esperado.".to_string());
+                }
                 let raw = base64::engine::general_purpose::STANDARD
                     .decode(&bjob.bitmap_b64)
                     .map_err(|_| "Bitmap do relay com base64 inválido.".to_string())?;
-                if bjob.width == 0 || bjob.width > 384 || bjob.height == 0 {
-                    return Err("Dimensões do bitmap do relay fora do limite B1.".to_string());
-                }
                 let expected = (bjob.width as usize)
                     .checked_mul(bjob.height as usize)
                     .ok_or_else(|| "Overflow nas dimensões do bitmap do relay.".to_string())?;

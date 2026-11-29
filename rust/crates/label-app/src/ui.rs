@@ -163,7 +163,7 @@ pub struct LabelStudioApp {
     pub(crate) basket_modal: BasketModalState,
     pub(crate) relay_modal: RelaySettingsModalState,
     pub(crate) about_modal: AboutModalState,
-    pub(crate) relay_runtime: RelayRuntime,
+    pub relay_runtime: RelayRuntime,
 
     show_grid: bool,
     show_b1_guide: bool,
@@ -417,12 +417,9 @@ impl LabelStudioApp {
                 app.open_about_modal();
             }
             app.qa = Some(q);
-        } else if app.state.relay_settings.enabled {
-            let settings = app.state.relay_settings.clone();
-            if let Ok(handle) = app.ensure_tokio_runtime().map(|rt| rt.handle().clone()) {
-                let _ = app.relay_runtime.sync_with_settings(&handle, &settings);
-            }
         }
+        // E1 invariant: relay ALWAYS starts OFF at launch regardless of persisted DB state.
+        app.state.relay_settings.enabled = false;
         app
     }
 

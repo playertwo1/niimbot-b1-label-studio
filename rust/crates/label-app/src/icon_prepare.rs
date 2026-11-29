@@ -10,13 +10,15 @@ use label_core::icon_b1::{
     process_icon_for_b1, IconB1ProcessingDiagnostics, IconB1ProcessingOptions,
     ProcessedIconB1Raster,
 };
-use label_core::limits::MAX_SVG_SIZE_BYTES;
+use label_core::limits::{MAX_IMAGE_DATA_URI_BYTES, MAX_SVG_SIZE_BYTES};
 use label_core::model::{ImageB1Preparation, NormalizedIconCrop};
 use label_store::icons::{
     validate_personal_icon_png_bytes, validate_personal_icon_svg,
 };
 use resvg::{tiny_skia, usvg};
 use std::io::Cursor;
+
+use crate::preview::decode_bounded_image;
 
 pub const MAX_PERSONAL_ICON_BYTES: usize = 10 * 1024 * 1024;
 
@@ -44,6 +46,10 @@ pub fn decode_image_src_to_rgba(src: &str) -> Result<DecodedIconSource, String> 
         return Err("Origem da imagem vazia.".to_string());
     }
 
+    if trimmed.len() > MAX_IMAGE_DATA_URI_BYTES {
+        return Err("Origem da imagem excede o tamanho máximo permitido.".to_string());
+    }
+
     if let Some((meta, data)) = trimmed.split_once(',') {
         if meta.starts_with("data:image/svg+xml") {
             let raw_svg = if meta.contains(";base64") {
@@ -57,17 +63,22 @@ pub fn decode_image_src_to_rgba(src: &str) -> Result<DecodedIconSource, String> 
             return rasterize_svg_rgba(&raw_svg);
         }
 
-        if meta.starts_with("data:image/png") || meta.starts_with("data:image/jpeg") {
+        let expected_fmt = if meta.starts_with("data:image/png") {
+            Some(image::ImageFormat::Png)
+        } else if meta.starts_with("data:image/jpeg") {
+            Some(image::ImageFormat::Jpeg)
+        } else {
+            None
+        };
+
+        if let Some(fmt) = expected_fmt {
             let bytes = base64::engine::general_purpose::STANDARD
                 .decode(data)
                 .map_err(|_| "Não foi possível decodificar os dados da imagem.".to_string())?;
-            let img = image::load_from_memory(&bytes)
-                .map_err(|_| "Não foi possível abrir os pixels da imagem original.".to_string())?
+            let img = decode_bounded_image(&bytes, Some(fmt))
+                .map_err(|e| e.to_string())?
                 .to_rgba8();
             let (width, height) = img.dimensions();
-            if width == 0 || height == 0 {
-                return Err("A imagem original não tem dimensões válidas.".to_string());
-            }
             return Ok(DecodedIconSource {
                 rgba: img.into_raw(),
                 width,
@@ -294,13 +305,10 @@ pub fn import_personal_png_bytes(bytes: &[u8]) -> Result<(String, u32, u32), Str
         return Err("O arquivo PNG excede o limite de 10 MB.".to_string());
     }
     validate_personal_icon_png_bytes(bytes).map_err(|e| e.to_string())?;
-    let img = image::load_from_memory_with_format(bytes, image::ImageFormat::Png)
-        .map_err(|_| "Não foi possível decodificar este arquivo PNG.".to_string())?;
+    let img = decode_bounded_image(bytes, Some(image::ImageFormat::Png))
+        .map_err(|e| e.to_string())?;
     let w = img.width();
     let h = img.height();
-    if w == 0 || h == 0 {
-        return Err("O PNG não contém dimensões válidas.".to_string());
-    }
     let b64 = base64::engine::general_purpose::STANDARD.encode(bytes);
     Ok((format!("data:image/png;base64,{b64}"), w, h))
 }

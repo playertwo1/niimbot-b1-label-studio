@@ -384,6 +384,64 @@ pub fn render_svg_thumbnail(svg: &str, side: u32) -> Option<(Vec<u8>, u32, u32)>
     Some((pixmap.take(), side, side))
 }
 
+/// Reads image header dimensions (`into_dimensions`) and enforces strict `image::Limits`
+/// (`MAX_RASTER_DIM` / `MAX_RASTER_PIXELS`) BEFORE allocating pixel buffers (E2).
+pub fn decode_bounded_image(
+    bytes: &[u8],
+    expected_format: Option<image::ImageFormat>,
+) -> Result<image::DynamicImage> {
+    if bytes.is_empty() {
+        return Err(LabelError::Image("Arquivo de imagem vazio.".into()));
+    }
+    if bytes.len() > MAX_IMAGE_ENCODED_BYTES {
+        return Err(LabelError::LimitExceeded(format!(
+            "Imagem de {} bytes excede o limite máximo de {} bytes.",
+            bytes.len(),
+            MAX_IMAGE_ENCODED_BYTES
+        )));
+    }
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(MAX_RASTER_DIM);
+    limits.max_image_height = Some(MAX_RASTER_DIM);
+    limits.max_alloc = Some(MAX_RASTER_PIXELS * 4);
+
+    let make_reader = || -> Result<image::ImageReader<std::io::Cursor<&[u8]>>> {
+        match expected_format {
+            Some(fmt) => Ok(image::ImageReader::with_format(
+                std::io::Cursor::new(bytes),
+                fmt,
+            )),
+            None => image::ImageReader::new(std::io::Cursor::new(bytes))
+                .with_guessed_format()
+                .map_err(|e| LabelError::Image(format!("Falha ao identificar formato da imagem: {e}"))),
+        }
+    };
+
+    let mut header = make_reader()?;
+    header.limits(limits.clone());
+    let (w, h) = header.into_dimensions().map_err(|e| {
+        LabelError::LimitExceeded(format!(
+            "Dimensões da imagem inválidas ou acima do limite de {MAX_RASTER_DIM}×{MAX_RASTER_DIM}: {e}"
+        ))
+    })?;
+    if w == 0
+        || h == 0
+        || w > MAX_RASTER_DIM
+        || h > MAX_RASTER_DIM
+        || (u64::from(w) * u64::from(h)) > MAX_RASTER_PIXELS
+    {
+        return Err(LabelError::LimitExceeded(format!(
+            "Dimensões da imagem ({w}×{h}) fora dos limites permitidos (máximo {MAX_RASTER_DIM}×{MAX_RASTER_DIM})."
+        )));
+    }
+
+    let mut reader = make_reader()?;
+    reader.limits(limits);
+    reader
+        .decode()
+        .map_err(|e| LabelError::Image(format!("Falha ao decodificar imagem: {e}")))
+}
+
 /// Validates and converts an uploaded image file (`.png`, `.jpg`, `.jpeg`, `.svg`) into a
 /// canvas-ready `data:` URI along with suggested natural `(width, height)`.
 pub fn encode_image_bytes_to_data_uri(bytes: &[u8], file_name: &str) -> Result<(String, u32, u32)> {
@@ -420,23 +478,9 @@ pub fn encode_image_bytes_to_data_uri(bytes: &[u8], file_name: &str) -> Result<(
         return Ok((data_uri, w, h));
     }
 
-    if bytes.len() > MAX_IMAGE_ENCODED_BYTES {
-        return Err(LabelError::LimitExceeded(format!(
-            "Imagem de {} bytes excede o limite máximo de {} bytes.",
-            bytes.len(),
-            MAX_IMAGE_ENCODED_BYTES
-        )));
-    }
-
-    let dyn_img = image::load_from_memory(bytes)
-        .map_err(|e| LabelError::Image(format!("Falha ao decodificar imagem: {e}")))?;
+    let dyn_img = decode_bounded_image(bytes, None)?;
     let w = dyn_img.width();
     let h = dyn_img.height();
-    if w == 0 || h == 0 || w > MAX_RASTER_DIM || h > MAX_RASTER_DIM || (w as u64 * h as u64) > MAX_RASTER_PIXELS {
-        return Err(LabelError::LimitExceeded(format!(
-            "Dimensões da imagem ({w}×{h}) fora dos limites permitidos."
-        )));
-    }
 
     let mut png_bytes = Vec::new();
     {

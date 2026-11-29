@@ -69,19 +69,68 @@ async fn invalid_json_is_422() {
 
 #[tokio::test]
 async fn huge_body_is_413() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpStream;
+
     let mut cfg = test_config();
     cfg.max_body_bytes = 1024;
+    // `spawn_relay` binds 127.0.0.1:0 (ephemeral port) avoiding parallel test contention.
     let handle = spawn_relay(cfg).await;
     let _rx = handle.subscribe();
-    let blob = vec![b'x'; 64 * 1024];
-    let res = client()
-        .post(http_url(handle.local_addr(), "/api/x/print"))
-        .header("content-type", "application/json")
-        .body(blob)
-        .send()
+    let addr = handle.local_addr();
+
+    // Send oversized 64 KiB body over raw TCP so early 413 + socket close/RST while flushing
+    // remaining body chunks on Windows loopback never discards the server's 413 response.
+    let mut stream = TcpStream::connect(addr).await.expect("connect");
+    let header = format!(
+        "POST /api/x/print HTTP/1.1\r\nHost: {addr}\r\nContent-Type: application/json\r\nContent-Length: 65536\r\nConnection: close\r\n\r\n"
+    );
+    stream
+        .write_all(header.as_bytes())
         .await
-        .expect("http");
-    assert_eq!(res.status(), 413);
+        .expect("write header");
+
+    let chunk = [b'x'; 4096];
+    for _ in 0..16 {
+        match stream.write_all(&chunk).await {
+            Ok(()) => {}
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::ConnectionReset
+                        | std::io::ErrorKind::ConnectionAborted
+                        | std::io::ErrorKind::BrokenPipe
+                ) =>
+            {
+                break;
+            }
+            Err(e) => panic!("unexpected write error: {e}"),
+        }
+    }
+
+    let mut response = Vec::new();
+    let mut buf = [0u8; 4096];
+    loop {
+        match stream.read(&mut buf).await {
+            Ok(0) => break,
+            Ok(n) => response.extend_from_slice(&buf[..n]),
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::ConnectionReset | std::io::ErrorKind::ConnectionAborted
+                ) && !response.is_empty() =>
+            {
+                break;
+            }
+            Err(e) => panic!("unexpected read error: {e}"),
+        }
+    }
+
+    let head = String::from_utf8_lossy(&response);
+    assert!(
+        head.starts_with("HTTP/1.1 413"),
+        "expected HTTP 413 Payload Too Large, got: {head:?}"
+    );
     handle.shutdown().await;
 }
 

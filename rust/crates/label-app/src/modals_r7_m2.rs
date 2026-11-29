@@ -224,8 +224,13 @@ fn ensure_png_data_url_texture(
         return Some(tex.clone());
     }
     let b64 = data_url.split_once(',')?.1;
+    if b64.len() > label_core::limits::MAX_IMAGE_DATA_URI_BYTES {
+        return None;
+    }
     let bytes = base64::engine::general_purpose::STANDARD.decode(b64).ok()?;
-    let img = image::load_from_memory(&bytes).ok()?.to_rgba8();
+    let img = crate::preview::decode_bounded_image(&bytes, None)
+        .ok()?
+        .to_rgba8();
     let (w, h) = img.dimensions();
     let color = ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &img.into_raw());
     let tex = ctx.load_texture(format!("r7_thumb_{id}"), color, TextureOptions::NEAREST);
@@ -1835,7 +1840,7 @@ impl LabelStudioApp {
     }
 
     // -------------------------------------------------------------------------
-    // 4. Configurações do Relay local (label-relay, desligado por padrão, token mascarado)
+    // 4. Configurações do Relay local (E1: sempre inicia desligado, ação explícita por sessão)
     // -------------------------------------------------------------------------
     fn draw_relay_settings_modal(&mut self, ctx: &egui::Context) {
         if !self.relay_modal.open {
@@ -1843,7 +1848,8 @@ impl LabelStudioApp {
         }
         let mut open = self.relay_modal.open;
         let mut close_clicked = false;
-        let mut save_apply_clicked = false;
+        let mut save_prefs_clicked = false;
+        let mut toggle_relay_clicked = false;
         let mut generate_token_clicked = false;
         let mut clear_token_clicked = false;
         let mut open_next_relay_job = false;
@@ -1856,10 +1862,18 @@ impl LabelStudioApp {
             .unwrap_or_else(|| "Desligado".to_string());
         let pending_count = self.relay_runtime.queued_len();
         let token_len = self.relay_modal.token_input.trim().chars().count();
+        let display_port = {
+            let trimmed = self.relay_modal.port_input.trim();
+            if trimmed.is_empty() {
+                "8000".to_string()
+            } else {
+                trimmed.to_string()
+            }
+        };
 
         egui::Window::new("Configurações do Relay & Backend")
             .open(&mut open)
-            .default_size([560.0, 440.0])
+            .default_size([560.0, 460.0])
             .anchor(egui::Align2::CENTER_CENTER, EguiVec2::ZERO)
             .collapsible(false)
             .frame(r7_modal_frame(ctx))
@@ -1869,22 +1883,25 @@ impl LabelStudioApp {
                     Color32::from_rgb(96, 165, 250),
                     "O relay aceita apenas fila de revisão em loopback (127.0.0.1) e NUNCA imprime sem confirmação explícita.",
                 );
+                ui.colored_label(
+                    Color32::from_rgb(251, 191, 36),
+                    format!(
+                        "O relay sempre inicia desligado ao abrir o app. Clicar em \"Ligar relay\" abre 127.0.0.1:{display_port} apenas nesta sessão."
+                    ),
+                );
                 ui.separator();
 
-                ui.checkbox(
-                    &mut self.relay_modal.enabled,
-                    "Ativar Relay HTTP/WebSocket local (desligado por padrão)",
-                );
                 ui.horizontal(|ui| {
                     ui.label("Porta loopback (127.0.0.1):");
-                    ui.add(
+                    ui.add_enabled(
+                        !is_running,
                         egui::TextEdit::singleline(&mut self.relay_modal.port_input)
                             .desired_width(90.0),
                     );
                     if is_running {
                         ui.colored_label(
                             Color32::from_rgb(52, 211, 153),
-                            format!("Ativo em {bound_str}"),
+                            format!("Ativo nesta sessão em {bound_str}"),
                         );
                     } else {
                         ui.small("Status: Desligado");
@@ -1895,16 +1912,23 @@ impl LabelStudioApp {
                 ui.label("Token compartilhado (X-Relay-Token / Bearer — sempre mascarado):");
                 ui.horizontal(|ui| {
                     // Token is ALWAYS masked (.password(true)); never show plaintext on screen or in screenshots.
-                    ui.add(
+                    ui.add_enabled(
+                        !is_running,
                         egui::TextEdit::singleline(&mut self.relay_modal.token_input)
                             .password(true)
                             .desired_width(240.0)
                             .hint_text("Opcional na loopback (127.0.0.1)"),
                     );
-                    if ui.button("Gerar token oculto").clicked() {
+                    if ui
+                        .add_enabled(!is_running, egui::Button::new("Gerar token oculto"))
+                        .clicked()
+                    {
                         generate_token_clicked = true;
                     }
-                    if ui.button("Limpar").clicked() {
+                    if ui
+                        .add_enabled(!is_running, egui::Button::new("Limpar"))
+                        .clicked()
+                    {
                         clear_token_clicked = true;
                     }
                 });
@@ -1942,12 +1966,20 @@ impl LabelStudioApp {
 
                 ui.separator();
                 ui.horizontal(|ui| {
-                    if ui.button("Cancelar").clicked() {
+                    if ui.button("Fechar").clicked() {
                         close_clicked = true;
                     }
+                    if ui.button("Salvar preferências").clicked() {
+                        save_prefs_clicked = true;
+                    }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button("Salvar e Aplicar").clicked() {
-                            save_apply_clicked = true;
+                        let btn_label = if is_running {
+                            "Desligar relay"
+                        } else {
+                            "Ligar relay"
+                        };
+                        if ui.button(btn_label).clicked() {
+                            toggle_relay_clicked = true;
                         }
                     });
                 });
@@ -1958,18 +1990,18 @@ impl LabelStudioApp {
         if generate_token_clicked {
             self.relay_modal.token_input = generate_random_relay_token();
             self.relay_modal.feedback =
-                Some("Novo token oculto gerado (clique em Salvar e Aplicar).".to_string());
+                Some("Novo token oculto gerado (salve as preferências ou ligue o relay).".to_string());
         }
         if clear_token_clicked {
             self.relay_modal.token_input.clear();
             self.relay_modal.feedback =
-                Some("Token removido (clique em Salvar e Aplicar).".to_string());
+                Some("Token removido das preferências.".to_string());
         }
-        if save_apply_clicked {
+        if save_prefs_clicked {
             match parse_ui_relay_port(&self.relay_modal.port_input) {
                 Ok(port) => {
-                    let settings = RelaySettings {
-                        enabled: self.relay_modal.enabled,
+                    let prefs = RelaySettings {
+                        enabled: is_running,
                         port,
                         token: {
                             let t = self.relay_modal.token_input.trim();
@@ -1981,39 +2013,65 @@ impl LabelStudioApp {
                         },
                         backend_url: self.relay_modal.backend_url_input.trim().to_string(),
                     };
-                    let mut sync_ok = true;
-                    match self.ensure_tokio_runtime().map(|rt| rt.handle().clone()) {
-                        Ok(handle) => {
-                            if let Err(e) =
-                                self.relay_runtime.sync_with_settings(&handle, &settings)
-                            {
-                                self.relay_modal.error = Some(e);
-                                sync_ok = false;
-                            }
+                    match self.state.save_relay_settings(prefs) {
+                        Ok(()) => {
+                            self.relay_modal.error = None;
+                            self.relay_modal.feedback = Some(
+                                "Preferências salvas (o relay permanece desligado ao abrir o app)."
+                                    .to_string(),
+                            );
                         }
-                        Err(e) => {
-                            self.relay_modal.error = Some(e);
-                            sync_ok = false;
-                        }
-                    }
-                    if sync_ok {
-                        match self.state.save_relay_settings(settings) {
-                            Ok(()) => {
-                                self.relay_modal.error = None;
-                                self.relay_modal.feedback = Some(if self.state.relay_settings.enabled {
-                                    format!(
-                                        "Relay ativo em 127.0.0.1:{} (somente revisão, sem impressão automática).",
-                                        self.state.relay_settings.port
-                                    )
-                                } else {
-                                    "Configurações salvas e relay desligado.".to_string()
-                                });
-                            }
-                            Err(e) => self.relay_modal.error = Some(e),
-                        }
+                        Err(e) => self.relay_modal.error = Some(e),
                     }
                 }
                 Err(e) => self.relay_modal.error = Some(e),
+            }
+        }
+        if toggle_relay_clicked {
+            if is_running {
+                let handle_opt = self.ensure_tokio_runtime().ok().map(|rt| rt.handle().clone());
+                self.relay_runtime.stop(handle_opt.as_ref());
+                self.state.relay_settings.enabled = false;
+                self.relay_modal.enabled = false;
+                self.relay_modal.error = None;
+                self.relay_modal.feedback = Some("Relay desligado nesta sessão.".to_string());
+            } else {
+                match parse_ui_relay_port(&self.relay_modal.port_input) {
+                    Ok(port) => {
+                        let settings = RelaySettings {
+                            enabled: true,
+                            port,
+                            token: {
+                                let t = self.relay_modal.token_input.trim();
+                                if t.is_empty() {
+                                    None
+                                } else {
+                                    Some(t.to_string())
+                                }
+                            },
+                            backend_url: self.relay_modal.backend_url_input.trim().to_string(),
+                        };
+                        match self.ensure_tokio_runtime().map(|rt| rt.handle().clone()) {
+                            Ok(handle) => match self.relay_runtime.sync_with_settings(&handle, &settings) {
+                                Ok(()) => {
+                                    if let Err(e) = self.state.save_relay_settings(settings) {
+                                        self.relay_modal.error = Some(e);
+                                    } else {
+                                        self.relay_modal.enabled = true;
+                                        self.relay_modal.error = None;
+                                        self.relay_modal.feedback = Some(format!(
+                                            "Relay ligado nesta sessão em 127.0.0.1:{} (somente revisão).",
+                                            port
+                                        ));
+                                    }
+                                }
+                                Err(e) => self.relay_modal.error = Some(e),
+                            },
+                            Err(e) => self.relay_modal.error = Some(e),
+                        }
+                    }
+                    Err(e) => self.relay_modal.error = Some(e),
+                }
             }
         }
         if open_next_relay_job {
