@@ -476,3 +476,62 @@ fn print_basket_compatibility_bitmap_validation_and_e13_stop_on_failure() {
     store.clear_basket().unwrap();
     assert!(store.list_basket_items().unwrap().is_empty());
 }
+
+#[test]
+fn atomic_save_template_with_version_commits_and_rolls_back_cleanly() {
+    let tmp = TempDir::new().unwrap();
+    let db_path = tmp.path().join("atomic_save.sqlite");
+    let mut store = LabelStore::open(&db_path).unwrap();
+
+    let tpl = store
+        .create_template(sample_new_canvas_template("Original"))
+        .unwrap();
+    store
+        .save_draft(&tpl.id, json!({ "canvas_json": r#"{"version":1,"nodes":[]}"# }))
+        .unwrap();
+    assert!(store.get_draft(&tpl.id).unwrap().is_some());
+
+    // Simulate failure right before commit: template update, new version, and draft deletion must roll back.
+    let err = store
+        .save_template_with_version_hook(
+            &tpl.id,
+            TemplatePatch {
+                name: Some("Alterado Abortado".to_string()),
+                ..Default::default()
+            },
+            VersionReason::Save,
+            true,
+            || Err(StoreError::Validation("falha simulada".to_string())),
+        )
+        .unwrap_err();
+    assert!(err.to_string().contains("falha simulada"));
+    assert_eq!(store.get_template(&tpl.id).unwrap().unwrap().name, "Original");
+    assert!(store.list_template_versions(&tpl.id).unwrap().is_empty());
+    assert!(store.get_draft(&tpl.id).unwrap().is_some());
+
+    // Successful atomic save commits template update, v1 version, and draft deletion together.
+    let (saved, ver_opt) = store
+        .save_template_with_version(
+            &tpl.id,
+            TemplatePatch {
+                name: Some("Salvo Atomico".to_string()),
+                density: Some(5),
+                ..Default::default()
+            },
+            VersionReason::Save,
+            true,
+        )
+        .unwrap();
+    assert_eq!(saved.name, "Salvo Atomico");
+    assert_eq!(saved.density, 5);
+    assert_eq!(ver_opt.unwrap().version_number, 1);
+    assert_eq!(store.list_template_versions(&tpl.id).unwrap().len(), 1);
+    assert!(store.get_draft(&tpl.id).unwrap().is_none());
+
+    // Saving identical content deduplicates the version (returns None).
+    let (_saved2, ver2_opt) = store
+        .save_template_with_version(&tpl.id, TemplatePatch::default(), VersionReason::Save, true)
+        .unwrap();
+    assert!(ver2_opt.is_none());
+    assert_eq!(store.list_template_versions(&tpl.id).unwrap().len(), 1);
+}

@@ -18,6 +18,9 @@ struct CliArgs {
     qa_gallery: bool,
     qa_versions: bool,
     qa_html: bool,
+    qa_print: bool,
+    qa_print_batch: bool,
+    qa_backup: bool,
 }
 
 fn parse_args() -> CliArgs {
@@ -33,6 +36,9 @@ fn parse_args() -> CliArgs {
         qa_gallery: false,
         qa_versions: false,
         qa_html: false,
+        qa_print: false,
+        qa_print_batch: false,
+        qa_backup: false,
     };
 
     let mut args = std::env::args().skip(1);
@@ -44,6 +50,9 @@ fn parse_args() -> CliArgs {
             "--qa-gallery" => out.qa_gallery = true,
             "--qa-versions" => out.qa_versions = true,
             "--qa-html" => out.qa_html = true,
+            "--qa-print" => out.qa_print = true,
+            "--qa-print-batch" => out.qa_print_batch = true,
+            "--qa-backup" => out.qa_backup = true,
             "--db" => {
                 if let Some(p) = args.next() {
                     out.db_path = Some(PathBuf::from(p));
@@ -126,6 +135,9 @@ fn main() -> eframe::Result<()> {
         open_gallery_modal: cli.qa_gallery,
         open_versions_modal: cli.qa_versions,
         setup_html_demo: cli.qa_html,
+        open_print_dialog: cli.qa_print,
+        open_print_batch_dialog: cli.qa_print_batch,
+        open_backup_modal: cli.qa_backup,
     });
 
     let native_options = eframe::NativeOptions {

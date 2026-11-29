@@ -5,13 +5,16 @@ use label_assets::icons::{icon_by_id, icon_data_url};
 use label_assets::starters::{starter_by_id, starter_templates};
 use label_core::geometry::{get_canvas_dims, get_profile_by_id};
 use label_core::model::{
-    parse_canvas_json, LabelCornerStyle, LabelDisplayOrientation, LabelMode, Template,
+    parse_canvas_json, BackupExportOptions, BackupSummary, LabelCornerStyle,
+    LabelDisplayOrientation, LabelMode, RestoreMode, RestoreOptions, RestorePreview, Template,
     TemplateVersion, Variable, VariableType, VersionReason,
 };
 use label_core::qr::QrEcLevel;
 use label_core::{CanvasNode, TextFitResult};
 use label_html::HtmlValidationReport;
-use label_store::{LabelStore, NewTemplate, TemplatePatch};
+use label_store::{
+    LabelStore, NewTemplate, RestoreOutcome, TemplatePatch, RECOVERY_SNAPSHOT_SETTING_KEY,
+};
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
@@ -175,6 +178,7 @@ pub struct StudioState {
     pub print_rows: Vec<BTreeMap<String, String>>,
     pub active_row_index: usize,
     pub variable_text: Option<String>,
+    pub csv_warnings: Vec<String>,
     pub has_restored_draft: bool,
     pub versions_cache: Vec<TemplateVersion>,
     pub html_validation: HtmlValidationReport,
@@ -333,6 +337,7 @@ impl StudioState {
             print_rows: Vec::new(),
             active_row_index: 0,
             variable_text: None,
+            csv_warnings: Vec::new(),
             has_restored_draft: false,
             versions_cache: Vec::new(),
             html_validation: HtmlValidationReport::default(),
@@ -399,6 +404,7 @@ impl StudioState {
         self.print_rows = tpl.print_rows.clone();
         self.active_row_index = 0;
         self.variable_text = tpl.variable_text.clone();
+        self.csv_warnings.clear();
 
         self.nodes = match tpl.canvas_json.as_deref() {
             Some(cj) => parse_canvas_json(cj).map_err(|e| format!("canvas_json inválido: {e}"))?,
@@ -738,6 +744,7 @@ impl StudioState {
         self.print_rows = tpl.print_rows.clone();
         self.active_row_index = 0;
         self.variable_text = tpl.variable_text.clone();
+        self.csv_warnings.clear();
         self.rebuild_active_variable_values();
         self.nodes = match tpl.canvas_json.as_deref() {
             Some(cj) => parse_canvas_json(cj).map_err(|e| e.to_string())?,
@@ -823,9 +830,9 @@ impl StudioState {
         } else {
             Some(self.active_html.clone())
         };
-        let updated = self
+        let (updated, new_ver) = self
             .store
-            .update_template(
+            .save_template_with_version(
                 &id,
                 TemplatePatch {
                     name: Some(self.active_template_name.clone()),
@@ -840,13 +847,10 @@ impl StudioState {
                     variable_text: Some(self.variable_text.clone()),
                     ..Default::default()
                 },
+                VersionReason::Save,
+                true,
             )
             .map_err(|e| e.to_string())?;
-        let new_ver = self
-            .store
-            .create_template_version(&updated, VersionReason::Save)
-            .map_err(|e| e.to_string())?;
-        let _ = self.store.delete_draft(&id);
         self.is_dirty = false;
         self.has_restored_draft = false;
         self.reload_templates()?;
@@ -2160,6 +2164,7 @@ impl StudioState {
         let parsed = parse_csv_variables(csv_text)?;
         self.template_variables = parsed.variables;
         self.print_rows = parsed.print_rows;
+        self.csv_warnings = parsed.warnings;
         self.active_row_index = 0;
         self.variable_text = Some(csv_text.to_string());
         self.rebuild_active_variable_values();
@@ -2168,12 +2173,153 @@ impl StudioState {
         self.persist_draft();
         self.refresh_preview();
         let count = self.print_rows.len();
-        self.status_message = Some(format!(
-            "CSV importado: {} variável(is), {} linha(s).",
-            self.template_variables.len(),
-            count
-        ));
+        self.status_message = Some(if self.csv_warnings.is_empty() {
+            format!(
+                "CSV importado: {} variável(is), {} linha(s).",
+                self.template_variables.len(),
+                count
+            )
+        } else {
+            format!(
+                "CSV importado com {} aviso(s): {} variável(is), {} linha(s).",
+                self.csv_warnings.len(),
+                self.template_variables.len(),
+                count
+            )
+        });
         Ok(count)
+    }
+
+    // -------------------------------------------------------------------------
+    // Backup / Restore (JSON v1 via label-store)
+    // -------------------------------------------------------------------------
+
+    pub fn backup_summary(
+        &self,
+        include_history: bool,
+        include_relay: bool,
+    ) -> Result<BackupSummary, String> {
+        self.store
+            .backup_summary(BackupExportOptions {
+                include_print_history: include_history,
+                include_relay_url: include_relay,
+            })
+            .map_err(|e| e.to_string())
+    }
+
+    pub fn export_backup_json(
+        &self,
+        include_history: bool,
+        include_relay: bool,
+    ) -> Result<String, String> {
+        self.store
+            .export_backup_json(
+                BackupExportOptions {
+                    include_print_history: include_history,
+                    include_relay_url: include_relay,
+                },
+                true,
+            )
+            .map_err(|e| e.to_string())
+    }
+
+    pub fn preview_backup_json(&self, json: &str) -> Result<RestorePreview, String> {
+        self.store
+            .preview_backup_json(json)
+            .map_err(|e| e.to_string())
+    }
+
+    pub fn preview_backup_file(&self, path: &std::path::Path) -> Result<RestorePreview, String> {
+        self.store
+            .preview_backup_file(path)
+            .map_err(|e| e.to_string())
+    }
+
+    pub fn restore_backup_json(
+        &mut self,
+        json: &str,
+        mode: RestoreMode,
+        include_history: bool,
+        include_relay: bool,
+    ) -> Result<RestoreOutcome, String> {
+        let outcome = self
+            .store
+            .restore_backup_json(
+                json,
+                RestoreOptions {
+                    mode,
+                    include_print_history: include_history,
+                    include_relay_url: include_relay,
+                },
+            )
+            .map_err(|e| e.to_string())?;
+        self.reload_after_restore(&outcome)?;
+        Ok(outcome)
+    }
+
+    pub fn restore_backup_file(
+        &mut self,
+        path: &std::path::Path,
+        mode: RestoreMode,
+        include_history: bool,
+        include_relay: bool,
+    ) -> Result<RestoreOutcome, String> {
+        let outcome = self
+            .store
+            .restore_backup_file(
+                path,
+                RestoreOptions {
+                    mode,
+                    include_print_history: include_history,
+                    include_relay_url: include_relay,
+                },
+            )
+            .map_err(|e| e.to_string())?;
+        self.reload_after_restore(&outcome)?;
+        Ok(outcome)
+    }
+
+    pub fn has_recovery_snapshot(&self) -> bool {
+        self.store
+            .get_setting(RECOVERY_SNAPSHOT_SETTING_KEY)
+            .ok()
+            .flatten()
+            .is_some()
+    }
+
+    pub fn restore_from_recovery_snapshot(&mut self) -> Result<RestoreOutcome, String> {
+        let Some(snapshot_json) = self
+            .store
+            .get_setting(RECOVERY_SNAPSHOT_SETTING_KEY)
+            .map_err(|e| e.to_string())?
+        else {
+            return Err("Nenhum snapshot automático de recuperação encontrado.".to_string());
+        };
+        self.restore_backup_json(&snapshot_json, RestoreMode::Replace, true, true)
+    }
+
+    fn reload_after_restore(&mut self, outcome: &RestoreOutcome) -> Result<(), String> {
+        self.reload_templates()?;
+        let next_id = self
+            .active_template_id
+            .as_deref()
+            .filter(|id| self.templates.iter().any(|t| t.id == *id))
+            .map(str::to_string)
+            .or_else(|| self.templates.first().map(|t| t.id.clone()));
+        if let Some(id) = next_id {
+            self.select_template(&id)?;
+        } else {
+            self.active_template_id = None;
+            self.nodes.clear();
+            self.active_html.clear();
+            self.versions_cache.clear();
+            self.refresh_preview();
+        }
+        self.status_message = Some(format!(
+            "Restauração concluída: {} modelo(s), {} versão(ões), {} ícone(s).",
+            outcome.templates_restored, outcome.versions_restored, outcome.icons_restored
+        ));
+        Ok(())
     }
 
     pub fn export_csv_text(&self) -> String {

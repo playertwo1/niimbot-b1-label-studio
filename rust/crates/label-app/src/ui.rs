@@ -11,7 +11,9 @@ use label_assets::frames::frames;
 use label_assets::icons::{categories as icon_categories, curated_icons, search_curated};
 use label_assets::starters::starter_templates;
 use label_core::geometry::{DitherAlgorithm, LABEL_PROFILES};
-use label_core::model::{LabelDisplayOrientation, LabelMode, TemplateVersion, VersionReason};
+use label_core::model::{
+    LabelDisplayOrientation, LabelMode, RestoreMode, RestorePreview, TemplateVersion, VersionReason,
+};
 use label_core::qr::QrEcLevel;
 use label_core::{format_text_fit_preview, CanvasNode, TextFitResult, MAX_COORD_ABS};
 use label_html::{
@@ -31,6 +33,9 @@ use crate::html_highlight::build_html_layout_job;
 use crate::i18n;
 use crate::preview::{
     b1_bitmap_to_rgba, encode_image_bytes_to_data_uri, render_svg_thumbnail, PreviewMode,
+};
+use crate::print::{
+    PrintPaperKind, PrintReviewSession, PrintReviewState, PrinterTransportKind,
 };
 use crate::state::{StudioState, Tool, DEFAULT_HTML_TEMPLATE};
 
@@ -59,6 +64,9 @@ pub struct QaOptions {
     pub open_gallery_modal: bool,
     pub open_versions_modal: bool,
     pub setup_html_demo: bool,
+    pub open_print_dialog: bool,
+    pub open_print_batch_dialog: bool,
+    pub open_backup_modal: bool,
 }
 
 pub struct LabelStudioApp {
@@ -68,6 +76,7 @@ pub struct LabelStudioApp {
     icon_textures: HashMap<String, TextureHandle>,
     starter_textures: HashMap<String, TextureHandle>,
     version_preview_texture: Option<(String, TextureHandle)>,
+    print_preview_texture: Option<(usize, TextureHandle)>,
 
     show_icons_modal: bool,
     icon_query: String,
@@ -98,6 +107,19 @@ pub struct LabelStudioApp {
     delete_confirm_target: Option<(String, String)>,
     show_preview_lightbox: bool,
 
+    print_session: Option<PrintReviewSession>,
+    tokio_runtime: Option<tokio::runtime::Runtime>,
+
+    show_backup_modal: bool,
+    backup_include_history: bool,
+    backup_include_relay: bool,
+    backup_import_json: Option<String>,
+    backup_import_preview: Option<RestorePreview>,
+    backup_restore_mode: RestoreMode,
+    backup_restore_history: bool,
+    backup_restore_relay: bool,
+    backup_last_outcome: Option<String>,
+
     var_tab: VariablesTab,
     csv_editor_buf: String,
     csv_editor_synced_rev: u64,
@@ -124,6 +146,7 @@ impl LabelStudioApp {
             icon_textures: HashMap::new(),
             starter_textures: HashMap::new(),
             version_preview_texture: None,
+            print_preview_texture: None,
             show_icons_modal: false,
             icon_query: String::new(),
             icon_category: None,
@@ -145,6 +168,17 @@ impl LabelStudioApp {
             rename_template_name: String::new(),
             delete_confirm_target: None,
             show_preview_lightbox: false,
+            print_session: None,
+            tokio_runtime: None,
+            show_backup_modal: false,
+            backup_include_history: true,
+            backup_include_relay: false,
+            backup_import_json: None,
+            backup_import_preview: None,
+            backup_restore_mode: RestoreMode::AddCopies,
+            backup_restore_history: false,
+            backup_restore_relay: false,
+            backup_last_outcome: None,
             var_tab: VariablesTab::Table,
             csv_editor_buf: initial_csv,
             csv_editor_synced_rev: 0,
@@ -215,6 +249,37 @@ impl LabelStudioApp {
             if q.select_first_node {
                 if let Some(first_id) = app.state.nodes.first().map(|n| node_id(n).to_string()) {
                     app.state.select_only(&first_id);
+                }
+            }
+            if q.open_print_batch_dialog {
+                if app
+                    .state
+                    .create_blank_template_with_options(
+                        "Lote CSV (Prévia)",
+                        LabelMode::Html,
+                        "simple-50x30",
+                    )
+                    .is_ok()
+                {
+                    let _ = app.state.import_csv_text(
+                        "titulo,subtitulo,lote\nCafé Especial,Torra Média · 250g,L-001\nChá Verde Orgânico,Folhas Nobres · 100g,L-002\nCacau 70%,Origem Bahia · 180g,L-003",
+                    );
+                    if let Ok(session) = PrintReviewSession::prepare_from_state(&mut app.state) {
+                        app.print_session = Some(session);
+                    }
+                }
+            } else if q.open_print_dialog {
+                if let Ok(session) = PrintReviewSession::prepare_from_state(&mut app.state) {
+                    app.print_session = Some(session);
+                }
+            }
+            if q.open_backup_modal {
+                app.show_backup_modal = true;
+                if let Ok(exported) = app.state.export_backup_json(true, false) {
+                    if let Ok(prev) = app.state.preview_backup_json(&exported) {
+                        app.backup_import_json = Some(exported);
+                        app.backup_import_preview = Some(prev);
+                    }
                 }
             }
             app.qa = Some(q);
@@ -530,6 +595,25 @@ impl LabelStudioApp {
                         self.state.versions_cache.first().map(|v| v.id.clone());
                     self.version_preview_texture = None;
                     self.show_versions_modal = true;
+                }
+                if ui.button(i18n::BACKUP_BTN).clicked() {
+                    self.backup_last_outcome = None;
+                    self.show_backup_modal = true;
+                }
+                if ui
+                    .add_enabled(
+                        self.state.active_template_id.is_some(),
+                        egui::Button::new(i18n::PRINT_BTN),
+                    )
+                    .clicked()
+                {
+                    match PrintReviewSession::prepare_from_state(&mut self.state) {
+                        Ok(session) => {
+                            self.print_preview_texture = None;
+                            self.print_session = Some(session);
+                        }
+                        Err(e) => self.state.error_message = Some(e),
+                    }
                 }
 
                 ui.separator();
@@ -1044,6 +1128,12 @@ impl LabelStudioApp {
                 }
             });
         });
+
+        if !self.state.csv_warnings.is_empty() {
+            for w in &self.state.csv_warnings {
+                ui.colored_label(Color32::from_rgb(251, 191, 36), format!("Aviso CSV: {w}"));
+            }
+        }
 
         let row_count = self.state.print_rows.len();
         if row_count > 0 {
@@ -1936,7 +2026,9 @@ impl LabelStudioApp {
                 && !self.show_new_modal
                 && !self.show_rename_modal
                 && self.delete_confirm_target.is_none()
-                && !self.show_preview_lightbox;
+                && !self.show_preview_lightbox
+                && self.print_session.is_none()
+                && !self.show_backup_modal;
 
             if primary_interaction {
                 let shift_held = ui.input(|i| i.modifiers.shift);
@@ -2225,6 +2317,20 @@ impl LabelStudioApp {
         });
     }
 
+    fn ensure_tokio_runtime(&mut self) -> Result<&tokio::runtime::Runtime, String> {
+        if self.tokio_runtime.is_none() {
+            let rt = tokio::runtime::Builder::new_multi_thread()
+                .worker_threads(2)
+                .enable_all()
+                .build()
+                .map_err(|e| format!("Falha ao iniciar runtime assíncrono: {e}"))?;
+            self.tokio_runtime = Some(rt);
+        }
+        self.tokio_runtime
+            .as_ref()
+            .ok_or_else(|| "Runtime assíncrono indisponível.".to_string())
+    }
+
     fn draw_modals(&mut self, ctx: &egui::Context) {
         self.draw_icons_modal(ctx);
         self.draw_frames_modal(ctx);
@@ -2235,6 +2341,610 @@ impl LabelStudioApp {
         self.draw_rename_template_modal(ctx);
         self.draw_delete_confirm_modal(ctx);
         self.draw_preview_lightbox(ctx);
+        self.draw_print_dialog_modal(ctx);
+        self.draw_backup_modal(ctx);
+    }
+
+    fn ensure_print_preview_texture(
+        &mut self,
+        ctx: &egui::Context,
+        carousel_idx: usize,
+        bmp: &label_core::Bitmap1Bit,
+    ) -> TextureHandle {
+        if let Some((idx, ref tex)) = self.print_preview_texture {
+            if idx == carousel_idx {
+                return tex.clone();
+            }
+        }
+        let rgba = b1_bitmap_to_rgba(bmp);
+        let img = ColorImage::from_rgba_unmultiplied([bmp.width as usize, bmp.height as usize], &rgba);
+        let tex = ctx.load_texture("print_dialog_b1_preview", img, TextureOptions::NEAREST);
+        self.print_preview_texture = Some((carousel_idx, tex.clone()));
+        tex
+    }
+
+    fn draw_print_dialog_modal(&mut self, ctx: &egui::Context) {
+        let Some(mut session) = self.print_session.take() else {
+            return;
+        };
+        let mut open = true;
+        let mut close_after = false;
+        let mut trigger_discover = false;
+        let mut trigger_confirm_print = false;
+        let mut settings_changed = false;
+
+        let current_tex = session
+            .current_entry()
+            .map(|e| self.ensure_print_preview_texture(ctx, session.carousel_index, &e.b1_bitmap));
+
+        let title = if session.is_batch_mode {
+            format!(
+                "Imprimir Lote CSV — {} ({} linhas)",
+                session.template_name,
+                session.entries.len()
+            )
+        } else {
+            format!("Revisão de Impressão B1 — {}", session.template_name)
+        };
+
+        egui::Window::new(title)
+            .open(&mut open)
+            .default_size([720.0, 500.0])
+            .anchor(egui::Align2::CENTER_CENTER, EguiVec2::ZERO)
+            .collapsible(false)
+            .show(ctx, |ui| {
+                ui.small(
+                    "Revisão imutável offline: nenhuma conexão ou envio acontece até você clicar em Confirmar e Imprimir.",
+                );
+                ui.separator();
+
+                ui.columns(2, |cols| {
+                    // Left column: Exact B1 1-bit preview + carousel + warnings
+                    cols[0].strong("Prévia B1 Exata (1-bit)");
+                    if session.entries.len() > 1 {
+                        let total = session.entries.len();
+                        cols[0].horizontal(|ui| {
+                            if ui
+                                .add_enabled(session.carousel_index > 0, egui::Button::new("<"))
+                                .clicked()
+                            {
+                                session.carousel_index = session.carousel_index.saturating_sub(1);
+                                self.print_preview_texture = None;
+                            }
+                            ui.label(format!(
+                                "Etiqueta {} de {}",
+                                session.carousel_index + 1,
+                                total
+                            ));
+                            if ui
+                                .add_enabled(
+                                    session.carousel_index + 1 < total,
+                                    egui::Button::new(">"),
+                                )
+                                .clicked()
+                            {
+                                session.carousel_index += 1;
+                                self.print_preview_texture = None;
+                            }
+                        });
+                    }
+
+                    if let (Some(entry), Some(tex)) = (session.current_entry(), current_tex) {
+                        let raw_sz = tex.size_vec2();
+                        let scale = (320.0 / raw_sz.x.max(1.0)).min(210.0 / raw_sz.y.max(1.0));
+                        let display_sz = raw_sz * scale;
+                        let (rect, _) = cols[0].allocate_exact_size(display_sz, Sense::hover());
+                        cols[0]
+                            .painter()
+                            .rect_filled(rect, CornerRadius::same(4), Color32::WHITE);
+                        cols[0].painter().image(
+                            tex.id(),
+                            rect,
+                            Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                            Color32::WHITE,
+                        );
+                        cols[0].painter().rect_stroke(
+                            rect,
+                            CornerRadius::same(4),
+                            Stroke::new(1.0, Color32::from_rgb(71, 85, 105)),
+                            StrokeKind::Outside,
+                        );
+                        cols[0].small(format!(
+                            "{} · {}×{} px · {} pacotes B1",
+                            entry.row_label,
+                            entry.b1_bitmap.width,
+                            entry.b1_bitmap.height,
+                            entry.packet_count
+                        ));
+
+                        if entry.warnings.is_empty() {
+                            cols[0].colored_label(
+                                Color32::from_rgb(52, 211, 153),
+                                "Preflight B1: sem avisos.",
+                            );
+                        } else {
+                            for w in &entry.warnings {
+                                cols[0].colored_label(
+                                    Color32::from_rgb(251, 191, 36),
+                                    format!("Aviso: {w}"),
+                                );
+                            }
+                        }
+                    }
+
+                    // Right column: Transport (list only on demand), settings, batch selection
+                    let awaiting = session.status == PrintReviewState::AwaitingOperatorAction;
+                    cols[1].strong("Impressora & Parâmetros");
+                    cols[1].horizontal(|ui| {
+                        ui.label("Transporte:");
+                        if ui
+                            .add_enabled(
+                                awaiting,
+                                egui::Button::selectable(
+                                    session.transport_kind == PrinterTransportKind::Serial,
+                                    "Serial / USB",
+                                ),
+                            )
+                            .clicked()
+                        {
+                            session.transport_kind = PrinterTransportKind::Serial;
+                            session.candidates.clear();
+                            session.ble_devices.clear();
+                            session.selected_candidate = None;
+                        }
+                        if ui
+                            .add_enabled(
+                                awaiting,
+                                egui::Button::selectable(
+                                    session.transport_kind == PrinterTransportKind::Ble,
+                                    "Bluetooth BLE",
+                                ),
+                            )
+                            .clicked()
+                        {
+                            session.transport_kind = PrinterTransportKind::Ble;
+                            session.candidates.clear();
+                            session.ble_devices.clear();
+                            session.selected_candidate = None;
+                        }
+                    });
+
+                    let list_btn_lbl = match session.transport_kind {
+                        PrinterTransportKind::Serial => "Listar portas seriais",
+                        PrinterTransportKind::Ble => "Escanear Bluetooth BLE",
+                    };
+                    cols[1].horizontal(|ui| {
+                        if ui
+                            .add_enabled(awaiting && self.qa.is_none(), egui::Button::new(list_btn_lbl))
+                            .on_hover_text("Apenas enumera dispositivos disponíveis sem conectar")
+                            .clicked()
+                        {
+                            trigger_discover = true;
+                        }
+                        ui.small(format!("{} encontrada(s)", session.candidates.len()));
+                    });
+
+                    if session.candidates.is_empty() {
+                        cols[1].small(
+                            "Nenhum dispositivo listado. Clique no botão acima para enumerar sem conectar.",
+                        );
+                    } else {
+                        let mut sel = session.selected_candidate.unwrap_or(0);
+                        let sel_text = session
+                            .candidates
+                            .get(sel)
+                            .map(|c| c.label.as_str())
+                            .unwrap_or("Selecione...");
+                        egui::ComboBox::from_id_salt("print_candidate_combo")
+                            .selected_text(sel_text)
+                            .width(280.0)
+                            .show_ui(&mut cols[1], |ui| {
+                                for (idx, cand) in session.candidates.iter().enumerate() {
+                                    ui.selectable_value(&mut sel, idx, &cand.label);
+                                }
+                            });
+                        session.selected_candidate = Some(sel);
+                    }
+
+                    cols[1].add_space(6.0);
+                    cols[1].horizontal(|ui| {
+                        ui.label("Densidade:");
+                        let mut d = session.density as i32;
+                        if ui
+                            .add_enabled(awaiting, egui::Slider::new(&mut d, 1..=5))
+                            .changed()
+                        {
+                            session.density = d as u8;
+                            settings_changed = true;
+                        }
+                    });
+                    cols[1].horizontal(|ui| {
+                        ui.label("Cópias por etiqueta:");
+                        let mut c = session.copies as i32;
+                        if ui
+                            .add_enabled(awaiting, egui::DragValue::new(&mut c).range(1..=100))
+                            .changed()
+                        {
+                            session.copies = c as u16;
+                            settings_changed = true;
+                        }
+                    });
+                    cols[1].horizontal(|ui| {
+                        ui.label("Papel:");
+                        egui::ComboBox::from_id_salt("print_paper_combo")
+                            .selected_text(session.paper.label())
+                            .show_ui(ui, |ui| {
+                                for pk in [
+                                    PrintPaperKind::WithGaps,
+                                    PrintPaperKind::BlackMark,
+                                    PrintPaperKind::Transparent,
+                                ] {
+                                    if ui
+                                        .selectable_value(&mut session.paper, pk, pk.label())
+                                        .changed()
+                                    {
+                                        settings_changed = true;
+                                    }
+                                }
+                            });
+                    });
+
+                    if session.is_batch_mode {
+                        cols[1].separator();
+                        cols[1].horizontal(|ui| {
+                            ui.strong(format!(
+                                "Linhas do Lote ({}/{})",
+                                session.selected_count(),
+                                session.entries.len()
+                            ));
+                            if ui.add_enabled(awaiting, egui::Button::new("Todas").small()).clicked() {
+                                session.select_all_entries(true);
+                            }
+                            if ui.add_enabled(awaiting, egui::Button::new("Nenhuma").small()).clicked() {
+                                session.select_all_entries(false);
+                            }
+                        });
+                        egui::ScrollArea::vertical()
+                            .id_salt("print_batch_rows_scroll")
+                            .max_height(145.0)
+                            .show(&mut cols[1], |ui| {
+                                for idx in 0..session.entries.len() {
+                                    let label = session.entries[idx].row_label.clone();
+                                    let is_cur = idx == session.carousel_index;
+                                    ui.horizontal(|ui| {
+                                        ui.add_enabled(
+                                            awaiting,
+                                            egui::Checkbox::without_text(&mut session.entries[idx].selected),
+                                        );
+                                        if ui.selectable_label(is_cur, label).clicked() {
+                                            session.carousel_index = idx;
+                                            self.print_preview_texture = None;
+                                        }
+                                    });
+                                }
+                            });
+                    }
+                });
+
+                ui.separator();
+                match &session.status {
+                    PrintReviewState::AwaitingOperatorAction => {
+                        ui.small(format!(
+                            "Resumo da autorização: {} etiqueta(s) × {} cópia(s) = {} impressão(ões) total(is).",
+                            session.selected_count(),
+                            session.copies,
+                            session.total_copies_to_print()
+                        ));
+                    }
+                    PrintReviewState::Printing { current, total } => {
+                        ui.colored_label(
+                            Color32::from_rgb(56, 189, 248),
+                            format!("Enviando etiqueta {current}/{total}..."),
+                        );
+                    }
+                    PrintReviewState::Completed { printed_labels } => {
+                        ui.colored_label(
+                            Color32::from_rgb(52, 211, 153),
+                            format!("Impressão concluída: {printed_labels} etiqueta(s) enviada(s)."),
+                        );
+                    }
+                    PrintReviewState::Failed(err) => {
+                        ui.colored_label(
+                            Color32::from_rgb(248, 113, 113),
+                            format!("Falha (sem reimpressão automática): {err}"),
+                        );
+                    }
+                    PrintReviewState::Cancelled => {
+                        ui.small("Revisão cancelada — 0 pacotes enviados.");
+                    }
+                }
+
+                ui.horizontal(|ui| {
+                    let can_confirm = session.status == PrintReviewState::AwaitingOperatorAction
+                        && session.selected_candidate.is_some()
+                        && session.selected_count() > 0;
+                    let confirm_lbl = if session.is_batch_mode {
+                        format!(
+                            "Confirmar e Imprimir Lote ({} etiqueta(s))",
+                            session.total_copies_to_print()
+                        )
+                    } else {
+                        format!(
+                            "Confirmar e Imprimir ({} cópia(s))",
+                            session.total_copies_to_print()
+                        )
+                    };
+                    if ui
+                        .add_enabled(can_confirm, egui::Button::new(confirm_lbl))
+                        .clicked()
+                    {
+                        trigger_confirm_print = true;
+                    }
+                    if ui.button("Cancelar").clicked() {
+                        session.cancel();
+                        close_after = true;
+                    }
+                });
+            });
+
+        if settings_changed {
+            if let Err(e) = session.recompute_offline_jobs() {
+                self.state.error_message = Some(e);
+            }
+        }
+        if trigger_discover && self.qa.is_none() {
+            match self.ensure_tokio_runtime().map(|_| ()) {
+                Ok(()) => {
+                    if let Some(ref rt) = self.tokio_runtime {
+                        match session.discover_devices_explicitly(rt) {
+                            Ok(count) => {
+                                self.state.status_message =
+                                    Some(format!("{count} dispositivo(s) listado(s) sem conectar."));
+                            }
+                            Err(e) => self.state.error_message = Some(e),
+                        }
+                    }
+                }
+                Err(e) => self.state.error_message = Some(e),
+            }
+        }
+        if trigger_confirm_print && self.qa.is_none() {
+            let rt_res = self.ensure_tokio_runtime().map(|_| ());
+            match rt_res {
+                Ok(()) => {
+                    if let Some(ref rt) = self.tokio_runtime {
+                        match session.confirm_and_send_real(rt, Some(&mut self.state.store)) {
+                            Ok(total) => {
+                                self.state.status_message = Some(format!(
+                                    "Impressão autorizada concluída ({total} etiqueta(s))."
+                                ));
+                            }
+                            Err(e) => self.state.error_message = Some(e),
+                        }
+                    }
+                }
+                Err(e) => self.state.error_message = Some(e),
+            }
+        }
+
+        if open && !close_after {
+            self.print_session = Some(session);
+        } else {
+            session.cancel();
+            self.print_preview_texture = None;
+        }
+    }
+
+    fn draw_backup_modal(&mut self, ctx: &egui::Context) {
+        if !self.show_backup_modal {
+            return;
+        }
+        let mut open = self.show_backup_modal;
+        let summary = self
+            .state
+            .backup_summary(self.backup_include_history, self.backup_include_relay);
+        let has_recovery = self.state.has_recovery_snapshot();
+
+        egui::Window::new("Backup & Restauração (JSON v1)")
+            .open(&mut open)
+            .default_size([640.0, 480.0])
+            .anchor(egui::Align2::CENTER_CENTER, EguiVec2::ZERO)
+            .collapsible(false)
+            .show(ctx, |ui| {
+                ui.strong("1. Exportar Backup Completo (Schema v1)");
+                match summary {
+                    Ok(s) => {
+                        ui.small(format!(
+                            "Modelos: {} · Versões: {} · Rascunhos: {} · Ícones: {} · Materiais: {} · Histórico: {} (~{} bytes)",
+                            s.templates_count,
+                            s.versions_count,
+                            s.drafts_count,
+                            s.personal_icons_count,
+                            s.material_configs_count,
+                            s.print_history_count,
+                            s.estimated_bytes
+                        ));
+                    }
+                    Err(e) => {
+                        ui.colored_label(Color32::from_rgb(248, 113, 113), e);
+                    }
+                }
+                ui.horizontal(|ui| {
+                    ui.checkbox(&mut self.backup_include_history, "Incluir histórico de impressão");
+                    ui.checkbox(&mut self.backup_include_relay, "Incluir URL do relay");
+                });
+                if ui.button("Exportar Backup JSON v1...").clicked() {
+                    match self
+                        .state
+                        .export_backup_json(self.backup_include_history, self.backup_include_relay)
+                    {
+                        Ok(json) => {
+                            if let Some(path) = rfd::FileDialog::new()
+                                .set_title("Salvar Backup NIIMBOT B1 (JSON v1)")
+                                .set_file_name("niimbot-b1-backup-v1.json")
+                                .add_filter("JSON", &["json"])
+                                .save_file()
+                            {
+                                if let Err(e) = std::fs::write(&path, json.as_bytes()) {
+                                    self.state.error_message =
+                                        Some(format!("Falha ao gravar backup: {e}"));
+                                } else {
+                                    self.backup_last_outcome =
+                                        Some("Backup JSON v1 exportado com sucesso.".to_string());
+                                }
+                            }
+                        }
+                        Err(e) => self.state.error_message = Some(e),
+                    }
+                }
+
+                ui.separator();
+                ui.strong("2. Importar & Restaurar Backup JSON v1");
+                if ui.button("Selecionar arquivo de backup .json...").clicked() {
+                    if let Some(path) = rfd::FileDialog::new()
+                        .set_title("Selecionar Backup JSON v1")
+                        .add_filter("JSON", &["json"])
+                        .pick_file()
+                    {
+                        match label_store::backup_io::read_bounded_utf8_file(
+                            &path,
+                            label_core::MAX_BACKUP_JSON_BYTES,
+                        ) {
+                            Ok(json) => match self.state.preview_backup_json(&json) {
+                                Ok(prev) => {
+                                    self.backup_import_json = Some(json);
+                                    self.backup_import_preview = Some(prev);
+                                    self.backup_last_outcome = None;
+                                }
+                                Err(e) => self.state.error_message = Some(e),
+                            },
+                            Err(e) => self.state.error_message = Some(e.to_string()),
+                        }
+                    }
+                }
+
+                if let Some(ref prev) = self.backup_import_preview.clone() {
+                    egui::Frame::group(ui.style())
+                        .fill(Color32::from_rgb(24, 32, 48))
+                        .corner_radius(CornerRadius::same(6))
+                        .show(ui, |ui| {
+                            ui.strong("Prévia da Importação");
+                            ui.small(format!(
+                                "Formato: {} v{} · Exportado em: {}",
+                                prev.format, prev.version, prev.exported_at
+                            ));
+                            ui.small(format!(
+                                "Conteúdo: {} modelo(s), {} versão(ões), {} rascunho(s), {} ícone(s), {} material(is), {} impressão(ões)",
+                                prev.templates_count,
+                                prev.versions_count,
+                                prev.drafts_count,
+                                prev.personal_icons_count,
+                                prev.material_configs_count,
+                                prev.print_history_count
+                            ));
+
+                            let col = &prev.conflicts;
+                            let total_cols = col.template_id_collisions.len()
+                                + col.template_name_collisions.len()
+                                + col.personal_icon_id_collisions.len()
+                                + col.personal_icon_name_collisions.len();
+                            if total_cols == 0 {
+                                ui.colored_label(
+                                    Color32::from_rgb(52, 211, 153),
+                                    "Colisões detectadas: nenhuma.",
+                                );
+                            } else {
+                                ui.colored_label(
+                                    Color32::from_rgb(251, 191, 36),
+                                    format!(
+                                        "Colisões detectadas: {} ID(s) e {} nome(s) de modelo; {} ID(s) e {} nome(s) de ícone.",
+                                        col.template_id_collisions.len(),
+                                        col.template_name_collisions.len(),
+                                        col.personal_icon_id_collisions.len(),
+                                        col.personal_icon_name_collisions.len(),
+                                    ),
+                                );
+                                for nc in col.template_name_collisions.iter().take(4) {
+                                    ui.small(format!("  • Modelo colidente: \"{}\"", nc.original_name));
+                                }
+                            }
+
+                            ui.add_space(4.0);
+                            ui.horizontal(|ui| {
+                                ui.label("Modo:");
+                                ui.radio_value(
+                                    &mut self.backup_restore_mode,
+                                    RestoreMode::AddCopies,
+                                    "Adicionar cópias (preserva atuais + sufixa colisões)",
+                                );
+                            });
+                            ui.horizontal(|ui| {
+                                ui.add_space(42.0);
+                                ui.radio_value(
+                                    &mut self.backup_restore_mode,
+                                    RestoreMode::Replace,
+                                    "Substituir tudo (salva snapshot automático antes)",
+                                );
+                            });
+                            ui.horizontal(|ui| {
+                                ui.checkbox(&mut self.backup_restore_history, "Restaurar histórico");
+                                ui.checkbox(&mut self.backup_restore_relay, "Restaurar URL do relay");
+                            });
+
+                            if ui.button("Aplicar Restauração").clicked() {
+                                if let Some(ref json) = self.backup_import_json.clone() {
+                                    match self.state.restore_backup_json(
+                                        json,
+                                        self.backup_restore_mode,
+                                        self.backup_restore_history,
+                                        self.backup_restore_relay,
+                                    ) {
+                                        Ok(out) => {
+                                            self.backup_last_outcome = Some(format!(
+                                                "Restaurado ({:?}): {} modelo(s), {} versão(ões), snapshot={}.",
+                                                out.mode,
+                                                out.templates_restored,
+                                                out.versions_restored,
+                                                out.has_recovery_snapshot
+                                            ));
+                                            self.backup_import_preview = None;
+                                            self.backup_import_json = None;
+                                        }
+                                        Err(e) => self.state.error_message = Some(e),
+                                    }
+                                }
+                            }
+                        });
+                }
+
+                if has_recovery {
+                    ui.separator();
+                    ui.horizontal(|ui| {
+                        ui.colored_label(
+                            Color32::from_rgb(56, 189, 248),
+                            "Snapshot automático de recuperação disponível.",
+                        );
+                        if ui.small_button("Reverter último 'Substituir tudo'").clicked() {
+                            match self.state.restore_from_recovery_snapshot() {
+                                Ok(out) => {
+                                    self.backup_last_outcome = Some(format!(
+                                        "Snapshot restaurado: {} modelo(s).",
+                                        out.templates_restored
+                                    ));
+                                }
+                                Err(e) => self.state.error_message = Some(e),
+                            }
+                        }
+                    });
+                }
+
+                if let Some(ref msg) = self.backup_last_outcome {
+                    ui.add_space(4.0);
+                    ui.colored_label(Color32::from_rgb(52, 211, 153), msg);
+                }
+            });
+
+        self.show_backup_modal = open;
     }
 
     fn ensure_icon_texture(&mut self, ctx: &egui::Context, id: &str, svg: &str) -> Option<TextureHandle> {

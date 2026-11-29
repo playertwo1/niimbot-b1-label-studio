@@ -296,82 +296,48 @@ impl LabelStore {
         let tx = self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let existing = {
-            let mut stmt = tx.prepare(
-                "SELECT id, name, mode, canvas_json, html, variables_json, label_profile,
-                        display_orientation, corner_style, density, print_rows_json,
-                        variable_text, category, favorite, material_config_id,
-                        created_at, updated_at, extra_json
-                 FROM templates WHERE id = ?1",
-            )?;
-            stmt.query_row([id], row_to_template)
-                .optional()?
-                .transpose()?
-                .ok_or_else(|| StoreError::NotFound(format!("Template {id}")))?
-        };
-
-        let mut updated = existing;
-        if let Some(name) = patch.name {
-            let trimmed = name.trim();
-            if trimmed.is_empty() {
-                return Err(StoreError::Validation(
-                    "O nome do modelo não pode ser vazio.".to_string(),
-                ));
-            }
-            updated.name = trimmed.to_string();
-        }
-        if let Some(mode) = patch.mode {
-            updated.mode = mode;
-        }
-        if let Some(cj) = patch.canvas_json {
-            if let Some(ref s) = cj {
-                parse_canvas_json(s)?;
-            }
-            updated.canvas_json = cj;
-        }
-        if let Some(html) = patch.html {
-            updated.html = html;
-        }
-        if let Some(vars) = patch.variables {
-            updated.variables = vars;
-        }
-        if let Some(profile) = patch.label_profile {
-            if !SUPPORTED_BACKUP_PROFILES.contains(&profile.as_str()) {
-                return Err(StoreError::Validation(format!(
-                    "Perfil de etiqueta não suportado: \"{profile}\"."
-                )));
-            }
-            updated.label_profile = profile;
-        }
-        if let Some(orient) = patch.display_orientation {
-            updated.display_orientation = orient;
-        }
-        if let Some(corner) = patch.corner_style {
-            updated.corner_style = corner;
-        }
-        if let Some(density) = patch.density {
-            updated.density = density.clamp(1, 5);
-        }
-        if let Some(rows) = patch.print_rows {
-            updated.print_rows = rows;
-        }
-        if let Some(vt) = patch.variable_text {
-            updated.variable_text = vt;
-        }
-        if let Some(cat) = patch.category {
-            updated.category = cat;
-        }
-        if let Some(fav) = patch.favorite {
-            updated.favorite = Some(fav);
-        }
-        if let Some(mat_id) = patch.material_config_id {
-            updated.material_config_id = mat_id;
-        }
-        updated.updated_at = now_iso();
-
-        upsert_template_tx(&tx, &updated)?;
+        let updated = update_template_tx(&tx, id, patch)?;
         tx.commit()?;
         Ok(updated)
+    }
+
+    /// Atomically updates a template, records an immutable version snapshot (deduplicated against
+    /// the latest version), and optionally deletes its draft inside a single SQLite transaction.
+    pub fn save_template_with_version(
+        &mut self,
+        id: &str,
+        patch: TemplatePatch,
+        reason: VersionReason,
+        delete_draft: bool,
+    ) -> Result<(Template, Option<TemplateVersion>)> {
+        self.save_template_with_version_hook(id, patch, reason, delete_draft, || Ok(()))
+    }
+
+    /// Same as [`Self::save_template_with_version`], with a deterministic pre-commit hook for
+    /// atomicity/rollback verification in tests.
+    #[doc(hidden)]
+    pub fn save_template_with_version_hook<F>(
+        &mut self,
+        id: &str,
+        patch: TemplatePatch,
+        reason: VersionReason,
+        delete_draft: bool,
+        mut before_commit: F,
+    ) -> Result<(Template, Option<TemplateVersion>)>
+    where
+        F: FnMut() -> Result<()>,
+    {
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let updated = update_template_tx(&tx, id, patch)?;
+        let version = create_template_version_tx(&tx, &updated, reason)?;
+        if delete_draft {
+            tx.execute("DELETE FROM drafts WHERE id = ?1", [id])?;
+        }
+        before_commit()?;
+        tx.commit()?;
+        Ok((updated, version))
     }
 
     pub fn delete_template(&mut self, id: &str) -> Result<()> {
@@ -453,18 +419,9 @@ impl LabelStore {
         let tx = self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let existing = list_template_versions_tx(&tx, &template.id)?;
-        if let Some(latest) = existing.first() {
-            if is_same_version_content(template, latest) {
-                return Ok(None);
-            }
-        }
-        let next_version = existing.first().map_or(1, |v| v.version_number.saturating_add(1));
-        let version = create_version_snapshot(template, next_version, reason, gen_id(), now_iso());
-        let hash = version_content_hash(template);
-        insert_template_version_tx(&tx, &version, &hash)?;
+        let version = create_template_version_tx(&tx, template, reason)?;
         tx.commit()?;
-        Ok(Some(version))
+        Ok(version)
     }
 
     pub fn delete_template_version(&mut self, id: &str) -> Result<()> {
@@ -1071,6 +1028,108 @@ impl LabelStore {
 // =============================================================================
 // Internal transaction & SQL mapping helpers
 // =============================================================================
+
+pub(crate) fn update_template_tx(
+    tx: &Connection,
+    id: &str,
+    patch: TemplatePatch,
+) -> Result<Template> {
+    let existing = {
+        let mut stmt = tx.prepare(
+            "SELECT id, name, mode, canvas_json, html, variables_json, label_profile,
+                    display_orientation, corner_style, density, print_rows_json,
+                    variable_text, category, favorite, material_config_id,
+                    created_at, updated_at, extra_json
+             FROM templates WHERE id = ?1",
+        )?;
+        stmt.query_row([id], row_to_template)
+            .optional()?
+            .transpose()?
+            .ok_or_else(|| StoreError::NotFound(format!("Template {id}")))?
+    };
+
+    let mut updated = existing;
+    if let Some(name) = patch.name {
+        let trimmed = name.trim();
+        if trimmed.is_empty() {
+            return Err(StoreError::Validation(
+                "O nome do modelo não pode ser vazio.".to_string(),
+            ));
+        }
+        updated.name = trimmed.to_string();
+    }
+    if let Some(mode) = patch.mode {
+        updated.mode = mode;
+    }
+    if let Some(cj) = patch.canvas_json {
+        if let Some(ref s) = cj {
+            parse_canvas_json(s)?;
+        }
+        updated.canvas_json = cj;
+    }
+    if let Some(html) = patch.html {
+        updated.html = html;
+    }
+    if let Some(vars) = patch.variables {
+        updated.variables = vars;
+    }
+    if let Some(profile) = patch.label_profile {
+        if !SUPPORTED_BACKUP_PROFILES.contains(&profile.as_str()) {
+            return Err(StoreError::Validation(format!(
+                "Perfil de etiqueta não suportado: \"{profile}\"."
+            )));
+        }
+        updated.label_profile = profile;
+    }
+    if let Some(orient) = patch.display_orientation {
+        updated.display_orientation = orient;
+    }
+    if let Some(corner) = patch.corner_style {
+        updated.corner_style = corner;
+    }
+    if let Some(density) = patch.density {
+        updated.density = density.clamp(1, 5);
+    }
+    if let Some(rows) = patch.print_rows {
+        updated.print_rows = rows;
+    }
+    if let Some(vt) = patch.variable_text {
+        updated.variable_text = vt;
+    }
+    if let Some(cat) = patch.category {
+        updated.category = cat;
+    }
+    if let Some(fav) = patch.favorite {
+        updated.favorite = Some(fav);
+    }
+    if let Some(mat_id) = patch.material_config_id {
+        updated.material_config_id = mat_id;
+    }
+    updated.updated_at = now_iso();
+
+    upsert_template_tx(tx, &updated)?;
+    Ok(updated)
+}
+
+pub(crate) fn create_template_version_tx(
+    tx: &Connection,
+    template: &Template,
+    reason: VersionReason,
+) -> Result<Option<TemplateVersion>> {
+    let existing = list_template_versions_tx(tx, &template.id)?;
+    if let Some(latest) = existing.first() {
+        if is_same_version_content(template, latest) {
+            return Ok(None);
+        }
+    }
+    let next_version = existing
+        .first()
+        .map_or(1, |v| v.version_number.saturating_add(1));
+    let version = create_version_snapshot(template, next_version, reason, gen_id(), now_iso());
+    let hash = version_content_hash(template);
+    insert_template_version_tx(tx, &version, &hash)?;
+    Ok(Some(version))
+}
 
 pub(crate) fn upsert_template_tx(conn: &Connection, tpl: &Template) -> Result<()> {
     let mode_str = match tpl.mode {

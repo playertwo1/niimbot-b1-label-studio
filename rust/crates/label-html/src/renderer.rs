@@ -865,8 +865,11 @@ where
     let spawn_res = std::thread::Builder::new()
         .name("label-html-blitz".to_string())
         .spawn(move || {
-            let _guard = slot_guard;
+            let guard = slot_guard;
             let res = work();
+            // Release the slot and decrement IN_FLIGHT_RENDER_COUNT before notifying the caller
+            // so post-return checks and immediate back-to-back renders never observe a stale slot.
+            drop(guard);
             let _ = tx.send(res);
         });
     if let Err(e) = spawn_res {
@@ -907,8 +910,13 @@ impl HtmlRenderer for BlitzHtmlRenderer {
 mod tests {
     use super::*;
 
+    static H2_TEST_SERIAL: Mutex<()> = Mutex::new(());
+
     #[test]
     fn h2_single_in_flight_render_prevents_thread_accumulation_on_timeout() {
+        let _serial = H2_TEST_SERIAL
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         assert_eq!(in_flight_render_count(), 0);
 
         let (entered_tx, entered_rx) = mpsc::channel::<()>();

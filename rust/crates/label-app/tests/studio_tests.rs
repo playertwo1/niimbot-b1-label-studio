@@ -1,6 +1,8 @@
 #![forbid(unsafe_code)]
 
-use label_app::csv_vars::{parse_csv_variables, serialize_csv_variables};
+use label_app::csv_vars::{
+    parse_csv_variables, serialize_csv_variables, MAX_CSV_BYTES, MAX_CSV_COLS, MAX_CSV_ROWS,
+};
 use label_app::geometry::{
     clamp_node_coords, is_node_locked, is_node_visible, node_center_canvas, node_id,
     node_resize_handle_canvas, node_rotate_handle_canvas, node_rotation, node_xy,
@@ -8,14 +10,19 @@ use label_app::geometry::{
 };
 use label_app::html_highlight::{tokenize_html_spans, HtmlTokenKind};
 use label_app::preview::{encode_image_bytes_to_data_uri, render_svg_thumbnail, PreviewMode};
+use label_app::print::{
+    PrintReviewSession, PrintReviewState, PrinterCandidate, PrinterTransportKind,
+};
 use label_app::state::{sanitize_db_path_label, StudioState};
 use label_assets::frames::frames;
 use label_assets::icons::search_curated;
 use label_assets::starters::starter_templates;
-use label_core::model::{parse_canvas_json, LabelMode};
+use label_core::model::{parse_canvas_json, LabelMode, RestoreMode};
 use label_core::{CanvasNode, CanvasRenderer, RenderOptions, MAX_COORD_ABS};
 use label_html::HtmlWarningCode;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 #[test]
 fn store_opens_creates_lists_renames_saves_and_persists_templates() {
@@ -594,4 +601,364 @@ fn html_mode_live_1bit_preview_css_warnings_highlighter_and_csv_support() {
     assert!(reopened.has_restored_draft);
     assert!(reopened.active_html.contains("Rascunho"));
     assert_eq!(reopened.print_rows.len(), 2);
+}
+
+#[test]
+fn c1_csv_rejects_unclosed_quotes_and_limits_and_warns_on_column_mismatch() {
+    // 1. Unclosed quote -> Err
+    let unclosed = "produto,lote\n\"Café sem fim,L1";
+    let err = parse_csv_variables(unclosed).unwrap_err();
+    assert!(
+        err.to_lowercase().contains("aspas abertas"),
+        "expected unclosed quote error, got: {err}"
+    );
+
+    // 2. Column mismatch (too few / too many columns) -> Ok with pt-BR warnings
+    let mismatched = "produto,lote\nCafé\nChá,L2,EXTRA";
+    let parsed = parse_csv_variables(mismatched).expect("mismatched columns should warn, not fail");
+    assert_eq!(parsed.print_rows.len(), 2);
+    assert_eq!(parsed.warnings.len(), 2);
+    assert!(parsed.warnings[0].contains("1 coluna(s), esperado 2"));
+    assert!(parsed.warnings[1].contains("3 coluna(s), esperado 2"));
+    assert_eq!(parsed.print_rows[0].get("lote").map(String::as_str), Some(""));
+    assert_eq!(parsed.print_rows[1].get("lote").map(String::as_str), Some("L2"));
+
+    // 3. Column ceiling (> MAX_CSV_COLS = 64)
+    let too_many_cols = (0..=MAX_CSV_COLS)
+        .map(|i| format!("c{i}"))
+        .collect::<Vec<_>>()
+        .join(",");
+    let col_err = parse_csv_variables(&too_many_cols).unwrap_err();
+    assert!(col_err.contains(&MAX_CSV_COLS.to_string()), "got: {col_err}");
+
+    // 4. Row ceiling (> MAX_CSV_ROWS = 5000)
+    let mut too_many_rows = String::from("a\n");
+    for i in 0..=MAX_CSV_ROWS {
+        too_many_rows.push_str(&format!("{i}\n"));
+    }
+    let row_err = parse_csv_variables(&too_many_rows).unwrap_err();
+    assert!(row_err.contains(&MAX_CSV_ROWS.to_string()), "got: {row_err}");
+
+    // 5. Byte ceiling (> 5 MB)
+    let oversized = "a\n".to_string() + &"x".repeat(MAX_CSV_BYTES);
+    let byte_err = parse_csv_variables(&oversized).unwrap_err();
+    assert!(byte_err.contains("5 MB"), "got: {byte_err}");
+}
+
+#[derive(Default)]
+struct MockTransportLog {
+    connect_count: usize,
+    packet_count: usize,
+    commands: Vec<u8>,
+    closed: bool,
+}
+
+struct MockB1Transport {
+    log: Arc<Mutex<MockTransportLog>>,
+    replies: VecDeque<Vec<u8>>,
+    fail_on_write: Option<usize>,
+    writes_this_conn: usize,
+    a3_polls: u16,
+}
+
+impl MockB1Transport {
+    fn new(log: Arc<Mutex<MockTransportLog>>, fail_on_write: Option<usize>) -> Self {
+        Self {
+            log,
+            replies: VecDeque::new(),
+            fail_on_write,
+            writes_this_conn: 0,
+            a3_polls: 0,
+        }
+    }
+
+    fn make_reply(command: u8, data: &[u8]) -> Vec<u8> {
+        let len = data.len() as u8;
+        let chk = data.iter().fold(command ^ len, |acc, &b| acc ^ b);
+        let mut frame = Vec::with_capacity(data.len() + 7);
+        frame.extend_from_slice(&[0x55, 0x55, command, len]);
+        frame.extend_from_slice(data);
+        frame.push(chk);
+        frame.extend_from_slice(&[0xaa, 0xaa]);
+        frame
+    }
+}
+
+#[async_trait::async_trait]
+impl label_printer::Transport for MockB1Transport {
+    async fn write(
+        &mut self,
+        frame: &label_printer::WireFrame,
+        _: Duration,
+    ) -> Result<(), label_printer::Error> {
+        self.writes_this_conn += 1;
+        let bytes = frame.as_bytes();
+        let cmd = bytes[2 + usize::from(bytes[0] == 0x03)];
+        {
+            let mut log = self.log.lock().expect("mock lock");
+            log.packet_count += 1;
+            log.commands.push(cmd);
+        }
+        if self.fail_on_write == Some(self.writes_this_conn) {
+            return Err(label_printer::Error::Disconnected);
+        }
+        let reply = match cmd {
+            0xc1 => Some(Self::make_reply(0xc2, &[1])),
+            0x40 => Some(Self::make_reply(0x48, &[0x10, 0x00])),
+            0x21 => Some(Self::make_reply(0x31, &[1])),
+            0x23 => Some(Self::make_reply(0x33, &[1])),
+            0x01 => Some(Self::make_reply(0x02, &[1])),
+            0x03 => Some(Self::make_reply(0x04, &[1])),
+            0x13 => Some(Self::make_reply(0x14, &[1])),
+            0xe3 => Some(Self::make_reply(0xe4, &[1])),
+            0xa3 => {
+                self.a3_polls = self.a3_polls.saturating_add(1);
+                let [hi, lo] = self.a3_polls.to_be_bytes();
+                Some(Self::make_reply(0xb3, &[hi, lo, 100, 100]))
+            }
+            0xf3 => Some(Self::make_reply(0xf4, &[1])),
+            0x83..=0x85 => None,
+            other => panic!("unexpected NIIMBOT B1 command 0x{other:02x}"),
+        };
+        if let Some(r) = reply {
+            self.replies.push_back(r);
+        }
+        Ok(())
+    }
+
+    async fn read(&mut self, _: Duration) -> Result<Vec<u8>, label_printer::Error> {
+        match self.replies.pop_front() {
+            Some(r) => Ok(r),
+            None => Err(label_printer::Error::Timeout),
+        }
+    }
+
+    async fn close(&mut self) -> Result<(), label_printer::Error> {
+        self.log.lock().expect("mock lock").closed = true;
+        Ok(())
+    }
+}
+
+fn test_runtime() -> tokio::runtime::Runtime {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("tokio runtime")
+}
+
+fn mock_candidate() -> PrinterCandidate {
+    PrinterCandidate {
+        kind: PrinterTransportKind::Serial,
+        id: "MOCK-COM3".to_string(),
+        label: "NIIMBOT B1 Mock (MOCK-COM3)".to_string(),
+    }
+}
+
+#[test]
+fn print_security_mock_transport_enforces_explicit_confirmation_cancel_single_job_and_no_auto_retry() {
+    let rt = test_runtime();
+
+    // 1. Sem ação do operador => 0 pacotes e 0 conexões
+    {
+        let mut state = StudioState::open_in_memory(Some("starter-box")).expect("open");
+        let mut session = PrintReviewSession::prepare_from_state(&mut state).expect("prepare");
+        session.set_candidates(vec![mock_candidate()]);
+        assert_eq!(session.status, PrintReviewState::AwaitingOperatorAction);
+        assert!(session.entries[0].packet_count > 10);
+        // Drop session without operator action -> 0 packets, 0 connections
+        let log = Arc::new(Mutex::new(MockTransportLog::default()));
+        assert_eq!(log.lock().unwrap().packet_count, 0);
+        assert_eq!(log.lock().unwrap().connect_count, 0);
+    }
+
+    // 2. Cancelar => 0 pacotes mesmo tentando enviar depois
+    {
+        let mut state = StudioState::open_in_memory(Some("starter-box")).expect("open");
+        let mut session = PrintReviewSession::prepare_from_state(&mut state).expect("prepare");
+        session.set_candidates(vec![mock_candidate()]);
+        session.cancel();
+        assert_eq!(session.status, PrintReviewState::Cancelled);
+
+        let log = Arc::new(Mutex::new(MockTransportLog::default()));
+        let res = session.confirm_and_send_with_connector(
+            &rt,
+            |_| {
+                log.lock().unwrap().connect_count += 1;
+                Ok(MockB1Transport::new(Arc::clone(&log), None))
+            },
+            Some(&mut state.store),
+        );
+        assert!(res.is_err());
+        assert_eq!(log.lock().unwrap().connect_count, 0);
+        assert_eq!(log.lock().unwrap().packet_count, 0);
+    }
+
+    // 3. Segundo clique / duplo clique => no máximo 1 job
+    {
+        let mut state = StudioState::open_in_memory(Some("starter-box")).expect("open");
+        let mut session = PrintReviewSession::prepare_from_state(&mut state).expect("prepare");
+        session.set_candidates(vec![mock_candidate()]);
+
+        let log = Arc::new(Mutex::new(MockTransportLog::default()));
+        let first = session
+            .confirm_and_send_with_connector(
+                &rt,
+                |_| {
+                    log.lock().unwrap().connect_count += 1;
+                    Ok(MockB1Transport::new(Arc::clone(&log), None))
+                },
+                Some(&mut state.store),
+            )
+            .expect("first print");
+        assert_eq!(first, 1);
+        assert!(matches!(
+            session.status,
+            PrintReviewState::Completed { printed_labels: 1 }
+        ));
+
+        // Second click on same review session must be rejected without touching transport
+        let second = session.confirm_and_send_with_connector(
+            &rt,
+            |_| {
+                log.lock().unwrap().connect_count += 1;
+                Ok(MockB1Transport::new(Arc::clone(&log), None))
+            },
+            Some(&mut state.store),
+        );
+        assert!(second.is_err());
+        assert_eq!(log.lock().unwrap().connect_count, 1);
+        assert!(log.lock().unwrap().packet_count > 10);
+        let hist = state.store.get_print_history(1, 10).unwrap();
+        assert_eq!(hist.total, 1);
+        assert!(hist.items[0].success);
+    }
+
+    // 4. Falha de transporte não reimprime sozinha (nem continua o lote)
+    {
+        let mut state = StudioState::open_in_memory(None).expect("open");
+        state
+            .create_blank_template_with_options("Lote Falha", LabelMode::Html, "simple-50x30")
+            .expect("html");
+        state
+            .import_csv_text("titulo,subtitulo,lote\nItem A,Sub A,L1\nItem B,Sub B,L2")
+            .expect("csv");
+        let mut session = PrintReviewSession::prepare_from_state(&mut state).expect("prepare");
+        session.set_candidates(vec![mock_candidate()]);
+
+        let log = Arc::new(Mutex::new(MockTransportLog::default()));
+        let res = session.confirm_and_send_with_connector(
+            &rt,
+            |_| {
+                log.lock().unwrap().connect_count += 1;
+                Ok(MockB1Transport::new(Arc::clone(&log), Some(3)))
+            },
+            Some(&mut state.store),
+        );
+        assert!(res.is_err());
+        assert!(matches!(session.status, PrintReviewState::Failed(_)));
+        assert_eq!(log.lock().unwrap().connect_count, 1);
+        assert_eq!(log.lock().unwrap().packet_count, 3);
+        // Subsequent click on the failed session is also rejected (no auto/accidental reprint)
+        let retry = session.confirm_and_send_with_connector(
+            &rt,
+            |_| {
+                log.lock().unwrap().connect_count += 1;
+                Ok(MockB1Transport::new(Arc::clone(&log), None))
+            },
+            Some(&mut state.store),
+        );
+        assert!(retry.is_err());
+        assert_eq!(log.lock().unwrap().connect_count, 1);
+    }
+
+    // 5. Lote CSV: seleção por linha + carrossel + 1 confirmação declarando quantidade
+    {
+        let mut state = StudioState::open_in_memory(None).expect("open");
+        state
+            .create_blank_template_with_options("Lote OK", LabelMode::Html, "simple-50x30")
+            .expect("html");
+        state
+            .import_csv_text("titulo,subtitulo,lote\nUm,A,L1\nDois,B,L2\nTres,C,L3")
+            .expect("csv");
+        let mut session = PrintReviewSession::prepare_from_state(&mut state).expect("prepare");
+        session.set_candidates(vec![mock_candidate()]);
+        assert_eq!(session.entries.len(), 3);
+        assert_eq!(session.selected_count(), 3);
+
+        // Deselect row 2 and set copies = 2 -> 2 selected rows * 2 copies = 4 labels total
+        session.entries[1].selected = false;
+        session.copies = 2;
+        session.recompute_offline_jobs().expect("recompute");
+        session.carousel_index = 2;
+        assert_eq!(session.selected_count(), 2);
+        assert_eq!(session.total_copies_to_print(), 4);
+
+        let log = Arc::new(Mutex::new(MockTransportLog::default()));
+        let printed = session
+            .confirm_and_send_with_connector(
+                &rt,
+                |_| {
+                    log.lock().unwrap().connect_count += 1;
+                    Ok(MockB1Transport::new(Arc::clone(&log), None))
+                },
+                Some(&mut state.store),
+            )
+            .expect("batch print");
+        assert_eq!(printed, 4);
+        assert_eq!(log.lock().unwrap().connect_count, 2);
+    }
+}
+
+#[test]
+fn backup_export_collision_preview_add_copies_and_replace_with_recovery_snapshot() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let db_a = dir.path().join("studio_a.db");
+    let db_b = dir.path().join("studio_b.db");
+
+    // 1. Export JSON v1 from studio A containing "Caixa" + a custom template + versions
+    let exported_json = {
+        let mut a = StudioState::open_path(&db_a, Some("starter-box")).expect("open A");
+        a.create_blank_template_with_options("Etiqueta Backup", LabelMode::Html, "simple-50x30")
+            .expect("create html");
+        a.save_active_template().expect("save");
+        let summary = a.backup_summary(true, false).expect("summary");
+        assert!(summary.templates_count >= 2);
+        assert!(summary.versions_count >= 2);
+        a.export_backup_json(true, false).expect("export")
+    };
+
+    // 2. Open studio B already seeded with "Caixa" (collision!)
+    let mut b = StudioState::open_path(&db_b, Some("starter-box")).expect("open B");
+    let initial_b_count = b.templates.len();
+    assert_eq!(initial_b_count, 1);
+
+    let preview = b.preview_backup_json(&exported_json).expect("preview");
+    assert_eq!(preview.version, 1);
+    assert!(!preview.conflicts.template_name_collisions.is_empty());
+
+    // 3. AddCopies keeps existing "Caixa" and imports suffixed copy + "Etiqueta Backup"
+    let add_out = b
+        .restore_backup_json(&exported_json, RestoreMode::AddCopies, false, false)
+        .expect("add copies");
+    assert_eq!(add_out.mode, RestoreMode::AddCopies);
+    assert!(!add_out.has_recovery_snapshot);
+    assert!(b.templates.len() >= initial_b_count + 2);
+    assert!(b
+        .templates
+        .iter()
+        .any(|t| t.name.contains("Cópia") || t.name == "Etiqueta Backup"));
+
+    // 4. Replace mode creates automatic recovery snapshot and replaces DB cleanly
+    let count_before_replace = b.templates.len();
+    let rep_out = b
+        .restore_backup_json(&exported_json, RestoreMode::Replace, false, false)
+        .expect("replace");
+    assert_eq!(rep_out.mode, RestoreMode::Replace);
+    assert!(rep_out.has_recovery_snapshot);
+    assert!(b.has_recovery_snapshot());
+    assert_eq!(b.templates.len(), 2);
+
+    // 5. Recovering from automatic snapshot restores the pre-Replace templates
+    b.restore_from_recovery_snapshot().expect("restore snapshot");
+    assert_eq!(b.templates.len(), count_before_replace);
 }

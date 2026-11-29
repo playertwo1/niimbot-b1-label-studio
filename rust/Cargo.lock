@@ -2940,18 +2940,21 @@ dependencies = [
 name = "label-app"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "base64 0.22.1",
  "eframe",
  "image",
  "label-assets",
  "label-core",
  "label-html",
+ "label-printer",
  "label-store",
  "resvg",
  "rfd",
  "serde",
  "serde_json",
  "tempfile",
+ "tokio",
  "uuid",
 ]
 
