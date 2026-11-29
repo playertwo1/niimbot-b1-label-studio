@@ -20,6 +20,7 @@ struct CliArgs {
     qa_html: bool,
     qa_print: bool,
     qa_print_batch: bool,
+    qa_print_progress: bool,
     qa_backup: bool,
 }
 
@@ -38,6 +39,7 @@ fn parse_args() -> CliArgs {
         qa_html: false,
         qa_print: false,
         qa_print_batch: false,
+        qa_print_progress: false,
         qa_backup: false,
     };
 
@@ -52,6 +54,7 @@ fn parse_args() -> CliArgs {
             "--qa-html" => out.qa_html = true,
             "--qa-print" => out.qa_print = true,
             "--qa-print-batch" => out.qa_print_batch = true,
+            "--qa-print-progress" => out.qa_print_progress = true,
             "--qa-backup" => out.qa_backup = true,
             "--db" => {
                 if let Some(p) = args.next() {
@@ -137,6 +140,7 @@ fn main() -> eframe::Result<()> {
         setup_html_demo: cli.qa_html,
         open_print_dialog: cli.qa_print,
         open_print_batch_dialog: cli.qa_print_batch,
+        open_print_progress_qa: cli.qa_print_progress,
         open_backup_modal: cli.qa_backup,
     });
 

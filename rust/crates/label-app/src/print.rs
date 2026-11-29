@@ -18,6 +18,10 @@ use label_printer::{
 };
 use label_store::{LabelStore, NewPrintJob};
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::sync::Arc;
+use std::thread::JoinHandle;
 use std::time::Duration;
 
 use crate::state::StudioState;
@@ -60,10 +64,67 @@ pub struct PrinterCandidate {
     pub label: String,
 }
 
-/// Discovered hardware handles kept opaque until the operator explicitly clicks Print.
-pub enum DiscoveredCandidates {
-    Serial(Vec<PrinterCandidate>),
-    Ble(Vec<(PrinterCandidate, BleDevice)>),
+#[derive(Debug, Clone)]
+pub struct PrintHistoryEntryRecord {
+    pub template_id: String,
+    pub entry: PrintBatchEntry,
+    pub printer_name: String,
+    pub success: bool,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub enum PrintWorkerEvent {
+    Progress { current: usize, total: usize },
+    History(PrintHistoryEntryRecord),
+    Completed { printed_labels: usize },
+    Cancelled { sent_labels: usize },
+    Failed(String),
+}
+
+/// Handle to a non-blocking background print job that observes `cancel_flag`.
+pub struct ActivePrintTask {
+    pub receiver: Receiver<PrintWorkerEvent>,
+    pub cancel_flag: Arc<AtomicBool>,
+    pub cancel_requested: bool,
+    finished: bool,
+    join_handle: Option<JoinHandle<()>>,
+}
+
+impl ActivePrintTask {
+    /// Signals cooperative cancellation to both batch iteration and `Session::send`.
+    pub fn request_cancel(&mut self) {
+        self.cancel_requested = true;
+        self.cancel_flag.store(true, Ordering::Release);
+    }
+
+    pub fn is_finished(&self) -> bool {
+        self.finished
+    }
+
+    /// Waits for the background worker thread to exit cleanly (useful in tests).
+    pub fn join(mut self) {
+        if let Some(h) = self.join_handle.take() {
+            let _ = h.join();
+        }
+    }
+}
+
+impl Drop for ActivePrintTask {
+    fn drop(&mut self) {
+        if !self.finished {
+            self.cancel_flag.store(true, Ordering::Release);
+        }
+    }
+}
+
+pub type DiscoverResult = Result<(Vec<PrinterCandidate>, Vec<BleDevice>), String>;
+
+/// Handle to a background device enumeration / BLE scan so the UI thread stays responsive.
+pub struct DiscoverTask {
+    pub kind: PrinterTransportKind,
+    pub receiver: Receiver<DiscoverResult>,
+    _join_handle: Option<JoinHandle<()>>,
 }
 
 #[derive(Debug, Clone)]
@@ -80,7 +141,7 @@ pub struct PrintBatchEntry {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PrintReviewState {
     AwaitingOperatorAction,
-    Cancelled,
+    Cancelled { sent_labels: usize },
     Printing { current: usize, total: usize },
     Completed { printed_labels: usize },
     Failed(String),
@@ -99,9 +160,10 @@ pub struct PrintReviewSession {
     pub carousel_index: usize,
     pub transport_kind: PrinterTransportKind,
     pub candidates: Vec<PrinterCandidate>,
-    pub ble_devices: Vec<BleDevice>,
+    pub ble_devices: Arc<Vec<BleDevice>>,
     pub selected_candidate: Option<usize>,
     pub status: PrintReviewState,
+    pub cancel_flag: Arc<AtomicBool>,
     pub is_batch_mode: bool,
 }
 
@@ -230,9 +292,10 @@ impl PrintReviewSession {
             carousel_index: initial_carousel,
             transport_kind: PrinterTransportKind::Serial,
             candidates: Vec::new(),
-            ble_devices: Vec::new(),
+            ble_devices: Arc::new(Vec::new()),
             selected_candidate: None,
             status: PrintReviewState::AwaitingOperatorAction,
+            cancel_flag: Arc::new(AtomicBool::new(false)),
             is_batch_mode,
         })
     }
@@ -282,7 +345,7 @@ impl PrintReviewSession {
 
     /// Explicitly sets pre-listed candidates (for tests or after explicit operator discovery).
     pub fn set_candidates(&mut self, candidates: Vec<PrinterCandidate>) {
-        self.ble_devices.clear();
+        self.ble_devices = Arc::new(Vec::new());
         self.candidates = candidates;
         self.selected_candidate = if self.candidates.is_empty() {
             None
@@ -291,89 +354,127 @@ impl PrintReviewSession {
         };
     }
 
-    /// Enumerates OS serial ports or scans BLE advertisements ONLY upon explicit operator button click.
-    pub fn discover_devices_explicitly(
-        &mut self,
-        runtime: &tokio::runtime::Runtime,
-    ) -> Result<usize, String> {
+    /// Starts OS serial port listing or BLE scanning in a background thread ONLY upon explicit
+    /// operator button click so the UI never freezes during BLE discovery.
+    pub fn start_discover_explicitly(
+        &self,
+        rt_handle: tokio::runtime::Handle,
+        on_complete: Option<Arc<dyn Fn() + Send + Sync>>,
+    ) -> Result<DiscoverTask, String> {
         if self.status != PrintReviewState::AwaitingOperatorAction {
-            return Ok(self.candidates.len());
+            return Err("A revisão atual não está aguardando descoberta de dispositivos.".into());
         }
-        match self.transport_kind {
-            PrinterTransportKind::Serial => {
-                let ports = SerialTransport::list()
-                    .map_err(|e| format!("Falha ao listar portas seriais: {e}"))?;
-                let cands: Vec<PrinterCandidate> = ports
-                    .into_iter()
-                    .map(|p| PrinterCandidate {
-                        kind: PrinterTransportKind::Serial,
-                        label: if p.friendly_name == p.port_name {
-                            p.port_name.clone()
-                        } else {
-                            format!("{} ({})", p.friendly_name, p.port_name)
-                        },
-                        id: p.port_name,
-                    })
-                    .collect();
-                let len = cands.len();
-                self.set_candidates(cands);
-                Ok(len)
-            }
-            PrinterTransportKind::Ble => {
-                let devs = runtime
-                    .block_on(BleTransport::scan(Duration::from_secs(3)))
-                    .map_err(|e| format!("Falha ao escanear Bluetooth BLE: {e}"))?;
-                self.candidates = devs
-                    .iter()
-                    .map(|d| PrinterCandidate {
-                        kind: PrinterTransportKind::Ble,
-                        id: d.address.clone(),
-                        label: if d.name.trim().is_empty() {
-                            format!("NIIMBOT BLE ({})", d.address)
-                        } else {
-                            format!("{} ({})", d.name, d.address)
-                        },
-                    })
-                    .collect();
-                self.ble_devices = devs;
-                self.selected_candidate = if self.candidates.is_empty() {
-                    None
-                } else {
-                    Some(0)
+        let kind = self.transport_kind;
+        let (tx, rx) = mpsc::channel();
+        let join_handle = std::thread::Builder::new()
+            .name("label-app-discover".to_string())
+            .spawn(move || {
+                let res = match kind {
+                    PrinterTransportKind::Serial => SerialTransport::list()
+                        .map_err(|e| format!("Falha ao listar portas seriais: {e}"))
+                        .map(|ports| {
+                            let cands = ports
+                                .into_iter()
+                                .map(|p| PrinterCandidate {
+                                    kind: PrinterTransportKind::Serial,
+                                    label: if p.friendly_name == p.port_name {
+                                        p.port_name.clone()
+                                    } else {
+                                        format!("{} ({})", p.friendly_name, p.port_name)
+                                    },
+                                    id: p.port_name,
+                                })
+                                .collect();
+                            (cands, Vec::new())
+                        }),
+                    PrinterTransportKind::Ble => rt_handle
+                        .block_on(BleTransport::scan(Duration::from_secs(3)))
+                        .map_err(|e| format!("Falha ao escanear Bluetooth BLE: {e}"))
+                        .map(|devs| {
+                            let cands = devs
+                                .iter()
+                                .map(|d| PrinterCandidate {
+                                    kind: PrinterTransportKind::Ble,
+                                    id: d.address.clone(),
+                                    label: if d.name.trim().is_empty() {
+                                        format!("NIIMBOT BLE ({})", d.address)
+                                    } else {
+                                        format!("{} ({})", d.name, d.address)
+                                    },
+                                })
+                                .collect();
+                            (cands, devs)
+                        }),
                 };
-                Ok(self.candidates.len())
-            }
-        }
+                let _ = tx.send(res);
+                if let Some(cb) = on_complete {
+                    cb();
+                }
+            })
+            .map_err(|e| format!("Falha ao iniciar busca em segundo plano: {e}"))?;
+
+        Ok(DiscoverTask {
+            kind,
+            receiver: rx,
+            _join_handle: Some(join_handle),
+        })
     }
 
-    /// Cancels this review session; zero packets are sent and no subsequent send is permitted.
+    /// Applies discovered candidates once `DiscoverTask` finishes.
+    pub fn apply_discovered_devices(
+        &mut self,
+        cands: Vec<PrinterCandidate>,
+        ble_devs: Vec<BleDevice>,
+    ) -> usize {
+        self.candidates = cands;
+        self.ble_devices = Arc::new(ble_devs);
+        self.selected_candidate = if self.candidates.is_empty() {
+            None
+        } else {
+            Some(0)
+        };
+        self.candidates.len()
+    }
+
+    /// Cancels this review session; zero remaining packets are sent and no subsequent send is permitted.
     pub fn cancel(&mut self) {
-        if matches!(
-            self.status,
-            PrintReviewState::AwaitingOperatorAction | PrintReviewState::Printing { .. }
-        ) {
-            self.status = PrintReviewState::Cancelled;
+        self.cancel_flag.store(true, Ordering::Release);
+        match self.status {
+            PrintReviewState::AwaitingOperatorAction => {
+                self.status = PrintReviewState::Cancelled { sent_labels: 0 };
+            }
+            PrintReviewState::Printing { .. } => {
+                // Cooperative cancel: background worker checks `cancel_flag` between labels and
+                // inside `Session::send`, then emits `PrintWorkerEvent::Cancelled { sent_labels }`.
+            }
+            PrintReviewState::Cancelled { .. }
+            | PrintReviewState::Completed { .. }
+            | PrintReviewState::Failed(_) => {}
         }
     }
 
-    /// Executes the approved single or batch print job **once** using a caller-supplied transport
-    /// connector (`SerialTransport::open`, `BleTransport::connect`, or `MockB1Transport` in tests).
+    /// Starts the approved single or batch print job in a background thread **once** using a
+    /// caller-supplied transport connector (`SerialTransport::open`, `BleTransport::connect`, or
+    /// `MockB1Transport` in tests), keeping the UI responsive with cooperative cancellation.
     ///
     /// Guarantees:
     /// - Rejects any call when `status != AwaitingOperatorAction` (double-click / cancelled / failed).
     /// - Calls `PrintJob::confirm()` only inside this explicit operator-authorized path.
+    /// - Observes `cancel_flag` both between batch entries and inside `Session::send`.
     /// - Stops immediately on the first transport error without automatic retries.
-    pub fn confirm_and_send_with_connector<T, F>(
+    pub fn start_send_with_connector<T, F>(
         &mut self,
-        runtime: &tokio::runtime::Runtime,
+        rt_handle: tokio::runtime::Handle,
         mut open_transport: F,
-        mut store: Option<&mut LabelStore>,
-    ) -> Result<usize, String>
+        on_event: Option<Arc<dyn Fn() + Send + Sync>>,
+    ) -> Result<ActivePrintTask, String>
     where
-        T: Transport,
-        F: FnMut(&PrinterCandidate) -> std::result::Result<T, PrinterError>,
+        T: Transport + 'static,
+        F: FnMut(&PrinterCandidate) -> std::result::Result<T, PrinterError> + Send + 'static,
     {
-        if self.status != PrintReviewState::AwaitingOperatorAction {
+        if self.status != PrintReviewState::AwaitingOperatorAction
+            || self.cancel_flag.load(Ordering::Acquire)
+        {
             return Err(
                 "Esta revisão de impressão já foi finalizada ou cancelada. Reabra a revisão para imprimir novamente."
                     .to_string(),
@@ -387,27 +488,18 @@ impl PrintReviewSession {
             return Err("Impressora selecionada não encontrada.".to_string());
         };
 
-        let selected_indices: Vec<usize> = self
+        let selected_entries: Vec<PrintBatchEntry> = self
             .entries
             .iter()
-            .enumerate()
-            .filter(|(_, e)| e.selected)
-            .map(|(i, _)| i)
+            .filter(|e| e.selected)
+            .cloned()
             .collect();
-        if selected_indices.is_empty() {
+        if selected_entries.is_empty() {
             return Err("Selecione ao menos uma etiqueta para imprimir.".to_string());
         }
 
-        let total = selected_indices.len();
-        self.status = PrintReviewState::Printing { current: 0, total };
-
-        let mut printed_labels = 0usize;
-        for (step, entry_idx) in selected_indices.into_iter().enumerate() {
-            self.status = PrintReviewState::Printing {
-                current: step + 1,
-                total,
-            };
-            let entry = &self.entries[entry_idx];
+        let mut prepared_jobs = Vec::with_capacity(selected_entries.len());
+        for entry in selected_entries {
             let settings = build_printer_settings(
                 &entry.b1_bitmap,
                 self.direction,
@@ -417,95 +509,299 @@ impl PrintReviewSession {
             )?;
             let job = PrintJob::prepare(entry.b1_bitmap.data.clone(), settings)
                 .map_err(|e| format!("Falha ao preparar job B1: {e}"))?;
+            prepared_jobs.push((entry, job));
+        }
 
-            let transport = match open_transport(&candidate) {
-                Ok(t) => t,
-                Err(e) => {
-                    let msg = format!("Falha ao conectar em {}: {e}", candidate.label);
-                    record_print_history(
-                        store.as_deref_mut(),
-                        &self.template_id,
-                        entry,
-                        &candidate.label,
-                        false,
-                        Some(&msg),
-                    );
-                    self.status = PrintReviewState::Failed(msg.clone());
-                    return Err(msg);
+        let total = prepared_jobs.len();
+        self.status = PrintReviewState::Printing { current: 1, total };
+
+        let template_id = self.template_id.clone();
+        let copies = self.copies;
+        let cancel_flag = Arc::clone(&self.cancel_flag);
+        let worker_cancel = Arc::clone(&cancel_flag);
+        let (tx, rx) = mpsc::channel();
+
+        let notify = move || {
+            if let Some(ref cb) = on_event {
+                cb();
+            }
+        };
+
+        let join_handle = std::thread::Builder::new()
+            .name("label-app-print-worker".to_string())
+            .spawn(move || {
+                let mut printed_labels = 0usize;
+                for (step, (entry, job)) in prepared_jobs.into_iter().enumerate() {
+                    if worker_cancel.load(Ordering::Acquire) {
+                        let _ = tx.send(PrintWorkerEvent::Cancelled {
+                            sent_labels: printed_labels,
+                        });
+                        notify();
+                        return;
+                    }
+
+                    let _ = tx.send(PrintWorkerEvent::Progress {
+                        current: step + 1,
+                        total,
+                    });
+                    notify();
+
+                    let transport = match open_transport(&candidate) {
+                        Ok(t) => t,
+                        Err(e) => {
+                            let msg = format!("Falha ao conectar em {}: {e}", candidate.label);
+                            let _ = tx.send(PrintWorkerEvent::History(PrintHistoryEntryRecord {
+                                template_id,
+                                entry,
+                                printer_name: candidate.label,
+                                success: false,
+                                error: Some(msg.clone()),
+                            }));
+                            let _ = tx.send(PrintWorkerEvent::Failed(msg));
+                            notify();
+                            return;
+                        }
+                    };
+
+                    if worker_cancel.load(Ordering::Acquire) {
+                        rt_handle.block_on(async move {
+                            let mut t = transport;
+                            let _ = t.close().await;
+                        });
+                        let _ = tx.send(PrintWorkerEvent::Cancelled {
+                            sent_labels: printed_labels,
+                        });
+                        notify();
+                        return;
+                    }
+
+                    let confirmation = job.confirm();
+                    let send_cancel = Arc::clone(&worker_cancel);
+                    let send_res = rt_handle.block_on(async move {
+                        let session = Session::new(transport);
+                        let session = session
+                            .send(confirmation, move || send_cancel.load(Ordering::Acquire))
+                            .await?;
+                        let _ = session.close().await;
+                        Ok::<(), PrinterError>(())
+                    });
+
+                    match send_res {
+                        Ok(()) => {
+                            printed_labels += usize::from(copies);
+                            let _ = tx.send(PrintWorkerEvent::History(PrintHistoryEntryRecord {
+                                template_id: template_id.clone(),
+                                entry,
+                                printer_name: candidate.label.clone(),
+                                success: true,
+                                error: None,
+                            }));
+                            notify();
+                        }
+                        Err(e) => {
+                            if is_cancelled_error(&e) || worker_cancel.load(Ordering::Acquire) {
+                                if matches!(e, PrinterError::Uncertain(_)) {
+                                    let msg = format!("Impressão interrompida durante envio: {e}");
+                                    let _ = tx.send(PrintWorkerEvent::History(
+                                        PrintHistoryEntryRecord {
+                                            template_id,
+                                            entry,
+                                            printer_name: candidate.label,
+                                            success: false,
+                                            error: Some(msg),
+                                        },
+                                    ));
+                                }
+                                let _ = tx.send(PrintWorkerEvent::Cancelled {
+                                    sent_labels: printed_labels,
+                                });
+                                notify();
+                                return;
+                            }
+                            let msg = format!("Erro de transmissão B1: {e}");
+                            let _ = tx.send(PrintWorkerEvent::History(PrintHistoryEntryRecord {
+                                template_id,
+                                entry,
+                                printer_name: candidate.label,
+                                success: false,
+                                error: Some(msg.clone()),
+                            }));
+                            let _ = tx.send(PrintWorkerEvent::Failed(msg));
+                            notify();
+                            return;
+                        }
+                    }
                 }
-            };
 
-            let confirmation = job.confirm();
-            let send_res = runtime.block_on(async move {
-                let session = Session::new(transport);
-                let session = session.send(confirmation, || false).await?;
-                let _ = session.close().await;
-                Ok::<(), PrinterError>(())
-            });
+                if worker_cancel.load(Ordering::Acquire) {
+                    let _ = tx.send(PrintWorkerEvent::Cancelled {
+                        sent_labels: printed_labels,
+                    });
+                } else {
+                    let _ = tx.send(PrintWorkerEvent::Completed { printed_labels });
+                }
+                notify();
+            })
+            .map_err(|e| format!("Falha ao iniciar tarefa de impressão em segundo plano: {e}"))?;
 
-            match send_res {
-                Ok(()) => {
-                    printed_labels += usize::from(self.copies);
+        Ok(ActivePrintTask {
+            receiver: rx,
+            cancel_flag,
+            cancel_requested: false,
+            finished: false,
+            join_handle: Some(join_handle),
+        })
+    }
+
+    /// Drains non-blocking worker events onto `self.status` and records completed entries into `store`.
+    /// Returns `true` when the background task reaches a terminal state (`Completed`, `Cancelled`, or `Failed`).
+    pub fn apply_worker_events(
+        &mut self,
+        task: &mut ActivePrintTask,
+        mut store: Option<&mut LabelStore>,
+    ) -> bool {
+        loop {
+            match task.receiver.try_recv() {
+                Ok(PrintWorkerEvent::Progress { current, total }) => {
+                    self.status = PrintReviewState::Printing { current, total };
+                }
+                Ok(PrintWorkerEvent::History(rec)) => {
                     record_print_history(
                         store.as_deref_mut(),
-                        &self.template_id,
-                        entry,
-                        &candidate.label,
-                        true,
-                        None,
+                        &rec.template_id,
+                        &rec.entry,
+                        &rec.printer_name,
+                        rec.success,
+                        rec.error.as_deref(),
                     );
                 }
-                Err(e) => {
-                    let msg = format!("Erro de transmissão B1: {e}");
-                    record_print_history(
-                        store.as_deref_mut(),
-                        &self.template_id,
-                        entry,
-                        &candidate.label,
-                        false,
-                        Some(&msg),
-                    );
-                    self.status = PrintReviewState::Failed(msg.clone());
-                    return Err(msg);
+                Ok(PrintWorkerEvent::Completed { printed_labels }) => {
+                    self.status = PrintReviewState::Completed { printed_labels };
+                    task.finished = true;
+                    return true;
+                }
+                Ok(PrintWorkerEvent::Cancelled { sent_labels }) => {
+                    self.status = PrintReviewState::Cancelled { sent_labels };
+                    task.finished = true;
+                    return true;
+                }
+                Ok(PrintWorkerEvent::Failed(msg)) => {
+                    self.status = PrintReviewState::Failed(msg);
+                    task.finished = true;
+                    return true;
+                }
+                Err(TryRecvError::Empty) => return false,
+                Err(TryRecvError::Disconnected) => {
+                    if !task.finished {
+                        let msg = "Tarefa de impressão encerrada inesperadamente.".to_string();
+                        self.status = PrintReviewState::Failed(msg);
+                        task.finished = true;
+                    }
+                    return true;
                 }
             }
         }
-
-        self.status = PrintReviewState::Completed { printed_labels };
-        Ok(printed_labels)
     }
 
-    /// Executes the approved print job against the selected OS Serial/BLE device (ONLY invoked by
-    /// explicit operator click in the UI).
-    pub fn confirm_and_send_real(
+    /// Convenience helper for headless/integration tests: starts the background worker and waits
+    /// until it finishes while applying every worker event onto `self` and `store`.
+    pub fn confirm_and_send_with_connector<T, F>(
         &mut self,
         runtime: &tokio::runtime::Runtime,
-        store: Option<&mut LabelStore>,
-    ) -> Result<usize, String> {
-        let ble_devs = std::mem::take(&mut self.ble_devices);
-        let res = match self.transport_kind {
-            PrinterTransportKind::Serial => self.confirm_and_send_with_connector(
-                runtime,
-                |cand| runtime.block_on(SerialTransport::open(&cand.id)),
-                store,
-            ),
-            PrinterTransportKind::Ble => self.confirm_and_send_with_connector(
-                runtime,
-                |cand| {
-                    let dev = ble_devs
-                        .iter()
-                        .find(|d| d.address == cand.id)
-                        .ok_or_else(|| {
-                            PrinterError::Transport("Dispositivo BLE não está na lista atual.".into())
-                        })?;
-                    runtime.block_on(BleTransport::connect(dev))
+        open_transport: F,
+        mut store: Option<&mut LabelStore>,
+    ) -> Result<usize, String>
+    where
+        T: Transport + 'static,
+        F: FnMut(&PrinterCandidate) -> std::result::Result<T, PrinterError> + Send + 'static,
+    {
+        let mut task =
+            self.start_send_with_connector(runtime.handle().clone(), open_transport, None)?;
+        loop {
+            match task.receiver.recv() {
+                Ok(ev) => match ev {
+                    PrintWorkerEvent::Progress { current, total } => {
+                        self.status = PrintReviewState::Printing { current, total };
+                    }
+                    PrintWorkerEvent::History(rec) => {
+                        record_print_history(
+                            store.as_deref_mut(),
+                            &rec.template_id,
+                            &rec.entry,
+                            &rec.printer_name,
+                            rec.success,
+                            rec.error.as_deref(),
+                        );
+                    }
+                    PrintWorkerEvent::Completed { printed_labels } => {
+                        self.status = PrintReviewState::Completed { printed_labels };
+                        task.finished = true;
+                        task.join();
+                        return Ok(printed_labels);
+                    }
+                    PrintWorkerEvent::Cancelled { sent_labels } => {
+                        self.status = PrintReviewState::Cancelled { sent_labels };
+                        task.finished = true;
+                        task.join();
+                        return Err(format!(
+                            "Impressão cancelada pelo operador após enviar {sent_labels} etiqueta(s)."
+                        ));
+                    }
+                    PrintWorkerEvent::Failed(msg) => {
+                        self.status = PrintReviewState::Failed(msg.clone());
+                        task.finished = true;
+                        task.join();
+                        return Err(msg);
+                    }
                 },
-                store,
-            ),
-        };
-        self.ble_devices = ble_devs;
-        res
+                Err(_) => {
+                    task.finished = true;
+                    task.join();
+                    return Err("Tarefa de impressão encerrada inesperadamente.".to_string());
+                }
+            }
+        }
     }
+
+    /// Starts the approved print job in a background thread against the selected OS Serial/BLE device
+    /// (ONLY invoked by explicit operator click in the UI).
+    pub fn start_send_real(
+        &mut self,
+        rt_handle: tokio::runtime::Handle,
+        on_event: Option<Arc<dyn Fn() + Send + Sync>>,
+    ) -> Result<ActivePrintTask, String> {
+        let conn_rt = rt_handle.clone();
+        match self.transport_kind {
+            PrinterTransportKind::Serial => self.start_send_with_connector(
+                rt_handle,
+                move |cand| conn_rt.block_on(SerialTransport::open(&cand.id)),
+                on_event,
+            ),
+            PrinterTransportKind::Ble => {
+                let ble_devs = Arc::clone(&self.ble_devices);
+                self.start_send_with_connector(
+                    rt_handle,
+                    move |cand| {
+                        let dev = ble_devs
+                            .iter()
+                            .find(|d| d.address == cand.id)
+                            .ok_or_else(|| {
+                                PrinterError::Transport(
+                                    "Dispositivo BLE não está na lista atual.".into(),
+                                )
+                            })?;
+                        conn_rt.block_on(BleTransport::connect(dev))
+                    },
+                    on_event,
+                )
+            }
+        }
+    }
+}
+
+fn is_cancelled_error(err: &PrinterError) -> bool {
+    matches!(err, PrinterError::Cancelled)
+        || matches!(err, PrinterError::Uncertain(inner) if matches!(**inner, PrinterError::Cancelled))
 }
 
 fn build_printer_settings(

@@ -35,7 +35,8 @@ use crate::preview::{
     b1_bitmap_to_rgba, encode_image_bytes_to_data_uri, render_svg_thumbnail, PreviewMode,
 };
 use crate::print::{
-    PrintPaperKind, PrintReviewSession, PrintReviewState, PrinterTransportKind,
+    ActivePrintTask, DiscoverTask, PrintPaperKind, PrintReviewSession, PrintReviewState,
+    PrinterCandidate, PrinterTransportKind,
 };
 use crate::state::{StudioState, Tool, DEFAULT_HTML_TEMPLATE};
 
@@ -66,6 +67,7 @@ pub struct QaOptions {
     pub setup_html_demo: bool,
     pub open_print_dialog: bool,
     pub open_print_batch_dialog: bool,
+    pub open_print_progress_qa: bool,
     pub open_backup_modal: bool,
 }
 
@@ -108,6 +110,8 @@ pub struct LabelStudioApp {
     show_preview_lightbox: bool,
 
     print_session: Option<PrintReviewSession>,
+    active_print_task: Option<ActivePrintTask>,
+    active_discover_task: Option<DiscoverTask>,
     tokio_runtime: Option<tokio::runtime::Runtime>,
 
     show_backup_modal: bool,
@@ -169,6 +173,8 @@ impl LabelStudioApp {
             delete_confirm_target: None,
             show_preview_lightbox: false,
             print_session: None,
+            active_print_task: None,
+            active_discover_task: None,
             tokio_runtime: None,
             show_backup_modal: false,
             backup_include_history: true,
@@ -251,7 +257,7 @@ impl LabelStudioApp {
                     app.state.select_only(&first_id);
                 }
             }
-            if q.open_print_batch_dialog {
+            if q.open_print_batch_dialog || q.open_print_progress_qa {
                 if app
                     .state
                     .create_blank_template_with_options(
@@ -264,7 +270,16 @@ impl LabelStudioApp {
                     let _ = app.state.import_csv_text(
                         "titulo,subtitulo,lote\nCafé Especial,Torra Média · 250g,L-001\nChá Verde Orgânico,Folhas Nobres · 100g,L-002\nCacau 70%,Origem Bahia · 180g,L-003",
                     );
-                    if let Ok(session) = PrintReviewSession::prepare_from_state(&mut app.state) {
+                    if let Ok(mut session) = PrintReviewSession::prepare_from_state(&mut app.state) {
+                        if q.open_print_progress_qa {
+                            session.set_candidates(vec![PrinterCandidate {
+                                kind: PrinterTransportKind::Ble,
+                                id: "AA:BB:CC:DD:EE:FF".to_string(),
+                                label: "NIIMBOT B1 (BLE)".to_string(),
+                            }]);
+                            session.transport_kind = PrinterTransportKind::Ble;
+                            session.status = PrintReviewState::Printing { current: 2, total: 3 };
+                        }
                         app.print_session = Some(session);
                     }
                 }
@@ -610,6 +625,8 @@ impl LabelStudioApp {
                     match PrintReviewSession::prepare_from_state(&mut self.state) {
                         Ok(session) => {
                             self.print_preview_texture = None;
+                            self.active_print_task = None;
+                            self.active_discover_task = None;
                             self.print_session = Some(session);
                         }
                         Err(e) => self.state.error_message = Some(e),
@@ -2363,15 +2380,83 @@ impl LabelStudioApp {
         tex
     }
 
+    fn poll_print_background_tasks(
+        &mut self,
+        ctx: &egui::Context,
+        session: &mut PrintReviewSession,
+    ) {
+        if let Some(discover) = self.active_discover_task.take() {
+            match discover.receiver.try_recv() {
+                Ok(Ok((cands, ble_devs))) => {
+                    if session.transport_kind == discover.kind {
+                        let count = session.apply_discovered_devices(cands, ble_devs);
+                        self.state.status_message =
+                            Some(format!("{count} dispositivo(s) listado(s) sem conectar."));
+                    }
+                }
+                Ok(Err(err)) => {
+                    self.state.error_message = Some(err);
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    self.active_discover_task = Some(discover);
+                    ctx.request_repaint_after(std::time::Duration::from_millis(50));
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    self.state.error_message =
+                        Some("Busca de dispositivos encerrada inesperadamente.".to_string());
+                }
+            }
+        }
+
+        if let Some(mut task) = self.active_print_task.take() {
+            let finished = session.apply_worker_events(&mut task, Some(&mut self.state.store));
+            if finished {
+                match &session.status {
+                    PrintReviewState::Completed { printed_labels } => {
+                        self.state.status_message = Some(format!(
+                            "Impressão autorizada concluída ({printed_labels} etiqueta(s))."
+                        ));
+                    }
+                    PrintReviewState::Cancelled { sent_labels } => {
+                        self.state.status_message = Some(if *sent_labels == 0 {
+                            "Impressão cancelada — 0 pacotes enviados.".to_string()
+                        } else {
+                            format!(
+                                "Impressão cancelada após enviar {sent_labels} etiqueta(s); restantes não enviadas."
+                            )
+                        });
+                    }
+                    PrintReviewState::Failed(err) => {
+                        self.state.error_message = Some(err.clone());
+                    }
+                    _ => {}
+                }
+            } else {
+                self.active_print_task = Some(task);
+                ctx.request_repaint_after(std::time::Duration::from_millis(50));
+            }
+        }
+    }
+
     fn draw_print_dialog_modal(&mut self, ctx: &egui::Context) {
         let Some(mut session) = self.print_session.take() else {
             return;
         };
+        self.poll_print_background_tasks(ctx, &mut session);
+
         let mut open = true;
         let mut close_after = false;
         let mut trigger_discover = false;
         let mut trigger_confirm_print = false;
+        let mut trigger_cancel_printing = false;
         let mut settings_changed = false;
+
+        let discovering = self.active_discover_task.is_some();
+        let cancel_requested = self
+            .active_print_task
+            .as_ref()
+            .is_some_and(|t| t.cancel_requested);
+        let is_printing = matches!(session.status, PrintReviewState::Printing { .. });
 
         let current_tex = session
             .current_entry()
@@ -2473,7 +2558,8 @@ impl LabelStudioApp {
                     }
 
                     // Right column: Transport (list only on demand), settings, batch selection
-                    let awaiting = session.status == PrintReviewState::AwaitingOperatorAction;
+                    let awaiting =
+                        session.status == PrintReviewState::AwaitingOperatorAction && !discovering;
                     cols[1].strong("Impressora & Parâmetros");
                     cols[1].horizontal(|ui| {
                         ui.label("Transporte:");
@@ -2488,9 +2574,7 @@ impl LabelStudioApp {
                             .clicked()
                         {
                             session.transport_kind = PrinterTransportKind::Serial;
-                            session.candidates.clear();
-                            session.ble_devices.clear();
-                            session.selected_candidate = None;
+                            session.set_candidates(Vec::new());
                         }
                         if ui
                             .add_enabled(
@@ -2503,15 +2587,20 @@ impl LabelStudioApp {
                             .clicked()
                         {
                             session.transport_kind = PrinterTransportKind::Ble;
-                            session.candidates.clear();
-                            session.ble_devices.clear();
-                            session.selected_candidate = None;
+                            session.set_candidates(Vec::new());
                         }
                     });
 
-                    let list_btn_lbl = match session.transport_kind {
-                        PrinterTransportKind::Serial => "Listar portas seriais",
-                        PrinterTransportKind::Ble => "Escanear Bluetooth BLE",
+                    let list_btn_lbl = if discovering {
+                        match session.transport_kind {
+                            PrinterTransportKind::Serial => "Listando portas seriais...",
+                            PrinterTransportKind::Ble => "Escaneando BLE (3s)...",
+                        }
+                    } else {
+                        match session.transport_kind {
+                            PrinterTransportKind::Serial => "Listar portas seriais",
+                            PrinterTransportKind::Ble => "Escanear Bluetooth BLE",
+                        }
                     };
                     cols[1].horizontal(|ui| {
                         if ui
@@ -2521,7 +2610,11 @@ impl LabelStudioApp {
                         {
                             trigger_discover = true;
                         }
-                        ui.small(format!("{} encontrada(s)", session.candidates.len()));
+                        if discovering {
+                            ui.spinner();
+                        } else {
+                            ui.small(format!("{} encontrada(s)", session.candidates.len()));
+                        }
                     });
 
                     if session.candidates.is_empty() {
@@ -2637,10 +2730,22 @@ impl LabelStudioApp {
                         ));
                     }
                     PrintReviewState::Printing { current, total } => {
-                        ui.colored_label(
-                            Color32::from_rgb(56, 189, 248),
-                            format!("Enviando etiqueta {current}/{total}..."),
-                        );
+                        ui.horizontal(|ui| {
+                            ui.spinner();
+                            if cancel_requested {
+                                ui.colored_label(
+                                    Color32::from_rgb(251, 191, 36),
+                                    format!(
+                                        "Cancelando envio ({current} de {total}) — etapas restantes não serão enviadas..."
+                                    ),
+                                );
+                            } else {
+                                ui.colored_label(
+                                    Color32::from_rgb(56, 189, 248),
+                                    format!("Enviando etiqueta {current} de {total}..."),
+                                );
+                            }
+                        });
                     }
                     PrintReviewState::Completed { printed_labels } => {
                         ui.colored_label(
@@ -2654,13 +2759,23 @@ impl LabelStudioApp {
                             format!("Falha (sem reimpressão automática): {err}"),
                         );
                     }
-                    PrintReviewState::Cancelled => {
-                        ui.small("Revisão cancelada — 0 pacotes enviados.");
+                    PrintReviewState::Cancelled { sent_labels } => {
+                        if *sent_labels == 0 {
+                            ui.small("Revisão cancelada — 0 pacotes enviados.");
+                        } else {
+                            ui.colored_label(
+                                Color32::from_rgb(251, 191, 36),
+                                format!(
+                                    "Impressão cancelada após enviar {sent_labels} etiqueta(s); restantes não enviadas."
+                                ),
+                            );
+                        }
                     }
                 }
 
                 ui.horizontal(|ui| {
                     let can_confirm = session.status == PrintReviewState::AwaitingOperatorAction
+                        && !discovering
                         && session.selected_candidate.is_some()
                         && session.selected_count() > 0;
                     let confirm_lbl = if session.is_batch_mode {
@@ -2675,14 +2790,37 @@ impl LabelStudioApp {
                         )
                     };
                     if ui
-                        .add_enabled(can_confirm, egui::Button::new(confirm_lbl))
+                        .add_enabled(can_confirm && self.qa.is_none(), egui::Button::new(confirm_lbl))
                         .clicked()
                     {
                         trigger_confirm_print = true;
                     }
-                    if ui.button("Cancelar").clicked() {
-                        session.cancel();
-                        close_after = true;
+                    let (cancel_lbl, cancel_enabled) = if is_printing {
+                        if cancel_requested {
+                            ("Cancelando...", false)
+                        } else {
+                            ("Cancelar", true)
+                        }
+                    } else if matches!(
+                        session.status,
+                        PrintReviewState::Completed { .. }
+                            | PrintReviewState::Cancelled { .. }
+                            | PrintReviewState::Failed(_)
+                    ) {
+                        ("Fechar", true)
+                    } else {
+                        ("Cancelar", true)
+                    };
+                    if ui
+                        .add_enabled(cancel_enabled, egui::Button::new(cancel_lbl))
+                        .clicked()
+                    {
+                        if is_printing {
+                            trigger_cancel_printing = true;
+                        } else {
+                            session.cancel();
+                            close_after = true;
+                        }
                     }
                 });
             });
@@ -2692,14 +2830,25 @@ impl LabelStudioApp {
                 self.state.error_message = Some(e);
             }
         }
-        if trigger_discover && self.qa.is_none() {
+        if trigger_cancel_printing {
+            if let Some(ref mut task) = self.active_print_task {
+                task.request_cancel();
+            }
+            session.cancel();
+            self.state.status_message = Some("Cancelamento solicitado...".to_string());
+        }
+        if trigger_discover && self.qa.is_none() && self.active_discover_task.is_none() {
             match self.ensure_tokio_runtime().map(|_| ()) {
                 Ok(()) => {
                     if let Some(ref rt) = self.tokio_runtime {
-                        match session.discover_devices_explicitly(rt) {
-                            Ok(count) => {
+                        let wake_ctx = ctx.clone();
+                        let cb: Arc<dyn Fn() + Send + Sync> =
+                            Arc::new(move || wake_ctx.request_repaint());
+                        match session.start_discover_explicitly(rt.handle().clone(), Some(cb)) {
+                            Ok(task) => {
+                                self.active_discover_task = Some(task);
                                 self.state.status_message =
-                                    Some(format!("{count} dispositivo(s) listado(s) sem conectar."));
+                                    Some("Buscando dispositivos sem conectar...".to_string());
                             }
                             Err(e) => self.state.error_message = Some(e),
                         }
@@ -2708,16 +2857,17 @@ impl LabelStudioApp {
                 Err(e) => self.state.error_message = Some(e),
             }
         }
-        if trigger_confirm_print && self.qa.is_none() {
+        if trigger_confirm_print && self.qa.is_none() && self.active_print_task.is_none() {
             let rt_res = self.ensure_tokio_runtime().map(|_| ());
             match rt_res {
                 Ok(()) => {
                     if let Some(ref rt) = self.tokio_runtime {
-                        match session.confirm_and_send_real(rt, Some(&mut self.state.store)) {
-                            Ok(total) => {
-                                self.state.status_message = Some(format!(
-                                    "Impressão autorizada concluída ({total} etiqueta(s))."
-                                ));
+                        let wake_ctx = ctx.clone();
+                        let cb: Arc<dyn Fn() + Send + Sync> =
+                            Arc::new(move || wake_ctx.request_repaint());
+                        match session.start_send_real(rt.handle().clone(), Some(cb)) {
+                            Ok(task) => {
+                                self.active_print_task = Some(task);
                             }
                             Err(e) => self.state.error_message = Some(e),
                         }
@@ -2730,6 +2880,10 @@ impl LabelStudioApp {
         if open && !close_after {
             self.print_session = Some(session);
         } else {
+            if let Some(mut task) = self.active_print_task.take() {
+                task.request_cancel();
+            }
+            self.active_discover_task = None;
             session.cancel();
             self.print_preview_texture = None;
         }

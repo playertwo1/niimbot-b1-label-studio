@@ -2,7 +2,7 @@
 //!
 //! Separates UI-independent editing state ([`state`]), geometry/layer metadata ([`geometry`]),
 //! CSV/variable parsing ([`csv_vars`]), HTML syntax highlighting ([`html_highlight`]),
-//! operator-confirmed printing ([`print`]), and bit-for-bit 1-bit B1 preview rendering ([`preview`])
+//! operator-confirmed printing ([`mod@print`]), and bit-for-bit 1-bit B1 preview rendering ([`preview`])
 //! from the `eframe` window shell ([`ui`]).
 
 #![forbid(unsafe_code)]

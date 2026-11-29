@@ -1,6 +1,6 @@
 # Relatório da Fase R6 — `label-app` (`egui`/`eframe`)
 
-- **Branch:** `rust/r6-app` (commits novos sobre `ad88622` e `3bc2a9c`, sem reescrever histórico)
+- **Branch:** `rust/r6-app` (commits novos sobre `ad88622`, `3bc2a9c` e `1cccd26`, sem reescrever histórico)
 - **Workspace Cargo:** `rust/` (`crates/label-app`, com ajustes aditivos/pontuais em `crates/label-relay/tests/contract.rs`, `crates/label-html/src/renderer.rs` e `crates/label-store/src/store.rs`)
 - **Limites preservados:** nenhuma alteração em `frontend/`, `backend/`, `launcher/`, `CLAUDE.md` ou `main`; nenhuma impressão, conexão ou enumeração física com a impressora nos testes/QA; `#![forbid(unsafe_code)]` em `lib.rs` e `main.rs`.
 
@@ -102,16 +102,24 @@
 - Regenerado incluindo `-p label-app` no grafo completo de runtime + build do workspace (`429` crates externas no alvo host, `+67` em relação às `362` anteriores).
 - **Auditoria de licenças:** **nenhuma nova crate GPL/LGPL/AGPL/MPL** foi introduzida por `eframe`/`egui`/`rfd` ou suas dependências transitivas. As únicas crates MPL-2.0 / GPL-dual no workspace continuam sendo as preexistentes em `label-html` (Blitz/Servo/Stylo), `label-printer` (`serialport` 4.10.1) e `self_cell` 1.3.0 (`Apache-2.0 OR GPL-2.0-only`, usada sob `Apache-2.0`). Foram documentadas as licenças especiais novas trazidas pela camada UI: `epaint_default_fonts` (`0.37.0`, `(MIT OR Apache-2.0) AND OFL-1.1 AND Ubuntu-font-1.0`) e `clipboard-win` (`5.4.3` via `arboard`, `BSL-1.0`).
 
+### 3.6 Correção de Retorno do Golfinho (M1 + aviso de doc sobre `1cccd26`)
+- **M1 (`label-app/src/print.rs`, `ui.rs`):**
+  - Envio de lote/etiqueta (`start_send_real` / `start_send_with_connector`) e descoberta de dispositivos / scan BLE (`start_discover_explicitly`) movidos para threads dedicadas em segundo plano (`std::thread::spawn` + `tokio::runtime::Handle`), mantendo a thread da UI `egui` sempre responsiva.
+  - Cancelamento cooperativo via `Arc<AtomicBool>` (`cancel_flag`): verificado antes de cada conexão/etiqueta do lote e passado como closure para `Session::send(confirmation, ...)`; ao clicar **Cancelar** durante o envio, as etiquetas restantes **não** são enviadas e o estado final `PrintReviewState::Cancelled { sent_labels }` informa exatamente quantas etiquetas já foram enviadas.
+  - Progresso ao vivo (`Enviando etiqueta n de N...` com spinner), trava contra duplo clique e preservação de todas as invariantes (0 retries, `PrintJob::confirm()` -> `Session::send`, sem auto-impressão).
+  - Novo teste determinístico com `MockB1Transport` (`m1_async_print_batch_cancel_midway_double_click_failure_and_nonblocking_ui`): valida cancelamento após a 1ª de 3 etiquetas (`packet_count` e `connect_count == 1`), cancelamento prévio (`0` pacotes), bloqueio de duplo clique (`1` job), falha parando no primeiro erro e execução em thread separada sem bloquear a thread chamadora com progresso `Printing { current: 1, total: 2 }` observável em voo.
+- **Aviso de doc (`label-app/src/lib.rs:5`):** substituído `[`print`]` por `` [`mod@print`] `` para eliminar o aviso ambíguo do `rustdoc`.
+
 ---
 
-## 4. Validações Executadas (após a última edição de código)
+## 4. Validações Executadas (após a última edição)
 
 | Verificação | Comando | Resultado observado |
 | --- | --- | --- |
-| Testes completos do workspace | `cargo test --manifest-path rust/Cargo.toml --workspace` | **OK (exit 0)** — **122 testes + 1 doc-test = 123 passaram, 0 falharam** (`label-app`: 13, `label-assets`: 18, `label-core`: 16, `label-e2e-tests`: 5, `label-html`: 14, `label-printer`: 9 + 1 doc-test, `label-relay`: 30, `label-store`: 17) *(nota: numa execução anterior de loopback Windows, `label-relay::security::huge_body_is_413` teve falha transitória `ConnectionAborted 10053`; na reexecução completa todos os 123 passaram)* |
+| Testes completos do workspace (2x determinístico) | `cargo test --manifest-path rust/Cargo.toml --workspace` | **OK (exit 0) nas 2 execuções consecutivas** — **123 testes + 1 doc-test = 124 passaram, 0 falharam** (`label-app`: 14, `label-assets`: 18, `label-core`: 16, `label-e2e-tests`: 5, `label-html`: 14, `label-printer`: 9 + 1 doc-test, `label-relay`: 30, `label-store`: 17) |
 | Clippy estrito | `cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets -- -D warnings` | **OK (exit 0)** — 0 warnings, 0 errors |
-| Documentação Rustdoc | `cargo doc --manifest-path rust/Cargo.toml --workspace --no-deps` | **OK (exit 0)** — 0 warnings nas 8 crates |
-| Build release | `cargo build --manifest-path rust/Cargo.toml --release` | **OK (exit 0)** — perfil otimizado compilado em `2m 36s` |
+| Documentação Rustdoc | `cargo doc --manifest-path rust/Cargo.toml --workspace --no-deps` | **OK (exit 0)** — 0 warnings nas 8 crates (incluindo `label-app`) |
+| Build release | `cargo build --manifest-path rust/Cargo.toml --release` | **OK (exit 0)** — binário release compilado sem warnings |
 | Smoke headless da UI (release) | `.\rust\target\release\label-app.exe --smoke` | **OK (exit 0)** — `label-app smoke ok: template=Caixa, nodes=6, b1=384x240 (3050 black dots)` |
 | Auditoria estática `label-app/src/` | `rg -n -e "\.unwrap\(" -e "\.expect\(" -e "panic!\(" -e "unsafe" rust/crates/label-app/src/` | **0 `.unwrap()`, 0 `panic!()`, apenas `#![forbid(unsafe_code)]` em `lib.rs`/`main.rs` e 3 `.expect()` de bootstrap em `main.rs`** |
 
@@ -128,6 +136,7 @@ Todos os screenshots abaixo foram gerados executando `label-app.exe` em janela r
 - Marco 3:
   - `rust/docs/screenshots/r6-marco3-print-dialog.png` (Diálogo de revisão de impressão B1 com prévia 1-bit exata, preflight, transporte sem conexão automática e botão explícito de confirmação)
   - `rust/docs/screenshots/r6-marco3-print-batch.png` (Diálogo de impressão em lote CSV com carrossel, prévia por linha e checkboxes de seleção)
+  - `rust/docs/screenshots/r6-marco3-print-progress.png` (Diálogo de lote CSV em andamento exibindo spinner, `Enviando etiqueta 2 de 3...`, botão `Confirmar e Imprimir` travado contra duplo clique e botão `Cancelar` funcional)
   - `rust/docs/screenshots/r6-marco3-backup.png` (Modal de Backup & Restauração JSON v1 exibindo resumo de exportação, detecção de colisões e modos `Adicionar cópias` / `Substituir tudo`)
 
 ---

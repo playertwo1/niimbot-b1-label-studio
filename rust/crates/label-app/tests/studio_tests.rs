@@ -651,6 +651,38 @@ struct MockTransportLog {
     packet_count: usize,
     commands: Vec<u8>,
     closed: bool,
+    write_threads: Vec<std::thread::ThreadId>,
+}
+
+struct MockGate {
+    notify: std::sync::mpsc::Sender<()>,
+    release: Mutex<Option<std::sync::mpsc::Receiver<()>>>,
+}
+
+impl MockGate {
+    fn pair() -> (
+        Self,
+        std::sync::mpsc::Receiver<()>,
+        std::sync::mpsc::Sender<()>,
+    ) {
+        let (notify_tx, notify_rx) = std::sync::mpsc::channel();
+        let (release_tx, release_rx) = std::sync::mpsc::channel();
+        (
+            Self {
+                notify: notify_tx,
+                release: Mutex::new(Some(release_rx)),
+            },
+            notify_rx,
+            release_tx,
+        )
+    }
+
+    fn wait(&self) {
+        let _ = self.notify.send(());
+        if let Some(rx) = self.release.lock().expect("gate lock").take() {
+            let _ = rx.recv();
+        }
+    }
 }
 
 struct MockB1Transport {
@@ -659,6 +691,8 @@ struct MockB1Transport {
     fail_on_write: Option<usize>,
     writes_this_conn: usize,
     a3_polls: u16,
+    gate_on_first_write: Option<MockGate>,
+    gate_on_close: Option<MockGate>,
 }
 
 impl MockB1Transport {
@@ -669,6 +703,8 @@ impl MockB1Transport {
             fail_on_write,
             writes_this_conn: 0,
             a3_polls: 0,
+            gate_on_first_write: None,
+            gate_on_close: None,
         }
     }
 
@@ -698,6 +734,12 @@ impl label_printer::Transport for MockB1Transport {
             let mut log = self.log.lock().expect("mock lock");
             log.packet_count += 1;
             log.commands.push(cmd);
+            log.write_threads.push(std::thread::current().id());
+        }
+        if self.writes_this_conn == 1 {
+            if let Some(gate) = self.gate_on_first_write.take() {
+                gate.wait();
+            }
         }
         if self.fail_on_write == Some(self.writes_this_conn) {
             return Err(label_printer::Error::Disconnected);
@@ -735,12 +777,16 @@ impl label_printer::Transport for MockB1Transport {
 
     async fn close(&mut self) -> Result<(), label_printer::Error> {
         self.log.lock().expect("mock lock").closed = true;
+        if let Some(gate) = self.gate_on_close.take() {
+            gate.wait();
+        }
         Ok(())
     }
 }
 
 fn test_runtime() -> tokio::runtime::Runtime {
-    tokio::runtime::Builder::new_current_thread()
+    tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
         .enable_all()
         .build()
         .expect("tokio runtime")
@@ -777,14 +823,18 @@ fn print_security_mock_transport_enforces_explicit_confirmation_cancel_single_jo
         let mut session = PrintReviewSession::prepare_from_state(&mut state).expect("prepare");
         session.set_candidates(vec![mock_candidate()]);
         session.cancel();
-        assert_eq!(session.status, PrintReviewState::Cancelled);
+        assert_eq!(
+            session.status,
+            PrintReviewState::Cancelled { sent_labels: 0 }
+        );
 
         let log = Arc::new(Mutex::new(MockTransportLog::default()));
+        let log_c = Arc::clone(&log);
         let res = session.confirm_and_send_with_connector(
             &rt,
-            |_| {
-                log.lock().unwrap().connect_count += 1;
-                Ok(MockB1Transport::new(Arc::clone(&log), None))
+            move |_| {
+                log_c.lock().unwrap().connect_count += 1;
+                Ok(MockB1Transport::new(Arc::clone(&log_c), None))
             },
             Some(&mut state.store),
         );
@@ -800,12 +850,13 @@ fn print_security_mock_transport_enforces_explicit_confirmation_cancel_single_jo
         session.set_candidates(vec![mock_candidate()]);
 
         let log = Arc::new(Mutex::new(MockTransportLog::default()));
+        let log_1 = Arc::clone(&log);
         let first = session
             .confirm_and_send_with_connector(
                 &rt,
-                |_| {
-                    log.lock().unwrap().connect_count += 1;
-                    Ok(MockB1Transport::new(Arc::clone(&log), None))
+                move |_| {
+                    log_1.lock().unwrap().connect_count += 1;
+                    Ok(MockB1Transport::new(Arc::clone(&log_1), None))
                 },
                 Some(&mut state.store),
             )
@@ -817,11 +868,12 @@ fn print_security_mock_transport_enforces_explicit_confirmation_cancel_single_jo
         ));
 
         // Second click on same review session must be rejected without touching transport
+        let log_2 = Arc::clone(&log);
         let second = session.confirm_and_send_with_connector(
             &rt,
-            |_| {
-                log.lock().unwrap().connect_count += 1;
-                Ok(MockB1Transport::new(Arc::clone(&log), None))
+            move |_| {
+                log_2.lock().unwrap().connect_count += 1;
+                Ok(MockB1Transport::new(Arc::clone(&log_2), None))
             },
             Some(&mut state.store),
         );
@@ -846,11 +898,12 @@ fn print_security_mock_transport_enforces_explicit_confirmation_cancel_single_jo
         session.set_candidates(vec![mock_candidate()]);
 
         let log = Arc::new(Mutex::new(MockTransportLog::default()));
+        let log_1 = Arc::clone(&log);
         let res = session.confirm_and_send_with_connector(
             &rt,
-            |_| {
-                log.lock().unwrap().connect_count += 1;
-                Ok(MockB1Transport::new(Arc::clone(&log), Some(3)))
+            move |_| {
+                log_1.lock().unwrap().connect_count += 1;
+                Ok(MockB1Transport::new(Arc::clone(&log_1), Some(3)))
             },
             Some(&mut state.store),
         );
@@ -859,11 +912,12 @@ fn print_security_mock_transport_enforces_explicit_confirmation_cancel_single_jo
         assert_eq!(log.lock().unwrap().connect_count, 1);
         assert_eq!(log.lock().unwrap().packet_count, 3);
         // Subsequent click on the failed session is also rejected (no auto/accidental reprint)
+        let log_2 = Arc::clone(&log);
         let retry = session.confirm_and_send_with_connector(
             &rt,
-            |_| {
-                log.lock().unwrap().connect_count += 1;
-                Ok(MockB1Transport::new(Arc::clone(&log), None))
+            move |_| {
+                log_2.lock().unwrap().connect_count += 1;
+                Ok(MockB1Transport::new(Arc::clone(&log_2), None))
             },
             Some(&mut state.store),
         );
@@ -894,18 +948,211 @@ fn print_security_mock_transport_enforces_explicit_confirmation_cancel_single_jo
         assert_eq!(session.total_copies_to_print(), 4);
 
         let log = Arc::new(Mutex::new(MockTransportLog::default()));
+        let log_c = Arc::clone(&log);
         let printed = session
             .confirm_and_send_with_connector(
                 &rt,
-                |_| {
-                    log.lock().unwrap().connect_count += 1;
-                    Ok(MockB1Transport::new(Arc::clone(&log), None))
+                move |_| {
+                    log_c.lock().unwrap().connect_count += 1;
+                    Ok(MockB1Transport::new(Arc::clone(&log_c), None))
                 },
                 Some(&mut state.store),
             )
             .expect("batch print");
         assert_eq!(printed, 4);
         assert_eq!(log.lock().unwrap().connect_count, 2);
+    }
+}
+
+#[test]
+fn m1_async_print_batch_cancel_midway_double_click_failure_and_nonblocking_ui() {
+    let rt = test_runtime();
+
+    // 1. Cancelar depois da etiqueta 1 de 3 => etiquetas 2 e 3 NÃO são enviadas (packet_count confere)
+    {
+        let mut state = StudioState::open_in_memory(None).expect("open");
+        state
+            .create_blank_template_with_options("Lote Cancel Meio", LabelMode::Html, "simple-50x30")
+            .expect("html");
+        state
+            .import_csv_text("titulo,subtitulo,lote\nEtiqueta 1,A,L1\nEtiqueta 2,B,L2\nEtiqueta 3,C,L3")
+            .expect("csv");
+        let mut session = PrintReviewSession::prepare_from_state(&mut state).expect("prepare");
+        session.set_candidates(vec![mock_candidate()]);
+        assert_eq!(session.entries.len(), 3);
+        let expected_packets_label_1 = session.entries[0].packet_count;
+
+        let (close_gate, closed_rx, release_tx) = MockGate::pair();
+        let close_gate_slot = Mutex::new(Some(close_gate));
+        let log = Arc::new(Mutex::new(MockTransportLog::default()));
+        let log_conn = Arc::clone(&log);
+
+        let mut task = session
+            .start_send_with_connector(
+                rt.handle().clone(),
+                move |_| {
+                    log_conn.lock().unwrap().connect_count += 1;
+                    let mut tr = MockB1Transport::new(Arc::clone(&log_conn), None);
+                    tr.gate_on_close = close_gate_slot.lock().unwrap().take();
+                    Ok(tr)
+                },
+                None,
+            )
+            .expect("start async send");
+
+        // Enquanto o worker ainda está no meio da 1ª etiqueta/fechamento, duplo clique é bloqueado!
+        let double_click = session.start_send_with_connector(
+            rt.handle().clone(),
+            |_| -> Result<MockB1Transport, label_printer::Error> {
+                unreachable!("double click must never open a second transport")
+            },
+            None,
+        );
+        assert!(double_click.is_err());
+
+        // Espera etiqueta 1 concluir escrita + close(), confirma packet_count exato da etiqueta 1 e cancela!
+        closed_rx.recv().expect("label 1 closed");
+        // Em Session::new/send para copies=1 há handshake + modelo + pacotes + status; compare com total após 1ª etiqueta:
+        let packets_after_1 = log.lock().unwrap().packet_count;
+        assert!(packets_after_1 >= expected_packets_label_1);
+
+        task.request_cancel();
+        session.cancel();
+        let _ = release_tx.send(());
+
+        while !session.apply_worker_events(&mut task, Some(&mut state.store)) {
+            std::thread::yield_now();
+        }
+        task.join();
+
+        assert_eq!(
+            session.status,
+            PrintReviewState::Cancelled { sent_labels: 1 }
+        );
+        assert_eq!(log.lock().unwrap().connect_count, 1);
+        assert_eq!(log.lock().unwrap().packet_count, packets_after_1);
+        let hist = state.store.get_print_history(1, 10).unwrap();
+        assert_eq!(hist.total, 1);
+    }
+
+    // 2. Cancelar antes => 0 pacotes e 0 conexões
+    {
+        let mut state = StudioState::open_in_memory(Some("starter-box")).expect("open");
+        let mut session = PrintReviewSession::prepare_from_state(&mut state).expect("prepare");
+        session.set_candidates(vec![mock_candidate()]);
+        session.cancel();
+        let log = Arc::new(Mutex::new(MockTransportLog::default()));
+        let log_conn = Arc::clone(&log);
+        let res = session.start_send_with_connector(
+            rt.handle().clone(),
+            move |_| {
+                log_conn.lock().unwrap().connect_count += 1;
+                Ok(MockB1Transport::new(Arc::clone(&log_conn), None))
+            },
+            None,
+        );
+        assert!(res.is_err());
+        assert_eq!(log.lock().unwrap().connect_count, 0);
+        assert_eq!(log.lock().unwrap().packet_count, 0);
+        assert_eq!(
+            session.status,
+            PrintReviewState::Cancelled { sent_labels: 0 }
+        );
+    }
+
+    // 3. UI/chamadora não bloqueia: start_send_with_connector retorna imediatamente, roda em outra thread,
+    //    e o estado de progresso `Printing { current: 1, total: 2 }` é observável durante o envio.
+    {
+        let caller_tid = std::thread::current().id();
+        let mut state = StudioState::open_in_memory(None).expect("open");
+        state
+            .create_blank_template_with_options("Lote NonBlock", LabelMode::Html, "simple-50x30")
+            .expect("html");
+        state
+            .import_csv_text("titulo,subtitulo,lote\nItem 1,Sub 1,L1\nItem 2,Sub 2,L2")
+            .expect("csv");
+        let mut session = PrintReviewSession::prepare_from_state(&mut state).expect("prepare");
+        session.set_candidates(vec![mock_candidate()]);
+
+        let (write_gate, write_started_rx, write_release_tx) = MockGate::pair();
+        let write_gate_slot = Mutex::new(Some(write_gate));
+        let log = Arc::new(Mutex::new(MockTransportLog::default()));
+        let log_conn = Arc::clone(&log);
+
+        let mut task = session
+            .start_send_with_connector(
+                rt.handle().clone(),
+                move |_| {
+                    log_conn.lock().unwrap().connect_count += 1;
+                    let mut tr = MockB1Transport::new(Arc::clone(&log_conn), None);
+                    tr.gate_on_first_write = write_gate_slot.lock().unwrap().take();
+                    Ok(tr)
+                },
+                None,
+            )
+            .expect("non-blocking start");
+
+        // Worker já iniciou a escrita na thread de fundo e está pausado no MockGate:
+        write_started_rx.recv().expect("worker entered transport write");
+        let finished_while_paused = session.apply_worker_events(&mut task, Some(&mut state.store));
+        assert!(!finished_while_paused);
+        assert_eq!(
+            session.status,
+            PrintReviewState::Printing {
+                current: 1,
+                total: 2
+            }
+        );
+
+        // Solta a escrita e acompanha até concluir
+        let _ = write_release_tx.send(());
+        while !session.apply_worker_events(&mut task, Some(&mut state.store)) {
+            std::thread::yield_now();
+        }
+        task.join();
+
+        assert_eq!(
+            session.status,
+            PrintReviewState::Completed { printed_labels: 2 }
+        );
+        let guard = log.lock().unwrap();
+        assert_eq!(guard.connect_count, 2);
+        assert!(!guard.write_threads.is_empty());
+        assert!(guard.write_threads.iter().all(|tid| *tid != caller_tid));
+    }
+
+    // 4. Falha de transporte em lote de 3 para no primeiro erro sem retries
+    {
+        let mut state = StudioState::open_in_memory(None).expect("open");
+        state
+            .create_blank_template_with_options("Lote Falha 3", LabelMode::Html, "simple-50x30")
+            .expect("html");
+        state
+            .import_csv_text("titulo,subtitulo,lote\nA,1,L1\nB,2,L2\nC,3,L3")
+            .expect("csv");
+        let mut session = PrintReviewSession::prepare_from_state(&mut state).expect("prepare");
+        session.set_candidates(vec![mock_candidate()]);
+
+        let log = Arc::new(Mutex::new(MockTransportLog::default()));
+        let log_conn = Arc::clone(&log);
+        let mut task = session
+            .start_send_with_connector(
+                rt.handle().clone(),
+                move |_| {
+                    log_conn.lock().unwrap().connect_count += 1;
+                    Ok(MockB1Transport::new(Arc::clone(&log_conn), Some(3)))
+                },
+                None,
+            )
+            .expect("start failing batch");
+        while !session.apply_worker_events(&mut task, Some(&mut state.store)) {
+            std::thread::yield_now();
+        }
+        task.join();
+
+        assert!(matches!(session.status, PrintReviewState::Failed(_)));
+        assert_eq!(log.lock().unwrap().connect_count, 1);
+        assert_eq!(log.lock().unwrap().packet_count, 3);
     }
 }
 
