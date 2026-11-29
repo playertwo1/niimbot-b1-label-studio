@@ -18,6 +18,7 @@ label-assets = { path = "../label-assets" }
 label-core = { path = "../label-core" }
 label-html = { path = "../label-html" }
 label-printer = { path = "../label-printer" }
+label-relay = { path = "../label-relay" }
 label-store = { path = "../label-store" }
 resvg = "0.50"
 rfd = "0.17"

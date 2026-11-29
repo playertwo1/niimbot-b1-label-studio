@@ -140,7 +140,7 @@ pub(crate) struct MaterialModalState {
     pub error: Option<String>,
 }
 
-fn r7_modal_frame(ctx: &egui::Context) -> egui::Frame {
+pub(crate) fn r7_modal_frame(ctx: &egui::Context) -> egui::Frame {
     egui::Frame::window(&ctx.style_of(ctx.theme())).fill(Color32::from_rgb(28, 30, 36))
 }
 

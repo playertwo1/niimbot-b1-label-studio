@@ -4,22 +4,30 @@ use chrono::{SecondsFormat, Utc};
 use label_assets::frames::frame_by_id;
 use label_assets::icons::{icon_by_id, icon_data_url};
 use label_assets::starters::{starter_by_id, starter_templates};
-use label_core::geometry::{get_canvas_dims, get_profile_by_id, B1PrepareOptions};
+use label_core::geometry::{get_canvas_dims, get_effective_print_direction, get_profile_by_id, B1PrepareOptions};
 use label_core::model::restore::{
     MAX_MATERIAL_NAME_LENGTH, MAX_OFFSET_X_DOTS, MAX_OFFSET_Y_DOTS, MIN_OFFSET_X_DOTS,
     MIN_OFFSET_Y_DOTS, SUPPORTED_BACKUP_PROFILES,
 };
 use label_core::model::{
     parse_canvas_json, validate_material_config, BackupExportOptions, BackupSummary,
-    LabelCornerStyle, LabelDisplayOrientation, LabelMode, MaterialConfig, MaterialOrigin,
-    MaterialTestStatus, PersonalIcon, RestoreMode, RestoreOptions, RestorePreview, Template,
-    TemplateVersion, Variable, VariableType, VersionReason,
+    IconGenerationMetadata, IconProcessingParameters, IconSource, IconSourceFormat,
+    ImageB1Preparation, LabelCornerStyle, LabelDisplayOrientation, LabelMode, MaterialConfig,
+    MaterialOrigin, MaterialTestStatus, PersonalIcon, RestoreMode, RestoreOptions, RestorePreview,
+    Template, TemplateVersion, Variable, VariableType, VersionReason,
 };
 use label_core::qr::QrEcLevel;
-use label_core::{CanvasNode, TextFitResult};
+use label_core::{
+    get_print_preflight_warnings, CanvasNode, PrintPreflightOptions, TextFitResult,
+};
 use label_html::HtmlValidationReport;
+use label_store::icons::{
+    assert_unique_personal_icon_name, normalize_personal_icon_categories_csv,
+    normalize_personal_icon_name,
+};
 use label_store::{
-    LabelStore, NewTemplate, RestoreOutcome, TemplatePatch, RECOVERY_SNAPSHOT_SETTING_KEY,
+    summarize_basket, BasketItem, BasketSummary, LabelStore, NewBasketItem, NewPersonalIcon,
+    NewTemplate, PersonalIconPatch, RestoreOutcome, TemplatePatch, RECOVERY_SNAPSHOT_SETTING_KEY,
 };
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
@@ -35,8 +43,10 @@ use crate::geometry::{
     set_node_visible, set_node_xy, AlignDirection, AlignDocDirection, DistributeDirection, Vec2,
 };
 use crate::i18n;
+use crate::icon_prepare::{import_personal_png_bytes, import_personal_svg_bytes};
 use crate::preview::{PreviewEngine, PreviewMode, PreviewSnapshot};
 use crate::quick_label::QUICK_LABEL_PROFILE_ID;
+use crate::relay_host::{load_relay_settings, save_relay_settings, RelaySettings};
 use crate::sequences::{
     apply_sequence_to_rows, generate_sequence_values, SequenceApplyMode, SequenceOptions,
 };
@@ -184,6 +194,18 @@ pub struct MaterialConfigDraft {
     pub test_status: MaterialTestStatus,
 }
 
+#[derive(Debug, Clone)]
+pub struct PersonalIconImportRequest<'a> {
+    pub name: &'a str,
+    pub categories_csv: &'a str,
+    pub bytes: &'a [u8],
+    pub is_svg: bool,
+    pub threshold: u8,
+    pub thickening: u8,
+    pub source: IconSource,
+    pub generation: Option<IconGenerationMetadata>,
+}
+
 impl Default for MaterialConfigDraft {
     fn default() -> Self {
         Self {
@@ -213,6 +235,8 @@ pub struct StudioState {
     pub active_material_config_id: Option<String>,
     pub material_configs: Vec<MaterialConfig>,
     pub personal_icons: Vec<PersonalIcon>,
+    pub basket_items: Vec<BasketItem>,
+    pub relay_settings: RelaySettings,
     pub template_variables: Vec<Variable>,
     pub variable_values: BTreeMap<String, String>,
     pub print_rows: Vec<BTreeMap<String, String>>,
@@ -365,6 +389,8 @@ impl StudioState {
             .list_material_configs()
             .map_err(|e| format!("Falha ao carregar materiais: {e}"))?;
         let personal_icons = store.list_personal_icons().unwrap_or_default();
+        let basket_items = store.list_basket_items().unwrap_or_default();
+        let relay_settings = load_relay_settings(&store);
 
         let mut state = Self {
             store,
@@ -381,6 +407,8 @@ impl StudioState {
             active_material_config_id: None,
             material_configs,
             personal_icons,
+            basket_items,
+            relay_settings,
             template_variables: Vec::new(),
             variable_values: BTreeMap::new(),
             print_rows: Vec::new(),
@@ -2427,6 +2455,8 @@ impl StudioState {
         self.reload_templates()?;
         self.reload_material_configs()?;
         self.reload_personal_icons();
+        self.reload_basket_items();
+        self.reload_relay_settings();
         let next_id = self
             .active_template_id
             .as_deref()
@@ -2851,5 +2881,370 @@ impl StudioState {
         self.status_message =
             Some("Nova etiqueta 50×30 criada como modelo independente.".to_string());
         Ok(created)
+    }
+
+    // -------------------------------------------------------------------------
+    // R7-M2: Composition, Icon Preparation, Personal Icons, Basket, Relay
+    // -------------------------------------------------------------------------
+
+    /// Appends validated composed `CanvasNode`s to the active Canvas label preserving existing objects.
+    pub fn insert_composed_nodes(&mut self, mut nodes: Vec<CanvasNode>) -> Result<Vec<String>, String> {
+        if self.active_mode != LabelMode::Canvas {
+            return Err("A composição editável só pode ser inserida no modo Canvas.".to_string());
+        }
+        if nodes.is_empty() {
+            return Err("A composição não contém objetos para inserir.".to_string());
+        }
+        let mut new_ids = Vec::with_capacity(nodes.len());
+        for node in &mut nodes {
+            let prefix = match node {
+                CanvasNode::Image { .. } => "compose_icon",
+                CanvasNode::Text { .. } => "compose_text",
+                _ => "compose",
+            };
+            let id = Self::next_id(prefix);
+            set_node_id(node, id.clone());
+            new_ids.push(id);
+        }
+        let ids_copy = new_ids.clone();
+        self.record_checkpoint_and_mutate(|s| {
+            s.nodes.extend(nodes);
+            s.selected_ids = ids_copy;
+            s.active_tool = Tool::Select;
+        });
+        self.status_message = Some(format!(
+            "{} objeto(s) inserido(s) no canvas.",
+            new_ids.len()
+        ));
+        Ok(new_ids)
+    }
+
+    /// Updates non-destructive `b1_preparation` parameters on an existing `CanvasNode::Image`.
+    pub fn apply_image_b1_preparation(
+        &mut self,
+        target_node_id: &str,
+        prep: ImageB1Preparation,
+    ) -> Result<(), String> {
+        let mut found = false;
+        self.record_checkpoint_and_mutate(|s| {
+            if let Some(CanvasNode::Image {
+                b1_preparation, ..
+            }) = s.nodes.iter_mut().find(|n| node_id(n) == target_node_id)
+            {
+                *b1_preparation = Some(prep.clone());
+                found = true;
+            }
+        });
+        if !found {
+            return Err(format!("Imagem '{target_node_id}' não encontrada no canvas."));
+        }
+        self.status_message = Some("Preparação B1 aplicada à imagem (original preservado).".to_string());
+        Ok(())
+    }
+
+    /// Strictly validates and imports an SVG (`label-assets::svg_import` + `label-store`) or PNG
+    /// (`<= 10 MiB`), saves it into `personal_icons`, and reloads `self.personal_icons`.
+    pub fn save_personal_icon_bytes(
+        &mut self,
+        req: PersonalIconImportRequest<'_>,
+    ) -> Result<(PersonalIcon, Vec<String>), String> {
+        let norm_name = normalize_personal_icon_name(req.name).map_err(|e| e.to_string())?;
+        let norm_cats = normalize_personal_icon_categories_csv(req.categories_csv)
+            .map_err(|e| e.to_string())?;
+        assert_unique_personal_icon_name(&norm_name, &self.personal_icons, None)
+            .map_err(|e| e.to_string())?;
+
+        let (original_png, original_svg, source_format, width, height, warnings, fmt_label) =
+            if req.is_svg {
+                let imported =
+                    import_personal_svg_bytes(req.bytes, req.threshold, req.thickening)?;
+                (
+                    imported.png_data_url,
+                    Some(imported.sanitized_svg),
+                    IconSourceFormat::Svg,
+                    imported.width,
+                    imported.height,
+                    imported.warnings,
+                    "SVG",
+                )
+            } else {
+                let (png_data_url, width, height) = import_personal_png_bytes(req.bytes)?;
+                (
+                    png_data_url,
+                    None,
+                    IconSourceFormat::Png,
+                    width,
+                    height,
+                    Vec::new(),
+                    "PNG",
+                )
+            };
+
+        let created = self
+            .store
+            .create_personal_icon(NewPersonalIcon {
+                name: norm_name,
+                categories: norm_cats,
+                favorite: false,
+                original_png,
+                original_svg,
+                source_format: Some(source_format),
+                width,
+                height,
+                source: req.source,
+                generation: req.generation,
+                processing_parameters: IconProcessingParameters {
+                    crop: None,
+                    threshold: req.threshold,
+                    thickening: req.thickening.min(2),
+                    extra: BTreeMap::new(),
+                },
+            })
+            .map_err(|e| e.to_string())?;
+        self.reload_personal_icons();
+        self.status_message = Some(format!(
+            "Ícone {fmt_label} \"{}\" salvo em Meus ícones.",
+            created.name
+        ));
+        Ok((created, warnings))
+    }
+
+    /// Inserts a saved `PersonalIcon` onto the active Canvas preserving `b1_preparation` & metadata.
+    pub fn insert_personal_icon(&mut self, icon_id: &str) -> Result<String, String> {
+        let icon = self
+            .personal_icons
+            .iter()
+            .find(|i| i.id == icon_id)
+            .cloned()
+            .ok_or_else(|| format!("Ícone pessoal '{icon_id}' não encontrado."))?;
+        let (cw, ch) = self.canvas_dims();
+        let off = self.stagger_offset();
+        let nw = f64::from(icon.width.max(1));
+        let nh = f64::from(icon.height.max(1));
+        let scale = (96.0 / nw).min(96.0 / nh).min(1.0);
+        let w = (nw * scale).round().max(24.0);
+        let h = (nh * scale).round().max(24.0);
+        let id = Self::next_id("picon");
+
+        let b1_prep = ImageB1Preparation {
+            crop: icon.processing_parameters.crop.clone().unwrap_or_default(),
+            threshold: icon.processing_parameters.threshold,
+            thickening: icon.processing_parameters.thickening.min(2),
+        };
+        let node = CanvasNode::Image {
+            id: id.clone(),
+            x: ((f64::from(cw) - w) * 0.5 + off).clamp(8.0, (f64::from(cw) - w).max(8.0)),
+            y: ((f64::from(ch) - h) * 0.5 + off).clamp(0.0, (f64::from(ch) - h).max(0.0)),
+            width: w,
+            height: h,
+            rotation: 0.0,
+            src: icon.original_png,
+            dither_algorithm: Some(label_core::DitherAlgorithm::Threshold),
+            dither_threshold: Some(icon.processing_parameters.threshold),
+            b1_preparation: Some(b1_prep),
+            icon_generation: icon.generation,
+            composition_icon: Some(true),
+            extra: BTreeMap::new(),
+        };
+        self.record_checkpoint_and_mutate(|s| {
+            s.nodes.push(node);
+            s.selected_ids = vec![id.clone()];
+            s.active_tool = Tool::Select;
+        });
+        self.status_message = Some(format!("Ícone \"{}\" inserido.", icon.name));
+        Ok(id)
+    }
+
+    pub fn toggle_personal_icon_favorite(&mut self, icon_id: &str) -> Result<(), String> {
+        let fav = self
+            .personal_icons
+            .iter()
+            .find(|i| i.id == icon_id)
+            .map(|i| !i.favorite)
+            .ok_or_else(|| format!("Ícone '{icon_id}' não encontrado."))?;
+        self.store
+            .update_personal_icon(
+                icon_id,
+                PersonalIconPatch {
+                    favorite: Some(fav),
+                    ..Default::default()
+                },
+            )
+            .map_err(|e| e.to_string())?;
+        self.reload_personal_icons();
+        Ok(())
+    }
+
+    pub fn rename_personal_icon(
+        &mut self,
+        icon_id: &str,
+        name: &str,
+        categories_csv: &str,
+    ) -> Result<(), String> {
+        let norm_name = normalize_personal_icon_name(name).map_err(|e| e.to_string())?;
+        let norm_cats =
+            normalize_personal_icon_categories_csv(categories_csv).map_err(|e| e.to_string())?;
+        assert_unique_personal_icon_name(&norm_name, &self.personal_icons, Some(icon_id))
+            .map_err(|e| e.to_string())?;
+        self.store
+            .update_personal_icon(
+                icon_id,
+                PersonalIconPatch {
+                    name: Some(norm_name.clone()),
+                    categories: Some(norm_cats),
+                    ..Default::default()
+                },
+            )
+            .map_err(|e| e.to_string())?;
+        self.reload_personal_icons();
+        self.status_message = Some(format!("Ícone \"{norm_name}\" atualizado."));
+        Ok(())
+    }
+
+    pub fn delete_personal_icon(&mut self, icon_id: &str) -> Result<(), String> {
+        self.store
+            .delete_personal_icon(icon_id)
+            .map_err(|e| e.to_string())?;
+        self.reload_personal_icons();
+        self.status_message = Some("Ícone excluído da biblioteca pessoal.".to_string());
+        Ok(())
+    }
+
+    pub fn reload_basket_items(&mut self) {
+        self.basket_items = self.store.list_basket_items().unwrap_or_default();
+    }
+
+    pub fn basket_summary(&self) -> BasketSummary {
+        summarize_basket(&self.basket_items)
+    }
+
+    /// Captures an immutable snapshot of the currently active template and adds it to SQLite `print_basket_items`.
+    pub fn add_active_template_to_basket(&mut self, quantity: u32) -> Result<BasketItem, String> {
+        let profile = get_profile_by_id(&self.active_profile_id);
+        let core_dir = get_effective_print_direction(profile, self.active_orientation);
+        let b1_prepare = self.active_b1_prepare_options();
+        let snap = match self.active_mode {
+            LabelMode::Canvas => self
+                .preview_engine
+                .render_nodes_with_b1_options(
+                    &self.nodes,
+                    &self.active_profile_id,
+                    self.active_orientation,
+                    &self.template_variables,
+                    &self.variable_values,
+                    b1_prepare,
+                )
+                .map_err(|e| e.to_string())?,
+            LabelMode::Html => self
+                .preview_engine
+                .render_html_with_b1_options(
+                    &self.active_html,
+                    &self.active_profile_id,
+                    self.active_orientation,
+                    &self.template_variables,
+                    &self.variable_values,
+                    b1_prepare,
+                )
+                .map_err(|e| e.to_string())?,
+        };
+        let canvas_json = if self.active_mode == LabelMode::Canvas {
+            Some(self.serialize_canvas_json())
+        } else {
+            None
+        };
+        let mut warnings = snap.warnings.clone();
+        for w in get_print_preflight_warnings(&PrintPreflightOptions {
+            canvas_json: canvas_json.as_deref(),
+            bitmap: Some(&snap.b1_bitmap),
+            print_direction: core_dir,
+            profile_id: &self.active_profile_id,
+        }) {
+            if !warnings.iter().any(|existing| existing == w) {
+                warnings.push(w.to_string());
+            }
+        }
+
+        let created = self
+            .store
+            .add_basket_item(NewBasketItem {
+                template_id: self
+                    .active_template_id
+                    .clone()
+                    .unwrap_or_else(|| "unsaved".to_string()),
+                template_name: self.active_template_name.clone(),
+                label_profile: self.active_profile_id.clone(),
+                display_orientation: self.active_orientation,
+                density: self.active_density.clamp(1, 5),
+                quantity: quantity.clamp(1, 1000),
+                variable_values: self.variable_values.clone(),
+                canvas_json,
+                bitmap: snap.b1_bitmap.data,
+                bitmap_width: snap.b1_bitmap.width,
+                bitmap_height: snap.b1_bitmap.height,
+                preflight_warnings: warnings,
+            })
+            .map_err(|e| e.to_string())?;
+        self.reload_basket_items();
+        self.status_message = Some(format!(
+            "\"{}\" adicionado à cesta de impressão.",
+            created.template_name
+        ));
+        Ok(created)
+    }
+
+    pub fn reorder_basket_items(&mut self, from_idx: usize, to_idx: usize) -> Result<(), String> {
+        self.basket_items = self
+            .store
+            .reorder_basket_items(from_idx, to_idx)
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    pub fn remove_basket_item(&mut self, id: &str) -> Result<(), String> {
+        self.store.remove_basket_item(id).map_err(|e| e.to_string())?;
+        self.reload_basket_items();
+        Ok(())
+    }
+
+    pub fn update_basket_item_quantity(&mut self, id: &str, quantity: u32) -> Result<(), String> {
+        self.store
+            .update_basket_item_quantity(id, quantity)
+            .map_err(|e| e.to_string())?;
+        self.reload_basket_items();
+        Ok(())
+    }
+
+    pub fn update_basket_item_density(&mut self, id: &str, density: u8) -> Result<(), String> {
+        self.store
+            .update_basket_item_density(id, density)
+            .map_err(|e| e.to_string())?;
+        self.reload_basket_items();
+        Ok(())
+    }
+
+    pub fn clear_basket(&mut self) -> Result<(), String> {
+        self.store.clear_basket().map_err(|e| e.to_string())?;
+        self.reload_basket_items();
+        self.status_message = Some("Cesta de impressão limpa.".to_string());
+        Ok(())
+    }
+
+    pub fn reload_relay_settings(&mut self) {
+        self.relay_settings = load_relay_settings(&self.store);
+    }
+
+    pub fn save_relay_settings(&mut self, settings: RelaySettings) -> Result<(), String> {
+        save_relay_settings(&mut self.store, &settings)?;
+        self.relay_settings = settings;
+        // Never include the token string in status messages or logs.
+        self.status_message = Some(if self.relay_settings.enabled {
+            format!(
+                "Relay configurado em 127.0.0.1:{} (somente revisão, nunca imprime direto).",
+                self.relay_settings.port
+            )
+        } else {
+            "Configurações salvas (relay local desligado).".to_string()
+        });
+        Ok(())
     }
 }

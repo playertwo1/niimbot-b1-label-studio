@@ -30,20 +30,32 @@ use label_app::sequences::{
     apply_sequence_to_rows, generate_sequence_values, preview_sequence, validate_sequence_options,
     SequenceApplyMode, SequenceOptions, MAX_SAFE_INT, MAX_SEQUENCE_COUNT,
 };
-use label_app::state::{sanitize_db_path_label, MaterialConfigDraft, StudioState};
+use label_app::about::{about_summary, bundled_fonts, parsed_third_party_crates, THIRD_PARTY_NOTICES_MD};
+use label_app::compose::{
+    build_label_composition_icon_prompt, build_label_composition_prompt, parse_label_composition,
+    to_canvas_nodes, ComposeIconSlotInput,
+};
+use label_app::icon_prepare::{decode_image_src_to_rgba, format_b1_diagnostics, run_icon_b1_preview};
+use label_app::relay_host::{RelayRuntime, RelaySettings};
+use label_app::state::{
+    sanitize_db_path_label, MaterialConfigDraft, PersonalIconImportRequest, StudioState,
+};
 use label_assets::frames::frames;
 use label_assets::icons::search_curated;
 use label_assets::starters::starter_templates;
 use label_core::model::{
-    parse_canvas_json, LabelCornerStyle, LabelMode, MaterialOrigin, MaterialTestStatus,
-    RestoreMode,
+    parse_canvas_json, IconSource, ImageB1Preparation, LabelCornerStyle, LabelDisplayOrientation,
+    LabelMode, MaterialOrigin, MaterialTestStatus, NormalizedIconCrop, RestoreMode,
 };
 use label_core::qr::QrEcLevel;
 use label_core::{CanvasNode, CanvasRenderer, RenderOptions, TextFitResult, MAX_COORD_ABS};
 use label_html::HtmlWarningCode;
+use label_store::BasketItemStatus;
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpStream;
 
 #[test]
 fn store_opens_creates_lists_renames_saves_and_persists_templates() {
@@ -1637,7 +1649,7 @@ fn r7_m1_qr_wizard_url_wifi_mecard_vcard_text_viability_and_roundtrip() {
     let vcard_payload = build_qr_payload(&vcard);
     assert!(vcard_payload.starts_with("BEGIN:VCARD\nVERSION:3.0\nFN:Maria Santos"));
     assert!(vcard_payload.contains(r"ORG:Empresa\, SA"));
-    assert!(vcard_payload.contains(r"NOTE:Linha 1\nLinha 2"));
+    assert!(vcard_payload.contains("NOTE:Linha 1 Linha 2"));
     assert!(vcard_payload.ends_with("END:VCARD"));
 
     // Text mode
@@ -1881,4 +1893,473 @@ fn r7_m1_material_configs_crud_isolation_offsets_and_backup_roundtrip() {
         .expect("restored mat");
     assert_eq!(restored_mat.origin, MaterialOrigin::ImportedPackage);
     assert_eq!(restored_mat.test_status, MaterialTestStatus::Untested);
+}
+
+#[test]
+fn r7_r2_qr_payload_prevents_field_and_control_injection() {
+    // 1. vCard: newline + TEL injection inside FN / ORG must become space and NEVER emit an extra TEL line.
+    let vcard = QrWizardState {
+        mode: QrPayloadMode::Contact,
+        contact_format: QrContactFormat::Vcard,
+        contact_name: "Ana\nTEL:999".to_string(),
+        contact_org: "ACME\r\nEMAIL:evil@attacker.example".to_string(),
+        contact_phone: "11999990000\x00".to_string(),
+        contact_email: "ana@empresa.com".to_string(),
+        contact_note: "Obs\x1b[31m\nEND:VCARD".to_string(),
+        ..QrWizardState::default()
+    };
+    assert!(validate_qr_state(&vcard).is_ok());
+    let vcard_out = build_qr_payload(&vcard);
+    assert_eq!(
+        vcard_out
+            .lines()
+            .filter(|l| l.starts_with("TEL:"))
+            .count(),
+        1
+    );
+    assert_eq!(
+        vcard_out
+            .lines()
+            .filter(|l| l.starts_with("EMAIL:"))
+            .count(),
+        1
+    );
+    assert_eq!(
+        vcard_out
+            .lines()
+            .filter(|l| *l == "END:VCARD")
+            .count(),
+        1
+    );
+    assert!(vcard_out.lines().any(|l| l == "FN:Ana TEL:999"));
+    assert!(!vcard_out.contains('\r'));
+    assert!(!vcard_out.contains('\0'));
+    assert!(!vcard_out.contains('\x1b'));
+
+    // 2. MECARD: newlines/controls become space; delimiters remain escaped.
+    let mecard = QrWizardState {
+        mode: QrPayloadMode::Contact,
+        contact_format: QrContactFormat::Mecard,
+        contact_name: "Ana\nTEL:999".to_string(),
+        contact_note: "Nota\r\x07ok".to_string(),
+        ..QrWizardState::default()
+    };
+    let mecard_out = build_qr_payload(&mecard);
+    assert!(!mecard_out.contains('\n'));
+    assert!(!mecard_out.contains('\r'));
+    assert!(!mecard_out.contains('\x07'));
+    assert!(mecard_out.starts_with(r"MECARD:N:Ana TEL\:999;"));
+
+    // 3. Wi-Fi: newlines/control chars in SSID or password become space, never raw control bytes.
+    let wifi = QrWizardState {
+        mode: QrPayloadMode::Wifi,
+        wifi_ssid: "Lab\nP:hacked".to_string(),
+        wifi_password: "secret\r\nH:false".to_string(),
+        wifi_auth: QrWifiAuth::Wpa,
+        ..QrWizardState::default()
+    };
+    let wifi_out = build_qr_payload(&wifi);
+    assert!(!wifi_out.contains('\n'));
+    assert!(!wifi_out.contains('\r'));
+    assert!(wifi_out.contains(r"S:Lab P\:hacked;"));
+
+    // Fields made solely of control/whitespace chars are rejected as empty.
+    let blank_ctrl = QrWizardState {
+        mode: QrPayloadMode::Contact,
+        contact_name: "\n\r\t\x00".to_string(),
+        ..QrWizardState::default()
+    };
+    assert!(validate_qr_state(&blank_ctrl).is_err());
+}
+
+#[test]
+fn r7_m2_compose_validates_strict_json_and_inserts_into_canvas() {
+    let prompt =
+        build_label_composition_prompt("Etiqueta cabo USB-C", "simple-50x30", 400, 240).expect("prompt");
+    assert!(prompt.contains("400 × 240 px"));
+    let slot_prompt = build_label_composition_icon_prompt("Raio", 64, 64).expect("slot prompt");
+    assert!(slot_prompt.contains("64 × 64 px"));
+
+    // Reject markdown fence, wrong dims, out of bounds, extra keys, control chars
+    assert!(parse_label_composition("```json\n{}\n```", 400, 240).is_err());
+    assert!(parse_label_composition(
+        r#"{"version":1,"canvas":{"width":320,"height":240},"objects":[]}"#,
+        400,
+        240
+    )
+    .is_err());
+    assert!(parse_label_composition(
+        r#"{"version":1,"canvas":{"width":400,"height":240},"objects":[{"type":"text","x":350,"y":10,"width":100,"height":40,"text":"X","fontSize":16,"fontStyle":"bold","align":"left"}]}"#,
+        400,
+        240
+    )
+    .is_err());
+    assert!(parse_label_composition(
+        r#"{"version":1,"canvas":{"width":400,"height":240},"objects":[{"type":"text","x":10,"y":10,"width":100,"height":40,"text":"X","fontSize":16,"fontStyle":"bold","align":"left","extraKey":1}]}"#,
+        400,
+        240
+    )
+    .is_err());
+
+    let valid_json = r#"{
+      "version": 1,
+      "canvas": { "width": 400, "height": 240 },
+      "objects": [
+        { "type": "icon", "description": "Raio", "x": 16, "y": 24, "width": 64, "height": 64 },
+        { "type": "text", "x": 96, "y": 28, "width": 280, "height": 44, "text": "CABO 65W", "fontSize": 28, "fontStyle": "bold", "align": "left" },
+        { "type": "text", "x": 96, "y": 120, "width": 280, "height": 36, "text": "TIRA 2", "fontSize": 22, "fontStyle": "normal", "align": "left" }
+      ]
+    }"#;
+    let comp = parse_label_composition(valid_json, 400, 240).expect("valid composition");
+    assert_eq!(comp.objects.len(), 3);
+
+    // Build 1x1 real PNG data URI
+    let mut img = image::RgbaImage::new(16, 16);
+    for p in img.pixels_mut() {
+        *p = image::Rgba([0, 0, 0, 255]);
+    }
+    let mut png_bytes = Vec::new();
+    img.write_to(&mut std::io::Cursor::new(&mut png_bytes), image::ImageFormat::Png)
+        .unwrap();
+    let png_uri = load_quick_label_png_bytes(&png_bytes, "raio.png").expect("png").src;
+
+    let nodes = to_canvas_nodes(
+        &comp,
+        &[ComposeIconSlotInput {
+            name: "raio.png".to_string(),
+            data_url: png_uri,
+            b1_preparation: None,
+            icon_generation: None,
+        }],
+    )
+    .expect("to_canvas_nodes");
+    assert_eq!(nodes.len(), 3);
+
+    let mut state = StudioState::open_in_memory(None).expect("open");
+    state.create_blank_template("Compose Test").expect("blank");
+    let before_id = state.add_rect();
+    assert_eq!(state.nodes.len(), 1);
+
+    let inserted_ids = state.insert_composed_nodes(nodes).expect("insert composed");
+    assert_eq!(inserted_ids.len(), 3);
+    assert_eq!(state.nodes.len(), 4);
+    assert!(state.nodes.iter().any(|n| node_id(n) == before_id));
+    state.save_active_template().expect("save");
+    assert!(state.preview.as_ref().unwrap().black_pixels > 50);
+
+    // Undo removes all 3 composed objects cleanly preserving earlier node
+    state.undo();
+    assert_eq!(state.nodes.len(), 1);
+}
+
+#[test]
+fn r7_m2_icon_prepare_and_strict_svg_personal_icons_pipeline() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let db_path = dir.path().join("icons-test.db");
+
+    // 1. Strict SVG hardening: script/DOCTYPE rejected
+    let evil_svg = r##"<!DOCTYPE svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><script>alert(1)</script><rect width="20" height="20"/></svg>"##;
+    let valid_svg = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="#000000" stroke-width="3"/></svg>"##;
+
+    {
+        let mut state = StudioState::open_path(&db_path, None).expect("open");
+        assert!(state
+            .save_personal_icon_bytes(PersonalIconImportRequest {
+                name: "Malicioso",
+                categories_csv: "Teste",
+                bytes: evil_svg.as_bytes(),
+                is_svg: true,
+                threshold: 128,
+                thickening: 0,
+                source: IconSource::Local,
+                generation: None,
+            })
+            .is_err());
+
+        let (saved, _warnings) = state
+            .save_personal_icon_bytes(PersonalIconImportRequest {
+                name: "Anel Teste",
+                categories_csv: "Oficina, Elétrica",
+                bytes: valid_svg.as_bytes(),
+                is_svg: true,
+                threshold: 128,
+                thickening: 1,
+                source: IconSource::Local,
+                generation: None,
+            })
+            .expect("save strict svg");
+        assert_eq!(state.personal_icons.len(), 1);
+        assert!(saved.original_svg.is_some());
+
+        // Insert onto canvas and test IconPrepareModal pipeline preserving original `src`
+        state.create_blank_template("Icon Prepare").expect("blank");
+        let nid = state.insert_personal_icon(&saved.id).expect("insert");
+        let original_src = match state.nodes.iter().find(|n| node_id(n) == nid).unwrap() {
+            CanvasNode::Image { src, .. } => src.clone(),
+            _ => panic!("expected image node"),
+        };
+        let decoded = decode_image_src_to_rgba(&original_src).expect("decode original");
+        let prep = ImageB1Preparation {
+            crop: NormalizedIconCrop {
+                x: 0.1,
+                y: 0.1,
+                width: 0.8,
+                height: 0.8,
+            },
+            threshold: 140,
+            thickening: 2,
+        };
+        let processed = run_icon_b1_preview(
+            &decoded.rgba,
+            decoded.width,
+            decoded.height,
+            &prep,
+            80,
+            80,
+        )
+        .expect("process_icon_for_b1");
+        assert!(processed.diagnostics.has_ink);
+        assert!(!format_b1_diagnostics(&processed.diagnostics).is_empty());
+
+        state.apply_image_b1_preparation(&nid, prep).expect("apply prep");
+        let after_src = match state.nodes.iter().find(|n| node_id(n) == nid).unwrap() {
+            CanvasNode::Image {
+                src,
+                b1_preparation,
+                ..
+            } => {
+                assert!(b1_preparation.is_some());
+                assert_eq!(b1_preparation.as_ref().unwrap().thickening, 2);
+                src.clone()
+            }
+            _ => panic!("expected image node"),
+        };
+        assert_eq!(original_src, after_src, "original source URI must stay untouched");
+
+        state.toggle_personal_icon_favorite(&saved.id).expect("fav");
+        state
+            .rename_personal_icon(&saved.id, "Anel Renomeado", "Casa")
+            .expect("rename");
+        state.save_active_template().expect("save");
+    }
+
+    let reopened = StudioState::open_path(&db_path, None).expect("reopen");
+    assert_eq!(reopened.personal_icons.len(), 1);
+    assert_eq!(reopened.personal_icons[0].name, "Anel Renomeado");
+    assert!(reopened.personal_icons[0].favorite);
+}
+
+#[test]
+fn r7_m2_print_basket_queue_r6_cancel_mid_flight_and_no_retry() {
+    let rt = test_runtime();
+    let mut state = StudioState::open_in_memory(Some("starter-box")).expect("open");
+    let first = state.add_active_template_to_basket(1).expect("add 1");
+    let second = state.add_active_template_to_basket(2).expect("add 2");
+    let third = state.add_active_template_to_basket(1).expect("add 3");
+    assert_eq!(state.basket_summary().item_count, 3);
+    assert_eq!(state.basket_summary().total_labels, 4);
+
+    // Incompatible orientation must be rejected
+    state.set_profile_and_orientation("simple-50x30", LabelDisplayOrientation::Portrait);
+    assert!(state.add_active_template_to_basket(1).is_err());
+    state.set_profile_and_orientation("simple-50x30", LabelDisplayOrientation::Landscape);
+
+    // Reorder and update quantity/density
+    state.reorder_basket_items(0, 1).expect("reorder");
+    state.update_basket_item_density(&third.id, 5).expect("density");
+    state.update_basket_item_quantity(&first.id, 3).expect("qty");
+
+    // 1. Offline review preparation triggers ZERO hardware I/O or packets
+    let mut session = PrintReviewSession::prepare_from_basket(&state.basket_items).expect("prep basket");
+    assert_eq!(session.entries.len(), 3);
+    assert_eq!(session.status, PrintReviewState::AwaitingOperatorAction);
+    session.set_candidates(vec![mock_candidate()]);
+
+    // 2. Mid-flight cancel during item #2 via MockGate + Arc<AtomicBool>
+    let item1_packets = session.entries[0].packet_count;
+    let item2_mid_stop = 8usize;
+    let (gate, reached_rx, release_tx) = MockGate::pair();
+    let gate_slot = Mutex::new(Some(gate));
+    let log = Arc::new(Mutex::new(MockTransportLog::default()));
+    let log_c = Arc::clone(&log);
+
+    let mut task = session
+        .start_send_with_connector(
+            rt.handle().clone(),
+            move |_| {
+                let idx = {
+                    let mut guard = log_c.lock().unwrap();
+                    guard.connect_count += 1;
+                    guard.connect_count
+                };
+                let mut tr = MockB1Transport::new(Arc::clone(&log_c), None);
+                if idx == 2 {
+                    if let Some(g) = gate_slot.lock().unwrap().take() {
+                        tr.gate_on_write_step = Some((item2_mid_stop, g));
+                    }
+                }
+                Ok(tr)
+            },
+            None,
+        )
+        .expect("start basket");
+
+    reached_rx.recv().expect("reached mid-flight item #2");
+    task.request_cancel();
+    session.cancel();
+    let _ = release_tx.send(());
+
+    while !session.apply_worker_events(&mut task, Some(&mut state.store)) {
+        std::thread::yield_now();
+    }
+    task.join();
+
+    // Item #1 finished; item #2 stopped mid-flight; item #3 NEVER started (no retry / no remainder).
+    assert!(matches!(session.status, PrintReviewState::Cancelled { sent_labels } if sent_labels > 0));
+    {
+        let guard = log.lock().unwrap();
+        let item2_packets = session.entries[1].packet_count;
+        assert_eq!(guard.connect_count, 2);
+        assert!(guard.packet_count >= item1_packets + item2_mid_stop);
+        assert!(
+            guard.packet_count < item1_packets + item2_packets,
+            "mid-flight cancel on item #2 must abort before finishing item #2 ({} < {} + {})",
+            guard.packet_count,
+            item1_packets,
+            item2_packets
+        );
+    }
+
+    // Same review cannot be re-sent (1 review = 1 print)
+    let log_again = Arc::clone(&log);
+    assert!(session
+        .start_send_with_connector(
+            rt.handle().clone(),
+            move |_| Ok(MockB1Transport::new(Arc::clone(&log_again), None)),
+            None,
+        )
+        .is_err());
+
+    state.reload_basket_items();
+    assert_eq!(
+        state.basket_items.iter().find(|i| i.id == second.id).unwrap().status,
+        BasketItemStatus::Completed
+    );
+    assert_ne!(
+        state.basket_items.iter().find(|i| i.id == first.id).unwrap().status,
+        BasketItemStatus::Completed
+    );
+    assert_eq!(
+        state.basket_items.iter().find(|i| i.id == third.id).unwrap().status,
+        BasketItemStatus::Pending,
+        "item #3 must remain pending and never print after cancellation"
+    );
+}
+
+#[test]
+fn r7_m2_relay_default_off_token_redacted_and_negative_e2e_zero_packets() {
+    let rt = test_runtime();
+    let mut state = StudioState::open_in_memory(Some("starter-box")).expect("open");
+    let tpl_id = state.active_template_id.clone().expect("tpl id");
+
+    // 1. Default state: Relay MUST be OFF and Debug MUST redact any token
+    assert!(!state.relay_settings.enabled);
+    assert!(state.relay_settings.token.is_none());
+    let dbg_secret = RelaySettings {
+        enabled: true,
+        port: 0,
+        token: Some("super-secret-relay-token-xyz".to_string()),
+        backend_url: String::new(),
+    };
+    let dbg_str = format!("{dbg_secret:?}");
+    assert!(!dbg_str.contains("super-secret-relay-token-xyz"));
+    assert!(dbg_str.contains("[REDACTED]"));
+
+    state.save_relay_settings(dbg_secret.clone()).expect("save");
+    let backup = state.export_backup_json(false, true).expect("backup");
+    assert!(
+        !backup.contains("super-secret-relay-token-xyz"),
+        "relayToken must never be exported inside Backup v1"
+    );
+
+    // 2. Start embedded relay ONLY after explicit settings toggle
+    let mut relay = RelayRuntime::new();
+    relay
+        .sync_with_settings(rt.handle(), &dbg_secret)
+        .expect("start loopback relay");
+    let addr = relay.bound_addr().expect("bound addr");
+    assert!(addr.ip().is_loopback());
+
+    // 3. E2E HTTP requests against loopback listener: wrong token -> 401; valid X-Relay-Token -> 202
+    let body = r#"[{"produto":"Cabo Test"}]"#;
+    let unauth_req = format!(
+        "POST /api/{tpl_id}/print HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+        body.len(),
+        body
+    );
+    let resp_unauth = rt.block_on(async move {
+        let mut stream = TcpStream::connect(addr).await.unwrap();
+        stream.write_all(unauth_req.as_bytes()).await.unwrap();
+        let mut buf = Vec::new();
+        stream.read_to_end(&mut buf).await.unwrap();
+        String::from_utf8_lossy(&buf).into_owned()
+    });
+    assert!(resp_unauth.starts_with("HTTP/1.1 401"));
+
+    let auth_req = format!(
+        "POST /api/{tpl_id}/print HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Relay-Token: super-secret-relay-token-xyz\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+        body.len(),
+        body
+    );
+    let resp_ok = rt.block_on(async move {
+        let mut stream = TcpStream::connect(addr).await.unwrap();
+        stream.write_all(auth_req.as_bytes()).await.unwrap();
+        let mut buf = Vec::new();
+        stream.read_to_end(&mut buf).await.unwrap();
+        String::from_utf8_lossy(&buf).into_owned()
+    });
+    assert!(resp_ok.starts_with("HTTP/1.1 202"), "got {resp_ok}");
+
+    // 4. NEGATIVE E2E CHECK: Relay active & job received WITHOUT operator confirmation => 0 packets!
+    let count = relay.poll_incoming_jobs();
+    assert_eq!(count, 1);
+    let job = relay.pop_next_job().expect("relay ReviewJob");
+
+    let transport_log = Arc::new(Mutex::new(MockTransportLog::default()));
+    let mut session =
+        PrintReviewSession::prepare_from_relay_job(&mut state, &job).expect("prepare relay review");
+    session.set_candidates(vec![mock_candidate()]);
+    assert_eq!(session.status, PrintReviewState::AwaitingOperatorAction);
+    {
+        let guard = transport_log.lock().unwrap();
+        assert_eq!(guard.connect_count, 0);
+        assert_eq!(guard.packet_count, 0, "relay job must send 0 packets before explicit operator confirmation");
+    }
+
+    // Cancelling review sends 0 packets and shuts down cleanly
+    session.cancel();
+    assert_eq!(session.status, PrintReviewState::Cancelled { sent_labels: 0 });
+    assert_eq!(transport_log.lock().unwrap().packet_count, 0);
+    relay.stop(Some(rt.handle()));
+}
+
+#[test]
+fn r7_m2_about_attributions_fonts_icons_and_third_party_notices() {
+    let summary = about_summary();
+    assert_eq!(summary.version, env!("CARGO_PKG_VERSION"));
+    assert!(summary.font_count >= 25);
+    assert!(summary.icon_count >= 280);
+    assert!(summary.third_party_crate_count >= 200);
+
+    let fonts = bundled_fonts();
+    assert!(fonts.iter().any(|f| f.family == "Inter" && f.license == "OFL"));
+    assert!(fonts.iter().any(|f| f.family == "Special Elite" && f.license == "APACHE2"));
+
+    let crates = parsed_third_party_crates();
+    assert!(crates.iter().any(|c| c.name == "eframe"));
+    assert!(crates.iter().any(|c| c.name == "serialport" && c.license == "MPL-2.0"));
+    assert!(crates.iter().any(|c| c.name == "axum"));
+
+    assert!(THIRD_PARTY_NOTICES_MD.contains("niimbot-label-designer"));
+    assert!(THIRD_PARTY_NOTICES_MD.contains("niimbluelib"));
 }

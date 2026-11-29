@@ -8,7 +8,6 @@ use eframe::egui::{
 };
 use label_assets::fonts::curated_fonts;
 use label_assets::frames::frames;
-use label_assets::icons::{categories as icon_categories, curated_icons, search_curated};
 use label_assets::starters::starter_templates;
 use label_core::geometry::{DitherAlgorithm, LABEL_PROFILES};
 use label_core::model::{
@@ -36,6 +35,10 @@ use crate::modals_r7::{
     DatesModalState, MaterialModalState, QrWizardModalState, QuickLabelModalState,
     QuickLabelStep, SequenceModalState,
 };
+use crate::modals_r7_m2::{
+    AboutModalState, BasketModalState, ComposeModalState, IconPrepareModalState,
+    PersonalIconsUiState, RelaySettingsModalState,
+};
 use crate::preview::{
     b1_bitmap_to_rgba, encode_image_bytes_to_data_uri, render_svg_thumbnail, PreviewMode,
 };
@@ -45,6 +48,7 @@ use crate::print::{
 };
 use crate::qr_wizard::{QrPayloadMode, QrWifiAuth};
 use crate::quick_label::{prepare_all_quick_label_options, QuickLabelFields};
+use crate::relay_host::{describe_review_job, RelayRuntime};
 use crate::state::{StudioState, Tool, DEFAULT_HTML_TEMPLATE};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -81,6 +85,11 @@ pub struct QaOptions {
     pub open_dates_modal: bool,
     pub open_quick_label_modal: bool,
     pub open_materials_modal: bool,
+    pub open_compose_modal: bool,
+    pub open_icon_prepare_modal: bool,
+    pub open_basket_modal: bool,
+    pub open_relay_settings_modal: bool,
+    pub open_about_modal: bool,
 }
 
 pub struct LabelStudioApp {
@@ -90,11 +99,11 @@ pub struct LabelStudioApp {
     icon_textures: HashMap<String, TextureHandle>,
     starter_textures: HashMap<String, TextureHandle>,
     version_preview_texture: Option<(String, TextureHandle)>,
-    print_preview_texture: Option<(usize, TextureHandle)>,
+    pub(crate) print_preview_texture: Option<(usize, TextureHandle)>,
 
-    show_icons_modal: bool,
-    icon_query: String,
-    icon_category: Option<String>,
+    pub(crate) show_icons_modal: bool,
+    pub(crate) icon_query: String,
+    pub(crate) icon_category: Option<String>,
 
     show_frames_modal: bool,
     frame_category: Option<String>,
@@ -121,9 +130,9 @@ pub struct LabelStudioApp {
     delete_confirm_target: Option<(String, String)>,
     show_preview_lightbox: bool,
 
-    print_session: Option<PrintReviewSession>,
-    active_print_task: Option<ActivePrintTask>,
-    active_discover_task: Option<DiscoverTask>,
+    pub(crate) print_session: Option<PrintReviewSession>,
+    pub(crate) active_print_task: Option<ActivePrintTask>,
+    pub(crate) active_discover_task: Option<DiscoverTask>,
     tokio_runtime: Option<tokio::runtime::Runtime>,
 
     show_backup_modal: bool,
@@ -148,6 +157,13 @@ pub struct LabelStudioApp {
     pub(crate) quick_modal: QuickLabelModalState,
     pub(crate) material_modal: MaterialModalState,
     pub(crate) show_label_settings_modal: bool,
+    pub(crate) compose_modal: ComposeModalState,
+    pub(crate) icon_prepare_modal: IconPrepareModalState,
+    pub(crate) personal_icons_ui: PersonalIconsUiState,
+    pub(crate) basket_modal: BasketModalState,
+    pub(crate) relay_modal: RelaySettingsModalState,
+    pub(crate) about_modal: AboutModalState,
+    pub(crate) relay_runtime: RelayRuntime,
 
     show_grid: bool,
     show_b1_guide: bool,
@@ -215,6 +231,13 @@ impl LabelStudioApp {
             quick_modal: QuickLabelModalState::default(),
             material_modal: MaterialModalState::default(),
             show_label_settings_modal: false,
+            compose_modal: ComposeModalState::default(),
+            icon_prepare_modal: IconPrepareModalState::default(),
+            personal_icons_ui: PersonalIconsUiState::default(),
+            basket_modal: BasketModalState::default(),
+            relay_modal: RelaySettingsModalState::default(),
+            about_modal: AboutModalState::default(),
+            relay_runtime: RelayRuntime::new(),
             show_grid: true,
             show_b1_guide: true,
             fit_zoom_requested: false,
@@ -357,7 +380,48 @@ impl LabelStudioApp {
             if q.open_materials_modal {
                 app.open_material_modal();
             }
+            if q.open_compose_modal {
+                app.open_compose_modal();
+                app.compose_modal.description =
+                    "Etiqueta para cabo USB-C com ícone de raio e aviso 65 W".to_string();
+                app.compose_modal.json = serde_json::json!({
+                    "version": 1,
+                    "canvas": { "width": 400, "height": 240 },
+                    "objects": [
+                        { "type": "icon", "description": "Raio de alta potência", "x": 20, "y": 40, "width": 64, "height": 64 },
+                        { "type": "text", "x": 100, "y": 44, "width": 280, "height": 44, "text": "CABO USB-C 65 W", "fontSize": 24, "fontStyle": "bold", "align": "left" }
+                    ]
+                })
+                .to_string();
+            }
+            if q.open_icon_prepare_modal {
+                if let Some(first_icon) = label_assets::icons::curated_icons().first() {
+                    if let Ok(nid) = app.state.insert_curated_icon(&first_icon.id) {
+                        app.open_icon_prepare_modal(&nid);
+                        app.icon_prepare_modal.thickening = 1;
+                    }
+                }
+            }
+            if q.open_basket_modal {
+                if app.state.basket_items.is_empty() {
+                    let _ = app.state.add_active_template_to_basket(2);
+                }
+                app.open_basket_modal();
+            }
+            if q.open_relay_settings_modal {
+                app.open_relay_settings_modal();
+                // Synthetic masked placeholder token solely to verify password masking in UI screenshot.
+                app.relay_modal.token_input = "qa-masked-token-demo".to_string();
+            }
+            if q.open_about_modal {
+                app.open_about_modal();
+            }
             app.qa = Some(q);
+        } else if app.state.relay_settings.enabled {
+            let settings = app.state.relay_settings.clone();
+            if let Ok(handle) = app.ensure_tokio_runtime().map(|rt| rt.handle().clone()) {
+                let _ = app.relay_runtime.sync_with_settings(&handle, &settings);
+            }
         }
         app
     }
@@ -591,6 +655,11 @@ impl LabelStudioApp {
                 if ui.button("Etiqueta rápida").clicked() {
                     self.open_quick_label_modal();
                 }
+                if self.state.active_mode == LabelMode::Canvas
+                    && ui.button("Compor").clicked()
+                {
+                    self.open_compose_modal();
+                }
                 if ui.button(i18n::READY_TEMPLATES_BTN).clicked() {
                     self.starter_query.clear();
                     self.templates_tab = TemplatesModalTab::Gallery;
@@ -683,6 +752,40 @@ impl LabelStudioApp {
                 if ui.button(i18n::BACKUP_BTN).clicked() {
                     self.backup_last_outcome = None;
                     self.show_backup_modal = true;
+                }
+                let relay_lbl = if self.relay_runtime.is_running() {
+                    "Relay [ON]"
+                } else {
+                    "Relay"
+                };
+                if ui.button(relay_lbl).clicked() {
+                    self.open_relay_settings_modal();
+                }
+                if ui.button("Sobre").clicked() {
+                    self.open_about_modal();
+                }
+                if ui
+                    .add_enabled(
+                        self.state.active_template_id.is_some(),
+                        egui::Button::new("+ Cesta"),
+                    )
+                    .clicked()
+                {
+                    if let Err(e) = self.state.add_active_template_to_basket(1) {
+                        self.state.error_message = Some(e);
+                    }
+                }
+                let basket_total: u64 = self
+                    .state
+                    .basket_items
+                    .iter()
+                    .map(|i| u64::from(i.quantity))
+                    .sum();
+                if ui
+                    .button(format!("Cesta ({basket_total})"))
+                    .clicked()
+                {
+                    self.open_basket_modal();
                 }
                 if ui
                     .add_enabled(
@@ -1872,6 +1975,14 @@ impl LabelStudioApp {
             }
         }
 
+        if matches!(node_snapshot, CanvasNode::Image { .. })
+            && ui
+                .button("Preparar imagem para B1 (recorte / limiar / engrossar)...")
+                .clicked()
+        {
+            self.open_icon_prepare_modal(node_id(&node_snapshot));
+        }
+
         if edited != node_snapshot {
             let before = self.state.nodes.clone();
             self.state.update_primary_node_live(|n| *n = edited);
@@ -2148,7 +2259,18 @@ impl LabelStudioApp {
                 && self.delete_confirm_target.is_none()
                 && !self.show_preview_lightbox
                 && self.print_session.is_none()
-                && !self.show_backup_modal;
+                && !self.show_backup_modal
+                && !self.seq_modal.open
+                && !self.dates_modal.open
+                && !self.qr_modal.open
+                && !self.quick_modal.open
+                && !self.material_modal.open
+                && !self.show_label_settings_modal
+                && !self.compose_modal.open
+                && !self.icon_prepare_modal.open
+                && !self.basket_modal.open
+                && !self.relay_modal.open
+                && !self.about_modal.open;
 
             if primary_interaction {
                 let shift_held = ui.input(|i| i.modifiers.shift);
@@ -2437,7 +2559,7 @@ impl LabelStudioApp {
         });
     }
 
-    fn ensure_tokio_runtime(&mut self) -> Result<&tokio::runtime::Runtime, String> {
+    pub(crate) fn ensure_tokio_runtime(&mut self) -> Result<&tokio::runtime::Runtime, String> {
         if self.tokio_runtime.is_none() {
             let rt = tokio::runtime::Builder::new_multi_thread()
                 .worker_threads(2)
@@ -2451,8 +2573,37 @@ impl LabelStudioApp {
             .ok_or_else(|| "Runtime assíncrono indisponível.".to_string())
     }
 
+    fn poll_relay_background(&mut self, ctx: &egui::Context) {
+        if !self.relay_runtime.is_running() {
+            return;
+        }
+        let received = self.relay_runtime.poll_incoming_jobs();
+        if received > 0 {
+            self.state.status_message = Some(format!(
+                "Relay recebeu {received} job(s) aguardando revisão do operador."
+            ));
+        }
+        if self.print_session.is_none() && self.qa.is_none() {
+            if let Some(job) = self.relay_runtime.pop_next_job() {
+                let label = describe_review_job(&job);
+                match PrintReviewSession::prepare_from_relay_job(&mut self.state, &job) {
+                    Ok(session) => {
+                        self.print_preview_texture = None;
+                        self.active_print_task = None;
+                        self.active_discover_task = None;
+                        self.print_session = Some(session);
+                        self.state.status_message = Some(format!("{label} aberto para revisão."));
+                    }
+                    Err(e) => self.state.error_message = Some(e),
+                }
+            }
+        }
+        if self.relay_runtime.is_running() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(250));
+        }
+    }
+
     fn draw_modals(&mut self, ctx: &egui::Context) {
-        self.draw_icons_modal(ctx);
         self.draw_frames_modal(ctx);
         self.draw_starters_modal(ctx);
         self.draw_versions_modal(ctx);
@@ -2464,6 +2615,7 @@ impl LabelStudioApp {
         self.draw_print_dialog_modal(ctx);
         self.draw_backup_modal(ctx);
         self.draw_r7_modals(ctx);
+        self.draw_r7_m2_modals(ctx);
     }
 
     fn ensure_print_preview_texture(
@@ -3227,7 +3379,12 @@ impl LabelStudioApp {
         self.show_backup_modal = open;
     }
 
-    fn ensure_icon_texture(&mut self, ctx: &egui::Context, id: &str, svg: &str) -> Option<TextureHandle> {
+    pub(crate) fn ensure_icon_texture(
+        &mut self,
+        ctx: &egui::Context,
+        id: &str,
+        svg: &str,
+    ) -> Option<TextureHandle> {
         if let Some(tex) = self.icon_textures.get(id) {
             return Some(tex.clone());
         }
@@ -3236,98 +3393,6 @@ impl LabelStudioApp {
         let tex = ctx.load_texture(format!("icon_thumb_{id}"), img, TextureOptions::LINEAR);
         self.icon_textures.insert(id.to_string(), tex.clone());
         Some(tex)
-    }
-
-    fn draw_icons_modal(&mut self, ctx: &egui::Context) {
-        if !self.show_icons_modal {
-            return;
-        }
-        let mut open = self.show_icons_modal;
-        let mut insert_id: Option<String> = None;
-
-        egui::Window::new("Biblioteca de Ícones Curados (pt-BR)")
-            .open(&mut open)
-            .default_size([620.0, 460.0])
-            .anchor(egui::Align2::CENTER_CENTER, EguiVec2::ZERO)
-            .collapsible(false)
-            .show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label("Buscar:");
-                    ui.add(
-                        egui::TextEdit::singleline(&mut self.icon_query)
-                            .hint_text("Ex.: café, atenção, frágil, seta, caixa...")
-                            .desired_width(240.0),
-                    );
-                    if ui.button("Limpar").clicked() {
-                        self.icon_query.clear();
-                        self.icon_category = None;
-                    }
-                    ui.small(format!("Catálogo: {} ícones", curated_icons().len()));
-                });
-
-                ui.horizontal_wrapped(|ui| {
-                    if ui
-                        .selectable_label(self.icon_category.is_none(), "Todas")
-                        .clicked()
-                    {
-                        self.icon_category = None;
-                    }
-                    for (cat, count) in icon_categories() {
-                        let active = self.icon_category.as_deref() == Some(cat);
-                        if ui
-                            .selectable_label(active, format!("{cat} ({count})"))
-                            .clicked()
-                        {
-                            self.icon_category = Some(cat.to_string());
-                        }
-                    }
-                });
-                ui.separator();
-
-                let results =
-                    search_curated(&self.icon_query, self.icon_category.as_deref());
-                ui.small(format!("{} resultado(s)", results.len()));
-
-                egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
-                    egui::Grid::new("curated_icons_grid")
-                        .num_columns(5)
-                        .spacing([8.0, 8.0])
-                        .show(ui, |ui| {
-                            for (idx, icon) in results.iter().take(100).enumerate() {
-                                let tex = self.ensure_icon_texture(ctx, &icon.id, &icon.svg);
-                                ui.vertical(|ui| {
-                                    ui.set_width(104.0);
-                                    let resp = if let Some(tex) = tex {
-                                        ui.add(
-                                            egui::Button::image(egui::load::SizedTexture::new(
-                                                tex.id(),
-                                                EguiVec2::splat(48.0),
-                                            ))
-                                            .corner_radius(CornerRadius::same(6)),
-                                        )
-                                    } else {
-                                        ui.button(&icon.name)
-                                    };
-                                    if resp.on_hover_text(&icon.category).clicked() {
-                                        insert_id = Some(icon.id.clone());
-                                    }
-                                    ui.small(&icon.name);
-                                });
-                                if idx % 5 == 4 {
-                                    ui.end_row();
-                                }
-                            }
-                        });
-                });
-            });
-
-        self.show_icons_modal = open;
-        if let Some(id) = insert_id {
-            match self.state.insert_curated_icon(&id) {
-                Ok(_) => self.show_icons_modal = false,
-                Err(e) => self.state.error_message = Some(e),
-            }
-        }
     }
 
     fn draw_frames_modal(&mut self, ctx: &egui::Context) {
@@ -4066,6 +4131,7 @@ impl LabelStudioApp {
         ctx.set_visuals(egui::Visuals::dark());
 
         self.sync_textures(&ctx);
+        self.poll_relay_background(&ctx);
         self.handle_shortcuts(&ctx);
         self.handle_dropped_files(&ctx);
 

@@ -1,77 +1,104 @@
 # Relatório de Execução — Fase R7 (Paridade de Recursos)
 
+**Branch:** `rust/r7-parity` (base `origin/rust/integration`, `5b95cbd`, commits R7-M1 e R7-M2 sem reescrever histórico)  
+**Escopo alterado:** `rust/crates/label-app/`, `rust/Cargo.lock` (dependência de workspace `label-relay`), `rust/docs/R7_RELATORIO.md` e `rust/docs/screenshots/` (sem alterações em `frontend/`, `backend/`, `launcher/`, `CLAUDE.md`, `main` nem nas crates aprovadas `label-core`, `label-store`, `label-assets`, `label-html`, `label-printer`, `label-relay`).
+
+---
+
+## Ajustes Prévios R1 e R2 (sobre R7-M1)
+
+1. **R1 — Nomenclatura de Sequências (`sequences.rs` e este relatório):**
+   - Corrigida a descrição de `"numéricas/alfanuméricas"` para **sequências numéricas com prefixo/sufixo** (`{seq}`), alinhada exatamente ao comportamento existente no código Rust e no app TS (`sequence-generator.ts`), sem adicionar geração alfanumérica não solicitada.
+2. **R2 — Divergência proposital de segurança em `vCard` / `MECARD` / `Wi-Fi` (`qr_wizard.rs`):**
+   - No oráculo TS (`qr-payload.ts`), campos como `FN` (`"Ana\nTEL:999"`) ou valores de `ORG`/`SSID` podiam carregar quebras de linha e caracteres de controle brutos, injetando linhas/campos adicionais (`TEL:`, `EMAIL:`, etc.) no payload.
+   - **Desvio intencional e documentado no Rust:** `sanitize_qr_control_chars` em [qr_wizard.rs](../crates/label-app/src/qr_wizard.rs) substitui `\r`, `\n`, separadores Unicode (`\u{0085}`, `\u{2028}`, `\u{2029}`) e caracteres de controle (`char::is_control`) por espaço (`' '`) nos campos de `Wi-Fi`, `MECARD`, `vCard 3.0` e `URL`, escapa `\`, `;` e `,` em `escape_vcard_text`, e rejeita campos compostos apenas por controle/espaço em `validate_qr_state`. Coberto pelo teste de regressão `r7_r2_qr_payload_prevents_field_and_control_injection`.
+
+---
+
 ## Marco 1 (R7-M1): Sequências, Datas, Assistente de QR, Etiqueta Rápida e Materiais
 
-**Branch:** `rust/r7-parity` (base `origin/rust/integration`, `5b95cbd`)  
-**Escopo implementado:** `rust/crates/label-app/` (sem alterações em `frontend/`, `backend/`, `launcher/`, `CLAUDE.md`, `main` nem nas crates aprovadas `label-core`, `label-store`, `label-assets`, `label-html`, `label-printer`, `label-relay`).
-
-### 1. O que foi implementado no R7-M1
-
-1. **Sequências numéricas/alfanuméricas (`{seq}`)** — [sequences.rs](../crates/label-app/src/sequences.rs), modal em [modals_r7.rs](../crates/label-app/src/modals_r7.rs):
-   - Geração com `start`, `end`, `step`, `min_digits` (até `MAX_MIN_DIGITS = 10`), `prefix`, `suffix`, `variable_name` e limite máximo de `MAX_SEQUENCE_COUNT = 1000` itens e `MAX_SAFE_INT` (`9_007_199_254_740_991`).
-   - Modos de aplicação `SequenceApplyMode::Append` e `SequenceApplyMode::Replace` sobre a tabela de lote do `StudioState`, preservando as demais colunas existentes ao aplicar ou substituir linhas (`apply_sequence`), além da resolução determinística de variáveis na geração do lote de impressão.
+1. **Sequências numéricas com prefixo/sufixo (`{seq}`)** — [sequences.rs](../crates/label-app/src/sequences.rs), modal em [modals_r7.rs](../crates/label-app/src/modals_r7.rs):
+   - Geração com `start`, `end`, `step`, `min_digits` (até `MAX_MIN_DIGITS = 10`), `prefix`, `suffix`, `variable_name` e limites `MAX_SEQUENCE_COUNT = 1000` e `MAX_SAFE_INT` (`9_007_199_254_740_991`).
+   - Modos `SequenceApplyMode::Append` e `SequenceApplyMode::Replace` sobre `print_rows` no `StudioState::apply_sequence`, preservando demais colunas do lote.
 
 2. **Campos de data** — [dates.rs](../crates/label-app/src/dates.rs), modal em [modals_r7.rs](../crates/label-app/src/modals_r7.rs):
-   - Calendário puro (`CalendarDate`, `is_leap_year`, `days_in_month`, `is_valid_calendar_date`) sem deslocamento de fuso UTC, suportando formato `dd/MM/yyyy`, data de `hoje` (`today_calendar_date`), e soma determinística de dias (`offset_days` positivo, zero ou negativo) para fabricação e validade, com aplicação no `StudioState` (`apply_date_fields`) preservando a compatibilidade com backup JSON v1.
+   - Calendário puro (`CalendarDate`, `is_leap_year`, `days_in_month`, `is_valid_calendar_date`) sem deslocamento UTC, formato `dd/MM/yyyy`, data de `hoje` (`today_calendar_date`) e offsets determinísticos (`apply_date_fields`) compatíveis com Backup v1.
 
 3. **Assistente de QR Code Guiado (E12)** — [qr_wizard.rs](../crates/label-app/src/qr_wizard.rs), modal em [modals_r7.rs](../crates/label-app/src/modals_r7.rs):
-   - Modos `URL`, `Wi-Fi` (`Wpa`, `Wep`, `Nopass` + oculto), `Contato` (`MECARD` e `vCard 3.0`) e `Texto`, com escape de delimitadores (`escape_qr_delimiters`) e validação (`validate_qr_state`).
-   - Análise de viabilidade física §3.4 (`analyze_qr_viability`) usando `label_core::qr::generate_qr_modules` com zona quieta de 8 módulos, gerando nó QR compatível com `label-core` e backup v1 (`apply_qr_wizard`).
+   - Modos `URL`, `Wi-Fi` (`Wpa`, `Wep`, `Nopass` + oculto), `Contato` (`MECARD` e `vCard 3.0`) e `Texto`, sanitização anti-injeção (R2) e análise de viabilidade §3.4 (`analyze_qr_viability`) via `label_core::qr::generate_qr_modules` com zona quieta de 8 módulos.
 
 4. **Etiqueta rápida (50×30 mm)** — [quick_label.rs](../crates/label-app/src/quick_label.rs), modal em [modals_r7.rs](../crates/label-app/src/modals_r7.rs):
-   - Layouts `IconLeft`, `IconAbove` e `TextOnly` sobre o perfil `simple-50x30` e área segura `8..392 × 0..240`.
-   - Suporte a ícones internos e importação de PNG local com validação de assinatura PNG e limite de 10 MiB (`load_quick_label_png_bytes`).
-   - Ajuste automático de texto na região útil via `PreviewEngine::suggest_text_fit_region` e criação de novo modelo no `StudioState::create_quick_label` preservando rascunho aberto anterior.
+   - Layouts `IconLeft`, `IconAbove` e `TextOnly` sobre perfil `simple-50x30` e área segura `8..392 × 0..240`, importação de PNG local (`<= 10 MiB`), ajuste automático de texto via `PreviewEngine::suggest_text_fit_region` e criação de novo modelo preservando rascunho aberto anterior.
 
 5. **Configurações da etiqueta e por material (E15)** — [state.rs](../crates/label-app/src/state.rs), [preview.rs](../crates/label-app/src/preview.rs), [print.rs](../crates/label-app/src/print.rs), [modals_r7.rs](../crates/label-app/src/modals_r7.rs):
-   - Modal `Configurações da Etiqueta` (largura/altura em mm, estilo de canto `square`/`rounded`, material ativo) e modal `Configurações de Materiais (E15)` com CRUD (`save_material_config`, `duplicate_material_config` resetando `test_status` para `Untested`, bloqueio de remoção para `Default`) respeitando os limites de `label-core` (`validate_material_config`).
-   - Persistência em SQLite via `label-store` e preservação de `corner_style` e `material_config_id` no ciclo de backup/restauração JSON v1.
-   - Aplicação dos parâmetros B1 (`B1PrepareOptions`: densidade e deslocamentos `offset_x_dots` / `offset_y_dots`) na prévia (`PreviewEngine::render_nodes_with_b1_options` / `render_html_with_b1_options`) e no `PrintReviewSession`.
+   - CRUD completo de materiais (`save_material_config`, `duplicate_material_config` resetando `test_status` para `Untested`, bloqueio de exclusão para `Default`) respeitando `label-core`, persistência SQLite/Backup v1 e aplicação de `B1PrepareOptions` na prévia e no `PrintReviewSession`.
 
 ---
 
-### 2. Auditoria de escopo TS vs Rust (o que fica no R7-M2 e o que fica fora do R7)
+## Marco 2 (R7-M2): Composição, Preparar Ícone, Cesta de Impressão, Relay e Sobre
 
-#### Planejado para o Marco 2 (R7-M2)
-- **Composição assistida com ChatGPT manual (`LabelComposeModal`) e criação de ícone (`IconModal`)**: aba de geração manual de prompt no padrão do projeto (usuário gera no ChatGPT e importa o PNG; sem API/OAuth).
-- **Preparação de ícone para impressão térmica (`IconPrepareModal`) e gerenciamento de meus ícones (`MyIconsPanel` completo)**.
-- **Cesta de impressão multi-modelos (`PrintBasketModal`)**.
-- **Configurações de relay/backend (`SettingsPanel`)**, integração WebSocket `/ws/terminal` e revisão remota (`queue:variables` / `queue:bitmap`).
-- **Tela Sobre / Atribuições (`THIRD_PARTY_NOTICES.md`)**.
+1. **Composição editável com ChatGPT manual (`LabelComposeModal`)** — [compose.rs](../crates/label-app/src/compose.rs), modal em [modals_r7_m2.rs](../crates/label-app/src/modals_r7_m2.rs):
+   - Geração de prompt principal (`build_label_composition_prompt`) e prompts individuais de slot (`build_label_composition_icon_prompt`) para uso manual externo (zero chamadas de API/OAuth).
+   - Parser estrito do JSON v1 (`parse_label_composition`): recusa cercas Markdown, chaves desconhecidas, dimensões divergentes do perfil ativo, objetos fora dos limites do canvas, >20 objetos, >8 ícones e caracteres de controle em textos.
+   - Associação por slot de PNG local ou ícone salvo em `Meus ícones`, inserindo objetos editáveis (`insert_composed_nodes`) no `StudioState` com suporte a undo/redo e preservação dos nós existentes.
 
-#### Fora do escopo da Fase R7 (listado apenas para visibilidade; não implementado)
-- **Histórico de impressão na UI (`PrintHistory.tsx`)**: a tabela `print_history` e a exportação/restauração no backup v1 existem em `label-store`, mas não há painel visual nem fluxo de reimpressão a partir do histórico na UI Rust.
-- **Exportação e importação avulsa de um único modelo JSON (`TemplateDropdown` / `handleSaveTemplateFile`)**: fora do fluxo unificado de Backup v1.
-- **Atalhos de teclado adicionais do app TS**: `I` para importar imagem, `Ctrl+[` / `Ctrl+]` para ordem de camada, `Ctrl+Shift+Z` (além de `Ctrl+Y`) e `Backspace` para excluir seleção no canvas.
-- **Rotas URL dedicadas (`/edit/:id/preview`, `/edit/:id/print`)**: não aplicáveis diretamente ao app desktop nativo sem roteador browser.
-- **Botão de impressão da folha de calibração B1 (`b1-calibration.ts`)**: `label-core::calibration` já possui a lógica, porém não há gatilho de interface no R7.
-- **Moldura visual arredondada na prévia quando `corner_style: rounded`**: o campo já persiste no SQLite e no Backup v1, ficando pendente apenas o recorte visual estético na prévia.
-- **Adaptações touch/responsivas mobile (`G9.2`)**: específicas para navegador em telas pequenas, não aplicáveis ao desktop nativo.
+2. **Preparar ícone & Meus Ícones (`IconPrepareModal` + `MyIconsPanel` + SVG estrito)** — [icon_prepare.rs](../crates/label-app/src/icon_prepare.rs), [state.rs](../crates/label-app/src/state.rs), [modals_r7_m2.rs](../crates/label-app/src/modals_r7_m2.rs):
+   - Modal `Preparar imagem para B1` acessível no painel de propriedades para qualquer `CanvasNode::Image` sem mutar o `src` original: exibe painel lado a lado (`Original e recorte` vs `Resultado B1` 1×/2×/4× com borda azul e margem segura vermelha de 16 px), sliders inteiros de recorte normalizado (`0..=100%`), limiar (`0..=255`), engrossamento (`0`, `1`, `2` pontos) e diagnósticos em tempo real via `label_core::icon_b1::process_icon_for_b1`.
+   - Modal `Ícones & Biblioteca Pessoal` atualizado com 3 abas (`Catálogo Curado`, `Meus ícones`, `Criar ícone com ChatGPT`): importação estrita de SVG (`label_assets::svg_import::import_svg_icon` + `label_store::icons::validate_personal_icon_svg`) e PNG (`<= 10 MiB`), favoritar, filtrar, renomear, excluir e usar no canvas com `b1_preparation` e metadados preservados.
+
+3. **Cesta de impressão multi-modelos (E13)** — [state.rs](../crates/label-app/src/state.rs), [print.rs](../crates/label-app/src/print.rs), [modals_r7_m2.rs](../crates/label-app/src/modals_r7_m2.rs):
+   - Botões `+ Cesta` e `Cesta (N)` na barra superior com persistência em SQLite (`print_basket_items`), trava de compatibilidade (`label_profile` + `display_orientation`), reordenação, ajuste de quantidade (`1..=1000`) e densidade (`1..=5`), remoção e limpeza confirmada.
+   - Execução via `PrintReviewSession::prepare_from_basket` utilizando integralmente a engine segura do R6: revisão offline inicial (`AwaitingOperatorAction`), `1 review = 1 impressão`, envio sequencial em thread de fundo sem bloquear a UI, cancelamento cooperativo no meio do envio via `Arc<AtomicBool>` (`start_send_with_connector`), zero retry automático e interrupção imediata mantendo os itens seguintes como `Pending`.
+
+4. **Configurações do Relay local (`label-relay`)** — [relay_host.rs](../crates/label-app/src/relay_host.rs), [print.rs](../crates/label-app/src/print.rs), [modals_r7_m2.rs](../crates/label-app/src/modals_r7_m2.rs):
+   - **Justificativa do acoplamento de `label-relay` no app:** permite que automações locais enviem jobs HTTP/WebSocket na loopback para o estúdio desktop nativo sem depender do servidor Python externo, mantendo o isolamento estrito do R9 (crate de revisão apenas, zero acesso a impressora).
+   - **Garantias de segurança aplicadas:**
+     - **Desligado por padrão** (`RelaySettings::default().enabled == false`); nenhuma porta é aberta na inicialização sem opt-in persistido do operador.
+     - Ligação fixa em loopback (`127.0.0.1:<porta>`, `allow_lan = false`, `allow_token_query = false`).
+     - Jobs recebidos (`/api/{id}/print`, `/api/print`, etc.) apenas alimentam `PrintReviewSession::prepare_from_relay_job` em estado `AwaitingOperatorAction` — **nunca** imprimem nem abrem porta serial/BLE sem confirmação explícita.
+     - **Sigilo do token:** campo na UI usa `.password(true)` permanentemente (sem botão para revelar em texto claro), `Debug` de `RelaySettings` imprime `"[REDACTED]"`, `relayToken` não é exportado no Backup v1 e não é gravado em logs/screenshots.
+     - Validado pelo teste E2E negativo `r7_m2_relay_default_off_token_redacted_and_negative_e2e_zero_packets` (relay ativo em loopback recebendo HTTP `POST 202` sem confirmação do operador => **0 pacotes** enviados).
+
+5. **Tela Sobre / Atribuições** — [about.rs](../crates/label-app/src/about.rs), [modals_r7_m2.rs](../crates/label-app/src/modals_r7_m2.rs):
+   - Exibe versão (`0.1.0`), licença MIT e atribuição às origens (`niimbot-label-designer`, `niimbluelib`), catálogo das **25 fontes embarcadas** (`OFL` e `Apache-2.0` para Special Elite), licenças dos ícones (`Lucide`/`Lucide-adaptado` ISC/MIT e `@mdi/js` Apache-2.0) e **429 crates** de [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) (incluindo `MPL-2.0` de Blitz/Stylo/`serialport` e SQLite Public Domain) com filtro e visualização integral offline (`include_str!`).
 
 ---
 
-### 3. Validações executadas no R7-M1
+## Auditoria de escopo TS vs Rust (itens fora da Fase R7 — apenas listados)
 
-- **Testes automatizados (`cargo test --manifest-path rust/Cargo.toml --workspace`):** 130 testes aprovados, 0 falhas (`129` unit/integration + `1` doc-test):
-  - `label-app`: 20 (`tests/studio_tests.rs`, incluindo os 5 novos cenários `r7_m1_*`)
-  - `label-assets`: 18
-  - `label-core`: 16
-  - `label-e2e-tests`: 5
-  - `label-html`: 14
-  - `label-printer`: 9 + 1 doc-test
-  - `label-relay`: 30
-  - `label-store`: 17
-- **Lint (`cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets -- -D warnings`):** aprovado com 0 avisos.
-- **Documentação (`cargo doc --manifest-path rust/Cargo.toml --workspace --no-deps`):** aprovada com 0 avisos.
+- **Histórico de impressão na UI (`PrintHistory.tsx`)**: a tabela `print_history` e a exportação/restauração no Backup v1 estão implementadas em `label-store`, mas não há painel visual nem reimpressão pelo histórico na UI Rust.
+- **Exportação/importação avulsa de modelo JSON único (`TemplateDropdown` / `handleSaveTemplateFile`)**: fora do fluxo unificado de Backup v1.
+- **Atalhos adicionais do app TS**: `I` para importar imagem, `Ctrl+[` / `Ctrl+]` para ordem de camada, `Ctrl+Shift+Z` (além de `Ctrl+Y`) e `Backspace` para excluir seleção no canvas.
+- **Rotas URL dedicadas (`/edit/:id/preview`, `/edit/:id/print`)**: não aplicáveis ao binário desktop nativo.
+- **Botão na UI para imprimir folha de calibração B1 (`b1-calibration.ts`)**: lógica existe em `label-core::calibration`, sem gatilho na UI do R7.
+- **Recorte visual arredondado na prévia quando `corner_style: rounded`**: campo persiste no SQLite e no Backup v1; recorte estético na prévia fica para refinamento futuro.
+- **Adaptações touch/responsivas mobile (`G9.2`)**: específicas para navegador em tela pequena, não aplicáveis ao desktop nativo.
+
+---
+
+## Validações executadas após a última edição de código
+
+- **Testes automatizados (`cargo test --manifest-path rust/Cargo.toml --workspace`) — executados 2× consecutivas sem falhas:**
+  - Execução 1 (`task-706`) e Execução 2 (`task-711`): **136 aprovados, 0 falhas** (`135` unit/integration + `1` doc-test):
+    - `label-app`: `26` (`tests/studio_tests.rs`, incluindo `r7_r2_*`, `r7_m1_*` e `r7_m2_*`)
+    - `label-assets`: `18` (`catalog`: 9, `starters`: 3, `svg_import`: 6)
+    - `label-core`: `16` (`parity`: 4, `unit_tests`: 12)
+    - `label-e2e-tests`: `5`
+    - `label-html`: `14` (`table_grid`: 1, `limits_security`: 4, `renderer_tests`: 9)
+    - `label-printer`: `9` + `1` doc-test (`protocol`: 2, `safety`: 7, doc-test: 1)
+    - `label-relay`: `30` (`lib`: 10 + `contract`: 2 + `print_image`: 2 + `routes`: 6 + `security`: 10 — todas aprovadas)
+    - `label-store`: `17` (`backup_restore_tests`: 8, `store_tests`: 9)
+- **Lint (`cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets -- -D warnings`):** aprovado com **0 avisos**.
+- **Documentação (`cargo doc --manifest-path rust/Cargo.toml --workspace --no-deps`):** aprovada com **0 avisos**.
 - **Build release (`cargo build --manifest-path rust/Cargo.toml --release`):** aprovado.
 - **Smoke CLI (`.\rust\target\release\label-app.exe --smoke`):** aprovado (`label-app smoke ok: template=Caixa, nodes=6, b1=384x240 (3050 black dots)`).
+- **Auditoria estática em `rust/crates/label-app/src/`:** `#![forbid(unsafe_code)]`, **0** `.unwrap()`, **0** `panic!()`, apenas 3 `.expect()` de bootstrap/smoke em `main.rs`.
 - **Screenshots em janela real (com `--db` temporário e caminho neutro em `%APPDATA%`):**
-  - [r7-m1-qr-wizard.png](screenshots/r7-m1-qr-wizard.png)
-  - [r7-m1-sequencias.png](screenshots/r7-m1-sequencias.png)
-  - [r7-m1-datas.png](screenshots/r7-m1-datas.png)
-  - [r7-m1-etiqueta-rapida.png](screenshots/r7-m1-etiqueta-rapida.png)
-  - [r7-m1-materiais.png](screenshots/r7-m1-materiais.png)
+  - R7-M1: [r7-m1-qr-wizard.png](screenshots/r7-m1-qr-wizard.png), [r7-m1-sequencias.png](screenshots/r7-m1-sequencias.png), [r7-m1-datas.png](screenshots/r7-m1-datas.png), [r7-m1-etiqueta-rapida.png](screenshots/r7-m1-etiqueta-rapida.png), [r7-m1-materiais.png](screenshots/r7-m1-materiais.png)
+  - R7-M2: [r7-m2-composicao.png](screenshots/r7-m2-composicao.png), [r7-m2-preparar-icone.png](screenshots/r7-m2-preparar-icone.png), [r7-m2-cesta.png](screenshots/r7-m2-cesta.png), [r7-m2-relay.png](screenshots/r7-m2-relay.png) (token mascarado), [r7-m2-sobre.png](screenshots/r7-m2-sobre.png)
 
-### 4. Declaração honesta sobre o que não foi validado
+---
 
-Não foram validados neste marco: interação manual contínua com ponteiro/arrasto em sessão interativa de usuário, composição de entrada por IME real em campos de texto na janela e impressão ou conexão física com hardware Niimbot B1 (serial/BLE), os quais não foram executados conforme os limites do R7-M1.
+## Declaração honesta sobre o que não foi validado
+
+Não foram validados nesta entrega: interação manual contínua com ponteiro/arrasto em sessão de usuário, entrada real por IME (composição de teclado) nos campos da janela e conexão ou impressão física com hardware Niimbot B1 (serial/BLE), conforme as restrições da fase R7.

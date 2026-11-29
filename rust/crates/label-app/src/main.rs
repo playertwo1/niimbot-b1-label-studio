@@ -27,6 +27,11 @@ struct CliArgs {
     qa_dates: bool,
     qa_quick_label: bool,
     qa_materials: bool,
+    qa_compose: bool,
+    qa_icon_prepare: bool,
+    qa_basket: bool,
+    qa_relay_settings: bool,
+    qa_about: bool,
 }
 
 fn parse_args() -> CliArgs {
@@ -51,6 +56,11 @@ fn parse_args() -> CliArgs {
         qa_dates: false,
         qa_quick_label: false,
         qa_materials: false,
+        qa_compose: false,
+        qa_icon_prepare: false,
+        qa_basket: false,
+        qa_relay_settings: false,
+        qa_about: false,
     };
 
     let mut args = std::env::args().skip(1);
@@ -71,6 +81,11 @@ fn parse_args() -> CliArgs {
             "--qa-dates" => out.qa_dates = true,
             "--qa-quick-label" => out.qa_quick_label = true,
             "--qa-materials" => out.qa_materials = true,
+            "--qa-compose" => out.qa_compose = true,
+            "--qa-icon-prepare" => out.qa_icon_prepare = true,
+            "--qa-basket" => out.qa_basket = true,
+            "--qa-relay-settings" => out.qa_relay_settings = true,
+            "--qa-about" => out.qa_about = true,
             "--db" => {
                 if let Some(p) = args.next() {
                     out.db_path = Some(PathBuf::from(p));
@@ -162,6 +177,11 @@ fn main() -> eframe::Result<()> {
         open_dates_modal: cli.qa_dates,
         open_quick_label_modal: cli.qa_quick_label,
         open_materials_modal: cli.qa_materials,
+        open_compose_modal: cli.qa_compose,
+        open_icon_prepare_modal: cli.qa_icon_prepare,
+        open_basket_modal: cli.qa_basket,
+        open_relay_settings_modal: cli.qa_relay_settings,
+        open_about_modal: cli.qa_about,
     });
 
     let native_options = eframe::NativeOptions {

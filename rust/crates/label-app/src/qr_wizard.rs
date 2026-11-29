@@ -186,10 +186,31 @@ fn starts_with_http_scheme(url: &str) -> bool {
         || (lower.starts_with("https://") && url.len() > "https://".len())
 }
 
-/// Escapes QR control delimiters (`\`, `;`, `,`, `"`, `:`) matching `escapeWifi`/`escapeMecard`.
+/// Replaces line breaks (`\r`, `\n`, Unicode line/paragraph separators) and control characters
+/// with a single space so structured QR payloads (`Wi-Fi`, `MECARD`, `vCard`) cannot suffer
+/// field/line injection (intentional R2 security hardening over TS).
+pub fn sanitize_qr_control_chars(val: &str) -> String {
+    val.chars()
+        .map(|ch| {
+            if ch == '\r'
+                || ch == '\n'
+                || ch.is_control()
+                || matches!(ch, '\u{0085}' | '\u{2028}' | '\u{2029}')
+            {
+                ' '
+            } else {
+                ch
+            }
+        })
+        .collect()
+}
+
+/// Escapes QR control delimiters (`\`, `;`, `,`, `"`, `:`) matching `escapeWifi`/`escapeMecard`,
+/// after stripping line breaks and control characters.
 pub fn escape_qr_delimiters(val: &str) -> String {
-    let mut out = String::with_capacity(val.len());
-    for ch in val.chars() {
+    let clean = sanitize_qr_control_chars(val);
+    let mut out = String::with_capacity(clean.len());
+    for ch in clean.chars() {
         if matches!(ch, '\\' | ';' | ',' | '"' | ':') {
             out.push('\\');
         }
@@ -242,15 +263,15 @@ fn split_escaped_kv_segments(raw: &str) -> Vec<(&str, String)> {
     out
 }
 
-fn escape_vcard_text(val: &str, escape_newlines: bool) -> String {
-    let mut out = String::with_capacity(val.len());
-    for ch in val.chars() {
+fn escape_vcard_text(val: &str) -> String {
+    let clean = sanitize_qr_control_chars(val);
+    let mut out = String::with_capacity(clean.len());
+    for ch in clean.chars() {
         match ch {
-            ';' | ',' => {
+            '\\' | ';' | ',' => {
                 out.push('\\');
                 out.push(ch);
             }
-            '\n' if escape_newlines => out.push_str("\\n"),
             _ => out.push(ch),
         }
     }
@@ -259,9 +280,10 @@ fn escape_vcard_text(val: &str, escape_newlines: bool) -> String {
 
 pub fn build_qr_payload(state: &QrWizardState) -> String {
     match state.mode {
-        QrPayloadMode::Url => state.url.trim().to_string(),
+        QrPayloadMode::Url => sanitize_qr_control_chars(&state.url).trim().to_string(),
         QrPayloadMode::Wifi => {
-            let ssid = escape_qr_delimiters(state.wifi_ssid.trim());
+            let ssid_clean = sanitize_qr_control_chars(&state.wifi_ssid);
+            let ssid = escape_qr_delimiters(ssid_clean.trim());
             let auth = state.wifi_auth.as_code();
             let mut payload = format!("WIFI:S:{ssid};T:{auth};");
             if state.wifi_auth != QrWifiAuth::Nopass {
@@ -275,30 +297,35 @@ pub fn build_qr_payload(state: &QrWizardState) -> String {
             payload
         }
         QrPayloadMode::Contact => {
-            let name = state.contact_name.trim();
-            let phone = state.contact_phone.trim();
-            let email = state.contact_email.trim();
-            let org = state.contact_org.trim();
-            let note = state.contact_note.trim();
+            let name_clean = sanitize_qr_control_chars(&state.contact_name);
+            let name = name_clean.trim();
+            let phone_clean = sanitize_qr_control_chars(&state.contact_phone);
+            let phone = phone_clean.trim();
+            let email_clean = sanitize_qr_control_chars(&state.contact_email);
+            let email = email_clean.trim();
+            let org_clean = sanitize_qr_control_chars(&state.contact_org);
+            let org = org_clean.trim();
+            let note_clean = sanitize_qr_control_chars(&state.contact_note);
+            let note = note_clean.trim();
 
             match state.contact_format {
                 QrContactFormat::Vcard => {
                     let mut lines = vec![
                         "BEGIN:VCARD".to_string(),
                         "VERSION:3.0".to_string(),
-                        format!("FN:{name}"),
+                        format!("FN:{}", escape_vcard_text(name)),
                     ];
                     if !org.is_empty() {
-                        lines.push(format!("ORG:{}", escape_vcard_text(org, false)));
+                        lines.push(format!("ORG:{}", escape_vcard_text(org)));
                     }
                     if !phone.is_empty() {
-                        lines.push(format!("TEL:{phone}"));
+                        lines.push(format!("TEL:{}", escape_vcard_text(phone)));
                     }
                     if !email.is_empty() {
-                        lines.push(format!("EMAIL:{email}"));
+                        lines.push(format!("EMAIL:{}", escape_vcard_text(email)));
                     }
                     if !note.is_empty() {
-                        lines.push(format!("NOTE:{}", escape_vcard_text(note, true)));
+                        lines.push(format!("NOTE:{}", escape_vcard_text(note)));
                     }
                     lines.push("END:VCARD".to_string());
                     lines.join("\n")
@@ -327,7 +354,8 @@ pub fn build_qr_payload(state: &QrWizardState) -> String {
 }
 
 fn is_basic_valid_email(email: &str) -> bool {
-    let trimmed = email.trim();
+    let sanitized = sanitize_qr_control_chars(email);
+    let trimmed = sanitized.trim();
     if trimmed.contains(char::is_whitespace) {
         return false;
     }
@@ -346,7 +374,8 @@ pub fn validate_qr_state(state: &QrWizardState) -> Result<(), Vec<String>> {
     let mut errors = Vec::new();
     match state.mode {
         QrPayloadMode::Url => {
-            let url = state.url.trim();
+            let clean = sanitize_qr_control_chars(&state.url);
+            let url = clean.trim();
             if url.is_empty() {
                 errors.push("O endereço URL é obrigatório.".to_string());
             } else if !starts_with_http_scheme(url) {
@@ -354,7 +383,8 @@ pub fn validate_qr_state(state: &QrWizardState) -> Result<(), Vec<String>> {
             }
         }
         QrPayloadMode::Wifi => {
-            let ssid = state.wifi_ssid.trim();
+            let ssid_clean = sanitize_qr_control_chars(&state.wifi_ssid);
+            let ssid = ssid_clean.trim();
             if ssid.is_empty() {
                 errors.push("O nome da rede Wi-Fi (SSID) é obrigatório.".to_string());
             } else if ssid.chars().count() > 32 {
@@ -363,12 +393,13 @@ pub fn validate_qr_state(state: &QrWizardState) -> Result<(), Vec<String>> {
                 );
             }
             if state.wifi_auth != QrWifiAuth::Nopass {
-                if state.wifi_password.is_empty() {
+                let pass_clean = sanitize_qr_control_chars(&state.wifi_password);
+                if pass_clean.is_empty() {
                     errors.push(
                         "A senha da rede Wi-Fi é obrigatória para redes protegidas.".to_string(),
                     );
                 } else if state.wifi_auth == QrWifiAuth::Wpa
-                    && state.wifi_password.chars().count() < 8
+                    && pass_clean.chars().count() < 8
                 {
                     errors.push(
                         "A senha WPA/WPA2 deve conter pelo menos 8 caracteres.".to_string(),
@@ -377,11 +408,13 @@ pub fn validate_qr_state(state: &QrWizardState) -> Result<(), Vec<String>> {
             }
         }
         QrPayloadMode::Contact => {
-            if state.contact_name.trim().is_empty() {
+            let name_clean = sanitize_qr_control_chars(&state.contact_name);
+            if name_clean.trim().is_empty() {
                 errors.push("O nome do contato é obrigatório.".to_string());
             }
-            if !state.contact_email.trim().is_empty()
-                && !is_basic_valid_email(&state.contact_email)
+            let email_clean = sanitize_qr_control_chars(&state.contact_email);
+            if !email_clean.trim().is_empty()
+                && !is_basic_valid_email(&email_clean)
             {
                 errors.push("O e-mail informado possui um formato inválido.".to_string());
             }

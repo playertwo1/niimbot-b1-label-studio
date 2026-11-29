@@ -1,4 +1,4 @@
-//! Sequential numeric/alphanumeric batch generator matching `sequence-generator.ts` (E10).
+//! Sequential numeric batch generator with prefix/suffix matching `sequence-generator.ts` (E10).
 
 use std::collections::BTreeMap;
 
