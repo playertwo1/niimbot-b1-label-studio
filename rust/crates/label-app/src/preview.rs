@@ -10,11 +10,12 @@ use label_core::limits::{
     MAX_IMAGE_DATA_URI_BYTES, MAX_IMAGE_ENCODED_BYTES, MAX_RASTER_DIM, MAX_RASTER_PIXELS,
     MAX_SVG_SIZE_BYTES,
 };
-use label_core::model::{CanvasNode, LabelDisplayOrientation, Variable};
+use label_core::model::{parse_canvas_json, CanvasNode, LabelDisplayOrientation, LabelMode, Template, Variable};
 use label_core::{
     apply_variables, sanitize_svg_icon, suggest_text_fit, CanvasRenderer, CosmicTextMeasurer,
     FontStore, LabelError, RenderOptions, Result, TextFitRegion, TextFitResult, TextFitTypography,
 };
+use label_html::{validate_html_profile, BlitzHtmlRenderer, HtmlValidationReport};
 use resvg::{tiny_skia, usvg};
 use std::collections::BTreeMap;
 
@@ -38,6 +39,8 @@ pub struct PreviewSnapshot {
     pub canvas_w: u32,
     pub canvas_h: u32,
     pub warnings: Vec<String>,
+    pub html_validation: Option<HtmlValidationReport>,
+    pub blocked_urls: Vec<String>,
     pub black_pixels: usize,
     pub revision: u64,
 }
@@ -45,6 +48,7 @@ pub struct PreviewSnapshot {
 /// Stateful renderer wrapper reusing loaded system + embedded fonts across frames.
 pub struct PreviewEngine {
     renderer: CanvasRenderer,
+    html_renderer: Option<BlitzHtmlRenderer>,
     revision: u64,
 }
 
@@ -58,8 +62,14 @@ impl PreviewEngine {
     pub fn new() -> Self {
         Self {
             renderer: CanvasRenderer::new(FontStore::from_system_fonts()),
+            html_renderer: None,
             revision: 0,
         }
+    }
+
+    fn ensure_html_renderer(&mut self) -> &mut BlitzHtmlRenderer {
+        self.html_renderer
+            .get_or_insert_with(BlitzHtmlRenderer::new)
     }
 
     pub fn merged_vars(
@@ -121,9 +131,104 @@ impl PreviewEngine {
             canvas_w: dims.w,
             canvas_h: dims.h,
             warnings: report.warnings,
+            html_validation: None,
+            blocked_urls: Vec::new(),
             black_pixels,
             revision: self.revision,
         })
+    }
+
+    /// Renders an HTML/CSS template via `label-html` (`BlitzHtmlRenderer`) into both tonal RGBA
+    /// and the exact B1 1-bit bitmap, plus non-blocking CSS profile validation warnings.
+    pub fn render_html(
+        &mut self,
+        html: &str,
+        profile_id: &str,
+        orientation: LabelDisplayOrientation,
+        template_vars: &[Variable],
+        user_vars: &BTreeMap<String, String>,
+    ) -> Result<PreviewSnapshot> {
+        let profile = get_profile_by_id(profile_id);
+        let dims = get_canvas_dims(profile, orientation);
+        let print_dir = get_effective_print_direction(profile, orientation);
+        let merged = Self::merged_vars(template_vars, user_vars);
+
+        let report = self
+            .ensure_html_renderer()
+            .render_html_with_report(html, dims.w, dims.h, print_dir, &merged)?;
+
+        self.revision = self.revision.saturating_add(1);
+        let black_pixels = report.bitmap.black_pixel_count();
+        let mut warnings: Vec<String> = report
+            .validation
+            .warnings
+            .iter()
+            .map(|w| format!("{}: {}", w.feature, w.message))
+            .collect();
+        for url in &report.blocked_urls {
+            warnings.push(format!("Recurso externo bloqueado offline: {url}"));
+        }
+
+        Ok(PreviewSnapshot {
+            b1_bitmap: report.bitmap,
+            tonal_rgba: report.preview_rgba,
+            canvas_w: report.preview_width,
+            canvas_h: report.preview_height,
+            warnings,
+            html_validation: Some(report.validation),
+            blocked_urls: report.blocked_urls,
+            black_pixels,
+            revision: self.revision,
+        })
+    }
+
+    /// Renders a lightweight tonal RGBA thumbnail for a `Template` (used in gallery/versions).
+    pub fn render_template_thumbnail(&mut self, tpl: &Template) -> Result<(Vec<u8>, u32, u32)> {
+        let profile = get_profile_by_id(&tpl.label_profile);
+        let dims = get_canvas_dims(profile, tpl.display_orientation);
+        let mut vars = BTreeMap::new();
+        for v in &tpl.variables {
+            if let Some(ref d) = v.default {
+                vars.insert(v.name.clone(), d.clone());
+            }
+        }
+        if let Some(first_row) = tpl.print_rows.first() {
+            for (k, v) in first_row {
+                vars.insert(k.clone(), v.clone());
+            }
+        }
+
+        match tpl.mode {
+            LabelMode::Canvas => {
+                let nodes = match tpl.canvas_json.as_deref() {
+                    Some(cj) => parse_canvas_json(cj)?,
+                    None => Vec::new(),
+                };
+                let visible: Vec<CanvasNode> =
+                    nodes.into_iter().filter(is_node_visible).collect();
+                let (rgba, _) =
+                    self.renderer
+                        .render_canvas_rgba(&visible, dims.w, dims.h, &vars)?;
+                Ok((rgba, dims.w, dims.h))
+            }
+            LabelMode::Html => {
+                let html = tpl.html.as_deref().unwrap_or("");
+                let print_dir = get_effective_print_direction(profile, tpl.display_orientation);
+                let report = self.ensure_html_renderer().render_html_with_report(
+                    html,
+                    dims.w,
+                    dims.h,
+                    print_dir,
+                    &vars,
+                )?;
+                Ok((report.preview_rgba, report.preview_width, report.preview_height))
+            }
+        }
+    }
+
+    /// Validates HTML profile non-blockingly without running full Blitz rasterization.
+    pub fn validate_html_only(html: &str) -> HtmlValidationReport {
+        validate_html_profile(html)
     }
 
     /// Runs `label_core::suggest_text_fit` on a selected text node using real font metrics.

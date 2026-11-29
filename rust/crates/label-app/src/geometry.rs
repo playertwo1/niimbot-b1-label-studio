@@ -1,6 +1,7 @@
 //! Canvas node geometry, hit testing, bounding boxes, and visibility/lock metadata.
 
 use label_core::model::CanvasNode;
+use label_core::MAX_COORD_ABS;
 use serde_json::Value;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -93,7 +94,40 @@ pub fn node_xy(node: &CanvasNode) -> (f64, f64) {
     }
 }
 
+/// Clamps a coordinate to `[-MAX_COORD_ABS, MAX_COORD_ABS]`, mapping non-finite values to `0.0`.
+pub fn clamp_coord(v: f64) -> f64 {
+    if v.is_finite() {
+        v.clamp(-MAX_COORD_ABS, MAX_COORD_ABS)
+    } else {
+        0.0
+    }
+}
+
+/// Clamps all coordinates (`x`, `y`, and `Line.points`) of `node` to `label-core::MAX_COORD_ABS`.
+pub fn clamp_node_coords(node: &mut CanvasNode) {
+    match node {
+        CanvasNode::Text { x, y, .. }
+        | CanvasNode::Rect { x, y, .. }
+        | CanvasNode::Circle { x, y, .. }
+        | CanvasNode::Image { x, y, .. }
+        | CanvasNode::Qr { x, y, .. }
+        | CanvasNode::Barcode { x, y, .. } => {
+            *x = clamp_coord(*x);
+            *y = clamp_coord(*y);
+        }
+        CanvasNode::Line { x, y, points, .. } => {
+            *x = clamp_coord(*x);
+            *y = clamp_coord(*y);
+            for pt in points.iter_mut() {
+                *pt = clamp_coord(*pt);
+            }
+        }
+    }
+}
+
 pub fn set_node_xy(node: &mut CanvasNode, nx: f64, ny: f64) {
+    let cx = clamp_coord(nx);
+    let cy = clamp_coord(ny);
     match node {
         CanvasNode::Text { x, y, .. }
         | CanvasNode::Rect { x, y, .. }
@@ -102,8 +136,8 @@ pub fn set_node_xy(node: &mut CanvasNode, nx: f64, ny: f64) {
         | CanvasNode::Image { x, y, .. }
         | CanvasNode::Qr { x, y, .. }
         | CanvasNode::Barcode { x, y, .. } => {
-            *x = nx;
-            *y = ny;
+            *x = cx;
+            *y = cy;
         }
     }
 }

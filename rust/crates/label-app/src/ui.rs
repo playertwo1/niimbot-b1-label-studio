@@ -1,4 +1,4 @@
-//! eframe/egui desktop UI for NIIMBOT B1 Label Studio (Marco 1).
+//! eframe/egui desktop UI for NIIMBOT B1 Label Studio (Marco 2).
 
 use eframe::egui;
 use eframe::egui::epaint::PathShape;
@@ -11,9 +11,12 @@ use label_assets::frames::frames;
 use label_assets::icons::{categories as icon_categories, curated_icons, search_curated};
 use label_assets::starters::starter_templates;
 use label_core::geometry::{DitherAlgorithm, LABEL_PROFILES};
-use label_core::model::{LabelDisplayOrientation, LabelMode};
+use label_core::model::{LabelDisplayOrientation, LabelMode, TemplateVersion, VersionReason};
 use label_core::qr::QrEcLevel;
-use label_core::{format_text_fit_preview, CanvasNode, TextFitResult};
+use label_core::{format_text_fit_preview, CanvasNode, TextFitResult, MAX_COORD_ABS};
+use label_html::{
+    HtmlWarningSeverity, PARTIAL_CSS_FEATURES, SUPPORTED_CSS_FEATURES, UNSUPPORTED_CSS_FEATURES,
+};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -24,11 +27,26 @@ use crate::geometry::{
     node_display_label, node_id, node_resize_handle_canvas, node_rotate_handle_canvas,
     node_rotate_stem_base_canvas, Vec2,
 };
+use crate::html_highlight::build_html_layout_job;
 use crate::i18n;
 use crate::preview::{
     b1_bitmap_to_rgba, encode_image_bytes_to_data_uri, render_svg_thumbnail, PreviewMode,
 };
-use crate::state::{StudioState, Tool};
+use crate::state::{StudioState, Tool, DEFAULT_HTML_TEMPLATE};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum TemplatesModalTab {
+    #[default]
+    Gallery,
+    Saved,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum VariablesTab {
+    #[default]
+    Table,
+    Csv,
+}
 
 /// Optional headless/windowed QA automation parameters passed from CLI flags.
 #[derive(Debug, Clone)]
@@ -38,6 +56,9 @@ pub struct QaOptions {
     pub open_icons_modal: bool,
     pub icon_query: String,
     pub select_first_node: bool,
+    pub open_gallery_modal: bool,
+    pub open_versions_modal: bool,
+    pub setup_html_demo: bool,
 }
 
 pub struct LabelStudioApp {
@@ -45,6 +66,8 @@ pub struct LabelStudioApp {
     tonal_texture: Option<(u64, TextureHandle)>,
     b1_texture: Option<(u64, TextureHandle)>,
     icon_textures: HashMap<String, TextureHandle>,
+    starter_textures: HashMap<String, TextureHandle>,
+    version_preview_texture: Option<(String, TextureHandle)>,
 
     show_icons_modal: bool,
     icon_query: String,
@@ -54,16 +77,32 @@ pub struct LabelStudioApp {
     frame_category: Option<String>,
 
     show_starters_modal: bool,
+    templates_tab: TemplatesModalTab,
     starter_query: String,
+    starter_category: Option<String>,
+    saved_query: String,
+
+    show_versions_modal: bool,
+    selected_version_id: Option<String>,
+
+    show_css_profile_modal: bool,
 
     show_new_modal: bool,
     new_template_name: String,
+    new_template_mode: LabelMode,
+    new_template_profile: String,
 
     show_rename_modal: bool,
     rename_template_name: String,
 
-    show_delete_confirm: bool,
+    delete_confirm_target: Option<(String, String)>,
     show_preview_lightbox: bool,
+
+    var_tab: VariablesTab,
+    csv_editor_buf: String,
+    csv_editor_synced_rev: u64,
+    new_var_name: String,
+    new_var_default: String,
 
     show_grid: bool,
     show_b1_guide: bool,
@@ -77,24 +116,40 @@ pub struct LabelStudioApp {
 
 impl LabelStudioApp {
     pub fn new(state: StudioState, qa: Option<QaOptions>) -> Self {
+        let initial_csv = state.export_csv_text();
         let mut app = Self {
             state,
             tonal_texture: None,
             b1_texture: None,
             icon_textures: HashMap::new(),
+            starter_textures: HashMap::new(),
+            version_preview_texture: None,
             show_icons_modal: false,
             icon_query: String::new(),
             icon_category: None,
             show_frames_modal: false,
             frame_category: None,
             show_starters_modal: false,
+            templates_tab: TemplatesModalTab::Gallery,
             starter_query: String::new(),
+            starter_category: None,
+            saved_query: String::new(),
+            show_versions_modal: false,
+            selected_version_id: None,
+            show_css_profile_modal: false,
             show_new_modal: false,
             new_template_name: "Nova Etiqueta".to_string(),
+            new_template_mode: LabelMode::Canvas,
+            new_template_profile: "simple-50x30".to_string(),
             show_rename_modal: false,
             rename_template_name: String::new(),
-            show_delete_confirm: false,
+            delete_confirm_target: None,
             show_preview_lightbox: false,
+            var_tab: VariablesTab::Table,
+            csv_editor_buf: initial_csv,
+            csv_editor_synced_rev: 0,
+            new_var_name: String::new(),
+            new_var_default: String::new(),
             show_grid: true,
             show_b1_guide: true,
             fit_zoom_requested: false,
@@ -107,6 +162,56 @@ impl LabelStudioApp {
             app.state.preview_mode = q.preview_mode;
             app.show_icons_modal = q.open_icons_modal;
             app.icon_query = q.icon_query.clone();
+            app.show_starters_modal = q.open_gallery_modal;
+            if q.setup_html_demo
+                && app
+                    .state
+                    .create_blank_template_with_options(
+                        "Etiqueta HTML + Tabela",
+                        LabelMode::Html,
+                        "simple-50x30",
+                    )
+                    .is_ok()
+            {
+                    let demo_html = concat!(
+                        "<style>\n",
+                        "  * { box-sizing: border-box; margin: 0; padding: 0; }\n",
+                        "  body { width: 400px; height: 240px; background: #fff; color: #000;\n",
+                        "         font-family: Inter, Arial, sans-serif; padding: 12px 16px; }\n",
+                        "  .hdr { background: #000; color: #fff; padding: 5px 10px;\n",
+                        "         font-size: 16px; font-weight: 700; display: flex; justify-content: space-between; }\n",
+                        "  .box { border: 2px solid #000; padding: 8px 10px; margin-top: 8px; }\n",
+                        "  .big { font-size: 24px; font-weight: 700; }\n",
+                        "  table { width: 100%; margin-top: 6px; font-size: 14px; }\n",
+                        "</style>\n",
+                        "<div class=\"hdr\"><span>{{produto}}</span><span>{{codigo}}</span></div>\n",
+                        "<div class=\"box\">\n",
+                        "  <div class=\"big\">{{lote}}</div>\n",
+                        "  <table><tr><td>Validade:</td><td>{{validade}}</td></tr></table>\n",
+                        "</div>"
+                    );
+                    app.state.set_html_content(demo_html.to_string());
+                    let _ = app.state.import_csv_text(
+                        "produto,codigo,lote,validade\nCafé Especial,SKU-042,L2026-11,12/2027\nChá Verde,SKU-099,L2026-12,03/2028",
+                    );
+                    app.csv_editor_buf = app.state.export_csv_text();
+            }
+            if q.open_versions_modal {
+                let _ = app.state.save_active_template();
+                app.state.add_text(Some("FRÁGIL · LOTE 02"));
+                app.state.nudge_selected(0.0, 82.0);
+                let _ = app.state.save_active_template();
+                app.state.add_rect();
+                app.state.nudge_selected(0.0, -76.0);
+                let _ = app.state.save_active_template();
+                app.show_versions_modal = true;
+                app.selected_version_id = app
+                    .state
+                    .versions_cache
+                    .get(1)
+                    .or_else(|| app.state.versions_cache.first())
+                    .map(|v| v.id.clone());
+            }
             if q.select_first_node {
                 if let Some(first_id) = app.state.nodes.first().map(|n| node_id(n).to_string()) {
                     app.state.select_only(&first_id);
@@ -172,7 +277,7 @@ impl LabelStudioApp {
             return;
         }
 
-        if wants_kb {
+        if wants_kb || self.state.active_mode != LabelMode::Canvas {
             return;
         }
 
@@ -313,7 +418,7 @@ impl LabelStudioApp {
                 let mut switch_to: Option<String> = None;
                 egui::ComboBox::from_id_salt("template_selector")
                     .selected_text(active_label)
-                    .width(190.0)
+                    .width(175.0)
                     .show_ui(ui, |ui| {
                         for tpl in &self.state.templates {
                             let selected =
@@ -339,19 +444,52 @@ impl LabelStudioApp {
 
                 if ui.button(i18n::NEW_TEMPLATE_BTN).clicked() {
                     self.new_template_name = "Nova Etiqueta".to_string();
+                    self.new_template_mode = self.state.active_mode;
+                    self.new_template_profile = self.state.active_profile_id.clone();
                     self.show_new_modal = true;
                 }
                 if ui.button(i18n::READY_TEMPLATES_BTN).clicked() {
                     self.starter_query.clear();
+                    self.templates_tab = TemplatesModalTab::Gallery;
                     self.show_starters_modal = true;
                 }
-                if ui.button(i18n::RENAME_BTN).clicked() {
+                if ui.button(i18n::MY_TEMPLATES_BTN).clicked() {
+                    self.saved_query.clear();
+                    self.templates_tab = TemplatesModalTab::Saved;
+                    self.show_starters_modal = true;
+                }
+                if ui
+                    .add_enabled(
+                        self.state.active_template_id.is_some(),
+                        egui::Button::new(i18n::DUPLICATE_BTN),
+                    )
+                    .clicked()
+                {
+                    if let Err(err) = self.state.duplicate_active_template() {
+                        self.state.error_message = Some(err);
+                    }
+                }
+                if ui
+                    .add_enabled(
+                        self.state.active_template_id.is_some(),
+                        egui::Button::new(i18n::RENAME_BTN),
+                    )
+                    .clicked()
+                {
                     self.rename_template_name = self.state.active_template_name.clone();
                     self.show_rename_modal = true;
                 }
-                if ui.button(i18n::DELETE_BTN).clicked() && self.state.active_template_id.is_some()
+                if ui
+                    .add_enabled(
+                        self.state.active_template_id.is_some(),
+                        egui::Button::new(i18n::DELETE_BTN),
+                    )
+                    .clicked()
                 {
-                    self.show_delete_confirm = true;
+                    if let Some(id) = self.state.active_template_id.clone() {
+                        self.delete_confirm_target =
+                            Some((id, self.state.active_template_name.clone()));
+                    }
                 }
 
                 let save_lbl = i18n::tr("editor.save", "Salvar");
@@ -375,41 +513,72 @@ impl LabelStudioApp {
                     }
                 }
 
+                let ver_label = format!(
+                    "{} ({})",
+                    i18n::VERSIONS_BTN,
+                    self.state.versions_cache.len()
+                );
+                if ui
+                    .add_enabled(
+                        self.state.active_template_id.is_some(),
+                        egui::Button::new(ver_label),
+                    )
+                    .clicked()
+                {
+                    self.state.refresh_versions_cache();
+                    self.selected_version_id =
+                        self.state.versions_cache.first().map(|v| v.id.clone());
+                    self.version_preview_texture = None;
+                    self.show_versions_modal = true;
+                }
+
                 ui.separator();
 
-                if ui
-                    .add_enabled(self.state.can_undo(), egui::Button::new(i18n::UNDO))
-                    .on_hover_text("Ctrl+Z")
-                    .clicked()
-                {
-                    self.state.undo();
+                // Mode switch: Canvas | HTML
+                let is_canvas = self.state.active_mode == LabelMode::Canvas;
+                if ui.selectable_label(is_canvas, "Canvas").clicked() {
+                    self.state.set_active_mode(LabelMode::Canvas);
                 }
-                if ui
-                    .add_enabled(self.state.can_redo(), egui::Button::new(i18n::REDO))
-                    .on_hover_text("Ctrl+Y")
-                    .clicked()
-                {
-                    self.state.redo();
+                if ui.selectable_label(!is_canvas, "HTML").clicked() {
+                    self.state.set_active_mode(LabelMode::Html);
                 }
-                if ui
-                    .add_enabled(
-                        !self.state.selected_ids.is_empty(),
-                        egui::Button::new(i18n::COPY),
-                    )
-                    .on_hover_text("Ctrl+C")
-                    .clicked()
-                {
-                    self.state.copy_selected();
-                }
-                if ui
-                    .add_enabled(
-                        !self.state.clipboard.is_empty(),
-                        egui::Button::new(i18n::PASTE),
-                    )
-                    .on_hover_text("Ctrl+V")
-                    .clicked()
-                {
-                    self.state.paste_selected();
+
+                if is_canvas {
+                    ui.separator();
+                    if ui
+                        .add_enabled(self.state.can_undo(), egui::Button::new(i18n::UNDO))
+                        .on_hover_text("Ctrl+Z")
+                        .clicked()
+                    {
+                        self.state.undo();
+                    }
+                    if ui
+                        .add_enabled(self.state.can_redo(), egui::Button::new(i18n::REDO))
+                        .on_hover_text("Ctrl+Y")
+                        .clicked()
+                    {
+                        self.state.redo();
+                    }
+                    if ui
+                        .add_enabled(
+                            !self.state.selected_ids.is_empty(),
+                            egui::Button::new(i18n::COPY),
+                        )
+                        .on_hover_text("Ctrl+C")
+                        .clicked()
+                    {
+                        self.state.copy_selected();
+                    }
+                    if ui
+                        .add_enabled(
+                            !self.state.clipboard.is_empty(),
+                            egui::Button::new(i18n::PASTE),
+                        )
+                        .on_hover_text("Ctrl+V")
+                        .clicked()
+                    {
+                        self.state.paste_selected();
+                    }
                 }
 
                 ui.separator();
@@ -460,27 +629,56 @@ impl LabelStudioApp {
                 if ui.button("+").clicked() {
                     self.state.zoom = (self.state.zoom + 0.2).clamp(0.4, 4.0);
                 }
-                if ui.button(i18n::FIT_ZOOM).clicked() {
+                if is_canvas && ui.button(i18n::FIT_ZOOM).clicked() {
                     self.fit_zoom_requested = true;
                 }
-                ui.checkbox(&mut self.show_grid, "Grade 1mm");
+                if is_canvas {
+                    ui.checkbox(&mut self.show_grid, "Grade 1mm");
+                }
                 ui.checkbox(&mut self.show_b1_guide, "Janela B1 (384px)");
             });
         });
+
+        if self.state.has_restored_draft {
+            egui::Panel::top("draft_restore_banner").show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.colored_label(
+                        Color32::from_rgb(251, 191, 36),
+                        "Rascunho automático restaurado (alterações locais ainda não salvas).",
+                    );
+                    if ui.small_button("Salvar versão").clicked() {
+                        if let Err(err) = self.state.save_active_template() {
+                            self.state.error_message = Some(err);
+                        }
+                    }
+                    if ui.small_button("Descartar rascunho").clicked() {
+                        if let Err(err) = self.state.revert_active_template() {
+                            self.state.error_message = Some(err);
+                        }
+                    }
+                });
+            });
+        }
     }
 
     fn draw_status_bar(&self, ui: &mut egui::Ui) {
         let (cw, ch) = self.state.canvas_dims();
+        let mode_label = match self.state.active_mode {
+            LabelMode::Canvas => "Canvas",
+            LabelMode::Html => "HTML (label-html)",
+        };
         egui::Panel::bottom("status_bar").show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.small(format!(
-                    "Banco: {}  |  Modelos: {}  |  Canvas: {cw}×{ch} px (8 px/mm)",
+                    "Banco: {}  |  Modelos: {}  |  Modo: {mode_label}  |  Etiqueta: {cw}×{ch} px (8 px/mm)",
                     self.state.db_path_label,
                     self.state.templates.len()
                 ));
-                if let Some(cursor) = self.state.cursor_canvas {
-                    ui.separator();
-                    ui.small(format!("Cursor: {:.0}, {:.0} px", cursor.x, cursor.y));
+                if self.state.active_mode == LabelMode::Canvas {
+                    if let Some(cursor) = self.state.cursor_canvas {
+                        ui.separator();
+                        ui.small(format!("Cursor: {:.0}, {:.0} px", cursor.x, cursor.y));
+                    }
                 }
                 ui.separator();
                 ui.small(format!("Zoom: {:.0}%", self.state.zoom * 100.0));
@@ -497,6 +695,74 @@ impl LabelStudioApp {
     }
 
     fn draw_tool_sidebar(&mut self, ui: &mut egui::Ui) {
+        if self.state.active_mode == LabelMode::Html {
+            egui::Panel::left("tool_sidebar")
+                .resizable(false)
+                .default_size(164.0)
+                .show(ui, |ui| {
+                    ui.add_space(4.0);
+                    ui.heading("HTML / CSS");
+                    ui.separator();
+
+                    let warn_count = self.state.html_validation.warnings.len()
+                        + self.state.html_blocked_urls.len();
+                    if warn_count == 0 {
+                        ui.colored_label(
+                            Color32::from_rgb(52, 211, 153),
+                            "Perfil CSS: OK (0 avisos)",
+                        );
+                    } else {
+                        ui.colored_label(
+                            Color32::from_rgb(251, 191, 36),
+                            format!("{warn_count} aviso(s) de perfil"),
+                        );
+                    }
+                    if ui
+                        .add_sized([ui.available_width(), 26.0], egui::Button::new("Ver Perfil CSS"))
+                        .clicked()
+                    {
+                        self.show_css_profile_modal = true;
+                    }
+
+                    ui.separator();
+                    ui.strong("Modelos / Trechos");
+                    if ui
+                        .add_sized(
+                            [ui.available_width(), 26.0],
+                            egui::Button::new("Card Flex Padrão"),
+                        )
+                        .clicked()
+                    {
+                        self.state.set_html_content(DEFAULT_HTML_TEMPLATE.to_string());
+                    }
+                    if ui
+                        .add_sized(
+                            [ui.available_width(), 26.0],
+                            egui::Button::new("+ Bloco Grid 2 Col"),
+                        )
+                        .clicked()
+                    {
+                        let mut next = self.state.active_html.clone();
+                        next.push_str("\n<div style=\"display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:6px;border:1px solid #000;\">\n  <div>{{col_a}}</div>\n  <div>{{col_b}}</div>\n</div>");
+                        self.state.set_html_content(next);
+                    }
+                    if ui
+                        .add_sized(
+                            [ui.available_width(), 26.0],
+                            egui::Button::new("+ Inserir {{var}}"),
+                        )
+                        .clicked()
+                    {
+                        let mut next = self.state.active_html.clone();
+                        next.push_str("\n<div>{{variavel}}</div>");
+                        self.state.set_html_content(next);
+                    }
+                    ui.separator();
+                    ui.small("Dica: prefira Flexbox ou CSS Grid em vez de <table>. Recursos externos e <script> são bloqueados offline.");
+                });
+            return;
+        }
+
         egui::Panel::left("tool_sidebar")
             .resizable(false)
             .default_size(144.0)
@@ -648,26 +914,32 @@ impl LabelStudioApp {
 
     fn draw_right_sidebar(&mut self, ui: &mut egui::Ui) {
         egui::Panel::right("inspector_sidebar")
-            .default_size(336.0)
-            .min_size(290.0)
+            .default_size(348.0)
+            .min_size(300.0)
             .show(ui, |ui| {
                 egui::ScrollArea::vertical().show(ui, |ui| {
                     self.draw_preview_panel(ui);
                     ui.separator();
 
-                    if !self.state.variable_values.is_empty() {
+                    let show_vars = self.state.active_mode == LabelMode::Html
+                        || !self.state.variable_values.is_empty()
+                        || !self.state.template_variables.is_empty()
+                        || !self.state.print_rows.is_empty();
+                    if show_vars {
                         self.draw_variables_panel(ui);
                         ui.separator();
                     }
 
-                    if !self.state.selected_ids.is_empty() {
-                        self.draw_align_panel(ui);
-                        ui.separator();
-                    }
+                    if self.state.active_mode == LabelMode::Canvas {
+                        if !self.state.selected_ids.is_empty() {
+                            self.draw_align_panel(ui);
+                            ui.separator();
+                        }
 
-                    self.draw_properties_panel(ui);
-                    ui.separator();
-                    self.draw_layers_panel(ui);
+                        self.draw_properties_panel(ui);
+                        ui.separator();
+                        self.draw_layers_panel(ui);
+                    }
                 });
             });
     }
@@ -748,25 +1020,230 @@ impl LabelStudioApp {
     }
 
     fn draw_variables_panel(&mut self, ui: &mut egui::Ui) {
-        ui.strong("Variáveis (prévia ao vivo)");
-        let keys: Vec<String> = self.state.variable_values.keys().cloned().collect();
-        let mut changed: Option<(String, String)> = None;
-        for k in keys {
-            let mut val = self
-                .state
-                .variable_values
-                .get(&k)
-                .cloned()
-                .unwrap_or_default();
+        let rev = self.state.preview.as_ref().map(|p| p.revision).unwrap_or(0);
+        if self.csv_editor_synced_rev != rev {
+            self.csv_editor_synced_rev = rev;
+            self.csv_editor_buf = self.state.export_csv_text();
+        }
+
+        ui.horizontal(|ui| {
+            ui.strong("Variáveis {{var}} & CSV");
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui
+                    .selectable_label(self.var_tab == VariablesTab::Csv, "CSV")
+                    .clicked()
+                {
+                    self.csv_editor_buf = self.state.export_csv_text();
+                    self.var_tab = VariablesTab::Csv;
+                }
+                if ui
+                    .selectable_label(self.var_tab == VariablesTab::Table, "Tabela")
+                    .clicked()
+                {
+                    self.var_tab = VariablesTab::Table;
+                }
+            });
+        });
+
+        let row_count = self.state.print_rows.len();
+        if row_count > 0 {
+            let cur = self.state.active_row_index.min(row_count - 1);
             ui.horizontal(|ui| {
-                ui.label(format!("{k}:"));
-                if ui.text_edit_singleline(&mut val).changed() {
-                    changed = Some((k, val));
+                if ui.add_enabled(cur > 0, egui::Button::new("<").small()).clicked() {
+                    self.state.select_print_row(cur.saturating_sub(1));
+                }
+                ui.small(format!("Linha {}/{}", cur + 1, row_count));
+                if ui
+                    .add_enabled(cur + 1 < row_count, egui::Button::new(">").small())
+                    .clicked()
+                {
+                    self.state.select_print_row(cur + 1);
+                }
+                if ui.small_button("+ Linha").clicked() {
+                    self.state.add_print_row();
+                }
+                if ui.small_button("Dup").clicked() {
+                    self.state.duplicate_active_print_row();
+                }
+                if ui
+                    .add_enabled(row_count > 1, egui::Button::new("-").small())
+                    .clicked()
+                {
+                    self.state.remove_print_row(cur);
+                }
+            });
+        } else {
+            ui.horizontal(|ui| {
+                if ui.small_button("+ Adicionar linha de dados").clicked() {
+                    self.state.add_print_row();
                 }
             });
         }
-        if let Some((k, v)) = changed {
-            self.state.set_variable_value(&k, v);
+
+        match self.var_tab {
+            VariablesTab::Table => {
+                let keys: Vec<String> = self
+                    .state
+                    .template_variables
+                    .iter()
+                    .map(|v| v.name.clone())
+                    .collect();
+
+                if keys.is_empty() {
+                    ui.small("Use {{nome}} no HTML/texto ou importe um CSV.");
+                } else {
+                    let mut changed: Option<(String, String)> = None;
+                    let mut remove_key: Option<String> = None;
+                    egui::Grid::new("variables_kv_grid")
+                        .num_columns(3)
+                        .spacing([6.0, 4.0])
+                        .show(ui, |ui| {
+                            ui.small("Variável");
+                            ui.small("Valor (prévia ao vivo)");
+                            ui.small("");
+                            ui.end_row();
+                            for k in &keys {
+                                let mut val = self
+                                    .state
+                                    .variable_values
+                                    .get(k)
+                                    .cloned()
+                                    .unwrap_or_default();
+                                ui.label(format!("{{{{{k}}}}}"));
+                                if ui
+                                    .add(egui::TextEdit::singleline(&mut val).desired_width(145.0))
+                                    .changed()
+                                {
+                                    changed = Some((k.clone(), val));
+                                }
+                                if ui.small_button("x").on_hover_text("Remover variável").clicked() {
+                                    remove_key = Some(k.clone());
+                                }
+                                ui.end_row();
+                            }
+                        });
+                    if let Some((k, v)) = changed {
+                        self.state.set_variable_value(&k, v);
+                    }
+                    if let Some(k) = remove_key {
+                        self.state.remove_variable(&k);
+                    }
+                }
+
+                ui.horizontal(|ui| {
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.new_var_name)
+                            .hint_text("nova_var")
+                            .desired_width(86.0),
+                    );
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.new_var_default)
+                            .hint_text("valor padrão")
+                            .desired_width(110.0),
+                    );
+                    if ui.small_button("+ Var").clicked() {
+                        match self
+                            .state
+                            .add_variable(&self.new_var_name, &self.new_var_default)
+                        {
+                            Ok(()) => {
+                                self.new_var_name.clear();
+                                self.new_var_default.clear();
+                            }
+                            Err(e) => self.state.error_message = Some(e),
+                        }
+                    }
+                });
+
+                if self.state.print_rows.len() > 1 && !keys.is_empty() {
+                    ui.add_space(4.0);
+                    ui.small("Linhas CSV (clique para visualizar na prévia):");
+                    let mut select_row: Option<usize> = None;
+                    egui::ScrollArea::horizontal()
+                        .max_height(110.0)
+                        .show(ui, |ui| {
+                            egui::Grid::new("csv_rows_preview_grid")
+                                .striped(true)
+                                .spacing([8.0, 2.0])
+                                .show(ui, |ui| {
+                                    ui.small("#");
+                                    for k in &keys {
+                                        ui.strong(k);
+                                    }
+                                    ui.end_row();
+                                    for (idx, row) in self.state.print_rows.iter().enumerate() {
+                                        let active = idx == self.state.active_row_index;
+                                        if ui
+                                            .selectable_label(active, format!("{}", idx + 1))
+                                            .clicked()
+                                        {
+                                            select_row = Some(idx);
+                                        }
+                                        for k in &keys {
+                                            ui.small(
+                                                row.get(k).map(String::as_str).unwrap_or(""),
+                                            );
+                                        }
+                                        ui.end_row();
+                                    }
+                                });
+                        });
+                    if let Some(idx) = select_row {
+                        self.state.select_print_row(idx);
+                    }
+                }
+            }
+            VariablesTab::Csv => {
+                ui.small("Linha 1 = nomes das variáveis; linhas seguintes = dados:");
+                ui.add(
+                    egui::TextEdit::multiline(&mut self.csv_editor_buf)
+                        .code_editor()
+                        .desired_rows(5)
+                        .desired_width(f32::INFINITY),
+                );
+                ui.horizontal_wrapped(|ui| {
+                    if ui.small_button("Aplicar CSV").clicked() {
+                        match self.state.import_csv_text(&self.csv_editor_buf) {
+                            Ok(_) => self.csv_editor_buf = self.state.export_csv_text(),
+                            Err(e) => self.state.error_message = Some(e),
+                        }
+                    }
+                    if ui.small_button("Importar .csv...").clicked() {
+                        if let Some(path) = rfd::FileDialog::new()
+                            .set_title("Importar CSV de Variáveis")
+                            .add_filter("CSV", &["csv", "txt"])
+                            .pick_file()
+                        {
+                            match std::fs::read_to_string(&path) {
+                                Ok(txt) => match self.state.import_csv_text(&txt) {
+                                    Ok(_) => self.csv_editor_buf = self.state.export_csv_text(),
+                                    Err(e) => self.state.error_message = Some(e),
+                                },
+                                Err(e) => {
+                                    self.state.error_message =
+                                        Some(format!("Erro ao ler CSV: {e}"));
+                                }
+                            }
+                        }
+                    }
+                    if ui.small_button("Exportar .csv...").clicked() {
+                        let csv_out = self.state.export_csv_text();
+                        if let Some(path) = rfd::FileDialog::new()
+                            .set_title("Exportar CSV de Variáveis")
+                            .set_file_name("variaveis.csv")
+                            .add_filter("CSV", &["csv"])
+                            .save_file()
+                        {
+                            if let Err(e) = std::fs::write(&path, csv_out.as_bytes()) {
+                                self.state.error_message =
+                                    Some(format!("Erro ao salvar CSV: {e}"));
+                            } else {
+                                self.state.status_message = Some("CSV exportado.".to_string());
+                            }
+                        }
+                    }
+                });
+            }
         }
     }
 
@@ -871,9 +1348,19 @@ impl LabelStudioApp {
                 | CanvasNode::Qr { x, y, rotation, .. }
                 | CanvasNode::Barcode { x, y, rotation, .. } => {
                     ui.label("X:");
-                    ui.add(egui::DragValue::new(x).speed(1.0).max_decimals(0));
+                    ui.add(
+                        egui::DragValue::new(x)
+                            .range(-MAX_COORD_ABS..=MAX_COORD_ABS)
+                            .speed(1.0)
+                            .max_decimals(0),
+                    );
                     ui.label("Y:");
-                    ui.add(egui::DragValue::new(y).speed(1.0).max_decimals(0));
+                    ui.add(
+                        egui::DragValue::new(y)
+                            .range(-MAX_COORD_ABS..=MAX_COORD_ABS)
+                            .speed(1.0)
+                            .max_decimals(0),
+                    );
                     ui.label("Rot:");
                     ui.add(
                         egui::DragValue::new(rotation)
@@ -1070,9 +1557,17 @@ impl LabelStudioApp {
                     let last = points.len();
                     ui.horizontal(|ui| {
                         ui.label("dX:");
-                        ui.add(egui::DragValue::new(&mut points[last - 2]).speed(1.0));
+                        ui.add(
+                            egui::DragValue::new(&mut points[last - 2])
+                                .range(-MAX_COORD_ABS..=MAX_COORD_ABS)
+                                .speed(1.0),
+                        );
                         ui.label("dY:");
-                        ui.add(egui::DragValue::new(&mut points[last - 1]).speed(1.0));
+                        ui.add(
+                            egui::DragValue::new(&mut points[last - 1])
+                                .range(-MAX_COORD_ABS..=MAX_COORD_ABS)
+                                .speed(1.0),
+                        );
                         ui.label("Esp.:");
                         ui.add(
                             egui::DragValue::new(stroke_width)
@@ -1436,9 +1931,11 @@ impl LabelStudioApp {
                 && !self.show_icons_modal
                 && !self.show_frames_modal
                 && !self.show_starters_modal
+                && !self.show_versions_modal
+                && !self.show_css_profile_modal
                 && !self.show_new_modal
                 && !self.show_rename_modal
-                && !self.show_delete_confirm
+                && self.delete_confirm_target.is_none()
                 && !self.show_preview_lightbox;
 
             if primary_interaction {
@@ -1564,10 +2061,176 @@ impl LabelStudioApp {
         });
     }
 
+    fn draw_html_workspace(&mut self, ui: &mut egui::Ui) {
+        egui::CentralPanel::default().show(ui, |ui| {
+            let avail = ui.available_size();
+            let (cw, ch) = self.state.canvas_dims();
+
+            ui.horizontal(|ui| {
+                ui.heading("Modo HTML (Blitz Offline · Zero WebView/JS)");
+                ui.separator();
+                let lines = self.state.active_html.lines().count().max(1);
+                let bytes = self.state.active_html.len();
+                ui.small(format!("{lines} linhas · {bytes} bytes"));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.small_button("Perfil CSS").clicked() {
+                        self.show_css_profile_modal = true;
+                    }
+                    if ui.small_button("Restaurar exemplo").clicked() {
+                        self.state.set_html_content(DEFAULT_HTML_TEMPLATE.to_string());
+                    }
+                });
+            });
+            ui.separator();
+
+            // Non-blocking CSS profile warnings banner (always visible when warnings or blocked URLs exist)
+            let warnings = self.state.html_validation.warnings.clone();
+            let blocked = self.state.html_blocked_urls.clone();
+            if !warnings.is_empty() || !blocked.is_empty() {
+                egui::Frame::group(ui.style())
+                    .fill(Color32::from_rgb(45, 32, 16))
+                    .stroke(Stroke::new(1.0, Color32::from_rgb(245, 158, 11)))
+                    .corner_radius(CornerRadius::same(6))
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.colored_label(
+                                Color32::from_rgb(251, 191, 36),
+                                format!(
+                                    "Avisos do Perfil CSS ({}) — não bloqueiam a renderização:",
+                                    warnings.len() + blocked.len()
+                                ),
+                            );
+                        });
+                        for w in &warnings {
+                            let color = match w.severity {
+                                HtmlWarningSeverity::SecurityBlocked => {
+                                    Color32::from_rgb(248, 113, 113)
+                                }
+                                HtmlWarningSeverity::Warning => Color32::from_rgb(251, 191, 36),
+                                HtmlWarningSeverity::Info => Color32::from_rgb(56, 189, 248),
+                            };
+                            ui.colored_label(
+                                color,
+                                format!("• {} ({}×): {} — {}", w.feature, w.count, w.message, w.suggestion),
+                            );
+                        }
+                        for url in &blocked {
+                            ui.colored_label(
+                                Color32::from_rgb(248, 113, 113),
+                                format!("• Recurso externo bloqueado offline: {url}"),
+                            );
+                        }
+                    });
+                ui.add_space(6.0);
+            } else {
+                ui.colored_label(
+                    Color32::from_rgb(52, 211, 153),
+                    "Perfil CSS suportado: 0 avisos (Flexbox/Grid/SVG/fontes embutidas prontos para B1)",
+                );
+                ui.add_space(4.0);
+            }
+
+            let editor_h = ((avail.y - 260.0).max(200.0)).min(avail.y * 0.56);
+            let mut html_buf = self.state.active_html.clone();
+            let mut layouter =
+                |ui: &egui::Ui, buf: &dyn egui::TextBuffer, wrap_width: f32| {
+                    let job = build_html_layout_job(buf.as_str(), wrap_width);
+                    ui.ctx().fonts_mut(|f| f.layout_job(job))
+                };
+
+            egui::Frame::group(ui.style())
+                .fill(Color32::from_rgb(15, 23, 42))
+                .stroke(Stroke::new(1.0, Color32::from_rgb(51, 65, 85)))
+                .show(ui, |ui| {
+                    egui::ScrollArea::vertical()
+                        .id_salt("html_code_scroll")
+                        .max_height(editor_h)
+                        .show(ui, |ui| {
+                            let resp = ui.add(
+                                egui::TextEdit::multiline(&mut html_buf)
+                                    .id_salt("html_code_editor")
+                                    .code_editor()
+                                    .desired_width(f32::INFINITY)
+                                    .desired_rows(16)
+                                    .layouter(&mut layouter),
+                            );
+                            if resp.changed() {
+                                self.state.set_html_content(html_buf);
+                            }
+                        });
+                });
+
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                ui.strong("Prévia Ao Vivo (HTML -> Bitmap B1)");
+                ui.small(format!(
+                    "Canvas: {cw}×{ch} px · Modo: {}",
+                    match self.state.preview_mode {
+                        PreviewMode::B1 => "B1 1-bit (384 px)",
+                        PreviewMode::Tonal => "Tonal RGBA",
+                    }
+                ));
+            });
+
+            let tex_info = match self.state.preview_mode {
+                PreviewMode::B1 => self.b1_texture.as_ref().map(|(_, t)| (t.id(), t.size_vec2())),
+                PreviewMode::Tonal => self
+                    .tonal_texture
+                    .as_ref()
+                    .map(|(_, t)| (t.id(), t.size_vec2())),
+            };
+
+            if let Some((tex_id, raw_sz)) = tex_info {
+                let rem_h = ui.available_height().max(120.0);
+                let max_w = (ui.available_width() - 16.0).max(240.0);
+                let scale = (max_w / raw_sz.x.max(1.0))
+                    .min((rem_h - 12.0) / raw_sz.y.max(1.0))
+                    .min(self.state.zoom)
+                    .max(0.5);
+                let display_sz = raw_sz * scale;
+                let (rect, resp) = ui.allocate_exact_size(display_sz, Sense::click());
+                ui.painter().rect_filled(rect, CornerRadius::same(4), Color32::WHITE);
+                ui.painter().image(
+                    tex_id,
+                    rect,
+                    Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                    Color32::WHITE,
+                );
+                if self.show_b1_guide
+                    && self.state.preview_mode == PreviewMode::Tonal
+                    && cw == 400
+                    && ch == 240
+                {
+                    let b1_rect = Rect::from_min_max(
+                        Pos2::new(rect.min.x + 8.0 * scale, rect.min.y),
+                        Pos2::new(rect.min.x + 392.0 * scale, rect.max.y),
+                    );
+                    ui.painter().rect_stroke(
+                        b1_rect,
+                        CornerRadius::ZERO,
+                        Stroke::new(1.0, Color32::from_rgba_unmultiplied(14, 165, 233, 140)),
+                        StrokeKind::Inside,
+                    );
+                }
+                ui.painter().rect_stroke(
+                    rect,
+                    CornerRadius::same(4),
+                    Stroke::new(1.5, Color32::from_rgb(71, 85, 105)),
+                    StrokeKind::Outside,
+                );
+                if resp.on_hover_text("Clique para ampliar").clicked() {
+                    self.show_preview_lightbox = true;
+                }
+            }
+        });
+    }
+
     fn draw_modals(&mut self, ctx: &egui::Context) {
         self.draw_icons_modal(ctx);
         self.draw_frames_modal(ctx);
         self.draw_starters_modal(ctx);
+        self.draw_versions_modal(ctx);
+        self.draw_css_profile_modal(ctx);
         self.draw_new_template_modal(ctx);
         self.draw_rename_template_modal(ctx);
         self.draw_delete_confirm_modal(ctx);
@@ -1758,64 +2421,286 @@ impl LabelStudioApp {
         }
     }
 
+    fn ensure_starter_texture(
+        &mut self,
+        ctx: &egui::Context,
+        starter: &label_assets::starters::StarterTemplate,
+    ) -> Option<(egui::TextureId, EguiVec2)> {
+        if let Some(tex) = self.starter_textures.get(&starter.id) {
+            return Some((tex.id(), tex.size_vec2()));
+        }
+        let tpl = starter.to_template().ok()?;
+        let (rgba, w, h) = self.state.preview_engine.render_template_thumbnail(&tpl).ok()?;
+        let img = ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &rgba);
+        let tex = ctx.load_texture(format!("starter_thumb_{}", starter.id), img, TextureOptions::LINEAR);
+        let res = (tex.id(), tex.size_vec2());
+        self.starter_textures.insert(starter.id.clone(), tex);
+        Some(res)
+    }
+
+    fn ensure_version_preview_texture(
+        &mut self,
+        ctx: &egui::Context,
+        ver: &TemplateVersion,
+    ) -> Option<(egui::TextureId, EguiVec2)> {
+        if let Some((ref vid, ref tex)) = self.version_preview_texture {
+            if vid == &ver.id {
+                return Some((tex.id(), tex.size_vec2()));
+            }
+        }
+        let tpl = label_store::reconstruct_template_from_version(ver, None, &ver.created_at);
+        let (rgba, w, h) = self.state.preview_engine.render_template_thumbnail(&tpl).ok()?;
+        let img = ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &rgba);
+        let tex = ctx.load_texture("version_preview_thumb", img, TextureOptions::LINEAR);
+        let res = (tex.id(), tex.size_vec2());
+        self.version_preview_texture = Some((ver.id.clone(), tex));
+        Some(res)
+    }
+
     fn draw_starters_modal(&mut self, ctx: &egui::Context) {
         if !self.show_starters_modal {
             return;
         }
         let mut open = self.show_starters_modal;
         let mut load_starter_id: Option<String> = None;
+        let mut open_saved_id: Option<String> = None;
+        let mut dup_saved_id: Option<String> = None;
+        let mut fav_saved_id: Option<String> = None;
+        let mut del_saved: Option<(String, String)> = None;
 
-        egui::Window::new(i18n::READY_TEMPLATES_BTN)
+        egui::Window::new("Galeria (24 Prontos) & Meus Modelos")
             .open(&mut open)
-            .default_size([560.0, 420.0])
+            .default_size([740.0, 520.0])
             .anchor(egui::Align2::CENTER_CENTER, EguiVec2::ZERO)
             .collapsible(false)
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
-                    ui.label("Filtrar:");
-                    ui.text_edit_singleline(&mut self.starter_query);
+                    if ui
+                        .selectable_label(
+                            self.templates_tab == TemplatesModalTab::Gallery,
+                            format!("Galeria ({} Modelos Iniciais)", starter_templates().len()),
+                        )
+                        .clicked()
+                    {
+                        self.templates_tab = TemplatesModalTab::Gallery;
+                    }
+                    if ui
+                        .selectable_label(
+                            self.templates_tab == TemplatesModalTab::Saved,
+                            format!("Meus Modelos ({})", self.state.templates.len()),
+                        )
+                        .clicked()
+                    {
+                        self.templates_tab = TemplatesModalTab::Saved;
+                    }
                 });
                 ui.separator();
 
-                let q = label_assets::icons::fold(&self.starter_query);
-                egui::ScrollArea::vertical().max_height(330.0).show(ui, |ui| {
-                    for s in starter_templates() {
-                        if !q.is_empty()
-                            && !label_assets::icons::fold(&s.name).contains(&q)
-                            && !label_assets::icons::fold(&s.category).contains(&q)
-                            && !label_assets::icons::fold(&s.description).contains(&q)
-                        {
-                            continue;
-                        }
-                        let is_canvas = s
-                            .to_template()
-                            .map(|t| t.mode == LabelMode::Canvas)
-                            .unwrap_or(false);
+                match self.templates_tab {
+                    TemplatesModalTab::Gallery => {
                         ui.horizontal(|ui| {
-                            ui.vertical(|ui| {
-                                ui.strong(format!("{} ({})", s.name, s.category));
-                                ui.small(&s.description);
-                            });
-                            ui.with_layout(
-                                egui::Layout::right_to_left(egui::Align::Center),
-                                |ui| {
-                                    let btn_lbl = if is_canvas {
-                                        "Usar modelo"
-                                    } else {
-                                        "HTML (Marco 2)"
-                                    };
-                                    if ui
-                                        .add_enabled(is_canvas, egui::Button::new(btn_lbl))
-                                        .clicked()
-                                    {
-                                        load_starter_id = Some(s.id.clone());
-                                    }
-                                },
+                            ui.label("Buscar:");
+                            ui.add(
+                                egui::TextEdit::singleline(&mut self.starter_query)
+                                    .hint_text("Nome, categoria ou descrição...")
+                                    .desired_width(240.0),
                             );
+                            if ui.button("Limpar").clicked() {
+                                self.starter_query.clear();
+                                self.starter_category = None;
+                            }
+                        });
+
+                        let mut cats: Vec<&str> = Vec::new();
+                        for s in starter_templates() {
+                            if !cats.contains(&s.category.as_str()) {
+                                cats.push(&s.category);
+                            }
+                        }
+                        ui.horizontal_wrapped(|ui| {
+                            if ui
+                                .selectable_label(self.starter_category.is_none(), "Todas")
+                                .clicked()
+                            {
+                                self.starter_category = None;
+                            }
+                            for cat in cats {
+                                if ui
+                                    .selectable_label(
+                                        self.starter_category.as_deref() == Some(cat),
+                                        cat,
+                                    )
+                                    .clicked()
+                                {
+                                    self.starter_category = Some(cat.to_string());
+                                }
+                            }
                         });
                         ui.separator();
+
+                        let q = label_assets::icons::fold(&self.starter_query);
+                        let filtered: Vec<_> = starter_templates()
+                            .iter()
+                            .filter(|s| {
+                                if let Some(ref cat) = self.starter_category {
+                                    if &s.category != cat {
+                                        return false;
+                                    }
+                                }
+                                if q.is_empty() {
+                                    return true;
+                                }
+                                label_assets::icons::fold(&s.name).contains(&q)
+                                    || label_assets::icons::fold(&s.category).contains(&q)
+                                    || label_assets::icons::fold(&s.description).contains(&q)
+                            })
+                            .collect();
+                        ui.small(format!("{} modelo(s) exibido(s)", filtered.len()));
+
+                        egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
+                            egui::Grid::new("starters_gallery_grid")
+                                .num_columns(3)
+                                .spacing([12.0, 12.0])
+                                .show(ui, |ui| {
+                                    for (idx, s) in filtered.iter().enumerate() {
+                                        let thumb = self.ensure_starter_texture(ctx, s);
+                                        egui::Frame::group(ui.style())
+                                            .fill(Color32::from_rgb(24, 32, 48))
+                                            .corner_radius(CornerRadius::same(6))
+                                            .show(ui, |ui| {
+                                                ui.vertical(|ui| {
+                                                    ui.set_width(214.0);
+                                                    ui.set_min_height(205.0);
+                                                    if let Some((tid, rsz)) = thumb {
+                                                        let scale = (210.0 / rsz.x.max(1.0))
+                                                            .min(104.0 / rsz.y.max(1.0));
+                                                        let dsz = rsz * scale;
+                                                        let (rect, _) = ui.allocate_exact_size(
+                                                            dsz,
+                                                            Sense::hover(),
+                                                        );
+                                                        ui.painter().rect_filled(
+                                                            rect,
+                                                            CornerRadius::same(3),
+                                                            Color32::WHITE,
+                                                        );
+                                                        ui.painter().image(
+                                                            tid,
+                                                            rect,
+                                                            Rect::from_min_max(
+                                                                Pos2::ZERO,
+                                                                Pos2::new(1.0, 1.0),
+                                                            ),
+                                                            Color32::WHITE,
+                                                        );
+                                                    }
+                                                    ui.add_space(4.0);
+                                                    ui.strong(&s.name);
+                                                    ui.small(format!("Categoria: {}", s.category));
+                                                    ui.add(
+                                                        egui::Label::new(
+                                                            egui::RichText::new(&s.description).small(),
+                                                        )
+                                                        .wrap(),
+                                                    );
+                                                    ui.add_space(4.0);
+                                                    if ui
+                                                        .add_sized(
+                                                            [210.0, 24.0],
+                                                            egui::Button::new("Usar modelo"),
+                                                        )
+                                                        .clicked()
+                                                    {
+                                                        load_starter_id = Some(s.id.clone());
+                                                    }
+                                                });
+                                            });
+                                        if idx % 3 == 2 {
+                                            ui.end_row();
+                                        }
+                                    }
+                                });
+                        });
                     }
-                });
+                    TemplatesModalTab::Saved => {
+                        ui.horizontal(|ui| {
+                            ui.label("Buscar:");
+                            ui.add(
+                                egui::TextEdit::singleline(&mut self.saved_query)
+                                    .hint_text("Filtrar modelos salvos...")
+                                    .desired_width(240.0),
+                            );
+                            if ui.button("Limpar").clicked() {
+                                self.saved_query.clear();
+                            }
+                        });
+                        ui.separator();
+
+                        let q = label_assets::icons::fold(&self.saved_query);
+                        egui::ScrollArea::vertical().max_height(370.0).show(ui, |ui| {
+                            for tpl in &self.state.templates {
+                                if !q.is_empty()
+                                    && !label_assets::icons::fold(&tpl.name).contains(&q)
+                                    && !tpl
+                                        .category
+                                        .as_deref()
+                                        .map(|c| label_assets::icons::fold(c).contains(&q))
+                                        .unwrap_or(false)
+                                {
+                                    continue;
+                                }
+                                let is_active =
+                                    self.state.active_template_id.as_deref() == Some(tpl.id.as_str());
+                                let is_fav = tpl.favorite.unwrap_or(false);
+                                let mode_tag = match tpl.mode {
+                                    LabelMode::Canvas => "Canvas",
+                                    LabelMode::Html => "HTML",
+                                };
+                                ui.horizontal(|ui| {
+                                    if ui
+                                        .small_button(if is_fav { "★" } else { "☆" })
+                                        .on_hover_text("Favorito")
+                                        .clicked()
+                                    {
+                                        fav_saved_id = Some(tpl.id.clone());
+                                    }
+                                    ui.vertical(|ui| {
+                                        let title = if is_active {
+                                            format!("{} (Ativo)", tpl.name)
+                                        } else {
+                                            tpl.name.clone()
+                                        };
+                                        ui.strong(title);
+                                        ui.small(format!(
+                                            "[{mode_tag}] · {} · Cat.: {}",
+                                            tpl.label_profile,
+                                            tpl.category.as_deref().unwrap_or("Outros")
+                                        ));
+                                    });
+                                    ui.with_layout(
+                                        egui::Layout::right_to_left(egui::Align::Center),
+                                        |ui| {
+                                            if ui.small_button("Excluir").clicked() {
+                                                del_saved =
+                                                    Some((tpl.id.clone(), tpl.name.clone()));
+                                            }
+                                            if ui.small_button("Duplicar").clicked() {
+                                                dup_saved_id = Some(tpl.id.clone());
+                                            }
+                                            if ui
+                                                .add_enabled(!is_active, egui::Button::new("Abrir"))
+                                                .clicked()
+                                            {
+                                                open_saved_id = Some(tpl.id.clone());
+                                            }
+                                        },
+                                    );
+                                });
+                                ui.separator();
+                            }
+                        });
+                    }
+                }
             });
 
         self.show_starters_modal = open;
@@ -1825,6 +2710,174 @@ impl LabelStudioApp {
                 Err(e) => self.state.error_message = Some(e),
             }
         }
+        if let Some(id) = open_saved_id {
+            match self.state.select_template(&id) {
+                Ok(_) => self.show_starters_modal = false,
+                Err(e) => self.state.error_message = Some(e),
+            }
+        }
+        if let Some(id) = dup_saved_id {
+            match self.state.duplicate_template(&id) {
+                Ok(_) => self.show_starters_modal = false,
+                Err(e) => self.state.error_message = Some(e),
+            }
+        }
+        if let Some(id) = fav_saved_id {
+            if let Err(e) = self.state.toggle_template_favorite(&id) {
+                self.state.error_message = Some(e);
+            }
+        }
+        if let Some(target) = del_saved {
+            self.delete_confirm_target = Some(target);
+        }
+    }
+
+    fn draw_versions_modal(&mut self, ctx: &egui::Context) {
+        if !self.show_versions_modal {
+            return;
+        }
+        let mut open = self.show_versions_modal;
+        let mut restore_id: Option<String> = None;
+
+        let versions = self.state.versions_cache.clone();
+        if self.selected_version_id.is_none() {
+            self.selected_version_id = versions.first().map(|v| v.id.clone());
+        }
+        let selected_ver = self
+            .selected_version_id
+            .as_deref()
+            .and_then(|id| versions.iter().find(|v| v.id == id))
+            .cloned()
+            .or_else(|| versions.first().cloned());
+
+        let selected_preview = selected_ver
+            .as_ref()
+            .and_then(|v| self.ensure_version_preview_texture(ctx, v));
+
+        egui::Window::new(format!(
+            "Histórico de Versões — {}",
+            self.state.active_template_name
+        ))
+        .open(&mut open)
+        .default_size([680.0, 440.0])
+        .anchor(egui::Align2::CENTER_CENTER, EguiVec2::ZERO)
+        .collapsible(false)
+        .show(ctx, |ui| {
+            if versions.is_empty() {
+                ui.label("Nenhuma versão salva ainda. Clique em \"Salvar\" para criar a v1.");
+                return;
+            }
+            ui.small(
+                "Versões são snapshots imutáveis. Restaurar preserva o estado atual criando um marco automático antes de voltar.",
+            );
+            ui.separator();
+
+            ui.columns(2, |cols| {
+                cols[0].strong("Versões salvas");
+                egui::ScrollArea::vertical()
+                    .id_salt("versions_list_scroll")
+                    .max_height(320.0)
+                    .show(&mut cols[0], |ui| {
+                        for ver in &versions {
+                            let selected = self.selected_version_id.as_deref() == Some(ver.id.as_str());
+                            let reason_lbl = match ver.reason {
+                                Some(VersionReason::Save) => "Salva",
+                                Some(VersionReason::Restore) => "Restaurada",
+                                Some(VersionReason::Manual) => "Manual",
+                                None => "Versão",
+                            };
+                            let mode_lbl = match ver.mode {
+                                LabelMode::Canvas => "Canvas",
+                                LabelMode::Html => "HTML",
+                            };
+                            let title = format!(
+                                "v{} · {} · [{}] — {}",
+                                ver.version_number, reason_lbl, mode_lbl, ver.name
+                            );
+                            if ui.selectable_label(selected, title).clicked() {
+                                self.selected_version_id = Some(ver.id.clone());
+                                self.version_preview_texture = None;
+                            }
+                            ui.small(format!("  {} · {}", ver.created_at, ver.label_profile));
+                        }
+                    });
+
+                cols[1].strong("Prévia do Snapshot");
+                if let Some(ref ver) = selected_ver {
+                    if let Some((tid, rsz)) = selected_preview {
+                        let scale = (280.0 / rsz.x.max(1.0)).min(170.0 / rsz.y.max(1.0));
+                        let dsz = rsz * scale;
+                        let (rect, _) = cols[1].allocate_exact_size(dsz, Sense::hover());
+                        cols[1]
+                            .painter()
+                            .rect_filled(rect, CornerRadius::same(4), Color32::WHITE);
+                        cols[1].painter().image(
+                            tid,
+                            rect,
+                            Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                            Color32::WHITE,
+                        );
+                    }
+                    cols[1].add_space(6.0);
+                    cols[1].label(format!("Versão: v{}", ver.version_number));
+                    cols[1].small(format!("Nome: {}", ver.name));
+                    cols[1].small(format!("Perfil: {}", ver.label_profile));
+                    cols[1].small(format!(
+                        "Variáveis: {}",
+                        ver.variables.as_ref().map(|v| v.len()).unwrap_or(0)
+                    ));
+                    cols[1].add_space(8.0);
+                    if cols[1].button("Restaurar esta versão").clicked() {
+                        restore_id = Some(ver.id.clone());
+                    }
+                }
+            });
+        });
+
+        self.show_versions_modal = open;
+        if let Some(vid) = restore_id {
+            match self.state.restore_version(&vid) {
+                Ok(_) => {
+                    self.show_versions_modal = false;
+                    self.version_preview_texture = None;
+                }
+                Err(e) => self.state.error_message = Some(e),
+            }
+        }
+    }
+
+    fn draw_css_profile_modal(&mut self, ctx: &egui::Context) {
+        if !self.show_css_profile_modal {
+            return;
+        }
+        let mut open = self.show_css_profile_modal;
+        egui::Window::new("Perfil CSS Suportado (label-html / Blitz Offline)")
+            .open(&mut open)
+            .default_size([560.0, 420.0])
+            .anchor(egui::Align2::CENTER_CENTER, EguiVec2::ZERO)
+            .collapsible(false)
+            .show(ctx, |ui| {
+                egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
+                    ui.colored_label(Color32::from_rgb(52, 211, 153), "Suportado nativamente:");
+                    for feat in SUPPORTED_CSS_FEATURES {
+                        ui.small(format!("• {feat}"));
+                    }
+                    ui.add_space(6.0);
+                    ui.colored_label(Color32::from_rgb(56, 189, 248), "Suporte parcial:");
+                    for feat in PARTIAL_CSS_FEATURES {
+                        ui.small(format!("• {feat}"));
+                    }
+                    ui.add_space(6.0);
+                    ui.colored_label(
+                        Color32::from_rgb(251, 191, 36),
+                        "Fora do perfil / Bloqueado offline (avisos não bloqueantes):",
+                    );
+                    for feat in UNSUPPORTED_CSS_FEATURES {
+                        ui.small(format!("• {feat}"));
+                    }
+                });
+            });
+        self.show_css_profile_modal = open;
     }
 
     fn draw_new_template_modal(&mut self, ctx: &egui::Context) {
@@ -1833,7 +2886,7 @@ impl LabelStudioApp {
         }
         let mut open = self.show_new_modal;
         let mut create = false;
-        egui::Window::new("Novo Modelo em Branco")
+        egui::Window::new("Novo Modelo")
             .open(&mut open)
             .anchor(egui::Align2::CENTER_CENTER, EguiVec2::ZERO)
             .collapsible(false)
@@ -1844,6 +2897,33 @@ impl LabelStudioApp {
                 if resp.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
                     create = true;
                 }
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    ui.label("Modo:");
+                    ui.selectable_value(&mut self.new_template_mode, LabelMode::Canvas, "Canvas");
+                    ui.selectable_value(&mut self.new_template_mode, LabelMode::Html, "HTML (CSS)");
+                });
+                ui.horizontal(|ui| {
+                    ui.label("Perfil:");
+                    egui::ComboBox::from_id_salt("new_template_profile")
+                        .selected_text(
+                            LABEL_PROFILES
+                                .iter()
+                                .find(|p| p.id == self.new_template_profile)
+                                .map(|p| p.name)
+                                .unwrap_or("50×30mm"),
+                        )
+                        .show_ui(ui, |ui| {
+                            for p in &LABEL_PROFILES {
+                                ui.selectable_value(
+                                    &mut self.new_template_profile,
+                                    p.id.to_string(),
+                                    p.name,
+                                );
+                            }
+                        });
+                });
+                ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     if ui.button("Criar").clicked() {
                         create = true;
@@ -1855,7 +2935,11 @@ impl LabelStudioApp {
             });
         self.show_new_modal = open;
         if create {
-            match self.state.create_blank_template(&self.new_template_name) {
+            match self.state.create_blank_template_with_options(
+                &self.new_template_name,
+                self.new_template_mode,
+                &self.new_template_profile,
+            ) {
                 Ok(_) => self.show_new_modal = false,
                 Err(e) => self.state.error_message = Some(e),
             }
@@ -1898,10 +2982,10 @@ impl LabelStudioApp {
     }
 
     fn draw_delete_confirm_modal(&mut self, ctx: &egui::Context) {
-        if !self.show_delete_confirm {
+        let Some((target_id, target_name)) = self.delete_confirm_target.clone() else {
             return;
-        }
-        let mut open = self.show_delete_confirm;
+        };
+        let mut open = true;
         let mut confirm = false;
         egui::Window::new("Excluir Modelo")
             .open(&mut open)
@@ -1910,22 +2994,23 @@ impl LabelStudioApp {
             .resizable(false)
             .show(ctx, |ui| {
                 ui.label(format!(
-                    "Deseja excluir permanentemente \"{}\"?",
-                    self.state.active_template_name
+                    "Deseja excluir permanentemente \"{target_name}\"?"
                 ));
                 ui.horizontal(|ui| {
                     if ui.button("Confirmar Exclusão").clicked() {
                         confirm = true;
                     }
                     if ui.button("Cancelar").clicked() {
-                        self.show_delete_confirm = false;
+                        self.delete_confirm_target = None;
                     }
                 });
             });
-        self.show_delete_confirm = open;
+        if !open {
+            self.delete_confirm_target = None;
+        }
         if confirm {
-            match self.state.delete_active_template() {
-                Ok(_) => self.show_delete_confirm = false,
+            match self.state.delete_template_by_id(&target_id) {
+                Ok(_) => self.delete_confirm_target = None,
                 Err(e) => self.state.error_message = Some(e),
             }
         }
@@ -1998,7 +3083,10 @@ impl LabelStudioApp {
         self.draw_status_bar(ui);
         self.draw_tool_sidebar(ui);
         self.draw_right_sidebar(ui);
-        self.draw_canvas_workspace(ui);
+        match self.state.active_mode {
+            LabelMode::Canvas => self.draw_canvas_workspace(ui),
+            LabelMode::Html => self.draw_html_workspace(ui),
+        }
         self.draw_modals(&ctx);
         self.tick_qa_screenshot(&ctx);
     }

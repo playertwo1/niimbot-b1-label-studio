@@ -5,19 +5,21 @@ use label_assets::icons::{icon_by_id, icon_data_url};
 use label_assets::starters::{starter_by_id, starter_templates};
 use label_core::geometry::{get_canvas_dims, get_profile_by_id};
 use label_core::model::{
-    parse_canvas_json, LabelCornerStyle, LabelDisplayOrientation, LabelMode, Template, Variable,
-    VariableType, VersionReason,
+    parse_canvas_json, LabelCornerStyle, LabelDisplayOrientation, LabelMode, Template,
+    TemplateVersion, Variable, VariableType, VersionReason,
 };
 use label_core::qr::QrEcLevel;
 use label_core::{CanvasNode, TextFitResult};
+use label_html::HtmlValidationReport;
 use label_store::{LabelStore, NewTemplate, TemplatePatch};
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
+use crate::csv_vars::{extract_placeholders, parse_csv_variables, serialize_csv_variables};
 use crate::geometry::{
-    canvas_to_local, estimate_text_height, get_node_bbox, is_node_locked, is_node_visible,
-    node_center_canvas, node_contains_canvas, node_display_label, node_id,
+    canvas_to_local, clamp_node_coords, estimate_text_height, get_node_bbox, is_node_locked,
+    is_node_visible, node_center_canvas, node_contains_canvas, node_display_label, node_id,
     node_resize_handle_canvas, node_rotate_handle_canvas, node_rotation, node_xy,
     set_node_bbox_x, set_node_bbox_y, set_node_id, set_node_locked, set_node_rotation,
     set_node_visible, set_node_xy, AlignDirection, AlignDocDirection, DistributeDirection, Vec2,
@@ -26,6 +28,108 @@ use crate::i18n;
 use crate::preview::{PreviewEngine, PreviewMode, PreviewSnapshot};
 
 const MAX_UNDO_STEPS: usize = 80;
+
+/// Built-in offline HTML/CSS starter snippet for newly created HTML templates.
+pub const DEFAULT_HTML_TEMPLATE: &str = r#"<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    width: 400px;
+    height: 240px;
+    background: #fff;
+    color: #000;
+    font-family: Inter, Arial, sans-serif;
+    padding: 14px 18px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .card {
+    height: 100%;
+    border: 3px solid #000;
+    border-radius: 6px;
+    padding: 10px 14px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .badge {
+    background: #000;
+    color: #fff;
+    font-size: 13px;
+    font-weight: 700;
+    padding: 4px 8px;
+    display: inline-block;
+    letter-spacing: 0.04em;
+  }
+  .title {
+    font-size: 28px;
+    font-weight: 700;
+    line-height: 1.15;
+  }
+  .footer {
+    border-top: 2px solid #000;
+    padding-top: 6px;
+    display: flex;
+    justify-content: space-between;
+    font-size: 15px;
+    font-weight: 700;
+  }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div><span class="badge">NIIMBOT B1 · HTML</span></div>
+    <div class="title">{{titulo}}</div>
+    <div class="footer">
+      <span>{{subtitulo}}</span>
+      <span>LOTE: {{lote}}</span>
+    </div>
+  </div>
+</body>
+</html>"#;
+
+/// Strips user profile/home directories from a DB display label so screenshots and logs never leak
+/// local OS usernames.
+pub fn sanitize_db_path_label(raw: &str) -> String {
+    if raw == ":memory:" {
+        return raw.to_string();
+    }
+    let lower = raw.to_ascii_lowercase();
+    if let Some(pos) = lower.find("\\appdata\\local\\temp\\") {
+        let rest = &raw[pos + "\\appdata\\local\\temp\\".len()..];
+        return format!("<temp>\\{rest}");
+    }
+    if let Some(pos) = lower.find("\\appdata\\roaming\\") {
+        let rest = &raw[pos + "\\appdata\\roaming\\".len()..];
+        return format!("%APPDATA%\\{rest}");
+    }
+    for env_key in ["USERPROFILE", "HOME"] {
+        if let Ok(home) = std::env::var(env_key) {
+            if !home.is_empty() && raw.to_ascii_lowercase().starts_with(&home.to_ascii_lowercase()) {
+                let rest = &raw[home.len()..];
+                let prefix = if env_key == "USERPROFILE" { "%USERPROFILE%" } else { "~" };
+                return format!("{prefix}{rest}");
+            }
+        }
+    }
+    if let Some(rest) = raw.strip_prefix("C:\\Users\\").or_else(|| raw.strip_prefix("c:\\users\\")) {
+        if let Some(slash) = rest.find('\\') {
+            return format!("%USERPROFILE%{}", &rest[slash..]);
+        }
+    }
+    for prefix in ["/Users/", "/home/"] {
+        if let Some(rest) = raw.strip_prefix(prefix) {
+            if let Some(slash) = rest.find('/') {
+                return format!("~{}", &rest[slash..]);
+            }
+        }
+    }
+    raw.to_string()
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Tool {
@@ -61,11 +165,20 @@ pub struct StudioState {
     pub templates: Vec<Template>,
     pub active_template_id: Option<String>,
     pub active_template_name: String,
+    pub active_mode: LabelMode,
+    pub active_html: String,
     pub active_profile_id: String,
     pub active_orientation: LabelDisplayOrientation,
     pub active_density: u8,
     pub template_variables: Vec<Variable>,
     pub variable_values: BTreeMap<String, String>,
+    pub print_rows: Vec<BTreeMap<String, String>>,
+    pub active_row_index: usize,
+    pub variable_text: Option<String>,
+    pub has_restored_draft: bool,
+    pub versions_cache: Vec<TemplateVersion>,
+    pub html_validation: HtmlValidationReport,
+    pub html_blocked_urls: Vec<String>,
 
     pub nodes: Vec<CanvasNode>,
     pub selected_ids: Vec<String>,
@@ -94,7 +207,7 @@ impl StudioState {
     /// Opens the default `%APPDATA%` SQLite database via `label-store` and initializes state.
     pub fn open_default() -> Result<Self, String> {
         let db_path = label_store::default_db_path()
-            .map(|p| p.display().to_string())
+            .map(|p| sanitize_db_path_label(&p.display().to_string()))
             .unwrap_or_else(|_| "%APPDATA%\\niimbot\\label-store.db".to_string());
         let store = LabelStore::open_default()
             .map_err(|e| format!("Falha ao abrir banco em {db_path}: {e}"))?;
@@ -106,7 +219,7 @@ impl StudioState {
         path: &std::path::Path,
         initial_starter_id: Option<&str>,
     ) -> Result<Self, String> {
-        let label = path.display().to_string();
+        let label = sanitize_db_path_label(&path.display().to_string());
         let store = LabelStore::open(path)
             .map_err(|e| format!("Falha ao abrir banco em {label}: {e}"))?;
         Self::from_store(store, label, initial_starter_id)
@@ -153,6 +266,7 @@ impl StudioState {
                         material_config_id: None,
                     })
                     .map_err(|e| format!("Falha ao criar modelo inicial: {e}"))?;
+                let _ = store.create_template_version(&created, VersionReason::Save);
                 selected_template_id = Some(created.id.clone());
                 templates = store
                     .list_templates()
@@ -187,6 +301,7 @@ impl StudioState {
                         material_config_id: None,
                     })
                     .map_err(|e| format!("Falha ao semear modelo inicial: {e}"))?;
+                let _ = store.create_template_version(&created, VersionReason::Save);
                 selected_template_id = Some(created.id.clone());
                 templates = store
                     .list_templates()
@@ -208,11 +323,20 @@ impl StudioState {
             templates,
             active_template_id: None,
             active_template_name: "Etiqueta sem título".to_string(),
+            active_mode: LabelMode::Canvas,
+            active_html: String::new(),
             active_profile_id: "simple-50x30".to_string(),
             active_orientation: LabelDisplayOrientation::Landscape,
             active_density: 3,
             template_variables: Vec::new(),
             variable_values: BTreeMap::new(),
+            print_rows: Vec::new(),
+            active_row_index: 0,
+            variable_text: None,
+            has_restored_draft: false,
+            versions_cache: Vec::new(),
+            html_validation: HtmlValidationReport::default(),
+            html_blocked_urls: Vec::new(),
             nodes: Vec::new(),
             selected_ids: Vec::new(),
             clipboard: Vec::new(),
@@ -266,33 +390,93 @@ impl StudioState {
 
         self.active_template_id = Some(tpl.id.clone());
         self.active_template_name = tpl.name.clone();
+        self.active_mode = tpl.mode;
+        self.active_html = tpl.html.clone().unwrap_or_default();
         self.active_profile_id = tpl.label_profile.clone();
         self.active_orientation = tpl.display_orientation;
         self.active_density = tpl.density;
         self.template_variables = tpl.variables.clone();
-
-        let mut vars = BTreeMap::new();
-        for v in &tpl.variables {
-            vars.insert(v.name.clone(), v.default.clone().unwrap_or_default());
-        }
-        self.variable_values = vars;
+        self.print_rows = tpl.print_rows.clone();
+        self.active_row_index = 0;
+        self.variable_text = tpl.variable_text.clone();
 
         self.nodes = match tpl.canvas_json.as_deref() {
             Some(cj) => parse_canvas_json(cj).map_err(|e| format!("canvas_json inválido: {e}"))?,
             None => Vec::new(),
         };
 
-        // Restore saved draft if present (and mark dirty)
+        // Restore saved auto-draft if present (supports both Canvas and HTML modes)
         self.is_dirty = false;
+        self.has_restored_draft = false;
         if let Ok(Some(draft)) = self.store.get_draft(&tpl.id) {
+            let mut restored_any = false;
             if let Some(cj) = draft.data.get("canvas_json").and_then(|v| v.as_str()) {
                 if let Ok(draft_nodes) = parse_canvas_json(cj) {
                     self.nodes = draft_nodes;
-                    self.is_dirty = true;
+                    restored_any = true;
                 }
+            }
+            if let Some(html) = draft.data.get("html").and_then(|v| v.as_str()) {
+                self.active_html = html.to_string();
+                restored_any = true;
+            }
+            if let Some(mode_val) = draft.data.get("mode") {
+                if let Ok(mode) = serde_json::from_value::<LabelMode>(mode_val.clone()) {
+                    self.active_mode = mode;
+                    restored_any = true;
+                }
+            }
+            if let Some(name) = draft.data.get("name").and_then(|v| v.as_str()) {
+                if !name.trim().is_empty() {
+                    self.active_template_name = name.to_string();
+                    restored_any = true;
+                }
+            }
+            if let Some(profile) = draft.data.get("label_profile").and_then(|v| v.as_str()) {
+                self.active_profile_id = profile.to_string();
+                restored_any = true;
+            }
+            if let Some(orient_val) = draft.data.get("display_orientation") {
+                if let Ok(orient) =
+                    serde_json::from_value::<LabelDisplayOrientation>(orient_val.clone())
+                {
+                    self.active_orientation = orient;
+                    restored_any = true;
+                }
+            }
+            if let Some(density) = draft.data.get("density").and_then(|v| v.as_u64()) {
+                self.active_density = (density as u8).clamp(1, 5);
+                restored_any = true;
+            }
+            if let Some(vars_val) = draft.data.get("variables") {
+                if let Ok(vars) = serde_json::from_value::<Vec<Variable>>(vars_val.clone()) {
+                    self.template_variables = vars;
+                    restored_any = true;
+                }
+            }
+            if let Some(rows_val) = draft.data.get("print_rows") {
+                if let Ok(rows) =
+                    serde_json::from_value::<Vec<BTreeMap<String, String>>>(rows_val.clone())
+                {
+                    self.print_rows = rows;
+                    restored_any = true;
+                }
+            }
+            if let Some(vt) = draft.data.get("variable_text").and_then(|v| v.as_str()) {
+                self.variable_text = Some(vt.to_string());
+                restored_any = true;
+            }
+            if restored_any {
+                self.is_dirty = true;
+                self.has_restored_draft = true;
             }
         }
 
+        if self.active_mode == LabelMode::Html && self.active_html.trim().is_empty() {
+            self.active_html = DEFAULT_HTML_TEMPLATE.to_string();
+        }
+
+        self.rebuild_active_variable_values();
         self.selected_ids.clear();
         self.undo_stack.clear();
         self.redo_stack.clear();
@@ -300,12 +484,43 @@ impl StudioState {
         self.drag = None;
         self.error_message = None;
         self.sync_detected_variables();
+        self.refresh_versions_cache();
         self.refresh_preview();
         Ok(())
     }
 
+    fn rebuild_active_variable_values(&mut self) {
+        let mut vars = BTreeMap::new();
+        for v in &self.template_variables {
+            vars.insert(v.name.clone(), v.default.clone().unwrap_or_default());
+        }
+        if let Some(row) = self.print_rows.get(self.active_row_index) {
+            for (k, v) in row {
+                vars.insert(k.clone(), v.clone());
+            }
+        }
+        self.variable_values = vars;
+    }
+
+    pub fn refresh_versions_cache(&mut self) {
+        self.versions_cache = match self.active_template_id.as_deref() {
+            Some(id) => self.store.list_template_versions(id).unwrap_or_default(),
+            None => Vec::new(),
+        };
+    }
+
     /// Creates a new empty 50x30 Canvas template in SQLite and opens it.
     pub fn create_blank_template(&mut self, name: &str) -> Result<Template, String> {
+        self.create_blank_template_with_options(name, LabelMode::Canvas, "simple-50x30")
+    }
+
+    /// Creates a new Canvas or HTML template with the given label profile, records initial `v1`, and opens it.
+    pub fn create_blank_template_with_options(
+        &mut self,
+        name: &str,
+        mode: LabelMode,
+        profile_id: &str,
+    ) -> Result<Template, String> {
         let trimmed = name.trim();
         let final_name = if trimmed.is_empty() {
             "Nova Etiqueta"
@@ -313,42 +528,71 @@ impl StudioState {
             trimmed
         };
         let empty_json = json!({ "version": 1, "nodes": [] }).to_string();
+        let (html, variables, print_rows, var_text) = if mode == LabelMode::Html {
+            let mut row = BTreeMap::new();
+            row.insert("titulo".to_string(), "Café Especial".to_string());
+            row.insert("subtitulo".to_string(), "Torra Média · 250g".to_string());
+            row.insert("lote".to_string(), "L2026-01".to_string());
+            let vars = vec![
+                Variable {
+                    name: "titulo".into(),
+                    kind: VariableType::Text,
+                    default: Some("Café Especial".into()),
+                    extra: BTreeMap::new(),
+                },
+                Variable {
+                    name: "subtitulo".into(),
+                    kind: VariableType::Text,
+                    default: Some("Torra Média · 250g".into()),
+                    extra: BTreeMap::new(),
+                },
+                Variable {
+                    name: "lote".into(),
+                    kind: VariableType::Text,
+                    default: Some("L2026-01".into()),
+                    extra: BTreeMap::new(),
+                },
+            ];
+            let rows = vec![row.clone()];
+            let csv = serialize_csv_variables(&vars, &rows, &row);
+            (Some(DEFAULT_HTML_TEMPLATE.to_string()), vars, rows, Some(csv))
+        } else {
+            (None, Vec::new(), Vec::new(), None)
+        };
+
         let created = self
             .store
             .create_template(NewTemplate {
                 name: final_name.to_string(),
-                mode: LabelMode::Canvas,
+                mode,
                 canvas_json: Some(empty_json),
-                html: None,
-                variables: Vec::new(),
-                label_profile: "simple-50x30".to_string(),
+                html,
+                variables,
+                label_profile: profile_id.to_string(),
                 display_orientation: LabelDisplayOrientation::Landscape,
                 corner_style: LabelCornerStyle::Rect,
                 density: 3,
-                print_rows: Vec::new(),
-                variable_text: None,
+                print_rows,
+                variable_text: var_text,
                 category: Some("Personalizado".to_string()),
                 favorite: Some(false),
                 material_config_id: None,
             })
             .map_err(|e| e.to_string())?;
+        let _ = self
+            .store
+            .create_template_version(&created, VersionReason::Save);
         self.reload_templates()?;
         self.select_template(&created.id)?;
         self.status_message = Some(format!("Modelo \"{}\" criado.", created.name));
         Ok(created)
     }
 
-    /// Instantiates one of the 24 starter templates into the store and opens it.
+    /// Instantiates one of the 24 starter templates into the store, records `v1`, and opens it.
     pub fn create_from_starter(&mut self, starter_id: &str) -> Result<Template, String> {
         let starter = starter_by_id(starter_id)
             .ok_or_else(|| format!("Modelo pronto '{starter_id}' não encontrado."))?;
         let tpl = starter.to_template().map_err(|e| e.to_string())?;
-        if tpl.mode != LabelMode::Canvas {
-            return Err(format!(
-                "O modelo \"{}\" é modo HTML (disponível no Marco 2).",
-                tpl.name
-            ));
-        }
         let created = self
             .store
             .create_template(NewTemplate {
@@ -368,25 +612,133 @@ impl StudioState {
                 material_config_id: None,
             })
             .map_err(|e| e.to_string())?;
+        let _ = self
+            .store
+            .create_template_version(&created, VersionReason::Save);
         self.reload_templates()?;
         self.select_template(&created.id)?;
         self.status_message = Some(format!("Modelo \"{}\" carregado.", created.name));
         Ok(created)
     }
 
+    /// Duplicates `template_id` (preserving Canvas/HTML content and variables) and opens the copy.
+    pub fn duplicate_template(&mut self, template_id: &str) -> Result<Template, String> {
+        let Some(orig) = self
+            .store
+            .get_template(template_id)
+            .map_err(|e| e.to_string())?
+        else {
+            return Err(format!("Modelo '{template_id}' não encontrado."));
+        };
+
+        let base_copy = format!("Cópia de {}", orig.name);
+        let mut copy_name = base_copy.clone();
+        let mut idx = 2usize;
+        while self.templates.iter().any(|t| t.name == copy_name) {
+            copy_name = format!("{base_copy} ({idx})");
+            idx += 1;
+        }
+
+        // If duplicating the currently active dirty template, copy its live in-memory state.
+        let is_active = self.active_template_id.as_deref() == Some(template_id);
+        let (mode, canvas_json, html, variables, profile, orient, density, print_rows, var_text) =
+            if is_active {
+                (
+                    self.active_mode,
+                    Some(self.serialize_canvas_json()),
+                    if self.active_html.is_empty() {
+                        orig.html.clone()
+                    } else {
+                        Some(self.active_html.clone())
+                    },
+                    self.template_variables.clone(),
+                    self.active_profile_id.clone(),
+                    self.active_orientation,
+                    self.active_density,
+                    self.print_rows.clone(),
+                    self.variable_text.clone(),
+                )
+            } else {
+                (
+                    orig.mode,
+                    orig.canvas_json.clone(),
+                    orig.html.clone(),
+                    orig.variables.clone(),
+                    orig.label_profile.clone(),
+                    orig.display_orientation,
+                    orig.density,
+                    orig.print_rows.clone(),
+                    orig.variable_text.clone(),
+                )
+            };
+
+        let created = self
+            .store
+            .create_template(NewTemplate {
+                name: copy_name,
+                mode,
+                canvas_json,
+                html,
+                variables,
+                label_profile: profile,
+                display_orientation: orient,
+                corner_style: orig.corner_style,
+                density,
+                print_rows,
+                variable_text: var_text,
+                category: orig.category,
+                favorite: Some(false),
+                material_config_id: orig.material_config_id,
+            })
+            .map_err(|e| e.to_string())?;
+        let _ = self
+            .store
+            .create_template_version(&created, VersionReason::Save);
+        self.reload_templates()?;
+        self.select_template(&created.id)?;
+        self.status_message = Some(format!("Modelo duplicado como \"{}\".", created.name));
+        Ok(created)
+    }
+
+    pub fn duplicate_active_template(&mut self) -> Result<Template, String> {
+        let Some(id) = self.active_template_id.clone() else {
+            return Err("Nenhum modelo ativo para duplicar.".to_string());
+        };
+        self.duplicate_template(&id)
+    }
+
+    pub fn toggle_template_favorite(&mut self, template_id: &str) -> Result<bool, String> {
+        let Some(existing) = self.templates.iter().find(|t| t.id == template_id) else {
+            return Err(format!("Modelo '{template_id}' não encontrado."));
+        };
+        let next_fav = !existing.favorite.unwrap_or(false);
+        self.store
+            .update_template(
+                template_id,
+                TemplatePatch {
+                    favorite: Some(next_fav),
+                    ..Default::default()
+                },
+            )
+            .map_err(|e| e.to_string())?;
+        self.reload_templates()?;
+        Ok(next_fav)
+    }
+
     /// Loads starter nodes directly into memory (helpful for parity tests without extra DB copies).
     pub fn load_template_in_memory(&mut self, tpl: &Template) -> Result<(), String> {
         self.active_template_id = Some(tpl.id.clone());
         self.active_template_name = tpl.name.clone();
+        self.active_mode = tpl.mode;
+        self.active_html = tpl.html.clone().unwrap_or_default();
         self.active_profile_id = tpl.label_profile.clone();
         self.active_orientation = tpl.display_orientation;
         self.active_density = tpl.density;
         self.template_variables = tpl.variables.clone();
-        self.variable_values.clear();
-        for v in &tpl.variables {
-            self.variable_values
-                .insert(v.name.clone(), v.default.clone().unwrap_or_default());
-        }
+        self.print_rows = tpl.print_rows.clone();
+        self.active_row_index = 0;
+        self.variable_text = tpl.variable_text.clone();
+        self.rebuild_active_variable_values();
         self.nodes = match tpl.canvas_json.as_deref() {
             Some(cj) => parse_canvas_json(cj).map_err(|e| e.to_string())?,
             None => Vec::new(),
@@ -395,6 +747,9 @@ impl StudioState {
         self.undo_stack.clear();
         self.redo_stack.clear();
         self.is_dirty = false;
+        self.has_restored_draft = false;
+        self.versions_cache.clear();
+        self.sync_detected_variables();
         self.refresh_preview();
         Ok(())
     }
@@ -419,29 +774,39 @@ impl StudioState {
         Ok(())
     }
 
+    pub fn delete_template_by_id(&mut self, template_id: &str) -> Result<(), String> {
+        let was_active = self.active_template_id.as_deref() == Some(template_id);
+        let _ = self.store.delete_draft(template_id);
+        self.store
+            .delete_template(template_id)
+            .map_err(|e| e.to_string())?;
+        self.reload_templates()?;
+
+        if was_active {
+            let next_id = self.templates.first().map(|t| t.id.clone());
+            if let Some(nid) = next_id {
+                self.select_template(&nid)?;
+            } else {
+                self.active_template_id = None;
+                self.active_template_name = "Sem modelo".to_string();
+                self.active_html.clear();
+                self.nodes.clear();
+                self.selected_ids.clear();
+                self.versions_cache.clear();
+                self.is_dirty = false;
+                self.has_restored_draft = false;
+                self.refresh_preview();
+            }
+        }
+        self.status_message = Some("Modelo excluído.".to_string());
+        Ok(())
+    }
+
     pub fn delete_active_template(&mut self) -> Result<(), String> {
         let Some(id) = self.active_template_id.clone() else {
             return Err("Nenhum modelo ativo.".to_string());
         };
-        let _ = self.store.delete_draft(&id);
-        self.store.delete_template(&id).map_err(|e| e.to_string())?;
-        self.reload_templates()?;
-        let next_id = self
-            .templates
-            .iter()
-            .find(|t| t.mode == LabelMode::Canvas)
-            .or_else(|| self.templates.first())
-            .map(|t| t.id.clone());
-        if let Some(nid) = next_id {
-            self.select_template(&nid)?;
-        } else {
-            self.active_template_id = None;
-            self.nodes.clear();
-            self.selected_ids.clear();
-            self.refresh_preview();
-        }
-        self.status_message = Some("Modelo excluído.".to_string());
-        Ok(())
+        self.delete_template_by_id(&id)
     }
 
     pub fn serialize_canvas_json(&self) -> String {
@@ -453,33 +818,66 @@ impl StudioState {
             return Err("Nenhum modelo ativo para salvar.".to_string());
         };
         let cj = self.serialize_canvas_json();
+        let html_opt = if self.active_html.is_empty() {
+            None
+        } else {
+            Some(self.active_html.clone())
+        };
         let updated = self
             .store
             .update_template(
                 &id,
                 TemplatePatch {
                     name: Some(self.active_template_name.clone()),
+                    mode: Some(self.active_mode),
                     canvas_json: Some(Some(cj)),
+                    html: Some(html_opt),
                     variables: Some(self.template_variables.clone()),
                     label_profile: Some(self.active_profile_id.clone()),
                     display_orientation: Some(self.active_orientation),
                     density: Some(self.active_density),
+                    print_rows: Some(self.print_rows.clone()),
+                    variable_text: Some(self.variable_text.clone()),
                     ..Default::default()
                 },
             )
             .map_err(|e| e.to_string())?;
-        let _ = self
+        let new_ver = self
             .store
-            .create_template_version(&updated, VersionReason::Manual);
+            .create_template_version(&updated, VersionReason::Save)
+            .map_err(|e| e.to_string())?;
         let _ = self.store.delete_draft(&id);
         self.is_dirty = false;
+        self.has_restored_draft = false;
         self.reload_templates()?;
-        self.status_message = Some(format!(
-            "{} \"{}\".",
-            i18n::tr("editor.saved", "Salvo"),
-            updated.name
-        ));
+        self.refresh_versions_cache();
+        self.status_message = Some(match new_ver {
+            Some(v) => format!(
+                "{} \"{}\" (v{}).",
+                i18n::tr("editor.saved", "Salvo"),
+                updated.name,
+                v.version_number
+            ),
+            None => format!("{} \"{}\".", i18n::tr("editor.saved", "Salvo"), updated.name),
+        });
         Ok(())
+    }
+
+    pub fn restore_version(&mut self, version_id: &str) -> Result<TemplateVersion, String> {
+        let Some(id) = self.active_template_id.clone() else {
+            return Err("Nenhum modelo ativo.".to_string());
+        };
+        let (_restored, ver) = self
+            .store
+            .restore_template_version(&id, version_id)
+            .map_err(|e| e.to_string())?;
+        self.reload_templates()?;
+        self.select_template(&id)?;
+        self.status_message = Some(format!(
+            "Versão restaurada (novo marco v{}).",
+            ver.version_number
+        ));
+        Ok(ver)
     }
 
     pub fn revert_active_template(&mut self) -> Result<(), String> {
@@ -497,9 +895,21 @@ impl StudioState {
             return;
         };
         let cj = self.serialize_canvas_json();
-        let _ = self
-            .store
-            .save_draft(&id, json!({ "canvas_json": cj }));
+        let _ = self.store.save_draft(
+            &id,
+            json!({
+                "mode": self.active_mode,
+                "name": self.active_template_name,
+                "canvas_json": cj,
+                "html": self.active_html,
+                "variables": self.template_variables,
+                "variable_text": self.variable_text,
+                "print_rows": self.print_rows,
+                "label_profile": self.active_profile_id,
+                "display_orientation": self.active_orientation,
+                "density": self.active_density,
+            }),
+        );
     }
 
     // -------------------------------------------------------------------------
@@ -580,34 +990,94 @@ impl StudioState {
     }
 
     pub fn refresh_preview(&mut self) {
-        match self.preview_engine.render_nodes(
-            &self.nodes,
-            &self.active_profile_id,
-            self.active_orientation,
-            &self.template_variables,
-            &self.variable_values,
-        ) {
-            Ok(snap) => {
-                self.preview = Some(snap);
-                self.error_message = None;
+        match self.active_mode {
+            LabelMode::Canvas => {
+                self.html_validation = HtmlValidationReport::default();
+                self.html_blocked_urls.clear();
+                match self.preview_engine.render_nodes(
+                    &self.nodes,
+                    &self.active_profile_id,
+                    self.active_orientation,
+                    &self.template_variables,
+                    &self.variable_values,
+                ) {
+                    Ok(snap) => {
+                        self.preview = Some(snap);
+                        self.error_message = None;
+                    }
+                    Err(e) => {
+                        self.error_message = Some(e.to_string());
+                    }
+                }
             }
-            Err(e) => {
-                self.error_message = Some(e.to_string());
+            LabelMode::Html => {
+                match self.preview_engine.render_html(
+                    &self.active_html,
+                    &self.active_profile_id,
+                    self.active_orientation,
+                    &self.template_variables,
+                    &self.variable_values,
+                ) {
+                    Ok(snap) => {
+                        self.html_validation =
+                            snap.html_validation.clone().unwrap_or_default();
+                        self.html_blocked_urls = snap.blocked_urls.clone();
+                        self.preview = Some(snap);
+                        self.error_message = None;
+                    }
+                    Err(e) => {
+                        self.html_validation =
+                            PreviewEngine::validate_html_only(&self.active_html);
+                        self.error_message = Some(e.to_string());
+                    }
+                }
             }
         }
     }
 
+    pub fn set_active_mode(&mut self, mode: LabelMode) {
+        if self.active_mode == mode {
+            return;
+        }
+        self.active_mode = mode;
+        if mode == LabelMode::Html && self.active_html.trim().is_empty() {
+            self.active_html = DEFAULT_HTML_TEMPLATE.to_string();
+        }
+        self.is_dirty = true;
+        self.sync_detected_variables();
+        self.persist_draft();
+        self.refresh_preview();
+    }
+
+    pub fn set_html_content(&mut self, html: String) {
+        if self.active_html == html {
+            return;
+        }
+        self.active_html = html;
+        self.is_dirty = true;
+        self.sync_detected_variables();
+        self.persist_draft();
+        self.refresh_preview();
+    }
+
     fn sync_detected_variables(&mut self) {
         let mut names = BTreeSet::new();
-        for node in &self.nodes {
-            let content = match node {
-                CanvasNode::Text { text, .. } => text.as_str(),
-                CanvasNode::Qr { content, .. } | CanvasNode::Barcode { content, .. } => {
-                    content.as_str()
+        match self.active_mode {
+            LabelMode::Canvas => {
+                for node in &self.nodes {
+                    let content = match node {
+                        CanvasNode::Text { text, .. } => text.as_str(),
+                        CanvasNode::Qr { content, .. } | CanvasNode::Barcode { content, .. } => {
+                            content.as_str()
+                        }
+                        _ => continue,
+                    };
+                    extract_placeholders(content, &mut names);
                 }
-                _ => continue,
-            };
-            extract_placeholders(content, &mut names);
+            }
+            LabelMode::Html => {
+                extract_placeholders(&self.active_html, &mut names);
+            }
         }
         for name in &names {
             self.variable_values.entry(name.clone()).or_default();
@@ -1488,6 +1958,7 @@ impl StudioState {
         self.record_checkpoint_and_mutate(|s| {
             if let Some(node) = s.nodes.iter_mut().find(|n| node_id(n) == id) {
                 mutate(node);
+                clamp_node_coords(node);
             }
         });
     }
@@ -1501,6 +1972,7 @@ impl StudioState {
         if let Some(node) = self.nodes.iter_mut().find(|n| node_id(n) == id) {
             let before = node.clone();
             mutate(node);
+            clamp_node_coords(node);
             if *node != before {
                 self.is_dirty = true;
                 self.sync_detected_variables();
@@ -1563,12 +2035,153 @@ impl StudioState {
         self.active_profile_id = profile_id.to_string();
         self.active_orientation = orientation;
         self.is_dirty = true;
+        self.persist_draft();
         self.refresh_preview();
     }
 
     pub fn set_variable_value(&mut self, name: &str, val: String) {
-        self.variable_values.insert(name.to_string(), val);
+        self.variable_values.insert(name.to_string(), val.clone());
+        if self.print_rows.is_empty() {
+            self.print_rows.push(self.variable_values.clone());
+            self.active_row_index = 0;
+        } else if let Some(row) = self.print_rows.get_mut(self.active_row_index) {
+            row.insert(name.to_string(), val.clone());
+        }
+        if let Some(var) = self.template_variables.iter_mut().find(|v| v.name == name) {
+            if self.active_row_index == 0 {
+                var.default = Some(val);
+            }
+        }
+        self.variable_text = Some(self.export_csv_text());
+        self.is_dirty = true;
+        self.persist_draft();
         self.refresh_preview();
+    }
+
+    pub fn add_variable(&mut self, name: &str, default_val: &str) -> Result<(), String> {
+        let trimmed = name.trim();
+        if trimmed.is_empty()
+            || !trimmed
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_')
+        {
+            return Err("Nome de variável inválido. Use apenas letras, números e '_'.".into());
+        }
+        if !self.template_variables.iter().any(|v| v.name == trimmed) {
+            self.template_variables.push(Variable {
+                name: trimmed.to_string(),
+                kind: VariableType::Text,
+                default: Some(default_val.to_string()),
+                extra: BTreeMap::new(),
+            });
+        }
+        self.variable_values
+            .insert(trimmed.to_string(), default_val.to_string());
+        for row in &mut self.print_rows {
+            row.entry(trimmed.to_string())
+                .or_insert_with(|| default_val.to_string());
+        }
+        self.variable_text = Some(self.export_csv_text());
+        self.is_dirty = true;
+        self.persist_draft();
+        self.refresh_preview();
+        Ok(())
+    }
+
+    pub fn remove_variable(&mut self, name: &str) {
+        self.template_variables.retain(|v| v.name != name);
+        self.variable_values.remove(name);
+        for row in &mut self.print_rows {
+            row.remove(name);
+        }
+        self.variable_text = Some(self.export_csv_text());
+        self.is_dirty = true;
+        self.persist_draft();
+        self.refresh_preview();
+    }
+
+    pub fn select_print_row(&mut self, idx: usize) {
+        if self.print_rows.is_empty() {
+            self.active_row_index = 0;
+            return;
+        }
+        self.active_row_index = idx.min(self.print_rows.len() - 1);
+        self.rebuild_active_variable_values();
+        self.refresh_preview();
+    }
+
+    pub fn add_print_row(&mut self) {
+        let mut row = BTreeMap::new();
+        for v in &self.template_variables {
+            row.insert(v.name.clone(), String::new());
+        }
+        self.print_rows.push(row);
+        self.active_row_index = self.print_rows.len() - 1;
+        self.rebuild_active_variable_values();
+        self.variable_text = Some(self.export_csv_text());
+        self.is_dirty = true;
+        self.persist_draft();
+        self.refresh_preview();
+    }
+
+    pub fn duplicate_active_print_row(&mut self) {
+        let row = self
+            .print_rows
+            .get(self.active_row_index)
+            .cloned()
+            .unwrap_or_else(|| self.variable_values.clone());
+        self.print_rows.push(row);
+        self.active_row_index = self.print_rows.len() - 1;
+        self.rebuild_active_variable_values();
+        self.variable_text = Some(self.export_csv_text());
+        self.is_dirty = true;
+        self.persist_draft();
+        self.refresh_preview();
+    }
+
+    pub fn remove_print_row(&mut self, idx: usize) {
+        if idx >= self.print_rows.len() {
+            return;
+        }
+        self.print_rows.remove(idx);
+        if self.print_rows.is_empty() {
+            self.active_row_index = 0;
+        } else {
+            self.active_row_index = self.active_row_index.min(self.print_rows.len() - 1);
+        }
+        self.rebuild_active_variable_values();
+        self.variable_text = Some(self.export_csv_text());
+        self.is_dirty = true;
+        self.persist_draft();
+        self.refresh_preview();
+    }
+
+    pub fn import_csv_text(&mut self, csv_text: &str) -> Result<usize, String> {
+        let parsed = parse_csv_variables(csv_text)?;
+        self.template_variables = parsed.variables;
+        self.print_rows = parsed.print_rows;
+        self.active_row_index = 0;
+        self.variable_text = Some(csv_text.to_string());
+        self.rebuild_active_variable_values();
+        self.sync_detected_variables();
+        self.is_dirty = true;
+        self.persist_draft();
+        self.refresh_preview();
+        let count = self.print_rows.len();
+        self.status_message = Some(format!(
+            "CSV importado: {} variável(is), {} linha(s).",
+            self.template_variables.len(),
+            count
+        ));
+        Ok(count)
+    }
+
+    pub fn export_csv_text(&self) -> String {
+        serialize_csv_variables(
+            &self.template_variables,
+            &self.print_rows,
+            &self.variable_values,
+        )
     }
 
     pub fn layer_summary(&self, node: &CanvasNode) -> (String, bool, bool, f64) {
@@ -1578,27 +2191,5 @@ impl StudioState {
             is_node_locked(node),
             node_rotation(node),
         )
-    }
-}
-
-fn extract_placeholders(s: &str, out: &mut BTreeSet<String>) {
-    let bytes = s.as_bytes();
-    let mut i = 0;
-    while i + 3 < bytes.len() {
-        if bytes[i] == b'{' && bytes[i + 1] == b'{' {
-            if let Some(end_rel) = s[i + 2..].find("}}") {
-                let inner = s[i + 2..i + 2 + end_rel].trim();
-                if !inner.is_empty()
-                    && inner
-                        .chars()
-                        .all(|c| c.is_ascii_alphanumeric() || c == '_')
-                {
-                    out.insert(inner.to_string());
-                }
-                i = i + 2 + end_rel + 2;
-                continue;
-            }
-        }
-        i += 1;
     }
 }

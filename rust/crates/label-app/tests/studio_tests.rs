@@ -1,17 +1,20 @@
 #![forbid(unsafe_code)]
 
+use label_app::csv_vars::{parse_csv_variables, serialize_csv_variables};
 use label_app::geometry::{
-    is_node_locked, is_node_visible, node_center_canvas, node_id, node_resize_handle_canvas,
-    node_rotate_handle_canvas, node_rotation, node_xy, AlignDirection, AlignDocDirection,
-    DistributeDirection, Vec2,
+    clamp_node_coords, is_node_locked, is_node_visible, node_center_canvas, node_id,
+    node_resize_handle_canvas, node_rotate_handle_canvas, node_rotation, node_xy,
+    set_node_xy, AlignDirection, AlignDocDirection, DistributeDirection, Vec2,
 };
+use label_app::html_highlight::{tokenize_html_spans, HtmlTokenKind};
 use label_app::preview::{encode_image_bytes_to_data_uri, render_svg_thumbnail, PreviewMode};
-use label_app::state::StudioState;
+use label_app::state::{sanitize_db_path_label, StudioState};
 use label_assets::frames::frames;
 use label_assets::icons::search_curated;
 use label_assets::starters::starter_templates;
-use label_core::model::LabelMode;
-use label_core::{CanvasNode, CanvasRenderer, RenderOptions};
+use label_core::model::{parse_canvas_json, LabelMode};
+use label_core::{CanvasNode, CanvasRenderer, RenderOptions, MAX_COORD_ABS};
+use label_html::HtmlWarningCode;
 use std::collections::BTreeMap;
 
 #[test]
@@ -326,4 +329,269 @@ fn assisted_text_fit_adjusts_long_text_inside_region() {
         }
         other => panic!("expected TextFitResult::Fit, got {other:?}"),
     }
+}
+
+#[test]
+fn obs2_coordinates_and_line_points_clamp_to_label_core_max_coord() {
+    let mut state = StudioState::open_in_memory(None).expect("open_in_memory");
+    state.create_blank_template("CoordBounds").expect("blank");
+
+    let rect_id = state.add_rect();
+    state.update_primary_node_with_undo(|n| {
+        set_node_xy(n, 99_999.0, -50_000.0);
+    });
+    let rect_node = state.nodes.iter().find(|n| node_id(n) == rect_id).unwrap();
+    let (rx, ry) = node_xy(rect_node);
+    assert_eq!(rx, MAX_COORD_ABS);
+    assert_eq!(ry, -MAX_COORD_ABS);
+
+    let line_id = state.add_line();
+    state.update_primary_node_with_undo(|n| {
+        if let CanvasNode::Line { x, y, points, .. } = n {
+            *x = f64::NAN;
+            *y = f64::INFINITY;
+            points[2] = 50_000.0;
+            points[3] = -25_000.0;
+        }
+    });
+    let line_node = state.nodes.iter().find(|n| node_id(n) == line_id).unwrap();
+    match line_node {
+        CanvasNode::Line { x, y, points, .. } => {
+            assert_eq!(*x, 0.0);
+            assert_eq!(*y, 0.0);
+            assert_eq!(points[2], MAX_COORD_ABS);
+            assert_eq!(points[3], -MAX_COORD_ABS);
+        }
+        other => panic!("expected Line, got {other:?}"),
+    }
+
+    let mut stray = line_node.clone();
+    if let CanvasNode::Line { x, points, .. } = &mut stray {
+        *x = -90_000.0;
+        points[0] = 20_000.0;
+    }
+    clamp_node_coords(&mut stray);
+    assert_eq!(node_xy(&stray).0, -MAX_COORD_ABS);
+
+    // Resulting serialized canvas_json must pass label-core validation without error
+    let cj = state.serialize_canvas_json();
+    let parsed = parse_canvas_json(&cj).expect("clamped canvas_json must validate in label-core");
+    assert_eq!(parsed.len(), 2);
+}
+
+#[test]
+fn obs3_db_path_label_never_exposes_os_username() {
+    assert_eq!(sanitize_db_path_label(":memory:"), ":memory:");
+    assert_eq!(
+        sanitize_db_path_label("qa-db/niimbot-qa-1.db"),
+        "qa-db/niimbot-qa-1.db"
+    );
+    let win_temp = sanitize_db_path_label(
+        r"C:\Users\pessoa_real\AppData\Local\Temp\niimbot-qa-1.db",
+    );
+    assert!(!win_temp.contains("pessoa_real"));
+    assert_eq!(win_temp, r"<temp>\niimbot-qa-1.db");
+
+    let win_roam = sanitize_db_path_label(
+        r"C:\Users\pessoa_real\AppData\Roaming\niimbot\label-store.db",
+    );
+    assert!(!win_roam.contains("pessoa_real"));
+    assert_eq!(win_roam, r"%APPDATA%\niimbot\label-store.db");
+
+    let mac_home = sanitize_db_path_label("/Users/pessoa_real/Library/label-store.db");
+    assert!(!mac_home.contains("pessoa_real"));
+    assert!(mac_home.starts_with("~/"));
+}
+
+#[test]
+fn gallery_all_24_starters_duplicate_favorite_versions_restore_and_autodraft() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let db_path = dir.path().join("marco2-models.db");
+
+    let all_starters = starter_templates();
+    assert_eq!(all_starters.len(), 24, "expected 24 initial starter templates");
+
+    let tpl_id = {
+        let mut state = StudioState::open_path(&db_path, None).expect("open_path");
+        for starter in all_starters {
+            let created = state
+                .create_from_starter(&starter.id)
+                .unwrap_or_else(|e| panic!("failed to create from starter {}: {e}", starter.id));
+            assert!(!created.id.is_empty());
+            assert!(
+                !state.versions_cache.is_empty(),
+                "starter {} should have initial v1 version",
+                starter.id
+            );
+        }
+
+        // Duplicate active template and verify unique copy name + favorite toggle
+        let dup1 = state.duplicate_active_template().expect("duplicate 1");
+        assert!(dup1.name.starts_with("Cópia de "));
+        let dup2 = state.duplicate_template(&dup1.id).expect("duplicate 2");
+        assert_ne!(dup1.id, dup2.id);
+        assert_ne!(dup1.name, dup2.name);
+
+        let fav = state.toggle_template_favorite(&dup1.id).expect("fav");
+        assert!(fav);
+
+        // Delete dup2 cleanly
+        let prev_len = state.templates.len();
+        state.delete_template_by_id(&dup2.id).expect("delete dup2");
+        assert_eq!(state.templates.len(), prev_len - 1);
+
+        // Select dup1, create v1 -> edit -> save v2 -> edit -> save v3 -> restore v1
+        state.select_template(&dup1.id).expect("select dup1");
+        let v1_nodes_len = state.nodes.len();
+        state.add_text(Some("Texto v2"));
+        state.save_active_template().expect("save v2");
+        state.add_rect();
+        state.save_active_template().expect("save v3");
+
+        let versions = state.versions_cache.clone();
+        assert!(versions.len() >= 3);
+        let v1 = versions
+            .iter()
+            .min_by_key(|v| v.version_number)
+            .expect("v1");
+        let restored_ver = state.restore_version(&v1.id).expect("restore v1");
+        assert!(restored_ver.version_number >= 4);
+        assert_eq!(state.nodes.len(), v1_nodes_len);
+
+        // Mutate without saving -> auto-draft must persist across reopen
+        state.add_text(Some("Rascunho Automático"));
+        assert!(state.is_dirty);
+        dup1.id
+    };
+
+    let mut reopened = StudioState::open_path(&db_path, None).expect("reopen");
+    reopened.select_template(&tpl_id).expect("select with draft");
+    assert!(reopened.has_restored_draft);
+    assert!(reopened.is_dirty);
+    assert!(reopened
+        .nodes
+        .iter()
+        .any(|n| matches!(n, CanvasNode::Text { text, .. } if text == "Rascunho Automático")));
+
+    reopened.revert_active_template().expect("revert draft");
+    assert!(!reopened.has_restored_draft);
+    assert!(!reopened.is_dirty);
+}
+
+#[test]
+fn html_mode_live_1bit_preview_css_warnings_highlighter_and_csv_support() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let db_path = dir.path().join("marco2-html.db");
+
+    {
+        let mut state = StudioState::open_path(&db_path, None).expect("open_path");
+        let html_tpl = state
+            .create_blank_template_with_options(
+                "Etiqueta HTML Teste",
+                LabelMode::Html,
+                "simple-50x30",
+            )
+            .expect("create html template");
+        assert_eq!(state.active_mode, LabelMode::Html);
+        assert!(state.html_validation.is_within_supported_profile());
+
+        // Set HTML containing out-of-profile CSS features: <table>, filter, position: sticky, :has(), writing-mode
+        let html_with_warnings = r#"
+<style>
+  body { width: 400px; height: 240px; background: #fff; color: #000; font-family: Inter, Arial; padding: 10px; }
+  .box { filter: blur(1px); position: sticky; writing-mode: vertical-rl; }
+  .box:has(span) { border: 2px solid #000; }
+  /* comentário */
+</style>
+<div class="box"><span>{{produto}}</span></div>
+<table><tr><td>Lote:</td><td>{{lote}}</td></tr></table>
+"#;
+        state.set_html_content(html_with_warnings.to_string());
+
+        // Non-blocking warnings must be present AND 1-bit B1 preview must still render!
+        let codes: Vec<_> = state
+            .html_validation
+            .warnings
+            .iter()
+            .map(|w| w.code)
+            .collect();
+        assert!(codes.contains(&HtmlWarningCode::TableElement));
+        assert!(codes.contains(&HtmlWarningCode::CssFilter));
+        assert!(codes.contains(&HtmlWarningCode::PositionSticky));
+        assert!(codes.contains(&HtmlWarningCode::SelectorHas));
+        assert!(codes.contains(&HtmlWarningCode::WritingMode));
+
+        let snap_before = state
+            .preview
+            .as_ref()
+            .expect("HTML preview must render even with non-blocking CSS warnings")
+            .clone();
+        assert_eq!(snap_before.b1_bitmap.width, 384);
+        assert_eq!(snap_before.b1_bitmap.height, 240);
+        assert!(snap_before.black_pixels > 0);
+        assert!(snap_before
+            .b1_bitmap
+            .data
+            .iter()
+            .all(|&b| b == 0 || b == 255));
+
+        // Syntax highlighter must cover entire UTF-8 string and identify tags, CSS, comments, placeholders
+        let spans = tokenize_html_spans(html_with_warnings);
+        let covered: usize = spans.iter().map(|(r, _)| r.len()).sum();
+        assert_eq!(covered, html_with_warnings.len());
+        assert!(spans.iter().any(|(_, k)| *k == HtmlTokenKind::TagName));
+        assert!(spans.iter().any(|(_, k)| *k == HtmlTokenKind::CssProperty));
+        assert!(spans.iter().any(|(_, k)| *k == HtmlTokenKind::Comment));
+        assert!(spans.iter().any(|(_, k)| *k == HtmlTokenKind::Placeholder));
+
+        // Import CSV with multiple rows, verify row switching updates live bitmap, and persist
+        let csv_input = "produto,lote\n\"Café, Torra Média\",L-001\nChá Mate Forte Extra,L-999";
+        let row_count = state.import_csv_text(csv_input).expect("import csv");
+        assert_eq!(row_count, 2);
+        assert_eq!(
+            state.variable_values.get("produto").map(String::as_str),
+            Some("Café, Torra Média")
+        );
+        let row0_bmp = state.preview.as_ref().unwrap().b1_bitmap.data.clone();
+
+        state.select_print_row(1);
+        assert_eq!(
+            state.variable_values.get("produto").map(String::as_str),
+            Some("Chá Mate Forte Extra")
+        );
+        let row1_bmp = state.preview.as_ref().unwrap().b1_bitmap.data.clone();
+        assert_ne!(
+            row0_bmp, row1_bmp,
+            "switching CSV row must update the live 1-bit B1 bitmap"
+        );
+
+        state.save_active_template().expect("save html template");
+
+        // Verify HTML auto-draft persistence before reopen
+        state.set_html_content("<div>{{produto}} Rascunho</div>".to_string());
+        assert!(state.is_dirty);
+
+        let parsed_csv = parse_csv_variables(&serialize_csv_variables(
+            &state.template_variables,
+            &state.print_rows,
+            &state.variable_values,
+        ))
+        .expect("round-trip CSV");
+        assert_eq!(parsed_csv.print_rows.len(), 2);
+
+        let _ = html_tpl.id;
+    }
+
+    let mut reopened = StudioState::open_path(&db_path, None).expect("reopen html db");
+    let html_id = reopened
+        .templates
+        .iter()
+        .find(|t| t.mode == LabelMode::Html)
+        .expect("saved html template")
+        .id
+        .clone();
+    reopened.select_template(&html_id).expect("select html");
+    assert!(reopened.has_restored_draft);
+    assert!(reopened.active_html.contains("Rascunho"));
+    assert_eq!(reopened.print_rows.len(), 2);
 }

@@ -134,13 +134,15 @@ async fn contract_print_image_matches_fastapi_or_fixture() {
                     "http_body": http_body,
                     "ws": ws_msg,
                 });
-                if let Some(parent) = fixture_path.parent() {
-                    let _ = std::fs::create_dir_all(parent);
-                    let _ = std::fs::write(
-                        &fixture_path,
-                        serde_json::to_vec_pretty(&captured).expect("ser"),
-                    );
-                }
+                let tmp_capture_path = std::env::temp_dir().join(format!(
+                    "label_relay_fastapi_print_image_{}.json",
+                    std::process::id()
+                ));
+                let _ = std::fs::write(
+                    &tmp_capture_path,
+                    serde_json::to_vec_pretty(&captured).expect("ser"),
+                );
+                let _ = std::fs::remove_file(&tmp_capture_path);
                 captured
             }
         }

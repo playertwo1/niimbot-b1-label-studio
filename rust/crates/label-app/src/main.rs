@@ -15,6 +15,9 @@ struct CliArgs {
     qa_icons: bool,
     qa_icon_query: String,
     qa_select_first: bool,
+    qa_gallery: bool,
+    qa_versions: bool,
+    qa_html: bool,
 }
 
 fn parse_args() -> CliArgs {
@@ -27,6 +30,9 @@ fn parse_args() -> CliArgs {
         qa_icons: false,
         qa_icon_query: String::new(),
         qa_select_first: false,
+        qa_gallery: false,
+        qa_versions: false,
+        qa_html: false,
     };
 
     let mut args = std::env::args().skip(1);
@@ -35,6 +41,9 @@ fn parse_args() -> CliArgs {
             "--smoke" => out.smoke = true,
             "--qa-icons" => out.qa_icons = true,
             "--qa-select-first" => out.qa_select_first = true,
+            "--qa-gallery" => out.qa_gallery = true,
+            "--qa-versions" => out.qa_versions = true,
+            "--qa-html" => out.qa_html = true,
             "--db" => {
                 if let Some(p) = args.next() {
                     out.db_path = Some(PathBuf::from(p));
@@ -114,6 +123,9 @@ fn main() -> eframe::Result<()> {
         open_icons_modal: cli.qa_icons,
         icon_query: cli.qa_icon_query,
         select_first_node: cli.qa_select_first,
+        open_gallery_modal: cli.qa_gallery,
+        open_versions_modal: cli.qa_versions,
+        setup_html_demo: cli.qa_html,
     });
 
     let native_options = eframe::NativeOptions {
