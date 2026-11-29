@@ -10,7 +10,9 @@
 
 use base64::Engine as _;
 use label_core::geometry::{get_effective_print_direction, get_profile_by_id, Bitmap1Bit};
-use label_core::model::{LabelDisplayOrientation, LabelMode, LabelPrintDirection};
+use label_core::model::{
+    LabelDisplayOrientation, LabelMode, LabelPrintDirection, MaterialTestStatus,
+};
 use label_core::{get_print_preflight_warnings, PrintPreflightOptions};
 use label_printer::{
     BleDevice, BleTransport, Direction, Error as PrinterError, Paper, PrintJob, SerialTransport,
@@ -165,6 +167,10 @@ pub struct PrintReviewSession {
     pub status: PrintReviewState,
     pub cancel_flag: Arc<AtomicBool>,
     pub is_batch_mode: bool,
+    pub material_name: Option<String>,
+    pub material_test_status: Option<MaterialTestStatus>,
+    pub offset_x_dots: i32,
+    pub offset_y_dots: i32,
 }
 
 impl PrintReviewSession {
@@ -187,6 +193,17 @@ impl PrintReviewSession {
         let density = state.active_density.clamp(1, 5);
         let copies = 1u16;
         let paper = PrintPaperKind::WithGaps;
+        let b1_prepare = state.active_b1_prepare_options();
+        let (material_name, material_test_status, offset_x_dots, offset_y_dots) =
+            match state.active_material() {
+                Some(mat) => (
+                    Some(mat.name.clone()),
+                    Some(mat.test_status),
+                    b1_prepare.offset_transverse_dots,
+                    b1_prepare.offset_feed_dots,
+                ),
+                None => (None, None, 0, 0),
+            };
 
         let canvas_json_owned = if state.active_mode == LabelMode::Canvas {
             Some(state.serialize_canvas_json())
@@ -224,22 +241,24 @@ impl PrintReviewSession {
             let snap = match state.active_mode {
                 LabelMode::Canvas => state
                     .preview_engine
-                    .render_nodes(
+                    .render_nodes_with_b1_options(
                         &state.nodes,
                         &profile_id,
                         orientation,
                         &state.template_variables,
                         &vars,
+                        b1_prepare,
                     )
                     .map_err(|e| e.to_string())?,
                 LabelMode::Html => state
                     .preview_engine
-                    .render_html(
+                    .render_html_with_b1_options(
                         &state.active_html,
                         &profile_id,
                         orientation,
                         &state.template_variables,
                         &vars,
+                        b1_prepare,
                     )
                     .map_err(|e| e.to_string())?,
             };
@@ -297,6 +316,10 @@ impl PrintReviewSession {
             status: PrintReviewState::AwaitingOperatorAction,
             cancel_flag: Arc::new(AtomicBool::new(false)),
             is_batch_mode,
+            material_name,
+            material_test_status,
+            offset_x_dots,
+            offset_y_dots,
         })
     }
 

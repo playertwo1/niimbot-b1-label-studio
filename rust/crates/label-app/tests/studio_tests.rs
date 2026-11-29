@@ -13,12 +13,33 @@ use label_app::preview::{encode_image_bytes_to_data_uri, render_svg_thumbnail, P
 use label_app::print::{
     PrintReviewSession, PrintReviewState, PrinterCandidate, PrinterTransportKind,
 };
-use label_app::state::{sanitize_db_path_label, StudioState};
+use label_app::dates::{
+    add_days_to_calendar_date, calculate_date_fields, format_calendar_date, is_valid_calendar_date,
+    parse_formatted_date, parse_iso_date, validate_date_fields_options, CalendarDate,
+    DateFieldsOptions,
+};
+use label_app::qr_wizard::{
+    analyze_qr_viability, build_qr_payload, validate_qr_state, QrContactFormat, QrPayloadMode,
+    QrWifiAuth, QrWizardState,
+};
+use label_app::quick_label::{
+    build_quick_label_nodes, load_quick_label_png_bytes, prepare_all_quick_label_options,
+    prepare_quick_label_option, QuickLabelFields, QuickLabelLayoutId,
+};
+use label_app::sequences::{
+    apply_sequence_to_rows, generate_sequence_values, preview_sequence, validate_sequence_options,
+    SequenceApplyMode, SequenceOptions, MAX_SAFE_INT, MAX_SEQUENCE_COUNT,
+};
+use label_app::state::{sanitize_db_path_label, MaterialConfigDraft, StudioState};
 use label_assets::frames::frames;
 use label_assets::icons::search_curated;
 use label_assets::starters::starter_templates;
-use label_core::model::{parse_canvas_json, LabelMode, RestoreMode};
-use label_core::{CanvasNode, CanvasRenderer, RenderOptions, MAX_COORD_ABS};
+use label_core::model::{
+    parse_canvas_json, LabelCornerStyle, LabelMode, MaterialOrigin, MaterialTestStatus,
+    RestoreMode,
+};
+use label_core::qr::QrEcLevel;
+use label_core::{CanvasNode, CanvasRenderer, RenderOptions, TextFitResult, MAX_COORD_ABS};
 use label_html::HtmlWarningCode;
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex};
@@ -1277,4 +1298,587 @@ fn backup_export_collision_preview_add_copies_and_replace_with_recovery_snapshot
     // 5. Recovering from automatic snapshot restores the pre-Replace templates
     b.restore_from_recovery_snapshot().expect("restore snapshot");
     assert_eq!(b.templates.len(), count_before_replace);
+}
+
+#[test]
+fn r7_m1_sequences_generate_validate_overflow_append_replace_and_batch_print() {
+    let default_opts = SequenceOptions::default();
+    assert!(validate_sequence_options(&default_opts).is_ok());
+    let prev = preview_sequence(&default_opts).expect("preview");
+    assert_eq!(prev.first, "CABO-001");
+    assert_eq!(prev.last, "CABO-050");
+    assert_eq!(prev.count, 50);
+
+    let vals = generate_sequence_values(&SequenceOptions {
+        target_variable: "item".to_string(),
+        prefix: "LOTE-".to_string(),
+        suffix: "-X".to_string(),
+        start: 10,
+        step: 5,
+        count: 4,
+        min_digits: 2,
+    })
+    .expect("generate");
+    assert_eq!(vals, vec!["LOTE-10-X", "LOTE-15-X", "LOTE-20-X", "LOTE-25-X"]);
+
+    // Boundary 1000 allowed, 1001 rejected
+    assert!(validate_sequence_options(&SequenceOptions {
+        count: MAX_SEQUENCE_COUNT,
+        ..SequenceOptions::default()
+    })
+    .is_ok());
+    assert!(validate_sequence_options(&SequenceOptions {
+        count: MAX_SEQUENCE_COUNT + 1,
+        ..SequenceOptions::default()
+    })
+    .is_err());
+
+    // Invalid parameters & overflow
+    assert!(validate_sequence_options(&SequenceOptions {
+        start: -1,
+        ..SequenceOptions::default()
+    })
+    .is_err());
+    assert!(validate_sequence_options(&SequenceOptions {
+        step: 0,
+        ..SequenceOptions::default()
+    })
+    .is_err());
+    assert!(validate_sequence_options(&SequenceOptions {
+        target_variable: "var invalida!".to_string(),
+        ..SequenceOptions::default()
+    })
+    .is_err());
+    assert!(validate_sequence_options(&SequenceOptions {
+        start: MAX_SAFE_INT - 5,
+        step: 5,
+        count: 10,
+        ..SequenceOptions::default()
+    })
+    .is_err());
+
+    // Pure row application
+    let existing = vec![BTreeMap::from([("codigo".to_string(), "OLD-1".to_string())])];
+    let appended = apply_sequence_to_rows(
+        &existing,
+        &["CABO-001".to_string(), "CABO-002".to_string()],
+        "codigo",
+        SequenceApplyMode::Append,
+        &BTreeMap::new(),
+    );
+    assert_eq!(appended.len(), 3);
+    assert_eq!(appended[0]["codigo"], "OLD-1");
+    assert_eq!(appended[2]["codigo"], "CABO-002");
+
+    // StudioState + PrintReviewSession batch parity
+    let mut state = StudioState::open_in_memory(None).expect("open");
+    state
+        .create_blank_template_with_options("Etiqueta Cabo Seq", LabelMode::Html, "simple-50x30")
+        .expect("create");
+    state.set_html_content("<body><div>{{codigo}}</div></body>".to_string());
+    let n = state
+        .apply_sequence(
+            &SequenceOptions {
+                target_variable: "codigo".to_string(),
+                prefix: "CABO-".to_string(),
+                suffix: String::new(),
+                start: 1,
+                step: 1,
+                count: 3,
+                min_digits: 3,
+            },
+            SequenceApplyMode::Replace,
+        )
+        .expect("apply replace");
+    assert_eq!(n, 3);
+    assert_eq!(state.print_rows.len(), 3);
+    assert_eq!(state.print_rows[0]["codigo"], "CABO-001");
+    assert_eq!(state.print_rows[2]["codigo"], "CABO-003");
+
+    let n2 = state
+        .apply_sequence(
+            &SequenceOptions {
+                target_variable: "codigo".to_string(),
+                prefix: "CABO-".to_string(),
+                suffix: String::new(),
+                start: 4,
+                step: 1,
+                count: 2,
+                min_digits: 3,
+            },
+            SequenceApplyMode::Append,
+        )
+        .expect("apply append");
+    assert_eq!(n2, 2);
+    assert_eq!(state.print_rows.len(), 5);
+    assert_eq!(state.print_rows[4]["codigo"], "CABO-005");
+
+    let session = PrintReviewSession::prepare_from_state(&mut state).expect("prepare");
+    assert!(session.is_batch_mode);
+    assert_eq!(session.entries.len(), 5);
+    assert_eq!(session.entries[4].variables["codigo"], "CABO-005");
+}
+
+#[test]
+fn r7_m1_dates_leap_year_non_leap_year_tz_offset_and_backup_freeze() {
+    // Leap year: 28/02/2028 + 1 = 29/02/2028
+    let leap = add_days_to_calendar_date(
+        CalendarDate {
+            year: 2028,
+            month: 2,
+            day: 28,
+        },
+        1,
+    )
+    .expect("leap");
+    assert_eq!(format_calendar_date(leap), "29/02/2028");
+
+    // Non-leap year: 28/02/2029 + 1 = 01/03/2029
+    let non_leap = add_days_to_calendar_date(
+        CalendarDate {
+            year: 2029,
+            month: 2,
+            day: 28,
+        },
+        1,
+    )
+    .expect("non-leap");
+    assert_eq!(format_calendar_date(non_leap), "01/03/2029");
+
+    // Year rollover & 365 days
+    assert_eq!(
+        format_calendar_date(
+            add_days_to_calendar_date(
+                CalendarDate {
+                    year: 2026,
+                    month: 12,
+                    day: 31
+                },
+                1
+            )
+            .unwrap()
+        ),
+        "01/01/2027"
+    );
+    assert_eq!(
+        format_calendar_date(
+            add_days_to_calendar_date(
+                CalendarDate {
+                    year: 2026,
+                    month: 1,
+                    day: 1
+                },
+                365
+            )
+            .unwrap()
+        ),
+        "01/01/2027"
+    );
+
+    // Invalid dates & negative days rejected
+    assert!(!is_valid_calendar_date(2027, 2, 29));
+    assert!(!is_valid_calendar_date(2026, 4, 31));
+    assert!(parse_iso_date("2028-02-29").is_some());
+    assert!(parse_formatted_date("15/08/2026").is_some());
+
+    assert!(validate_date_fields_options(&DateFieldsOptions {
+        expiry_days: -1,
+        ..DateFieldsOptions::default()
+    })
+    .is_err());
+
+    let calc = calculate_date_fields(&DateFieldsOptions {
+        base_date: CalendarDate {
+            year: 2026,
+            month: 10,
+            day: 26,
+        },
+        target_base_var: "fab".to_string(),
+        include_expiry: true,
+        expiry_days: 90,
+        target_expiry_var: "val".to_string(),
+        include_review: true,
+        review_days: 180,
+        target_review_var: "rev".to_string(),
+    })
+    .expect("calculate");
+    assert_eq!(calc.base_date_formatted, "26/10/2026");
+    assert_eq!(calc.expiry_date_formatted.as_deref(), Some("24/01/2027"));
+    assert_eq!(calc.review_date_formatted.as_deref(), Some("24/04/2027"));
+    assert!(!calc.time_zone.is_empty());
+
+    // StudioState freezes dates in print_rows and backup v1
+    let mut state = StudioState::open_in_memory(None).expect("open");
+    state
+        .create_blank_template_with_options("Etiqueta Datas", LabelMode::Html, "simple-50x30")
+        .expect("create");
+    state
+        .apply_sequence(
+            &SequenceOptions {
+                target_variable: "lote".to_string(),
+                prefix: "L-".to_string(),
+                suffix: String::new(),
+                start: 1,
+                step: 1,
+                count: 2,
+                min_digits: 2,
+            },
+            SequenceApplyMode::Replace,
+        )
+        .expect("seq");
+    state
+        .apply_date_fields(
+            &DateFieldsOptions {
+                base_date: CalendarDate {
+                    year: 2028,
+                    month: 2,
+                    day: 28,
+                },
+                target_base_var: "fabricacao".to_string(),
+                include_expiry: true,
+                expiry_days: 1,
+                target_expiry_var: "validade".to_string(),
+                include_review: false,
+                review_days: 0,
+                target_review_var: "revisao".to_string(),
+            },
+            true,
+        )
+        .expect("dates");
+
+    assert_eq!(state.print_rows[0]["fabricacao"], "28/02/2028");
+    assert_eq!(state.print_rows[0]["validade"], "29/02/2028");
+    assert_eq!(state.print_rows[1]["validade"], "29/02/2028");
+    state.save_active_template().expect("save");
+
+    let json = state.export_backup_json(false, false).expect("export");
+    let mut isolated = StudioState::open_in_memory(None).expect("isolated");
+    isolated
+        .restore_backup_json(&json, RestoreMode::Replace, false, false)
+        .expect("restore");
+    let restored = isolated
+        .templates
+        .iter()
+        .find(|t| t.name == "Etiqueta Datas")
+        .expect("restored template");
+    assert_eq!(restored.print_rows[1]["validade"], "29/02/2028");
+}
+
+#[test]
+fn r7_m1_qr_wizard_url_wifi_mecard_vcard_text_viability_and_roundtrip() {
+    // URL
+    let mut st = QrWizardState {
+        mode: QrPayloadMode::Url,
+        url: "https://exemplo.com.br/item/1".to_string(),
+        ..QrWizardState::default()
+    };
+    assert!(validate_qr_state(&st).is_ok());
+    assert_eq!(build_qr_payload(&st), "https://exemplo.com.br/item/1");
+    st.url = "ftp://invalido".to_string();
+    assert!(validate_qr_state(&st).is_err());
+
+    // Wi-Fi escaping + short WPA password rejection + open network
+    let wifi = QrWizardState {
+        mode: QrPayloadMode::Wifi,
+        wifi_ssid: "Minha;Rede\\Casa:5G".to_string(),
+        wifi_password: "senha\"secreta,123".to_string(),
+        wifi_auth: QrWifiAuth::Wpa,
+        wifi_hidden: true,
+        ..QrWizardState::default()
+    };
+    assert!(validate_qr_state(&wifi).is_ok());
+    assert_eq!(
+        build_qr_payload(&wifi),
+        r#"WIFI:S:Minha\;Rede\\Casa\:5G;T:WPA;P:senha\"secreta\,123;H:true;;"#
+    );
+    let open_wifi = QrWizardState {
+        mode: QrPayloadMode::Wifi,
+        wifi_ssid: "Visitantes".to_string(),
+        wifi_auth: QrWifiAuth::Nopass,
+        ..QrWizardState::default()
+    };
+    assert_eq!(build_qr_payload(&open_wifi), "WIFI:S:Visitantes;T:nopass;;");
+    let short_wpa = QrWizardState {
+        mode: QrPayloadMode::Wifi,
+        wifi_ssid: "Office".to_string(),
+        wifi_password: "12345".to_string(),
+        wifi_auth: QrWifiAuth::Wpa,
+        ..QrWizardState::default()
+    };
+    assert!(validate_qr_state(&short_wpa).is_err());
+
+    // Contact MECARD & vCard 3.0
+    let mecard = QrWizardState {
+        mode: QrPayloadMode::Contact,
+        contact_format: QrContactFormat::Mecard,
+        contact_name: "Silva, João".to_string(),
+        contact_phone: "+55 11 99999-8888".to_string(),
+        contact_email: "joao@empresa.com.br".to_string(),
+        contact_org: "ACME; Ltda".to_string(),
+        contact_note: "Suporte Técnico".to_string(),
+        ..QrWizardState::default()
+    };
+    assert!(validate_qr_state(&mecard).is_ok());
+    assert_eq!(
+        build_qr_payload(&mecard),
+        r"MECARD:N:Silva\, João;TEL:+55 11 99999-8888;EMAIL:joao@empresa.com.br;ORG:ACME\; Ltda;NOTE:Suporte Técnico;;"
+    );
+
+    let vcard = QrWizardState {
+        mode: QrPayloadMode::Contact,
+        contact_format: QrContactFormat::Vcard,
+        contact_name: "Maria Santos".to_string(),
+        contact_phone: "11988887777".to_string(),
+        contact_email: "maria@empresa.com".to_string(),
+        contact_org: "Empresa, SA".to_string(),
+        contact_note: "Linha 1\nLinha 2".to_string(),
+        ..QrWizardState::default()
+    };
+    let vcard_payload = build_qr_payload(&vcard);
+    assert!(vcard_payload.starts_with("BEGIN:VCARD\nVERSION:3.0\nFN:Maria Santos"));
+    assert!(vcard_payload.contains(r"ORG:Empresa\, SA"));
+    assert!(vcard_payload.contains(r"NOTE:Linha 1\nLinha 2"));
+    assert!(vcard_payload.ends_with("END:VCARD"));
+
+    // Text mode
+    let text_mode = QrWizardState {
+        mode: QrPayloadMode::Text,
+        text: "PAT-{{codigo}}".to_string(),
+        ..QrWizardState::default()
+    };
+    assert!(validate_qr_state(&text_mode).is_ok());
+    assert_eq!(build_qr_payload(&text_mode), "PAT-{{codigo}}");
+
+    // Viability §3.4
+    let ok_v = analyze_qr_viability("https://exemplo.com.br", 120, QrEcLevel::M, 240);
+    assert!(ok_v.is_viable);
+    assert!(ok_v.module_count >= 21);
+    assert_eq!(ok_v.total_modules_with_quiet_zone, ok_v.module_count + 8);
+    assert!(ok_v.actual_dots_per_module >= 2.5);
+
+    let dense_bad = analyze_qr_viability(
+        "https://exemplo.com.br/caminho/muito/longo/com/muitos/parametros/de/rastreamento/1234567890/abcdefghijklmnopqrstuvwxyz",
+        60,
+        QrEcLevel::M,
+        240,
+    );
+    assert!(!dense_bad.is_viable);
+    assert!(dense_bad
+        .warnings
+        .iter()
+        .any(|w| w.contains("Densidade insuficiente")));
+
+    // StudioState creation + update + backup roundtrip
+    let mut state = StudioState::open_in_memory(None).expect("open");
+    state.create_blank_template("QR Test").expect("blank");
+    let qr_id = state
+        .apply_qr_wizard(None, build_qr_payload(&wifi), 120, QrEcLevel::Q)
+        .expect("insert qr");
+    let parsed_back = QrWizardState::from_initial(&build_qr_payload(&wifi), 120, QrEcLevel::Q, 240);
+    assert_eq!(parsed_back.mode, QrPayloadMode::Wifi);
+    assert_eq!(parsed_back.wifi_ssid, "Minha;Rede\\Casa:5G");
+    assert_eq!(parsed_back.wifi_password, "senha\"secreta,123");
+    assert!(parsed_back.wifi_hidden);
+
+    state
+        .apply_qr_wizard(Some(&qr_id), vcard_payload.clone(), 132, QrEcLevel::M)
+        .expect("update qr");
+    state.save_active_template().expect("save");
+    let snap = state.preview.as_ref().expect("preview");
+    assert_eq!(snap.b1_bitmap.width, 384);
+    assert!(snap.black_pixels > 100);
+}
+
+#[test]
+fn r7_m1_quick_label_layouts_text_fit_overflow_and_preserves_open_draft() {
+    // Reject non-PNG bytes and build PNG from real encoder
+    assert!(load_quick_label_png_bytes(b"NOT A PNG", "fake.png").is_err());
+
+    let mut img = image::RgbaImage::new(32, 32);
+    for p in img.pixels_mut() {
+        *p = image::Rgba([0, 0, 0, 255]);
+    }
+    let mut png_bytes = Vec::new();
+    {
+        use image::ImageEncoder as _;
+        image::codecs::png::PngEncoder::new(&mut png_bytes)
+            .write_image(img.as_raw(), 32, 32, image::ExtendedColorType::Rgba8)
+            .unwrap();
+    }
+    let icon = load_quick_label_png_bytes(&png_bytes, "quadrado.png").expect("valid png");
+    assert_eq!((icon.width, icon.height), (32, 32));
+
+    let fields = QuickLabelFields {
+        title: "CARREGADOR".to_string(),
+        complement: "USB-C · 65 W".to_string(),
+        icon: Some(icon),
+    };
+    let nodes = build_quick_label_nodes(&fields, QuickLabelLayoutId::IconLeft).expect("nodes");
+    assert_eq!(nodes.len(), 3);
+
+    // Open template with unsaved draft must be preserved when Quick Label creates a new model
+    let mut state = StudioState::open_in_memory(Some("starter-box")).expect("open");
+    let original_id = state.active_template_id.clone().expect("orig id");
+    state.add_text(Some("Rascunho não salvo"));
+    assert!(state.is_dirty);
+
+    let options =
+        prepare_all_quick_label_options(&mut state.preview_engine, &fields).expect("3 options");
+    assert_eq!(options.len(), 3);
+    for opt in &options {
+        assert_eq!(opt.b1_bitmap.width, 384);
+        assert_eq!(opt.b1_bitmap.height, 240);
+        assert!(opt.b1_bitmap.black_pixel_count() > 50);
+    }
+
+    // Long text triggers overflow + suggestion fit
+    let long_fields = QuickLabelFields {
+        title: "CARREGADOR PORTÁTIL MULTIPORTAS DE ALTA POTÊNCIA PARA BANCADA".to_string(),
+        complement: "USB-C PD 65W".to_string(),
+        icon: None,
+    };
+    let overflow_opt = prepare_quick_label_option(
+        &mut state.preview_engine,
+        &long_fields,
+        QuickLabelLayoutId::TextOnly,
+        &BTreeMap::new(),
+    )
+    .expect("overflow check");
+    assert!(overflow_opt.text_overflow);
+    let mut overrides = BTreeMap::new();
+    for s in &overflow_opt.text_fit_suggestions {
+        if let TextFitResult::Fit { font_size, .. } = s.result {
+            if (font_size as f64) < s.source_font_size {
+                overrides.insert(s.node_index, font_size as f64);
+            }
+        }
+    }
+    assert!(!overrides.is_empty(), "expected text-fit suggestion");
+    let fitted_opt = prepare_quick_label_option(
+        &mut state.preview_engine,
+        &long_fields,
+        QuickLabelLayoutId::TextOnly,
+        &overrides,
+    )
+    .expect("fitted opt");
+    assert!(!fitted_opt.text_overflow);
+
+    let created = state
+        .create_quick_label(&fields.title, options[0].nodes.clone())
+        .expect("create quick");
+    assert_ne!(created.id, original_id);
+    assert_eq!(created.label_profile, "simple-50x30");
+    assert_eq!(created.name, "Etiqueta rápida — CARREGADOR");
+    assert!(state.store.get_draft(&original_id).unwrap().is_some());
+}
+
+#[test]
+fn r7_m1_material_configs_crud_isolation_offsets_and_backup_roundtrip() {
+    let mut state = StudioState::open_in_memory(None).expect("open");
+    assert!(state.material_configs.len() >= 2);
+    assert!(state
+        .material_configs
+        .iter()
+        .any(|m| m.profile_id == "simple-50x30" && m.test_status == MaterialTestStatus::TestedOk));
+    assert!(state
+        .material_configs
+        .iter()
+        .any(|m| m.profile_id == "cable-40x30" && m.test_status == MaterialTestStatus::Untested));
+
+    // Default material cannot be deleted
+    assert!(state
+        .delete_material_config("mat-default-thermal-50x30")
+        .is_err());
+
+    // Invalid offset rejected (> 32 on X)
+    assert!(state
+        .save_material_config(
+            MaterialConfigDraft {
+                name: "Inválido".to_string(),
+                profile_id: "simple-50x30".to_string(),
+                density: 3,
+                offset_x_dots: 33,
+                offset_y_dots: 0,
+                notes: String::new(),
+                test_status: MaterialTestStatus::Untested,
+            },
+            None,
+        )
+        .is_err());
+
+    // Create valid calibrated material
+    let created_mat = state
+        .save_material_config(
+            MaterialConfigDraft {
+                name: "Vinil Fosco 50×30".to_string(),
+                profile_id: "simple-50x30".to_string(),
+                density: 4,
+                offset_x_dots: 8,
+                offset_y_dots: -4,
+                notes: "Lote 2026-B".to_string(),
+                test_status: MaterialTestStatus::TestedOk,
+            },
+            None,
+        )
+        .expect("save custom material");
+
+    // E15: Duplicating a TestedOk material NEVER inherits physical test acceptance
+    let duplicated = state
+        .duplicate_material_config(&created_mat.id)
+        .expect("duplicate");
+    assert_ne!(duplicated.id, created_mat.id);
+    assert_eq!(duplicated.origin, MaterialOrigin::LocalCreated);
+    assert_eq!(duplicated.test_status, MaterialTestStatus::Untested);
+
+    // Select custom material and verify B1 384-dot window + offset + PrintReviewSession + corner style
+    state.create_blank_template("Material Test").expect("blank");
+    state.add_rect();
+    state.set_label_settings(
+        "simple-50x30",
+        label_core::model::LabelDisplayOrientation::Landscape,
+        LabelCornerStyle::Rounded,
+        4,
+        Some(created_mat.id.clone()),
+    );
+    let snap = state.preview.as_ref().expect("preview");
+    assert_eq!(snap.b1_bitmap.width, 384);
+    assert_eq!(snap.b1_bitmap.height, 240);
+
+    let session = PrintReviewSession::prepare_from_state(&mut state).expect("prepare");
+    assert_eq!(session.density, 4);
+    assert_eq!(session.material_name.as_deref(), Some("Vinil Fosco 50×30"));
+    assert_eq!(
+        session.material_test_status,
+        Some(MaterialTestStatus::TestedOk)
+    );
+    assert_eq!(session.offset_x_dots, 8);
+    assert_eq!(session.offset_y_dots, -4);
+    assert_eq!(session.entries[0].b1_bitmap.width, 384);
+
+    state.save_active_template().expect("save");
+    let backup_json = state.export_backup_json(false, false).expect("backup");
+    let mut restored_state = StudioState::open_in_memory(None).expect("open 2");
+    restored_state
+        .restore_backup_json(&backup_json, RestoreMode::Replace, false, false)
+        .expect("restore");
+
+    let restored_tpl = restored_state
+        .templates
+        .iter()
+        .find(|t| t.name == "Material Test")
+        .expect("restored tpl");
+    assert_eq!(restored_tpl.corner_style, LabelCornerStyle::Rounded);
+    assert_eq!(restored_tpl.density, 4);
+    assert_eq!(
+        restored_tpl.material_config_id.as_deref(),
+        Some(created_mat.id.as_str())
+    );
+    // E15 demotion rule on backup restore: imported material becomes ImportedPackage + Untested
+    let restored_mat = restored_state
+        .material_configs
+        .iter()
+        .find(|m| m.id == created_mat.id)
+        .expect("restored mat");
+    assert_eq!(restored_mat.origin, MaterialOrigin::ImportedPackage);
+    assert_eq!(restored_mat.test_status, MaterialTestStatus::Untested);
 }

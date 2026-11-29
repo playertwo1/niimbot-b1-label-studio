@@ -8,10 +8,15 @@
 #![forbid(unsafe_code)]
 
 pub mod csv_vars;
+pub mod dates;
 pub mod geometry;
 pub mod html_highlight;
 pub mod i18n;
+pub(crate) mod modals_r7;
 pub mod preview;
 pub mod print;
+pub mod qr_wizard;
+pub mod quick_label;
+pub mod sequences;
 pub mod state;
 pub mod ui;

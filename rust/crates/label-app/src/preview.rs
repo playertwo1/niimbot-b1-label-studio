@@ -4,7 +4,8 @@
 use base64::Engine as _;
 use label_assets::svg_import::{import_svg_icon, SvgImportOptions};
 use label_core::geometry::{
-    get_canvas_dims, get_effective_print_direction, get_profile_by_id, Bitmap1Bit,
+    get_canvas_dims, get_effective_print_direction, get_profile_by_id, B1PrepareOptions,
+    Bitmap1Bit,
 };
 use label_core::limits::{
     MAX_IMAGE_DATA_URI_BYTES, MAX_IMAGE_ENCODED_BYTES, MAX_RASTER_DIM, MAX_RASTER_PIXELS,
@@ -15,7 +16,7 @@ use label_core::{
     apply_variables, sanitize_svg_icon, suggest_text_fit, CanvasRenderer, CosmicTextMeasurer,
     FontStore, LabelError, RenderOptions, Result, TextFitRegion, TextFitResult, TextFitTypography,
 };
-use label_html::{validate_html_profile, BlitzHtmlRenderer, HtmlValidationReport};
+use label_html::{validate_html_profile, BlitzHtmlRenderer, HtmlRenderOptions, HtmlValidationReport};
 use resvg::{tiny_skia, usvg};
 use std::collections::BTreeMap;
 
@@ -98,6 +99,26 @@ impl PreviewEngine {
         template_vars: &[Variable],
         user_vars: &BTreeMap<String, String>,
     ) -> Result<PreviewSnapshot> {
+        self.render_nodes_with_b1_options(
+            nodes,
+            profile_id,
+            orientation,
+            template_vars,
+            user_vars,
+            B1PrepareOptions::default(),
+        )
+    }
+
+    /// Renders visible canvas nodes applying material-calibrated [`B1PrepareOptions`] offsets.
+    pub fn render_nodes_with_b1_options(
+        &mut self,
+        nodes: &[CanvasNode],
+        profile_id: &str,
+        orientation: LabelDisplayOrientation,
+        template_vars: &[Variable],
+        user_vars: &BTreeMap<String, String>,
+        b1_prepare: B1PrepareOptions,
+    ) -> Result<PreviewSnapshot> {
         let profile = get_profile_by_id(profile_id);
         let dims = get_canvas_dims(profile, orientation);
         let print_dir = get_effective_print_direction(profile, orientation);
@@ -109,13 +130,16 @@ impl PreviewEngine {
             .cloned()
             .collect();
 
+        let mut render_opts = RenderOptions::b1_ready();
+        render_opts.b1_prepare = b1_prepare;
+
         let report = self.renderer.render_canvas_nodes_with_report(
             &visible_nodes,
             dims.w,
             dims.h,
             print_dir,
             &merged,
-            RenderOptions::b1_ready(),
+            render_opts,
         )?;
 
         let (tonal_rgba, _) =
@@ -148,14 +172,37 @@ impl PreviewEngine {
         template_vars: &[Variable],
         user_vars: &BTreeMap<String, String>,
     ) -> Result<PreviewSnapshot> {
+        self.render_html_with_b1_options(
+            html,
+            profile_id,
+            orientation,
+            template_vars,
+            user_vars,
+            B1PrepareOptions::default(),
+        )
+    }
+
+    /// Renders an HTML/CSS template applying material-calibrated [`B1PrepareOptions`] offsets.
+    pub fn render_html_with_b1_options(
+        &mut self,
+        html: &str,
+        profile_id: &str,
+        orientation: LabelDisplayOrientation,
+        template_vars: &[Variable],
+        user_vars: &BTreeMap<String, String>,
+        b1_prepare: B1PrepareOptions,
+    ) -> Result<PreviewSnapshot> {
         let profile = get_profile_by_id(profile_id);
         let dims = get_canvas_dims(profile, orientation);
         let print_dir = get_effective_print_direction(profile, orientation);
         let merged = Self::merged_vars(template_vars, user_vars);
 
-        let report = self
-            .ensure_html_renderer()
-            .render_html_with_report(html, dims.w, dims.h, print_dir, &merged)?;
+        let html_renderer = self.ensure_html_renderer();
+        let mut opts: HtmlRenderOptions = html_renderer.default_options().clone();
+        opts.b1_prepare = b1_prepare;
+
+        let report =
+            html_renderer.render_html_with_options(html, dims.w, dims.h, print_dir, &merged, &opts)?;
 
         self.revision = self.revision.saturating_add(1);
         let black_pixels = report.bitmap.black_pixel_count();
@@ -231,6 +278,31 @@ impl PreviewEngine {
         validate_html_profile(html)
     }
 
+    /// Runs `label_core::suggest_text_fit` for an arbitrary text box using real loaded font metrics.
+    pub fn suggest_text_fit_region(
+        &mut self,
+        text: &str,
+        region: TextFitRegion,
+        typography: &TextFitTypography,
+    ) -> TextFitResult {
+        let clamped_region = TextFitRegion {
+            width: region.width.clamp(16.0, 2000.0),
+            height: region.height.clamp(16.0, 2000.0),
+        };
+        let normalized = TextFitTypography {
+            font_size: typography.font_size,
+            font_family: typography.font_family.clone(),
+            font_style: if typography.font_style.trim().is_empty() {
+                "normal".to_string()
+            } else {
+                typography.font_style.clone()
+            },
+            line_height_multiplier: typography.line_height_multiplier,
+        };
+        let mut measurer = CosmicTextMeasurer::new(self.renderer.font_store_mut());
+        suggest_text_fit(text, clamped_region, &normalized, &mut measurer)
+    }
+
     /// Runs `label_core::suggest_text_fit` on a selected text node using real font metrics.
     pub fn suggest_text_fit_for_node(
         &mut self,
@@ -254,26 +326,18 @@ impl PreviewEngine {
         let merged = Self::merged_vars(template_vars, user_vars);
         let resolved_text = apply_variables(text, &merged);
         let box_h = estimate_text_height(&resolved_text, *width, *font_size, *height).max(16.0);
-        let region = TextFitRegion {
-            width: (*width).clamp(16.0, 2000.0),
-            height: box_h.clamp(16.0, 2000.0),
-        };
-        let typography = TextFitTypography {
-            font_size: *font_size,
-            font_family: font_family.clone(),
-            font_style: if font_style.trim().is_empty() {
-                "normal".to_string()
-            } else {
-                font_style.clone()
-            },
-            line_height_multiplier: 1.2,
-        };
-        let mut measurer = CosmicTextMeasurer::new(self.renderer.font_store_mut());
-        Some(suggest_text_fit(
+        Some(self.suggest_text_fit_region(
             &resolved_text,
-            region,
-            &typography,
-            &mut measurer,
+            TextFitRegion {
+                width: *width,
+                height: box_h,
+            },
+            &TextFitTypography {
+                font_size: *font_size,
+                font_family: font_family.clone(),
+                font_style: font_style.clone(),
+                line_height_multiplier: 1.2,
+            },
         ))
     }
 }

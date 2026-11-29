@@ -1,12 +1,18 @@
 //! UI-independent application state, editing commands, undo/redo, layers, alignment, and DB persistence.
 
+use chrono::{SecondsFormat, Utc};
 use label_assets::frames::frame_by_id;
 use label_assets::icons::{icon_by_id, icon_data_url};
 use label_assets::starters::{starter_by_id, starter_templates};
-use label_core::geometry::{get_canvas_dims, get_profile_by_id};
+use label_core::geometry::{get_canvas_dims, get_profile_by_id, B1PrepareOptions};
+use label_core::model::restore::{
+    MAX_MATERIAL_NAME_LENGTH, MAX_OFFSET_X_DOTS, MAX_OFFSET_Y_DOTS, MIN_OFFSET_X_DOTS,
+    MIN_OFFSET_Y_DOTS, SUPPORTED_BACKUP_PROFILES,
+};
 use label_core::model::{
-    parse_canvas_json, BackupExportOptions, BackupSummary, LabelCornerStyle,
-    LabelDisplayOrientation, LabelMode, RestoreMode, RestoreOptions, RestorePreview, Template,
+    parse_canvas_json, validate_material_config, BackupExportOptions, BackupSummary,
+    LabelCornerStyle, LabelDisplayOrientation, LabelMode, MaterialConfig, MaterialOrigin,
+    MaterialTestStatus, PersonalIcon, RestoreMode, RestoreOptions, RestorePreview, Template,
     TemplateVersion, Variable, VariableType, VersionReason,
 };
 use label_core::qr::QrEcLevel;
@@ -20,6 +26,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
 use crate::csv_vars::{extract_placeholders, parse_csv_variables, serialize_csv_variables};
+use crate::dates::{calculate_date_fields, DateFieldsOptions};
 use crate::geometry::{
     canvas_to_local, clamp_node_coords, estimate_text_height, get_node_bbox, is_node_locked,
     is_node_visible, node_center_canvas, node_contains_canvas, node_display_label, node_id,
@@ -29,6 +36,10 @@ use crate::geometry::{
 };
 use crate::i18n;
 use crate::preview::{PreviewEngine, PreviewMode, PreviewSnapshot};
+use crate::quick_label::QUICK_LABEL_PROFILE_ID;
+use crate::sequences::{
+    apply_sequence_to_rows, generate_sequence_values, SequenceApplyMode, SequenceOptions,
+};
 
 const MAX_UNDO_STEPS: usize = 80;
 
@@ -162,6 +173,31 @@ struct ActiveDrag {
     before_nodes: Vec<CanvasNode>,
 }
 
+#[derive(Debug, Clone)]
+pub struct MaterialConfigDraft {
+    pub name: String,
+    pub profile_id: String,
+    pub density: i64,
+    pub offset_x_dots: i32,
+    pub offset_y_dots: i32,
+    pub notes: String,
+    pub test_status: MaterialTestStatus,
+}
+
+impl Default for MaterialConfigDraft {
+    fn default() -> Self {
+        Self {
+            name: String::new(),
+            profile_id: "simple-50x30".to_string(),
+            density: 3,
+            offset_x_dots: 0,
+            offset_y_dots: 0,
+            notes: String::new(),
+            test_status: MaterialTestStatus::Untested,
+        }
+    }
+}
+
 pub struct StudioState {
     pub store: LabelStore,
     pub db_path_label: String,
@@ -172,7 +208,11 @@ pub struct StudioState {
     pub active_html: String,
     pub active_profile_id: String,
     pub active_orientation: LabelDisplayOrientation,
+    pub active_corner_style: LabelCornerStyle,
     pub active_density: u8,
+    pub active_material_config_id: Option<String>,
+    pub material_configs: Vec<MaterialConfig>,
+    pub personal_icons: Vec<PersonalIcon>,
     pub template_variables: Vec<Variable>,
     pub variable_values: BTreeMap<String, String>,
     pub print_rows: Vec<BTreeMap<String, String>>,
@@ -321,6 +361,11 @@ impl StudioState {
                 .map(|t| t.id.clone());
         }
 
+        let material_configs = store
+            .list_material_configs()
+            .map_err(|e| format!("Falha ao carregar materiais: {e}"))?;
+        let personal_icons = store.list_personal_icons().unwrap_or_default();
+
         let mut state = Self {
             store,
             db_path_label,
@@ -331,7 +376,11 @@ impl StudioState {
             active_html: String::new(),
             active_profile_id: "simple-50x30".to_string(),
             active_orientation: LabelDisplayOrientation::Landscape,
+            active_corner_style: LabelCornerStyle::Rect,
             active_density: 3,
+            active_material_config_id: None,
+            material_configs,
+            personal_icons,
             template_variables: Vec::new(),
             variable_values: BTreeMap::new(),
             print_rows: Vec::new(),
@@ -399,7 +448,9 @@ impl StudioState {
         self.active_html = tpl.html.clone().unwrap_or_default();
         self.active_profile_id = tpl.label_profile.clone();
         self.active_orientation = tpl.display_orientation;
+        self.active_corner_style = tpl.corner_style;
         self.active_density = tpl.density;
+        self.active_material_config_id = tpl.material_config_id.clone();
         self.template_variables = tpl.variables.clone();
         self.print_rows = tpl.print_rows.clone();
         self.active_row_index = 0;
@@ -453,6 +504,25 @@ impl StudioState {
             if let Some(density) = draft.data.get("density").and_then(|v| v.as_u64()) {
                 self.active_density = (density as u8).clamp(1, 5);
                 restored_any = true;
+            }
+            if let Some(corner_val) = draft.data.get("corner_style") {
+                if let Ok(corner) = serde_json::from_value::<LabelCornerStyle>(corner_val.clone()) {
+                    self.active_corner_style = corner;
+                    restored_any = true;
+                }
+            }
+            if let Some(mat_val) = draft.data.get("material_config_id") {
+                match mat_val {
+                    serde_json::Value::Null => {
+                        self.active_material_config_id = None;
+                        restored_any = true;
+                    }
+                    serde_json::Value::String(s) => {
+                        self.active_material_config_id = Some(s.clone());
+                        restored_any = true;
+                    }
+                    _ => {}
+                }
             }
             if let Some(vars_val) = draft.data.get("variables") {
                 if let Ok(vars) = serde_json::from_value::<Vec<Variable>>(vars_val.clone()) {
@@ -647,36 +717,51 @@ impl StudioState {
 
         // If duplicating the currently active dirty template, copy its live in-memory state.
         let is_active = self.active_template_id.as_deref() == Some(template_id);
-        let (mode, canvas_json, html, variables, profile, orient, density, print_rows, var_text) =
-            if is_active {
-                (
-                    self.active_mode,
-                    Some(self.serialize_canvas_json()),
-                    if self.active_html.is_empty() {
-                        orig.html.clone()
-                    } else {
-                        Some(self.active_html.clone())
-                    },
-                    self.template_variables.clone(),
-                    self.active_profile_id.clone(),
-                    self.active_orientation,
-                    self.active_density,
-                    self.print_rows.clone(),
-                    self.variable_text.clone(),
-                )
-            } else {
-                (
-                    orig.mode,
-                    orig.canvas_json.clone(),
-                    orig.html.clone(),
-                    orig.variables.clone(),
-                    orig.label_profile.clone(),
-                    orig.display_orientation,
-                    orig.density,
-                    orig.print_rows.clone(),
-                    orig.variable_text.clone(),
-                )
-            };
+        let (
+            mode,
+            canvas_json,
+            html,
+            variables,
+            profile,
+            orient,
+            corner_style,
+            density,
+            material_config_id,
+            print_rows,
+            var_text,
+        ) = if is_active {
+            (
+                self.active_mode,
+                Some(self.serialize_canvas_json()),
+                if self.active_html.is_empty() {
+                    orig.html.clone()
+                } else {
+                    Some(self.active_html.clone())
+                },
+                self.template_variables.clone(),
+                self.active_profile_id.clone(),
+                self.active_orientation,
+                self.active_corner_style,
+                self.active_density,
+                self.active_material_config_id.clone(),
+                self.print_rows.clone(),
+                self.variable_text.clone(),
+            )
+        } else {
+            (
+                orig.mode,
+                orig.canvas_json.clone(),
+                orig.html.clone(),
+                orig.variables.clone(),
+                orig.label_profile.clone(),
+                orig.display_orientation,
+                orig.corner_style,
+                orig.density,
+                orig.material_config_id.clone(),
+                orig.print_rows.clone(),
+                orig.variable_text.clone(),
+            )
+        };
 
         let created = self
             .store
@@ -688,13 +773,13 @@ impl StudioState {
                 variables,
                 label_profile: profile,
                 display_orientation: orient,
-                corner_style: orig.corner_style,
+                corner_style,
                 density,
                 print_rows,
                 variable_text: var_text,
                 category: orig.category,
                 favorite: Some(false),
-                material_config_id: orig.material_config_id,
+                material_config_id,
             })
             .map_err(|e| e.to_string())?;
         let _ = self
@@ -739,7 +824,9 @@ impl StudioState {
         self.active_html = tpl.html.clone().unwrap_or_default();
         self.active_profile_id = tpl.label_profile.clone();
         self.active_orientation = tpl.display_orientation;
+        self.active_corner_style = tpl.corner_style;
         self.active_density = tpl.density;
+        self.active_material_config_id = tpl.material_config_id.clone();
         self.template_variables = tpl.variables.clone();
         self.print_rows = tpl.print_rows.clone();
         self.active_row_index = 0;
@@ -842,7 +929,9 @@ impl StudioState {
                     variables: Some(self.template_variables.clone()),
                     label_profile: Some(self.active_profile_id.clone()),
                     display_orientation: Some(self.active_orientation),
+                    corner_style: Some(self.active_corner_style),
                     density: Some(self.active_density),
+                    material_config_id: Some(self.active_material_config_id.clone()),
                     print_rows: Some(self.print_rows.clone()),
                     variable_text: Some(self.variable_text.clone()),
                     ..Default::default()
@@ -911,7 +1000,9 @@ impl StudioState {
                 "print_rows": self.print_rows,
                 "label_profile": self.active_profile_id,
                 "display_orientation": self.active_orientation,
+                "corner_style": self.active_corner_style,
                 "density": self.active_density,
+                "material_config_id": self.active_material_config_id,
             }),
         );
     }
@@ -994,16 +1085,18 @@ impl StudioState {
     }
 
     pub fn refresh_preview(&mut self) {
+        let b1_prepare = self.active_b1_prepare_options();
         match self.active_mode {
             LabelMode::Canvas => {
                 self.html_validation = HtmlValidationReport::default();
                 self.html_blocked_urls.clear();
-                match self.preview_engine.render_nodes(
+                match self.preview_engine.render_nodes_with_b1_options(
                     &self.nodes,
                     &self.active_profile_id,
                     self.active_orientation,
                     &self.template_variables,
                     &self.variable_values,
+                    b1_prepare,
                 ) {
                     Ok(snap) => {
                         self.preview = Some(snap);
@@ -1015,12 +1108,13 @@ impl StudioState {
                 }
             }
             LabelMode::Html => {
-                match self.preview_engine.render_html(
+                match self.preview_engine.render_html_with_b1_options(
                     &self.active_html,
                     &self.active_profile_id,
                     self.active_orientation,
                     &self.template_variables,
                     &self.variable_values,
+                    b1_prepare,
                 ) {
                     Ok(snap) => {
                         self.html_validation =
@@ -2033,11 +2127,42 @@ impl StudioState {
         profile_id: &str,
         orientation: LabelDisplayOrientation,
     ) {
-        if self.active_profile_id == profile_id && self.active_orientation == orientation {
+        self.set_label_settings(
+            profile_id,
+            orientation,
+            self.active_corner_style,
+            self.active_density,
+            self.active_material_config_id.clone(),
+        );
+    }
+
+    pub fn set_label_settings(
+        &mut self,
+        profile_id: &str,
+        orientation: LabelDisplayOrientation,
+        corner_style: LabelCornerStyle,
+        density: u8,
+        material_config_id: Option<String>,
+    ) {
+        let clamped_density = density.clamp(1, 5);
+        let effective_mat_id = material_config_id.filter(|id| {
+            self.material_configs
+                .iter()
+                .any(|m| &m.id == id && m.profile_id == profile_id)
+        });
+        if self.active_profile_id == profile_id
+            && self.active_orientation == orientation
+            && self.active_corner_style == corner_style
+            && self.active_density == clamped_density
+            && self.active_material_config_id == effective_mat_id
+        {
             return;
         }
         self.active_profile_id = profile_id.to_string();
         self.active_orientation = orientation;
+        self.active_corner_style = corner_style;
+        self.active_density = clamped_density;
+        self.active_material_config_id = effective_mat_id;
         self.is_dirty = true;
         self.persist_draft();
         self.refresh_preview();
@@ -2300,6 +2425,8 @@ impl StudioState {
 
     fn reload_after_restore(&mut self, outcome: &RestoreOutcome) -> Result<(), String> {
         self.reload_templates()?;
+        self.reload_material_configs()?;
+        self.reload_personal_icons();
         let next_id = self
             .active_template_id
             .as_deref()
@@ -2337,5 +2464,392 @@ impl StudioState {
             is_node_locked(node),
             node_rotation(node),
         )
+    }
+
+    // -------------------------------------------------------------------------
+    // R7-M1: Material Configs, Sequences, Dates, QR Wizard, Quick Label
+    // -------------------------------------------------------------------------
+
+    pub fn active_material(&self) -> Option<&MaterialConfig> {
+        let id = self.active_material_config_id.as_deref()?;
+        self.material_configs.iter().find(|m| m.id == id)
+    }
+
+    pub fn active_b1_prepare_options(&self) -> B1PrepareOptions {
+        let Some(mat) = self.active_material() else {
+            return B1PrepareOptions::default();
+        };
+        B1PrepareOptions {
+            offset_transverse_dots: mat
+                .offset_x_dots
+                .round()
+                .clamp(MIN_OFFSET_X_DOTS, MAX_OFFSET_X_DOTS) as i32,
+            offset_feed_dots: mat
+                .offset_y_dots
+                .round()
+                .clamp(MIN_OFFSET_Y_DOTS, MAX_OFFSET_Y_DOTS) as i32,
+        }
+    }
+
+    pub fn reload_material_configs(&mut self) -> Result<(), String> {
+        self.material_configs = self
+            .store
+            .list_material_configs()
+            .map_err(|e| format!("Falha ao carregar materiais: {e}"))?;
+        Ok(())
+    }
+
+    pub fn reload_personal_icons(&mut self) {
+        self.personal_icons = self.store.list_personal_icons().unwrap_or_default();
+    }
+
+    pub fn select_material_config(&mut self, material_id: Option<&str>) -> Result<(), String> {
+        let Some(id) = material_id else {
+            self.active_material_config_id = None;
+            self.is_dirty = true;
+            self.persist_draft();
+            self.refresh_preview();
+            return Ok(());
+        };
+        let mat = self
+            .material_configs
+            .iter()
+            .find(|m| m.id == id)
+            .cloned()
+            .ok_or_else(|| format!("Configuração de material '{id}' não encontrada."))?;
+
+        self.active_profile_id = mat.profile_id.clone();
+        self.active_density = (mat.density as u8).clamp(1, 5);
+        self.active_material_config_id = Some(mat.id);
+        self.is_dirty = true;
+        self.persist_draft();
+        self.refresh_preview();
+        self.status_message = Some(format!(
+            "Material \"{}\" ativado (densidade {}, offset X={} pt, Y={} pt).",
+            mat.name,
+            self.active_density,
+            mat.offset_x_dots.round() as i32,
+            mat.offset_y_dots.round() as i32
+        ));
+        Ok(())
+    }
+
+    pub fn save_material_config(
+        &mut self,
+        draft: MaterialConfigDraft,
+        editing_id: Option<&str>,
+    ) -> Result<MaterialConfig, String> {
+        let now = Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true);
+        let existing = editing_id.and_then(|id| self.material_configs.iter().find(|m| m.id == id));
+        let trimmed_notes = draft.notes.trim();
+        let config = MaterialConfig {
+            id: existing
+                .map(|m| m.id.clone())
+                .unwrap_or_else(|| format!("mat-{}", &Uuid::new_v4().simple().to_string()[..10])),
+            name: draft.name.trim().to_string(),
+            profile_id: draft.profile_id.trim().to_string(),
+            density: draft.density,
+            offset_x_dots: draft.offset_x_dots as f64,
+            offset_y_dots: draft.offset_y_dots as f64,
+            notes: if trimmed_notes.is_empty() {
+                None
+            } else {
+                Some(trimmed_notes.to_string())
+            },
+            origin: existing
+                .map(|m| m.origin)
+                .unwrap_or(MaterialOrigin::LocalCreated),
+            test_status: draft.test_status,
+            created_at: existing
+                .map(|m| m.created_at.clone())
+                .unwrap_or_else(|| now.clone()),
+            updated_at: now,
+            extra: existing.map(|m| m.extra.clone()).unwrap_or_default(),
+        };
+
+        let check = validate_material_config(&config, &SUPPORTED_BACKUP_PROFILES);
+        if !check.valid {
+            return Err(check.errors.join(" "));
+        }
+
+        self.store
+            .save_material_config(config.clone())
+            .map_err(|e| e.to_string())?;
+        self.reload_material_configs()?;
+        if self.active_material_config_id.as_deref() == Some(config.id.as_str()) {
+            self.refresh_preview();
+        }
+        self.status_message = Some(format!(
+            "Configuração de material \"{}\" salva.",
+            config.name
+        ));
+        Ok(config)
+    }
+
+    /// Clones a material config as `LocalCreated` and resets `test_status` to `Untested` (E15).
+    pub fn duplicate_material_config(&mut self, id: &str) -> Result<MaterialConfig, String> {
+        let source = self
+            .material_configs
+            .iter()
+            .find(|m| m.id == id)
+            .cloned()
+            .ok_or_else(|| format!("Material '{id}' não encontrado."))?;
+        let now = Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true);
+        let raw_name = format!("Cópia de {}", source.name);
+        let name: String = raw_name.chars().take(MAX_MATERIAL_NAME_LENGTH).collect();
+        let copy = MaterialConfig {
+            id: format!("mat-{}", &Uuid::new_v4().simple().to_string()[..10]),
+            name,
+            profile_id: source.profile_id,
+            density: source.density,
+            offset_x_dots: source.offset_x_dots,
+            offset_y_dots: source.offset_y_dots,
+            notes: source.notes,
+            origin: MaterialOrigin::LocalCreated,
+            test_status: MaterialTestStatus::Untested,
+            created_at: now.clone(),
+            updated_at: now,
+            extra: BTreeMap::new(),
+        };
+        self.store
+            .save_material_config(copy.clone())
+            .map_err(|e| e.to_string())?;
+        self.reload_material_configs()?;
+        self.status_message = Some(format!("Material duplicado como \"{}\".", copy.name));
+        Ok(copy)
+    }
+
+    pub fn delete_material_config(&mut self, id: &str) -> Result<(), String> {
+        let target = self
+            .material_configs
+            .iter()
+            .find(|m| m.id == id)
+            .cloned()
+            .ok_or_else(|| format!("Material '{id}' não encontrado."))?;
+        if target.origin == MaterialOrigin::Default {
+            return Err("Configurações de material padrão não podem ser excluídas.".to_string());
+        }
+        self.store
+            .delete_material_config(id)
+            .map_err(|e| e.to_string())?;
+        if self.active_material_config_id.as_deref() == Some(id) {
+            self.active_material_config_id = None;
+            self.is_dirty = true;
+            self.persist_draft();
+            self.refresh_preview();
+        }
+        self.reload_material_configs()?;
+        self.status_message = Some(format!("Material \"{}\" excluído.", target.name));
+        Ok(())
+    }
+
+    fn ensure_template_variable(&mut self, var_name: &str, default_val: &str) {
+        if !self.template_variables.iter().any(|v| v.name == var_name) {
+            self.template_variables.push(Variable {
+                name: var_name.to_string(),
+                kind: VariableType::Text,
+                default: Some(default_val.to_string()),
+                extra: BTreeMap::new(),
+            });
+        }
+    }
+
+    fn commit_batch_variable_changes(&mut self) {
+        self.variable_text = Some(self.export_csv_text());
+        self.rebuild_active_variable_values();
+        self.is_dirty = true;
+        self.persist_draft();
+        self.refresh_preview();
+    }
+
+    /// Generates and applies a sequential numbering batch (`SequenceOptions`) into `print_rows` and CSV.
+    pub fn apply_sequence(
+        &mut self,
+        opts: &SequenceOptions,
+        mode: SequenceApplyMode,
+    ) -> Result<usize, String> {
+        let values = generate_sequence_values(opts).map_err(|errs| errs.join(" "))?;
+        let target_var = opts.target_variable.trim().to_string();
+        let first_val = values.first().cloned().unwrap_or_default();
+        self.ensure_template_variable(&target_var, &first_val);
+
+        let default_others: BTreeMap<String, String> = self
+            .template_variables
+            .iter()
+            .map(|v| (v.name.clone(), v.default.clone().unwrap_or_default()))
+            .collect();
+
+        let updated_rows = apply_sequence_to_rows(
+            &self.print_rows,
+            &values,
+            &target_var,
+            mode,
+            &default_others,
+        );
+        self.print_rows = updated_rows;
+        self.active_row_index = 0;
+        self.commit_batch_variable_changes();
+        let generated_count = values.len();
+        self.status_message = Some(format!(
+            "Sequência de {generated_count} etiquetas gerada para \"{target_var}\"."
+        ));
+        Ok(generated_count)
+    }
+
+    /// Calculates and freezes calendar date fields (`dd/MM/yyyy`) into template variables and rows.
+    pub fn apply_date_fields(
+        &mut self,
+        opts: &DateFieldsOptions,
+        apply_to_all_rows: bool,
+    ) -> Result<BTreeMap<String, String>, String> {
+        let calc = calculate_date_fields(opts).map_err(|errs| errs.join(" "))?;
+        let mut entries = BTreeMap::new();
+        entries.insert(
+            opts.target_base_var.trim().to_string(),
+            calc.base_date_formatted,
+        );
+        if opts.include_expiry {
+            if let Some(exp) = calc.expiry_date_formatted {
+                entries.insert(opts.target_expiry_var.trim().to_string(), exp);
+            }
+        }
+        if opts.include_review {
+            if let Some(rev) = calc.review_date_formatted {
+                entries.insert(opts.target_review_var.trim().to_string(), rev);
+            }
+        }
+
+        for (var_name, val) in &entries {
+            self.ensure_template_variable(var_name, val);
+        }
+
+        if self.print_rows.is_empty() {
+            self.print_rows.push(entries.clone());
+            self.active_row_index = 0;
+        } else if apply_to_all_rows {
+            for row in &mut self.print_rows {
+                for (k, v) in &entries {
+                    row.insert(k.clone(), v.clone());
+                }
+            }
+        } else {
+            let idx = self.active_row_index.min(self.print_rows.len() - 1);
+            for (k, v) in &entries {
+                self.print_rows[idx].insert(k.clone(), v.clone());
+            }
+        }
+
+        self.commit_batch_variable_changes();
+        self.status_message = Some("Datas aplicadas com sucesso nas variáveis do lote.".to_string());
+        Ok(entries)
+    }
+
+    /// Updates an existing QR node or creates a new `CanvasNode::Qr` from the QR Wizard.
+    pub fn apply_qr_wizard(
+        &mut self,
+        target_node_id: Option<&str>,
+        payload: String,
+        size_dots: u32,
+        ec_level: QrEcLevel,
+    ) -> Result<String, String> {
+        if payload.trim().is_empty() {
+            return Err("O conteúdo do QR Code não pode ficar vazio.".to_string());
+        }
+        let side = (size_dots as f64).clamp(48.0, 400.0);
+        if let Some(tid) = target_node_id {
+            let mut found = false;
+            self.record_checkpoint_and_mutate(|s| {
+                if let Some(CanvasNode::Qr {
+                    content,
+                    width,
+                    height,
+                    error_correction_level,
+                    ..
+                }) = s.nodes.iter_mut().find(|n| node_id(n) == tid)
+                {
+                    *content = payload.clone();
+                    *width = side;
+                    *height = side;
+                    *error_correction_level = Some(ec_level);
+                    found = true;
+                }
+            });
+            if !found {
+                return Err(format!("Nó QR '{tid}' não encontrado."));
+            }
+            self.status_message = Some("QR Code atualizado pelo assistente.".to_string());
+            return Ok(tid.to_string());
+        }
+
+        let (cw, ch) = self.canvas_dims();
+        let off = self.stagger_offset();
+        let id = Self::next_id("qr");
+        let x = ((cw as f64 - side) * 0.5 + off).clamp(8.0, (cw as f64 - side - 8.0).max(8.0));
+        let y = ((ch as f64 - side) * 0.5 + off).clamp(0.0, (ch as f64 - side).max(0.0));
+        let node = CanvasNode::Qr {
+            id: id.clone(),
+            x,
+            y,
+            width: side,
+            height: side,
+            rotation: 0.0,
+            content: payload,
+            src: String::new(),
+            error_correction_level: Some(ec_level),
+            extra: BTreeMap::new(),
+        };
+        self.record_checkpoint_and_mutate(|s| {
+            s.nodes.push(node);
+            s.selected_ids = vec![id.clone()];
+            s.active_tool = Tool::Select;
+        });
+        self.status_message = Some("QR Code inserido pelo assistente.".to_string());
+        Ok(id)
+    }
+
+    /// Creates a new independent 50x30 Canvas template from Quick Label while preserving any open draft.
+    pub fn create_quick_label(
+        &mut self,
+        title: &str,
+        nodes: Vec<CanvasNode>,
+    ) -> Result<Template, String> {
+        let trimmed = title.trim();
+        if trimmed.is_empty() {
+            return Err("O título é obrigatório para criar a etiqueta rápida.".to_string());
+        }
+        self.persist_draft();
+
+        let raw_name = format!("Etiqueta rápida — {trimmed}");
+        let name: String = raw_name.chars().take(100).collect();
+        let canvas_json = serde_json::json!({ "version": 1, "nodes": nodes }).to_string();
+
+        let created = self
+            .store
+            .create_template(NewTemplate {
+                name,
+                mode: LabelMode::Canvas,
+                canvas_json: Some(canvas_json),
+                html: None,
+                variables: Vec::new(),
+                label_profile: QUICK_LABEL_PROFILE_ID.to_string(),
+                display_orientation: LabelDisplayOrientation::Landscape,
+                corner_style: LabelCornerStyle::Rect,
+                density: 3,
+                print_rows: Vec::new(),
+                variable_text: None,
+                category: Some("Rápida".to_string()),
+                favorite: Some(false),
+                material_config_id: None,
+            })
+            .map_err(|e| e.to_string())?;
+
+        let _ = self
+            .store
+            .create_template_version(&created, VersionReason::Save);
+        self.reload_templates()?;
+        self.select_template(&created.id)?;
+        self.status_message =
+            Some("Nova etiqueta 50×30 criada como modelo independente.".to_string());
+        Ok(created)
     }
 }

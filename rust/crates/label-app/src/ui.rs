@@ -12,7 +12,8 @@ use label_assets::icons::{categories as icon_categories, curated_icons, search_c
 use label_assets::starters::starter_templates;
 use label_core::geometry::{DitherAlgorithm, LABEL_PROFILES};
 use label_core::model::{
-    LabelDisplayOrientation, LabelMode, RestoreMode, RestorePreview, TemplateVersion, VersionReason,
+    LabelDisplayOrientation, LabelMode, MaterialTestStatus, RestoreMode, RestorePreview,
+    TemplateVersion, VersionReason,
 };
 use label_core::qr::QrEcLevel;
 use label_core::{format_text_fit_preview, CanvasNode, TextFitResult, MAX_COORD_ABS};
@@ -31,6 +32,10 @@ use crate::geometry::{
 };
 use crate::html_highlight::build_html_layout_job;
 use crate::i18n;
+use crate::modals_r7::{
+    DatesModalState, MaterialModalState, QrWizardModalState, QuickLabelModalState,
+    QuickLabelStep, SequenceModalState,
+};
 use crate::preview::{
     b1_bitmap_to_rgba, encode_image_bytes_to_data_uri, render_svg_thumbnail, PreviewMode,
 };
@@ -38,6 +43,8 @@ use crate::print::{
     ActivePrintTask, DiscoverTask, PrintPaperKind, PrintReviewSession, PrintReviewState,
     PrinterCandidate, PrinterTransportKind,
 };
+use crate::qr_wizard::{QrPayloadMode, QrWifiAuth};
+use crate::quick_label::{prepare_all_quick_label_options, QuickLabelFields};
 use crate::state::{StudioState, Tool, DEFAULT_HTML_TEMPLATE};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -69,6 +76,11 @@ pub struct QaOptions {
     pub open_print_batch_dialog: bool,
     pub open_print_progress_qa: bool,
     pub open_backup_modal: bool,
+    pub open_qr_wizard: bool,
+    pub open_sequence_modal: bool,
+    pub open_dates_modal: bool,
+    pub open_quick_label_modal: bool,
+    pub open_materials_modal: bool,
 }
 
 pub struct LabelStudioApp {
@@ -125,10 +137,17 @@ pub struct LabelStudioApp {
     backup_last_outcome: Option<String>,
 
     var_tab: VariablesTab,
-    csv_editor_buf: String,
+    pub(crate) csv_editor_buf: String,
     csv_editor_synced_rev: u64,
     new_var_name: String,
     new_var_default: String,
+
+    pub(crate) seq_modal: SequenceModalState,
+    pub(crate) dates_modal: DatesModalState,
+    pub(crate) qr_modal: QrWizardModalState,
+    pub(crate) quick_modal: QuickLabelModalState,
+    pub(crate) material_modal: MaterialModalState,
+    pub(crate) show_label_settings_modal: bool,
 
     show_grid: bool,
     show_b1_guide: bool,
@@ -190,6 +209,12 @@ impl LabelStudioApp {
             csv_editor_synced_rev: 0,
             new_var_name: String::new(),
             new_var_default: String::new(),
+            seq_modal: SequenceModalState::default(),
+            dates_modal: DatesModalState::default(),
+            qr_modal: QrWizardModalState::default(),
+            quick_modal: QuickLabelModalState::default(),
+            material_modal: MaterialModalState::default(),
+            show_label_settings_modal: false,
             show_grid: true,
             show_b1_guide: true,
             fit_zoom_requested: false,
@@ -296,6 +321,41 @@ impl LabelStudioApp {
                         app.backup_import_preview = Some(prev);
                     }
                 }
+            }
+            if q.open_qr_wizard {
+                app.open_qr_wizard_modal(None);
+                app.qr_modal.wizard.mode = QrPayloadMode::Wifi;
+                app.qr_modal.wizard.wifi_ssid = "Oficina_B1".to_string();
+                app.qr_modal.wizard.wifi_auth = QrWifiAuth::Wpa;
+                app.qr_modal.wizard.wifi_password = "SenhaDemo123".to_string();
+                app.qr_modal.wizard.target_size_dots = 120;
+            }
+            if q.open_sequence_modal {
+                app.open_sequence_modal();
+            }
+            if q.open_dates_modal {
+                app.open_dates_modal();
+                app.dates_modal.base_date_input = "28/02/2028".to_string();
+                app.dates_modal.expiry_days = 1;
+                app.dates_modal.include_review = true;
+                app.dates_modal.review_days = 180;
+            }
+            if q.open_quick_label_modal {
+                app.open_quick_label_modal();
+                app.quick_modal.fields = QuickLabelFields {
+                    title: "CARREGADOR".to_string(),
+                    complement: "USB-C · 65 W".to_string(),
+                    icon: None,
+                };
+                if let Ok(options) =
+                    prepare_all_quick_label_options(&mut app.state.preview_engine, &app.quick_modal.fields)
+                {
+                    app.quick_modal.options = options;
+                    app.quick_modal.step = QuickLabelStep::Options;
+                }
+            }
+            if q.open_materials_modal {
+                app.open_material_modal();
             }
             app.qa = Some(q);
         }
@@ -528,6 +588,9 @@ impl LabelStudioApp {
                     self.new_template_profile = self.state.active_profile_id.clone();
                     self.show_new_modal = true;
                 }
+                if ui.button("Etiqueta rápida").clicked() {
+                    self.open_quick_label_modal();
+                }
                 if ui.button(i18n::READY_TEMPLATES_BTN).clicked() {
                     self.starter_query.clear();
                     self.templates_tab = TemplatesModalTab::Gallery;
@@ -610,6 +673,12 @@ impl LabelStudioApp {
                         self.state.versions_cache.first().map(|v| v.id.clone());
                     self.version_preview_texture = None;
                     self.show_versions_modal = true;
+                }
+                if ui.button("Etiqueta...").clicked() {
+                    self.show_label_settings_modal = true;
+                }
+                if ui.button("Materiais").clicked() {
+                    self.open_material_modal();
                 }
                 if ui.button(i18n::BACKUP_BTN).clicked() {
                     self.backup_last_outcome = None;
@@ -965,6 +1034,16 @@ impl LabelStudioApp {
                 }
                 if ui
                     .add_sized(
+                        [ui.available_width(), 26.0],
+                        egui::Button::new("Assistente QR..."),
+                    )
+                    .on_hover_text("Assistente guiado para URL, Wi-Fi, vCard/MECARD e Texto")
+                    .clicked()
+                {
+                    self.open_qr_wizard_modal(None);
+                }
+                if ui
+                    .add_sized(
                         [ui.available_width(), 28.0],
                         egui::Button::selectable(
                             self.state.active_tool == Tool::Barcode,
@@ -1129,6 +1208,20 @@ impl LabelStudioApp {
 
         ui.horizontal(|ui| {
             ui.strong("Variáveis {{var}} & CSV");
+            if ui
+                .small_button("+ Sequência")
+                .on_hover_text("Gerador de numeração sequencial")
+                .clicked()
+            {
+                self.open_sequence_modal();
+            }
+            if ui
+                .small_button("+ Datas")
+                .on_hover_text("Assistente de datas (fabricação, validade, revisão)")
+                .clicked()
+            {
+                self.open_dates_modal();
+            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui
                     .selectable_label(self.var_tab == VariablesTab::Csv, "CSV")
@@ -1444,6 +1537,7 @@ impl LabelStudioApp {
 
         let mut edited = node_snapshot.clone();
         let mut trigger_text_fit = false;
+        let mut trigger_qr_wizard = false;
 
         ui.horizontal(|ui| {
             match &mut edited {
@@ -1693,6 +1787,12 @@ impl LabelStudioApp {
             } => {
                 ui.label("Conteúdo QR:");
                 ui.text_edit_singleline(content);
+                if ui
+                    .button("Assistente QR (URL, Wi-Fi, vCard, Texto)")
+                    .clicked()
+                {
+                    trigger_qr_wizard = true;
+                }
                 ui.horizontal(|ui| {
                     ui.label("Tamanho:");
                     let mut side = *width;
@@ -1801,6 +1901,9 @@ impl LabelStudioApp {
                     }
                 }
             }
+        }
+        if trigger_qr_wizard {
+            self.open_qr_wizard_modal(Some(node_id(&node_snapshot).to_string()));
         }
     }
 
@@ -2360,6 +2463,7 @@ impl LabelStudioApp {
         self.draw_preview_lightbox(ctx);
         self.draw_print_dialog_modal(ctx);
         self.draw_backup_modal(ctx);
+        self.draw_r7_modals(ctx);
     }
 
     fn ensure_print_preview_texture(
@@ -2640,6 +2744,28 @@ impl LabelStudioApp {
                     }
 
                     cols[1].add_space(6.0);
+                    if let Some(ref mat_name) = session.material_name {
+                        let (status_txt, status_col) = match session.material_test_status {
+                            Some(MaterialTestStatus::TestedOk) => {
+                                ("✓ Aprovado em teste", Color32::from_rgb(52, 211, 153))
+                            }
+                            Some(MaterialTestStatus::TestedFailed) => {
+                                ("✕ Falhou em teste", Color32::from_rgb(248, 113, 113))
+                            }
+                            _ => ("Não testado", Color32::from_rgb(156, 163, 175)),
+                        };
+                        egui::Frame::group(cols[1].style()).show(&mut cols[1], |ui| {
+                            ui.horizontal(|ui| {
+                                ui.small("Material:");
+                                ui.strong(mat_name);
+                                ui.colored_label(status_col, status_txt);
+                            });
+                            ui.small(format!(
+                                "Deslocamento B1: X={} pt | Y={} pt",
+                                session.offset_x_dots, session.offset_y_dots
+                            ));
+                        });
+                    }
                     cols[1].horizontal(|ui| {
                         ui.label("Densidade:");
                         let mut d = session.density as i32;

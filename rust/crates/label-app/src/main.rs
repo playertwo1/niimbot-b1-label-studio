@@ -22,6 +22,11 @@ struct CliArgs {
     qa_print_batch: bool,
     qa_print_progress: bool,
     qa_backup: bool,
+    qa_qr_wizard: bool,
+    qa_sequence: bool,
+    qa_dates: bool,
+    qa_quick_label: bool,
+    qa_materials: bool,
 }
 
 fn parse_args() -> CliArgs {
@@ -41,6 +46,11 @@ fn parse_args() -> CliArgs {
         qa_print_batch: false,
         qa_print_progress: false,
         qa_backup: false,
+        qa_qr_wizard: false,
+        qa_sequence: false,
+        qa_dates: false,
+        qa_quick_label: false,
+        qa_materials: false,
     };
 
     let mut args = std::env::args().skip(1);
@@ -56,6 +66,11 @@ fn parse_args() -> CliArgs {
             "--qa-print-batch" => out.qa_print_batch = true,
             "--qa-print-progress" => out.qa_print_progress = true,
             "--qa-backup" => out.qa_backup = true,
+            "--qa-qr-wizard" => out.qa_qr_wizard = true,
+            "--qa-sequence" => out.qa_sequence = true,
+            "--qa-dates" => out.qa_dates = true,
+            "--qa-quick-label" => out.qa_quick_label = true,
+            "--qa-materials" => out.qa_materials = true,
             "--db" => {
                 if let Some(p) = args.next() {
                     out.db_path = Some(PathBuf::from(p));
@@ -142,6 +157,11 @@ fn main() -> eframe::Result<()> {
         open_print_batch_dialog: cli.qa_print_batch,
         open_print_progress_qa: cli.qa_print_progress,
         open_backup_modal: cli.qa_backup,
+        open_qr_wizard: cli.qa_qr_wizard,
+        open_sequence_modal: cli.qa_sequence,
+        open_dates_modal: cli.qa_dates,
+        open_quick_label_modal: cli.qa_quick_label,
+        open_materials_modal: cli.qa_materials,
     });
 
     let native_options = eframe::NativeOptions {

@@ -11,6 +11,7 @@ path = "src/main.rs"
 
 [dependencies]
 base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 eframe = "0.37"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 label-assets = { path = "../label-assets" }
