@@ -16,7 +16,28 @@ param(
 $ErrorActionPreference = 'Stop'
 $rustRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 Set-Location $rustRoot
-$out = Join-Path $rustRoot $OutDir
+
+# Safety guard: this script deletes "$OutDir/stage". Only accept a relative OutDir that stays inside the expected rust/ workspace
+# (identified by its marker files), is a git-ignored dist* directory, and is not (nor sits behind) a symlink/junction.
+if (-not ((Test-Path (Join-Path $rustRoot 'Cargo.toml')) -and (Test-Path (Join-Path $rustRoot 'rust-toolchain.toml')) -and (Test-Path (Join-Path $rustRoot 'packaging/build-release.ps1')))) {
+  throw "refusing to run: '$rustRoot' does not look like the rust/ workspace"
+}
+if ([IO.Path]::IsPathRooted($OutDir) -or $OutDir -match '(^|[\\/])\.\.([\\/]|$)' -or $OutDir -notmatch '^dist[A-Za-z0-9._-]*([\\/][A-Za-z0-9._-]+)*$') {
+  throw "refusing OutDir '$OutDir': must be a relative path under rust/ starting with 'dist' and without '..'"
+}
+$rootFull = [IO.Path]::GetFullPath($rustRoot).TrimEnd([char]92, '/') + [IO.Path]::DirectorySeparatorChar
+$out = [IO.Path]::GetFullPath((Join-Path $rustRoot $OutDir))
+if (-not $out.StartsWith($rootFull, [StringComparison]::OrdinalIgnoreCase) -or $out.TrimEnd([char]92, '/') -eq $rootFull.TrimEnd([char]92, '/')) {
+  throw "refusing OutDir '$OutDir': resolves to '$out', outside '$rootFull'"
+}
+# No reparse point (symlink/junction) on any existing path component between rust/ and the stage.
+$probe = Join-Path $out 'stage'
+while ($probe.Length -gt $rootFull.Length) {
+  if ((Test-Path -LiteralPath $probe) -and ((Get-Item -LiteralPath $probe -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+    throw "refusing to use '$probe': it is a symlink/junction"
+  }
+  $probe = Split-Path $probe -Parent
+}
 
 # Remove machine-specific paths from the binary (workspace, cargo registry, rustup sysroot) and make the PE timestamp deterministic.
 $cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $HOME '.cargo' }

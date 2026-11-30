@@ -19,10 +19,22 @@ $missing = @()
 foreach ($p in $meta.packages | Where-Object { $seen.Contains($_.id) -and $_.source } | Sort-Object name, version) {
   $dir = Split-Path $p.manifest_path
   $files = Get-ChildItem $dir -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^(LICEN[CS]E|COPYING|NOTICE|UNLICENSE|COPYRIGHT)' }
-  if (-not $files) { $missing += "$($p.name) $($p.version) ($($p.license))"; continue }
   $d = Join-Path $Dest "$($p.name)-$($p.version)"
-  New-Item -ItemType Directory -Force $d | Out-Null
-  $files | Copy-Item -Destination $d
+  if ($files) {
+    New-Item -ItemType Directory -Force $d | Out-Null
+    $files | Copy-Item -Destination $d
+    continue
+  }
+  # Fallback: texts fetched from the upstream repository at the pinned commit/tag, with PROVENANCE.txt (packaging/third-party-licenses).
+  $up = Join-Path $PSScriptRoot "third-party-licenses/$($p.name)-$($p.version)"
+  if (Test-Path -LiteralPath $up) {
+    New-Item -ItemType Directory -Force $d | Out-Null
+    Get-ChildItem -LiteralPath $up -File | Copy-Item -Destination $d
+    $prov = Get-Content -LiteralPath (Join-Path $up 'PROVENANCE.txt') -TotalCount 1
+    if ($prov -like 'UNVERIFIED*') { $missing += "UNVERIFIED: $($p.name) $($p.version) ($($p.license)) - upstream text is not proven for this version (see PROVENANCE.txt)" }
+    continue
+  }
+  $missing += "$($p.name) $($p.version) ($($p.license))"
 }
 if ($missing) { $missing | Set-Content (Join-Path $Dest 'MISSING.txt') -Encoding utf8 }
 Write-Host "licenses: $($seen.Count - 1) crates scanned, $($missing.Count) without license file in package (see MISSING.txt)"

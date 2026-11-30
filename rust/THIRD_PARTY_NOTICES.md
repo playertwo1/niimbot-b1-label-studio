@@ -95,7 +95,7 @@ Under MPL-2.0 §§ 3.1–3.2, when distributing compiled binaries (Executable Fo
 
 ## Rust Crates (Full Workspace Runtime + Build Graph)
 
-Combined dependency graph of `label-core`, `label-printer`, `label-store`, `label-assets`, `label-html`, `label-relay`, and `label-app` (`429` external normal + build crates on host target; `label-e2e-tests` is `publish = false`). Each crate's license text ships in its crates.io source package.
+Combined dependency graph of `label-core`, `label-printer`, `label-store`, `label-assets`, `label-html`, `label-relay`, and `label-app` (`429` external normal + build crates on host target; `label-e2e-tests` is `publish = false`). Each crate's license text ships in its crates.io source package. For 43 crates whose crates.io package carries no license file (egui/eframe family, accesskit, anyrender, blitz, stylo/selectors/to_shmem/app_units, taffy, wuff, harfrust, profiling, gl_generator, khronos_api, spirv, clipboard-win, etc.), the installer ships under `licenses/<crate>-<version>/` the license texts fetched from the upstream repository at the commit/tag recorded in each `PROVENANCE.txt` (source: `packaging/third-party-licenses/`). Where upstream publishes no per-crate copyright notice (the MPL-2.0 Servo/Stylo crates and `app_units` ship no LICENSE file upstream; only per-file MPL headers exist) the canonical MPL-2.0 text is shipped and this is stated in `PROVENANCE.txt`. **Open item:** `void` 1.0.2 (MIT per its Cargo.toml) has no license file in its package or at its upstream 1.0.2 tag; only a later upstream commit carries `LICENSE-MIT`, shipped as `LICENSE-MIT.master-NOT-1.0.2` and listed as UNVERIFIED in `licenses/MISSING.txt` until the owner decides.
 
 ### How to Regenerate
 
