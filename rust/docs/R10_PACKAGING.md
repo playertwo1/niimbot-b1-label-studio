@@ -2,8 +2,8 @@
 
 Base: `rust/integration` @ `5b95cbd`. Branch: `rust/r10-packaging`.
 
-## Dependência obrigatória antes de distribuir
-**Incorporar o R7 (`0dc3f74`, `rust/r7-parity`) à base.** A base `5b95cbd` NÃO o contém (`git merge-base --is-ancestor 0dc3f74 HEAD` falha). Sem isso o `.exe` empacotado não tem paridade R7 (relay default-off E1, decode limitado E2, sequências/QR/cesta etc.). Depois do merge, rebuilde, regenere `THIRD_PARTY_NOTICES.md` e refaça os hashes.
+## Base
+Branch atualizada por merge (sem force push) sobre `origin/rust/integration` @ `1a1d750`, que inclui R7 (`0dc3f74`) e text_fit (`1a1d750`).
 
 ## O que vira o executável
 `crates/label-app` → bin `label-app` (egui/eframe). `crates/label-store` tem só o bin utilitário `import-check` (não empacotado). `label-relay` é lib. Os scripts são parametrizados (`-Package`, `-Bin`) caso o nome mude.
@@ -33,9 +33,11 @@ Artefatos em `dist/` (ignorado pelo git): `stage/label-app.exe`, `stage/THIRD_PA
 - `THIRD_PARTY_NOTICES.md` não embute os textos das licenças de crates ("ship in their crates.io source package"); por isso `collect-licenses.ps1` os copia dos pacotes. Ele lista a tabela de 429 crates gerada na base; deve ser regenerada após o merge do R7 (podem entrar crates novas). Textos de OFL/Ubuntu-font de `epaint_default_fonts` e BSL-1.0 de `clipboard-win` dependem de os pacotes trazerem os arquivos (ver `MISSING.txt`).
 - Aviso MPL-2.0 (§3.2): o NOTICES aponta o código-fonte upstream; está ok enquanto as crates MPL forem distribuídas sem modificação.
 
-## Evidências (base 5b95cbd, Windows 11, rustc 1.99.1 MSVC)
-- `pwsh packaging/build-release.ps1 -Offline` → `label-app.exe` 43 343 360 bytes, SHA-256 `29dc56fd6b65306abbaa2c1d06ad155c5674fc907e79259e173913d48a5960fa`.
-- Rebuild após `cargo clean --release -p <crates do workspace>` (recompila as 7 crates próprias, ~8 min): hash **idêntico**. Dependências de terceiros não foram recompiladas nessa checagem (cache de `target/`); uma limpeza total não foi feita (>30 min).
-- Nenhuma ocorrência do nome do usuário ou do caminho do worktree no `.exe`.
-- `collect-licenses.ps1`: 425 crates externas varridas, 44 sem arquivo de licença no pacote (lista em `licenses/MISSING.txt` no stage; inclui egui/eframe/blitz/stylo/epaint_default_fonts/clipboard-win, onde o texto está só no repositório upstream). O NOTICES já cita licença e origem; textos completos dessas 44 ficam como lacuna a resolver pelo dono (não foram inventados).
-- Não validado: compilação do `.iss` (Inno Setup/ISCC não instalado) e execução do instalador; PSScriptAnalyzer ausente (só parse do PowerShell: 0 erros).
+## Licenças de terceiros (atualizado)
+- `collect-licenses.ps1`: 483 nós varridos; as 44 crates sem arquivo no pacote crates.io agora usam os textos de `packaging/third-party-licenses/<crate>-<ver>/` (buscados do repositório upstream no commit/tag de `.cargo_vcs_info.json`; `PROVENANCE.txt` traz URL e SHA-256). egui/eframe: tag `0.37.0` (o commit 7c0b404 do vcs_info não existe no GitHub). Crates MPL-2.0 do Servo (stylo*, selectors, to_shmem*, app_units): upstream não publica LICENSE nem copyright por crate; vai o texto canônico MPL-2.0 (idêntico ao `cssparser` 0.37.0) e isso é dito no PROVENANCE.
+- **Bloqueio aberto:** `void` 1.0.2 (MIT no Cargo.toml) não tem arquivo de licença no pacote nem na tag upstream 1.0.2; só um commit posterior (`a6e0612`, "Relicense to dual MIT/Apache-2.0") tem `LICENSE-MIT`. Vai como `LICENSE-MIT.master-NOT-1.0.2`, listado como UNVERIFIED em `licenses/MISSING.txt`. Decisão do dono (aceitar, ou trocar/remover a dependência).
+- `build-release.ps1` só aceita `-OutDir` relativo, começando com `dist`, sem `..`, dentro de `rust/`, sem symlink/junction; recusa antes de qualquer `Remove-Item`.
+
+## Evidências (HEAD pós-merge, Windows 11, rustc 1.99.1 MSVC)
+- `label-app.exe` 45 807 616 bytes, SHA-256 `2c14e67417950f6f21f42ba99a44f89c4e1fac7e0dcbca333e27ed452a4697d5`; rebuild após `cargo clean --release` das 7 crates do workspace: hash idêntico. `manifest.json` com `dirty=false`. Zero ocorrências de usuário/caminho no `.exe`.
+- Não validado: compilação do `.iss` (ISCC ausente) e execução do instalador; sem assinatura de código; sem limpeza total de dependências de terceiros.
