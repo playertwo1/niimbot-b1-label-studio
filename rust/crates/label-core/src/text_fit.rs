@@ -12,6 +12,10 @@ pub const TEXT_FIT_MAX_FONT_SIZE: u32 = 512;
 pub const MAX_TEXT_FIT_BYTES: usize = 16_384;
 pub const MAX_TEXT_FIT_REGION_DIM: f64 = 4096.0;
 pub const MAX_TEXT_FIT_MEASURE_CALLS: usize = 50_000;
+// Debug builds run unoptimized (~12-20x slower cosmic-text shaping) and contend under parallel tests.
+#[cfg(debug_assertions)]
+const MAX_TEXT_FIT_DURATION: Duration = Duration::from_millis(2500);
+#[cfg(not(debug_assertions))]
 const MAX_TEXT_FIT_DURATION: Duration = Duration::from_millis(500);
 
 struct LayoutBudget {
