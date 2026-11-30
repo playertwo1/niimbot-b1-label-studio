@@ -9,20 +9,57 @@ use label_app::geometry::{
     set_node_xy, AlignDirection, AlignDocDirection, DistributeDirection, Vec2,
 };
 use label_app::html_highlight::{tokenize_html_spans, HtmlTokenKind};
-use label_app::preview::{encode_image_bytes_to_data_uri, render_svg_thumbnail, PreviewMode};
+use base64::Engine as _;
+use label_app::preview::{
+    decode_bounded_image, encode_image_bytes_to_data_uri, render_svg_thumbnail, PreviewMode,
+};
+use label_app::ui::LabelStudioApp;
 use label_app::print::{
     PrintReviewSession, PrintReviewState, PrinterCandidate, PrinterTransportKind,
 };
-use label_app::state::{sanitize_db_path_label, StudioState};
+use label_app::dates::{
+    add_days_to_calendar_date, calculate_date_fields, format_calendar_date, is_valid_calendar_date,
+    parse_formatted_date, parse_iso_date, validate_date_fields_options, CalendarDate,
+    DateFieldsOptions,
+};
+use label_app::qr_wizard::{
+    analyze_qr_viability, build_qr_payload, validate_qr_state, QrContactFormat, QrPayloadMode,
+    QrWifiAuth, QrWizardState,
+};
+use label_app::quick_label::{
+    build_quick_label_nodes, load_quick_label_png_bytes, prepare_all_quick_label_options,
+    prepare_quick_label_option, QuickLabelFields, QuickLabelLayoutId,
+};
+use label_app::sequences::{
+    apply_sequence_to_rows, generate_sequence_values, preview_sequence, validate_sequence_options,
+    SequenceApplyMode, SequenceOptions, MAX_SAFE_INT, MAX_SEQUENCE_COUNT,
+};
+use label_app::about::{about_summary, bundled_fonts, parsed_third_party_crates, THIRD_PARTY_NOTICES_MD};
+use label_app::compose::{
+    build_label_composition_icon_prompt, build_label_composition_prompt, parse_label_composition,
+    to_canvas_nodes, ComposeIconSlotInput,
+};
+use label_app::icon_prepare::{decode_image_src_to_rgba, format_b1_diagnostics, run_icon_b1_preview};
+use label_app::relay_host::{RelayRuntime, RelaySettings};
+use label_app::state::{
+    sanitize_db_path_label, MaterialConfigDraft, PersonalIconImportRequest, StudioState,
+};
 use label_assets::frames::frames;
 use label_assets::icons::search_curated;
 use label_assets::starters::starter_templates;
-use label_core::model::{parse_canvas_json, LabelMode, RestoreMode};
-use label_core::{CanvasNode, CanvasRenderer, RenderOptions, MAX_COORD_ABS};
+use label_core::model::{
+    parse_canvas_json, IconSource, ImageB1Preparation, LabelCornerStyle, LabelDisplayOrientation,
+    LabelMode, MaterialOrigin, MaterialTestStatus, NormalizedIconCrop, RestoreMode,
+};
+use label_core::qr::QrEcLevel;
+use label_core::{CanvasNode, CanvasRenderer, RenderOptions, TextFitResult, MAX_COORD_ABS};
 use label_html::HtmlWarningCode;
+use label_store::BasketItemStatus;
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpStream;
 
 #[test]
 fn store_opens_creates_lists_renames_saves_and_persists_templates() {
@@ -1277,4 +1314,1217 @@ fn backup_export_collision_preview_add_copies_and_replace_with_recovery_snapshot
     // 5. Recovering from automatic snapshot restores the pre-Replace templates
     b.restore_from_recovery_snapshot().expect("restore snapshot");
     assert_eq!(b.templates.len(), count_before_replace);
+}
+
+#[test]
+fn r7_m1_sequences_generate_validate_overflow_append_replace_and_batch_print() {
+    let default_opts = SequenceOptions::default();
+    assert!(validate_sequence_options(&default_opts).is_ok());
+    let prev = preview_sequence(&default_opts).expect("preview");
+    assert_eq!(prev.first, "CABO-001");
+    assert_eq!(prev.last, "CABO-050");
+    assert_eq!(prev.count, 50);
+
+    let vals = generate_sequence_values(&SequenceOptions {
+        target_variable: "item".to_string(),
+        prefix: "LOTE-".to_string(),
+        suffix: "-X".to_string(),
+        start: 10,
+        step: 5,
+        count: 4,
+        min_digits: 2,
+    })
+    .expect("generate");
+    assert_eq!(vals, vec!["LOTE-10-X", "LOTE-15-X", "LOTE-20-X", "LOTE-25-X"]);
+
+    // Boundary 1000 allowed, 1001 rejected
+    assert!(validate_sequence_options(&SequenceOptions {
+        count: MAX_SEQUENCE_COUNT,
+        ..SequenceOptions::default()
+    })
+    .is_ok());
+    assert!(validate_sequence_options(&SequenceOptions {
+        count: MAX_SEQUENCE_COUNT + 1,
+        ..SequenceOptions::default()
+    })
+    .is_err());
+
+    // Invalid parameters & overflow
+    assert!(validate_sequence_options(&SequenceOptions {
+        start: -1,
+        ..SequenceOptions::default()
+    })
+    .is_err());
+    assert!(validate_sequence_options(&SequenceOptions {
+        step: 0,
+        ..SequenceOptions::default()
+    })
+    .is_err());
+    assert!(validate_sequence_options(&SequenceOptions {
+        target_variable: "var invalida!".to_string(),
+        ..SequenceOptions::default()
+    })
+    .is_err());
+    assert!(validate_sequence_options(&SequenceOptions {
+        start: MAX_SAFE_INT - 5,
+        step: 5,
+        count: 10,
+        ..SequenceOptions::default()
+    })
+    .is_err());
+
+    // Pure row application
+    let existing = vec![BTreeMap::from([("codigo".to_string(), "OLD-1".to_string())])];
+    let appended = apply_sequence_to_rows(
+        &existing,
+        &["CABO-001".to_string(), "CABO-002".to_string()],
+        "codigo",
+        SequenceApplyMode::Append,
+        &BTreeMap::new(),
+    );
+    assert_eq!(appended.len(), 3);
+    assert_eq!(appended[0]["codigo"], "OLD-1");
+    assert_eq!(appended[2]["codigo"], "CABO-002");
+
+    // StudioState + PrintReviewSession batch parity
+    let mut state = StudioState::open_in_memory(None).expect("open");
+    state
+        .create_blank_template_with_options("Etiqueta Cabo Seq", LabelMode::Html, "simple-50x30")
+        .expect("create");
+    state.set_html_content("<body><div>{{codigo}}</div></body>".to_string());
+    let n = state
+        .apply_sequence(
+            &SequenceOptions {
+                target_variable: "codigo".to_string(),
+                prefix: "CABO-".to_string(),
+                suffix: String::new(),
+                start: 1,
+                step: 1,
+                count: 3,
+                min_digits: 3,
+            },
+            SequenceApplyMode::Replace,
+        )
+        .expect("apply replace");
+    assert_eq!(n, 3);
+    assert_eq!(state.print_rows.len(), 3);
+    assert_eq!(state.print_rows[0]["codigo"], "CABO-001");
+    assert_eq!(state.print_rows[2]["codigo"], "CABO-003");
+
+    let n2 = state
+        .apply_sequence(
+            &SequenceOptions {
+                target_variable: "codigo".to_string(),
+                prefix: "CABO-".to_string(),
+                suffix: String::new(),
+                start: 4,
+                step: 1,
+                count: 2,
+                min_digits: 3,
+            },
+            SequenceApplyMode::Append,
+        )
+        .expect("apply append");
+    assert_eq!(n2, 2);
+    assert_eq!(state.print_rows.len(), 5);
+    assert_eq!(state.print_rows[4]["codigo"], "CABO-005");
+
+    let session = PrintReviewSession::prepare_from_state(&mut state).expect("prepare");
+    assert!(session.is_batch_mode);
+    assert_eq!(session.entries.len(), 5);
+    assert_eq!(session.entries[4].variables["codigo"], "CABO-005");
+}
+
+#[test]
+fn r7_m1_dates_leap_year_non_leap_year_tz_offset_and_backup_freeze() {
+    // Leap year: 28/02/2028 + 1 = 29/02/2028
+    let leap = add_days_to_calendar_date(
+        CalendarDate {
+            year: 2028,
+            month: 2,
+            day: 28,
+        },
+        1,
+    )
+    .expect("leap");
+    assert_eq!(format_calendar_date(leap), "29/02/2028");
+
+    // Non-leap year: 28/02/2029 + 1 = 01/03/2029
+    let non_leap = add_days_to_calendar_date(
+        CalendarDate {
+            year: 2029,
+            month: 2,
+            day: 28,
+        },
+        1,
+    )
+    .expect("non-leap");
+    assert_eq!(format_calendar_date(non_leap), "01/03/2029");
+
+    // Year rollover & 365 days
+    assert_eq!(
+        format_calendar_date(
+            add_days_to_calendar_date(
+                CalendarDate {
+                    year: 2026,
+                    month: 12,
+                    day: 31
+                },
+                1
+            )
+            .unwrap()
+        ),
+        "01/01/2027"
+    );
+    assert_eq!(
+        format_calendar_date(
+            add_days_to_calendar_date(
+                CalendarDate {
+                    year: 2026,
+                    month: 1,
+                    day: 1
+                },
+                365
+            )
+            .unwrap()
+        ),
+        "01/01/2027"
+    );
+
+    // Invalid dates & negative days rejected
+    assert!(!is_valid_calendar_date(2027, 2, 29));
+    assert!(!is_valid_calendar_date(2026, 4, 31));
+    assert!(parse_iso_date("2028-02-29").is_some());
+    assert!(parse_formatted_date("15/08/2026").is_some());
+
+    assert!(validate_date_fields_options(&DateFieldsOptions {
+        expiry_days: -1,
+        ..DateFieldsOptions::default()
+    })
+    .is_err());
+
+    let calc = calculate_date_fields(&DateFieldsOptions {
+        base_date: CalendarDate {
+            year: 2026,
+            month: 10,
+            day: 26,
+        },
+        target_base_var: "fab".to_string(),
+        include_expiry: true,
+        expiry_days: 90,
+        target_expiry_var: "val".to_string(),
+        include_review: true,
+        review_days: 180,
+        target_review_var: "rev".to_string(),
+    })
+    .expect("calculate");
+    assert_eq!(calc.base_date_formatted, "26/10/2026");
+    assert_eq!(calc.expiry_date_formatted.as_deref(), Some("24/01/2027"));
+    assert_eq!(calc.review_date_formatted.as_deref(), Some("24/04/2027"));
+    assert!(!calc.time_zone.is_empty());
+
+    // StudioState freezes dates in print_rows and backup v1
+    let mut state = StudioState::open_in_memory(None).expect("open");
+    state
+        .create_blank_template_with_options("Etiqueta Datas", LabelMode::Html, "simple-50x30")
+        .expect("create");
+    state
+        .apply_sequence(
+            &SequenceOptions {
+                target_variable: "lote".to_string(),
+                prefix: "L-".to_string(),
+                suffix: String::new(),
+                start: 1,
+                step: 1,
+                count: 2,
+                min_digits: 2,
+            },
+            SequenceApplyMode::Replace,
+        )
+        .expect("seq");
+    state
+        .apply_date_fields(
+            &DateFieldsOptions {
+                base_date: CalendarDate {
+                    year: 2028,
+                    month: 2,
+                    day: 28,
+                },
+                target_base_var: "fabricacao".to_string(),
+                include_expiry: true,
+                expiry_days: 1,
+                target_expiry_var: "validade".to_string(),
+                include_review: false,
+                review_days: 0,
+                target_review_var: "revisao".to_string(),
+            },
+            true,
+        )
+        .expect("dates");
+
+    assert_eq!(state.print_rows[0]["fabricacao"], "28/02/2028");
+    assert_eq!(state.print_rows[0]["validade"], "29/02/2028");
+    assert_eq!(state.print_rows[1]["validade"], "29/02/2028");
+    state.save_active_template().expect("save");
+
+    let json = state.export_backup_json(false, false).expect("export");
+    let mut isolated = StudioState::open_in_memory(None).expect("isolated");
+    isolated
+        .restore_backup_json(&json, RestoreMode::Replace, false, false)
+        .expect("restore");
+    let restored = isolated
+        .templates
+        .iter()
+        .find(|t| t.name == "Etiqueta Datas")
+        .expect("restored template");
+    assert_eq!(restored.print_rows[1]["validade"], "29/02/2028");
+}
+
+#[test]
+fn r7_m1_qr_wizard_url_wifi_mecard_vcard_text_viability_and_roundtrip() {
+    // URL
+    let mut st = QrWizardState {
+        mode: QrPayloadMode::Url,
+        url: "https://exemplo.com.br/item/1".to_string(),
+        ..QrWizardState::default()
+    };
+    assert!(validate_qr_state(&st).is_ok());
+    assert_eq!(build_qr_payload(&st), "https://exemplo.com.br/item/1");
+    st.url = "ftp://invalido".to_string();
+    assert!(validate_qr_state(&st).is_err());
+
+    // Wi-Fi escaping + short WPA password rejection + open network
+    let wifi = QrWizardState {
+        mode: QrPayloadMode::Wifi,
+        wifi_ssid: "Minha;Rede\\Casa:5G".to_string(),
+        wifi_password: "senha\"secreta,123".to_string(),
+        wifi_auth: QrWifiAuth::Wpa,
+        wifi_hidden: true,
+        ..QrWizardState::default()
+    };
+    assert!(validate_qr_state(&wifi).is_ok());
+    assert_eq!(
+        build_qr_payload(&wifi),
+        r#"WIFI:S:Minha\;Rede\\Casa\:5G;T:WPA;P:senha\"secreta\,123;H:true;;"#
+    );
+    let open_wifi = QrWizardState {
+        mode: QrPayloadMode::Wifi,
+        wifi_ssid: "Visitantes".to_string(),
+        wifi_auth: QrWifiAuth::Nopass,
+        ..QrWizardState::default()
+    };
+    assert_eq!(build_qr_payload(&open_wifi), "WIFI:S:Visitantes;T:nopass;;");
+    let short_wpa = QrWizardState {
+        mode: QrPayloadMode::Wifi,
+        wifi_ssid: "Office".to_string(),
+        wifi_password: "12345".to_string(),
+        wifi_auth: QrWifiAuth::Wpa,
+        ..QrWizardState::default()
+    };
+    assert!(validate_qr_state(&short_wpa).is_err());
+
+    // Contact MECARD & vCard 3.0
+    let mecard = QrWizardState {
+        mode: QrPayloadMode::Contact,
+        contact_format: QrContactFormat::Mecard,
+        contact_name: "Silva, João".to_string(),
+        contact_phone: "+55 11 99999-8888".to_string(),
+        contact_email: "joao@empresa.com.br".to_string(),
+        contact_org: "ACME; Ltda".to_string(),
+        contact_note: "Suporte Técnico".to_string(),
+        ..QrWizardState::default()
+    };
+    assert!(validate_qr_state(&mecard).is_ok());
+    assert_eq!(
+        build_qr_payload(&mecard),
+        r"MECARD:N:Silva\, João;TEL:+55 11 99999-8888;EMAIL:joao@empresa.com.br;ORG:ACME\; Ltda;NOTE:Suporte Técnico;;"
+    );
+
+    let vcard = QrWizardState {
+        mode: QrPayloadMode::Contact,
+        contact_format: QrContactFormat::Vcard,
+        contact_name: "Maria Santos".to_string(),
+        contact_phone: "11988887777".to_string(),
+        contact_email: "maria@empresa.com".to_string(),
+        contact_org: "Empresa, SA".to_string(),
+        contact_note: "Linha 1\nLinha 2".to_string(),
+        ..QrWizardState::default()
+    };
+    let vcard_payload = build_qr_payload(&vcard);
+    assert!(vcard_payload.starts_with("BEGIN:VCARD\nVERSION:3.0\nFN:Maria Santos"));
+    assert!(vcard_payload.contains(r"ORG:Empresa\, SA"));
+    assert!(vcard_payload.contains("NOTE:Linha 1 Linha 2"));
+    assert!(vcard_payload.ends_with("END:VCARD"));
+
+    // Text mode
+    let text_mode = QrWizardState {
+        mode: QrPayloadMode::Text,
+        text: "PAT-{{codigo}}".to_string(),
+        ..QrWizardState::default()
+    };
+    assert!(validate_qr_state(&text_mode).is_ok());
+    assert_eq!(build_qr_payload(&text_mode), "PAT-{{codigo}}");
+
+    // Viability §3.4
+    let ok_v = analyze_qr_viability("https://exemplo.com.br", 120, QrEcLevel::M, 240);
+    assert!(ok_v.is_viable);
+    assert!(ok_v.module_count >= 21);
+    assert_eq!(ok_v.total_modules_with_quiet_zone, ok_v.module_count + 8);
+    assert!(ok_v.actual_dots_per_module >= 2.5);
+
+    let dense_bad = analyze_qr_viability(
+        "https://exemplo.com.br/caminho/muito/longo/com/muitos/parametros/de/rastreamento/1234567890/abcdefghijklmnopqrstuvwxyz",
+        60,
+        QrEcLevel::M,
+        240,
+    );
+    assert!(!dense_bad.is_viable);
+    assert!(dense_bad
+        .warnings
+        .iter()
+        .any(|w| w.contains("Densidade insuficiente")));
+
+    // StudioState creation + update + backup roundtrip
+    let mut state = StudioState::open_in_memory(None).expect("open");
+    state.create_blank_template("QR Test").expect("blank");
+    let qr_id = state
+        .apply_qr_wizard(None, build_qr_payload(&wifi), 120, QrEcLevel::Q)
+        .expect("insert qr");
+    let parsed_back = QrWizardState::from_initial(&build_qr_payload(&wifi), 120, QrEcLevel::Q, 240);
+    assert_eq!(parsed_back.mode, QrPayloadMode::Wifi);
+    assert_eq!(parsed_back.wifi_ssid, "Minha;Rede\\Casa:5G");
+    assert_eq!(parsed_back.wifi_password, "senha\"secreta,123");
+    assert!(parsed_back.wifi_hidden);
+
+    state
+        .apply_qr_wizard(Some(&qr_id), vcard_payload.clone(), 132, QrEcLevel::M)
+        .expect("update qr");
+    state.save_active_template().expect("save");
+    let snap = state.preview.as_ref().expect("preview");
+    assert_eq!(snap.b1_bitmap.width, 384);
+    assert!(snap.black_pixels > 100);
+}
+
+#[test]
+fn r7_m1_quick_label_layouts_text_fit_overflow_and_preserves_open_draft() {
+    // Reject non-PNG bytes and build PNG from real encoder
+    assert!(load_quick_label_png_bytes(b"NOT A PNG", "fake.png").is_err());
+
+    let mut img = image::RgbaImage::new(32, 32);
+    for p in img.pixels_mut() {
+        *p = image::Rgba([0, 0, 0, 255]);
+    }
+    let mut png_bytes = Vec::new();
+    {
+        use image::ImageEncoder as _;
+        image::codecs::png::PngEncoder::new(&mut png_bytes)
+            .write_image(img.as_raw(), 32, 32, image::ExtendedColorType::Rgba8)
+            .unwrap();
+    }
+    let icon = load_quick_label_png_bytes(&png_bytes, "quadrado.png").expect("valid png");
+    assert_eq!((icon.width, icon.height), (32, 32));
+
+    let fields = QuickLabelFields {
+        title: "CARREGADOR".to_string(),
+        complement: "USB-C · 65 W".to_string(),
+        icon: Some(icon),
+    };
+    let nodes = build_quick_label_nodes(&fields, QuickLabelLayoutId::IconLeft).expect("nodes");
+    assert_eq!(nodes.len(), 3);
+
+    // Open template with unsaved draft must be preserved when Quick Label creates a new model
+    let mut state = StudioState::open_in_memory(Some("starter-box")).expect("open");
+    let original_id = state.active_template_id.clone().expect("orig id");
+    state.add_text(Some("Rascunho não salvo"));
+    assert!(state.is_dirty);
+
+    let options =
+        prepare_all_quick_label_options(&mut state.preview_engine, &fields).expect("3 options");
+    assert_eq!(options.len(), 3);
+    for opt in &options {
+        assert_eq!(opt.b1_bitmap.width, 384);
+        assert_eq!(opt.b1_bitmap.height, 240);
+        assert!(opt.b1_bitmap.black_pixel_count() > 50);
+    }
+
+    // Long text triggers overflow + suggestion fit
+    let long_fields = QuickLabelFields {
+        title: "CARREGADOR PORTÁTIL MULTIPORTAS DE ALTA POTÊNCIA PARA BANCADA".to_string(),
+        complement: "USB-C PD 65W".to_string(),
+        icon: None,
+    };
+    let overflow_opt = prepare_quick_label_option(
+        &mut state.preview_engine,
+        &long_fields,
+        QuickLabelLayoutId::TextOnly,
+        &BTreeMap::new(),
+    )
+    .expect("overflow check");
+    assert!(overflow_opt.text_overflow);
+    let mut overrides = BTreeMap::new();
+    for s in &overflow_opt.text_fit_suggestions {
+        if let TextFitResult::Fit { font_size, .. } = s.result {
+            if (font_size as f64) < s.source_font_size {
+                overrides.insert(s.node_index, font_size as f64);
+            }
+        }
+    }
+    assert!(!overrides.is_empty(), "expected text-fit suggestion");
+    let fitted_opt = prepare_quick_label_option(
+        &mut state.preview_engine,
+        &long_fields,
+        QuickLabelLayoutId::TextOnly,
+        &overrides,
+    )
+    .expect("fitted opt");
+    assert!(!fitted_opt.text_overflow);
+
+    let created = state
+        .create_quick_label(&fields.title, options[0].nodes.clone())
+        .expect("create quick");
+    assert_ne!(created.id, original_id);
+    assert_eq!(created.label_profile, "simple-50x30");
+    assert_eq!(created.name, "Etiqueta rápida — CARREGADOR");
+    assert!(state.store.get_draft(&original_id).unwrap().is_some());
+}
+
+#[test]
+fn r7_m1_material_configs_crud_isolation_offsets_and_backup_roundtrip() {
+    let mut state = StudioState::open_in_memory(None).expect("open");
+    assert!(state.material_configs.len() >= 2);
+    assert!(state
+        .material_configs
+        .iter()
+        .any(|m| m.profile_id == "simple-50x30" && m.test_status == MaterialTestStatus::TestedOk));
+    assert!(state
+        .material_configs
+        .iter()
+        .any(|m| m.profile_id == "cable-40x30" && m.test_status == MaterialTestStatus::Untested));
+
+    // Default material cannot be deleted
+    assert!(state
+        .delete_material_config("mat-default-thermal-50x30")
+        .is_err());
+
+    // Invalid offset rejected (> 32 on X)
+    assert!(state
+        .save_material_config(
+            MaterialConfigDraft {
+                name: "Inválido".to_string(),
+                profile_id: "simple-50x30".to_string(),
+                density: 3,
+                offset_x_dots: 33,
+                offset_y_dots: 0,
+                notes: String::new(),
+                test_status: MaterialTestStatus::Untested,
+            },
+            None,
+        )
+        .is_err());
+
+    // Create valid calibrated material
+    let created_mat = state
+        .save_material_config(
+            MaterialConfigDraft {
+                name: "Vinil Fosco 50×30".to_string(),
+                profile_id: "simple-50x30".to_string(),
+                density: 4,
+                offset_x_dots: 8,
+                offset_y_dots: -4,
+                notes: "Lote 2026-B".to_string(),
+                test_status: MaterialTestStatus::TestedOk,
+            },
+            None,
+        )
+        .expect("save custom material");
+
+    // E15: Duplicating a TestedOk material NEVER inherits physical test acceptance
+    let duplicated = state
+        .duplicate_material_config(&created_mat.id)
+        .expect("duplicate");
+    assert_ne!(duplicated.id, created_mat.id);
+    assert_eq!(duplicated.origin, MaterialOrigin::LocalCreated);
+    assert_eq!(duplicated.test_status, MaterialTestStatus::Untested);
+
+    // Select custom material and verify B1 384-dot window + offset + PrintReviewSession + corner style
+    state.create_blank_template("Material Test").expect("blank");
+    state.add_rect();
+    state.set_label_settings(
+        "simple-50x30",
+        label_core::model::LabelDisplayOrientation::Landscape,
+        LabelCornerStyle::Rounded,
+        4,
+        Some(created_mat.id.clone()),
+    );
+    let snap = state.preview.as_ref().expect("preview");
+    assert_eq!(snap.b1_bitmap.width, 384);
+    assert_eq!(snap.b1_bitmap.height, 240);
+
+    let session = PrintReviewSession::prepare_from_state(&mut state).expect("prepare");
+    assert_eq!(session.density, 4);
+    assert_eq!(session.material_name.as_deref(), Some("Vinil Fosco 50×30"));
+    assert_eq!(
+        session.material_test_status,
+        Some(MaterialTestStatus::TestedOk)
+    );
+    assert_eq!(session.offset_x_dots, 8);
+    assert_eq!(session.offset_y_dots, -4);
+    assert_eq!(session.entries[0].b1_bitmap.width, 384);
+
+    state.save_active_template().expect("save");
+    let backup_json = state.export_backup_json(false, false).expect("backup");
+    let mut restored_state = StudioState::open_in_memory(None).expect("open 2");
+    restored_state
+        .restore_backup_json(&backup_json, RestoreMode::Replace, false, false)
+        .expect("restore");
+
+    let restored_tpl = restored_state
+        .templates
+        .iter()
+        .find(|t| t.name == "Material Test")
+        .expect("restored tpl");
+    assert_eq!(restored_tpl.corner_style, LabelCornerStyle::Rounded);
+    assert_eq!(restored_tpl.density, 4);
+    assert_eq!(
+        restored_tpl.material_config_id.as_deref(),
+        Some(created_mat.id.as_str())
+    );
+    // E15 demotion rule on backup restore: imported material becomes ImportedPackage + Untested
+    let restored_mat = restored_state
+        .material_configs
+        .iter()
+        .find(|m| m.id == created_mat.id)
+        .expect("restored mat");
+    assert_eq!(restored_mat.origin, MaterialOrigin::ImportedPackage);
+    assert_eq!(restored_mat.test_status, MaterialTestStatus::Untested);
+}
+
+#[test]
+fn r7_r2_qr_payload_prevents_field_and_control_injection() {
+    // 1. vCard: newline + TEL injection inside FN / ORG must become space and NEVER emit an extra TEL line.
+    let vcard = QrWizardState {
+        mode: QrPayloadMode::Contact,
+        contact_format: QrContactFormat::Vcard,
+        contact_name: "Ana\nTEL:999".to_string(),
+        contact_org: "ACME\r\nEMAIL:evil@attacker.example".to_string(),
+        contact_phone: "11999990000\x00".to_string(),
+        contact_email: "ana@empresa.com".to_string(),
+        contact_note: "Obs\x1b[31m\nEND:VCARD".to_string(),
+        ..QrWizardState::default()
+    };
+    assert!(validate_qr_state(&vcard).is_ok());
+    let vcard_out = build_qr_payload(&vcard);
+    assert_eq!(
+        vcard_out
+            .lines()
+            .filter(|l| l.starts_with("TEL:"))
+            .count(),
+        1
+    );
+    assert_eq!(
+        vcard_out
+            .lines()
+            .filter(|l| l.starts_with("EMAIL:"))
+            .count(),
+        1
+    );
+    assert_eq!(
+        vcard_out
+            .lines()
+            .filter(|l| *l == "END:VCARD")
+            .count(),
+        1
+    );
+    assert!(vcard_out.lines().any(|l| l == "FN:Ana TEL:999"));
+    assert!(!vcard_out.contains('\r'));
+    assert!(!vcard_out.contains('\0'));
+    assert!(!vcard_out.contains('\x1b'));
+
+    // 2. MECARD: newlines/controls become space; delimiters remain escaped.
+    let mecard = QrWizardState {
+        mode: QrPayloadMode::Contact,
+        contact_format: QrContactFormat::Mecard,
+        contact_name: "Ana\nTEL:999".to_string(),
+        contact_note: "Nota\r\x07ok".to_string(),
+        ..QrWizardState::default()
+    };
+    let mecard_out = build_qr_payload(&mecard);
+    assert!(!mecard_out.contains('\n'));
+    assert!(!mecard_out.contains('\r'));
+    assert!(!mecard_out.contains('\x07'));
+    assert!(mecard_out.starts_with(r"MECARD:N:Ana TEL\:999;"));
+
+    // 3. Wi-Fi: newlines/control chars in SSID or password become space, never raw control bytes.
+    let wifi = QrWizardState {
+        mode: QrPayloadMode::Wifi,
+        wifi_ssid: "Lab\nP:hacked".to_string(),
+        wifi_password: "secret\r\nH:false".to_string(),
+        wifi_auth: QrWifiAuth::Wpa,
+        ..QrWizardState::default()
+    };
+    let wifi_out = build_qr_payload(&wifi);
+    assert!(!wifi_out.contains('\n'));
+    assert!(!wifi_out.contains('\r'));
+    assert!(wifi_out.contains(r"S:Lab P\:hacked;"));
+
+    // Fields made solely of control/whitespace chars are rejected as empty.
+    let blank_ctrl = QrWizardState {
+        mode: QrPayloadMode::Contact,
+        contact_name: "\n\r\t\x00".to_string(),
+        ..QrWizardState::default()
+    };
+    assert!(validate_qr_state(&blank_ctrl).is_err());
+}
+
+#[test]
+fn r7_m2_compose_validates_strict_json_and_inserts_into_canvas() {
+    let prompt =
+        build_label_composition_prompt("Etiqueta cabo USB-C", "simple-50x30", 400, 240).expect("prompt");
+    assert!(prompt.contains("400 × 240 px"));
+    let slot_prompt = build_label_composition_icon_prompt("Raio", 64, 64).expect("slot prompt");
+    assert!(slot_prompt.contains("64 × 64 px"));
+
+    // Reject markdown fence, wrong dims, out of bounds, extra keys, control chars
+    assert!(parse_label_composition("```json\n{}\n```", 400, 240).is_err());
+    assert!(parse_label_composition(
+        r#"{"version":1,"canvas":{"width":320,"height":240},"objects":[]}"#,
+        400,
+        240
+    )
+    .is_err());
+    assert!(parse_label_composition(
+        r#"{"version":1,"canvas":{"width":400,"height":240},"objects":[{"type":"text","x":350,"y":10,"width":100,"height":40,"text":"X","fontSize":16,"fontStyle":"bold","align":"left"}]}"#,
+        400,
+        240
+    )
+    .is_err());
+    assert!(parse_label_composition(
+        r#"{"version":1,"canvas":{"width":400,"height":240},"objects":[{"type":"text","x":10,"y":10,"width":100,"height":40,"text":"X","fontSize":16,"fontStyle":"bold","align":"left","extraKey":1}]}"#,
+        400,
+        240
+    )
+    .is_err());
+
+    let valid_json = r#"{
+      "version": 1,
+      "canvas": { "width": 400, "height": 240 },
+      "objects": [
+        { "type": "icon", "description": "Raio", "x": 16, "y": 24, "width": 64, "height": 64 },
+        { "type": "text", "x": 96, "y": 28, "width": 280, "height": 44, "text": "CABO 65W", "fontSize": 28, "fontStyle": "bold", "align": "left" },
+        { "type": "text", "x": 96, "y": 120, "width": 280, "height": 36, "text": "TIRA 2", "fontSize": 22, "fontStyle": "normal", "align": "left" }
+      ]
+    }"#;
+    let comp = parse_label_composition(valid_json, 400, 240).expect("valid composition");
+    assert_eq!(comp.objects.len(), 3);
+
+    // Build 1x1 real PNG data URI
+    let mut img = image::RgbaImage::new(16, 16);
+    for p in img.pixels_mut() {
+        *p = image::Rgba([0, 0, 0, 255]);
+    }
+    let mut png_bytes = Vec::new();
+    img.write_to(&mut std::io::Cursor::new(&mut png_bytes), image::ImageFormat::Png)
+        .unwrap();
+    let png_uri = load_quick_label_png_bytes(&png_bytes, "raio.png").expect("png").src;
+
+    let nodes = to_canvas_nodes(
+        &comp,
+        &[ComposeIconSlotInput {
+            name: "raio.png".to_string(),
+            data_url: png_uri,
+            b1_preparation: None,
+            icon_generation: None,
+        }],
+    )
+    .expect("to_canvas_nodes");
+    assert_eq!(nodes.len(), 3);
+
+    let mut state = StudioState::open_in_memory(None).expect("open");
+    state.create_blank_template("Compose Test").expect("blank");
+    let before_id = state.add_rect();
+    assert_eq!(state.nodes.len(), 1);
+
+    let inserted_ids = state.insert_composed_nodes(nodes).expect("insert composed");
+    assert_eq!(inserted_ids.len(), 3);
+    assert_eq!(state.nodes.len(), 4);
+    assert!(state.nodes.iter().any(|n| node_id(n) == before_id));
+    state.save_active_template().expect("save");
+    assert!(state.preview.as_ref().unwrap().black_pixels > 50);
+
+    // Undo removes all 3 composed objects cleanly preserving earlier node
+    state.undo();
+    assert_eq!(state.nodes.len(), 1);
+}
+
+#[test]
+fn r7_m2_icon_prepare_and_strict_svg_personal_icons_pipeline() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let db_path = dir.path().join("icons-test.db");
+
+    // 1. Strict SVG hardening: script/DOCTYPE rejected
+    let evil_svg = r##"<!DOCTYPE svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><script>alert(1)</script><rect width="20" height="20"/></svg>"##;
+    let valid_svg = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="#000000" stroke-width="3"/></svg>"##;
+
+    {
+        let mut state = StudioState::open_path(&db_path, None).expect("open");
+        assert!(state
+            .save_personal_icon_bytes(PersonalIconImportRequest {
+                name: "Malicioso",
+                categories_csv: "Teste",
+                bytes: evil_svg.as_bytes(),
+                is_svg: true,
+                threshold: 128,
+                thickening: 0,
+                source: IconSource::Local,
+                generation: None,
+            })
+            .is_err());
+
+        let (saved, _warnings) = state
+            .save_personal_icon_bytes(PersonalIconImportRequest {
+                name: "Anel Teste",
+                categories_csv: "Oficina, Elétrica",
+                bytes: valid_svg.as_bytes(),
+                is_svg: true,
+                threshold: 128,
+                thickening: 1,
+                source: IconSource::Local,
+                generation: None,
+            })
+            .expect("save strict svg");
+        assert_eq!(state.personal_icons.len(), 1);
+        assert!(saved.original_svg.is_some());
+
+        // Insert onto canvas and test IconPrepareModal pipeline preserving original `src`
+        state.create_blank_template("Icon Prepare").expect("blank");
+        let nid = state.insert_personal_icon(&saved.id).expect("insert");
+        let original_src = match state.nodes.iter().find(|n| node_id(n) == nid).unwrap() {
+            CanvasNode::Image { src, .. } => src.clone(),
+            _ => panic!("expected image node"),
+        };
+        let decoded = decode_image_src_to_rgba(&original_src).expect("decode original");
+        let prep = ImageB1Preparation {
+            crop: NormalizedIconCrop {
+                x: 0.1,
+                y: 0.1,
+                width: 0.8,
+                height: 0.8,
+            },
+            threshold: 140,
+            thickening: 2,
+        };
+        let processed = run_icon_b1_preview(
+            &decoded.rgba,
+            decoded.width,
+            decoded.height,
+            &prep,
+            80,
+            80,
+        )
+        .expect("process_icon_for_b1");
+        assert!(processed.diagnostics.has_ink);
+        assert!(!format_b1_diagnostics(&processed.diagnostics).is_empty());
+
+        state.apply_image_b1_preparation(&nid, prep).expect("apply prep");
+        let after_src = match state.nodes.iter().find(|n| node_id(n) == nid).unwrap() {
+            CanvasNode::Image {
+                src,
+                b1_preparation,
+                ..
+            } => {
+                assert!(b1_preparation.is_some());
+                assert_eq!(b1_preparation.as_ref().unwrap().thickening, 2);
+                src.clone()
+            }
+            _ => panic!("expected image node"),
+        };
+        assert_eq!(original_src, after_src, "original source URI must stay untouched");
+
+        state.toggle_personal_icon_favorite(&saved.id).expect("fav");
+        state
+            .rename_personal_icon(&saved.id, "Anel Renomeado", "Casa")
+            .expect("rename");
+        state.save_active_template().expect("save");
+    }
+
+    let reopened = StudioState::open_path(&db_path, None).expect("reopen");
+    assert_eq!(reopened.personal_icons.len(), 1);
+    assert_eq!(reopened.personal_icons[0].name, "Anel Renomeado");
+    assert!(reopened.personal_icons[0].favorite);
+}
+
+#[test]
+fn r7_m2_print_basket_queue_r6_cancel_mid_flight_and_no_retry() {
+    let rt = test_runtime();
+    let mut state = StudioState::open_in_memory(Some("starter-box")).expect("open");
+    let first = state.add_active_template_to_basket(1).expect("add 1");
+    let second = state.add_active_template_to_basket(2).expect("add 2");
+    let third = state.add_active_template_to_basket(1).expect("add 3");
+    assert_eq!(state.basket_summary().item_count, 3);
+    assert_eq!(state.basket_summary().total_labels, 4);
+
+    // Incompatible orientation must be rejected
+    state.set_profile_and_orientation("simple-50x30", LabelDisplayOrientation::Portrait);
+    assert!(state.add_active_template_to_basket(1).is_err());
+    state.set_profile_and_orientation("simple-50x30", LabelDisplayOrientation::Landscape);
+
+    // Reorder and update quantity/density
+    state.reorder_basket_items(0, 1).expect("reorder");
+    state.update_basket_item_density(&third.id, 5).expect("density");
+    state.update_basket_item_quantity(&first.id, 3).expect("qty");
+
+    // 1. Offline review preparation triggers ZERO hardware I/O or packets
+    let mut session = PrintReviewSession::prepare_from_basket(&state.basket_items).expect("prep basket");
+    assert_eq!(session.entries.len(), 3);
+    assert_eq!(session.status, PrintReviewState::AwaitingOperatorAction);
+    session.set_candidates(vec![mock_candidate()]);
+
+    // 2. Mid-flight cancel during item #2 via MockGate + Arc<AtomicBool>
+    let item1_packets = session.entries[0].packet_count;
+    let item2_mid_stop = 8usize;
+    let (gate, reached_rx, release_tx) = MockGate::pair();
+    let gate_slot = Mutex::new(Some(gate));
+    let log = Arc::new(Mutex::new(MockTransportLog::default()));
+    let log_c = Arc::clone(&log);
+
+    let mut task = session
+        .start_send_with_connector(
+            rt.handle().clone(),
+            move |_| {
+                let idx = {
+                    let mut guard = log_c.lock().unwrap();
+                    guard.connect_count += 1;
+                    guard.connect_count
+                };
+                let mut tr = MockB1Transport::new(Arc::clone(&log_c), None);
+                if idx == 2 {
+                    if let Some(g) = gate_slot.lock().unwrap().take() {
+                        tr.gate_on_write_step = Some((item2_mid_stop, g));
+                    }
+                }
+                Ok(tr)
+            },
+            None,
+        )
+        .expect("start basket");
+
+    reached_rx.recv().expect("reached mid-flight item #2");
+    task.request_cancel();
+    session.cancel();
+    let _ = release_tx.send(());
+
+    while !session.apply_worker_events(&mut task, Some(&mut state.store)) {
+        std::thread::yield_now();
+    }
+    task.join();
+
+    // Item #1 finished; item #2 stopped mid-flight; item #3 NEVER started (no retry / no remainder).
+    assert!(matches!(session.status, PrintReviewState::Cancelled { sent_labels } if sent_labels > 0));
+    {
+        let guard = log.lock().unwrap();
+        let item2_packets = session.entries[1].packet_count;
+        assert_eq!(guard.connect_count, 2);
+        assert!(guard.packet_count >= item1_packets + item2_mid_stop);
+        assert!(
+            guard.packet_count < item1_packets + item2_packets,
+            "mid-flight cancel on item #2 must abort before finishing item #2 ({} < {} + {})",
+            guard.packet_count,
+            item1_packets,
+            item2_packets
+        );
+    }
+
+    // Same review cannot be re-sent (1 review = 1 print)
+    let log_again = Arc::clone(&log);
+    assert!(session
+        .start_send_with_connector(
+            rt.handle().clone(),
+            move |_| Ok(MockB1Transport::new(Arc::clone(&log_again), None)),
+            None,
+        )
+        .is_err());
+
+    state.reload_basket_items();
+    assert_eq!(
+        state.basket_items.iter().find(|i| i.id == second.id).unwrap().status,
+        BasketItemStatus::Completed
+    );
+    assert_ne!(
+        state.basket_items.iter().find(|i| i.id == first.id).unwrap().status,
+        BasketItemStatus::Completed
+    );
+    assert_eq!(
+        state.basket_items.iter().find(|i| i.id == third.id).unwrap().status,
+        BasketItemStatus::Pending,
+        "item #3 must remain pending and never print after cancellation"
+    );
+}
+
+#[test]
+fn r7_m2_relay_default_off_token_redacted_and_negative_e2e_zero_packets() {
+    let rt = test_runtime();
+    let mut state = StudioState::open_in_memory(Some("starter-box")).expect("open");
+    let tpl_id = state.active_template_id.clone().expect("tpl id");
+
+    // 1. Default state: Relay MUST be OFF and Debug MUST redact any token
+    assert!(!state.relay_settings.enabled);
+    assert!(state.relay_settings.token.is_none());
+    let dbg_secret = RelaySettings {
+        enabled: true,
+        port: 0,
+        token: Some("super-secret-relay-token-xyz".to_string()),
+        backend_url: String::new(),
+    };
+    let dbg_str = format!("{dbg_secret:?}");
+    assert!(!dbg_str.contains("super-secret-relay-token-xyz"));
+    assert!(dbg_str.contains("[REDACTED]"));
+
+    state.save_relay_settings(dbg_secret.clone()).expect("save");
+    let backup = state.export_backup_json(false, true).expect("backup");
+    assert!(
+        !backup.contains("super-secret-relay-token-xyz"),
+        "relayToken must never be exported inside Backup v1"
+    );
+
+    // 2. Start embedded relay ONLY after explicit settings toggle
+    let mut relay = RelayRuntime::new();
+    relay
+        .sync_with_settings(rt.handle(), &dbg_secret)
+        .expect("start loopback relay");
+    let addr = relay.bound_addr().expect("bound addr");
+    assert!(addr.ip().is_loopback());
+
+    // 3. E2E HTTP requests against loopback listener: wrong token -> 401; valid X-Relay-Token -> 202
+    let body = r#"[{"produto":"Cabo Test"}]"#;
+    let unauth_req = format!(
+        "POST /api/{tpl_id}/print HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+        body.len(),
+        body
+    );
+    let resp_unauth = rt.block_on(async move {
+        let mut stream = TcpStream::connect(addr).await.unwrap();
+        stream.write_all(unauth_req.as_bytes()).await.unwrap();
+        let mut buf = Vec::new();
+        stream.read_to_end(&mut buf).await.unwrap();
+        String::from_utf8_lossy(&buf).into_owned()
+    });
+    assert!(resp_unauth.starts_with("HTTP/1.1 401"));
+
+    let auth_req = format!(
+        "POST /api/{tpl_id}/print HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Relay-Token: super-secret-relay-token-xyz\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+        body.len(),
+        body
+    );
+    let resp_ok = rt.block_on(async move {
+        let mut stream = TcpStream::connect(addr).await.unwrap();
+        stream.write_all(auth_req.as_bytes()).await.unwrap();
+        let mut buf = Vec::new();
+        stream.read_to_end(&mut buf).await.unwrap();
+        String::from_utf8_lossy(&buf).into_owned()
+    });
+    assert!(resp_ok.starts_with("HTTP/1.1 202"), "got {resp_ok}");
+
+    // 4. NEGATIVE E2E CHECK: Relay active & job received WITHOUT operator confirmation => 0 packets!
+    let count = relay.poll_incoming_jobs();
+    assert_eq!(count, 1);
+    let job = relay.pop_next_job().expect("relay ReviewJob");
+
+    let transport_log = Arc::new(Mutex::new(MockTransportLog::default()));
+    let mut session =
+        PrintReviewSession::prepare_from_relay_job(&mut state, &job).expect("prepare relay review");
+    session.set_candidates(vec![mock_candidate()]);
+    assert_eq!(session.status, PrintReviewState::AwaitingOperatorAction);
+    {
+        let guard = transport_log.lock().unwrap();
+        assert_eq!(guard.connect_count, 0);
+        assert_eq!(guard.packet_count, 0, "relay job must send 0 packets before explicit operator confirmation");
+    }
+
+    // Cancelling review sends 0 packets and shuts down cleanly
+    session.cancel();
+    assert_eq!(session.status, PrintReviewState::Cancelled { sent_labels: 0 });
+    assert_eq!(transport_log.lock().unwrap().packet_count, 0);
+    relay.stop(Some(rt.handle()));
+}
+
+#[test]
+fn r7_m2_about_attributions_fonts_icons_and_third_party_notices() {
+    let summary = about_summary();
+    assert_eq!(summary.version, env!("CARGO_PKG_VERSION"));
+    assert!(summary.font_count >= 25);
+    assert!(summary.icon_count >= 280);
+    assert!(summary.third_party_crate_count >= 200);
+
+    let fonts = bundled_fonts();
+    assert!(fonts.iter().any(|f| f.family == "Inter" && f.license == "OFL"));
+    assert!(fonts.iter().any(|f| f.family == "Special Elite" && f.license == "APACHE2"));
+
+    let crates = parsed_third_party_crates();
+    assert!(crates.iter().any(|c| c.name == "eframe"));
+    assert!(crates.iter().any(|c| c.name == "serialport" && c.license == "MPL-2.0"));
+    assert!(crates.iter().any(|c| c.name == "axum"));
+
+    assert!(THIRD_PARTY_NOTICES_MD.contains("niimbot-label-designer"));
+    assert!(THIRD_PARTY_NOTICES_MD.contains("niimbluelib"));
+}
+
+fn minimal_png_ihdr_only(width: u32, height: u32) -> Vec<u8> {
+    fn crc32(data: &[u8]) -> u32 {
+        let mut crc = 0xFFFF_FFFFu32;
+        for &b in data {
+            crc ^= u32::from(b);
+            for _ in 0..8 {
+                let mask = if crc & 1 == 0 { 0 } else { 0xEDB8_8320 };
+                crc = (crc >> 1) ^ mask;
+            }
+        }
+        !crc
+    }
+    fn chunk(kind: &[u8; 4], data: &[u8]) -> Vec<u8> {
+        let mut body = Vec::with_capacity(4 + data.len());
+        body.extend_from_slice(kind);
+        body.extend_from_slice(data);
+        let crc = crc32(&body);
+        let mut out = Vec::with_capacity(12 + data.len());
+        out.extend_from_slice(&(data.len() as u32).to_be_bytes());
+        out.extend_from_slice(&body);
+        out.extend_from_slice(&crc.to_be_bytes());
+        out
+    }
+    let mut ihdr = Vec::with_capacity(13);
+    ihdr.extend_from_slice(&width.to_be_bytes());
+    ihdr.extend_from_slice(&height.to_be_bytes());
+    ihdr.extend_from_slice(&[8, 0, 0, 0, 0]);
+    let mut png = vec![137, 80, 78, 71, 13, 10, 26, 10];
+    png.extend(chunk(b"IHDR", &ihdr));
+    png.extend(chunk(b"IEND", &[]));
+    png
+}
+
+#[test]
+fn r7_e1_relay_always_starts_off_even_if_db_had_relay_enabled_true() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let db_path = dir.path().join("e1-relay-boot.db");
+
+    // Simulate a legacy DB that persisted `relayEnabled = "true"` and custom port/token.
+    {
+        let mut store = label_store::LabelStore::open(&db_path).expect("open store");
+        store
+            .set_setting("relayEnabled", "true")
+            .expect("set legacy relayEnabled");
+        store.set_setting("relayPort", "18765").expect("set port");
+        store
+            .set_setting("relayToken", "tok-e1-secreto")
+            .expect("set token");
+    }
+
+    // Booting StudioState + LabelStudioApp MUST ignore `relayEnabled=true` and bind ZERO ports.
+    let state = StudioState::open_path(&db_path, None).expect("open StudioState");
+    assert!(!state.relay_settings.enabled);
+    assert_eq!(state.relay_settings.port, 18765);
+    assert_eq!(
+        state.relay_settings.token.as_deref(),
+        Some("tok-e1-secreto")
+    );
+
+    let mut app = LabelStudioApp::new(state, None);
+    assert!(!app.state.relay_settings.enabled);
+    assert!(!app.relay_runtime.is_running());
+    assert!(app.relay_runtime.bound_addr().is_none());
+
+    // Saving relay preferences removes any legacy `relayEnabled` setting and keeps boot OFF.
+    app.state
+        .save_relay_settings(RelaySettings {
+            enabled: true,
+            port: 18765,
+            token: Some("tok-e1-secreto".to_string()),
+            backend_url: String::new(),
+        })
+        .expect("save prefs");
+    assert!(app
+        .state
+        .store
+        .get_setting("relayEnabled")
+        .expect("query")
+        .is_none());
+
+    drop(app);
+    let reopened = StudioState::open_path(&db_path, None).expect("reopen");
+    assert!(!reopened.relay_settings.enabled);
+
+    // Explicit per-session start activates loopback port ONLY when operator triggers it.
+    let rt = test_runtime();
+    let mut relay = RelayRuntime::new();
+    relay
+        .sync_with_settings(
+            rt.handle(),
+            &RelaySettings {
+                enabled: true,
+                port: 0,
+                token: None,
+                backend_url: String::new(),
+            },
+        )
+        .expect("explicit start");
+    assert!(relay.is_running());
+    assert!(relay.bound_addr().is_some());
+    relay.stop(Some(rt.handle()));
+}
+
+#[test]
+fn r7_e2_image_decode_enforces_header_bounds_before_allocating() {
+    let bomb_png = minimal_png_ihdr_only(20_000, 20_000);
+    let bomb_data_uri = format!(
+        "data:image/png;base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(&bomb_png)
+    );
+
+    let start = std::time::Instant::now();
+    assert!(decode_bounded_image(&bomb_png, Some(image::ImageFormat::Png)).is_err());
+    assert!(encode_image_bytes_to_data_uri(&bomb_png, "bomb.png").is_err());
+    assert!(decode_image_src_to_rgba(&bomb_data_uri).is_err());
+
+    let mut state = StudioState::open_in_memory(None).expect("open");
+    assert!(state
+        .save_personal_icon_bytes(PersonalIconImportRequest {
+            name: "Bomb",
+            categories_csv: "Teste",
+            bytes: &bomb_png,
+            is_svg: false,
+            threshold: 128,
+            thickening: 0,
+            source: IconSource::Local,
+            generation: None,
+        })
+        .is_err());
+    assert!(
+        start.elapsed() < Duration::from_secs(1),
+        "20000x20000 PNG bomb must fail fast from header without allocating pixel buffer"
+    );
+
+    // Normal 32x32 PNG still succeeds cleanly through all decode paths
+    let mut img = image::RgbaImage::new(32, 32);
+    for p in img.pixels_mut() {
+        *p = image::Rgba([0, 0, 0, 255]);
+    }
+    let mut ok_png = Vec::new();
+    img.write_to(&mut std::io::Cursor::new(&mut ok_png), image::ImageFormat::Png)
+        .unwrap();
+
+    let (ok_uri, w, h) = encode_image_bytes_to_data_uri(&ok_png, "ok.png").expect("ok import");
+    assert_eq!((w, h), (32, 32));
+    let decoded = decode_image_src_to_rgba(&ok_uri).expect("ok decode");
+    assert_eq!((decoded.width, decoded.height), (32, 32));
+    state
+        .save_personal_icon_bytes(PersonalIconImportRequest {
+            name: "Ok Icon",
+            categories_csv: "Teste",
+            bytes: &ok_png,
+            is_svg: false,
+            threshold: 128,
+            thickening: 0,
+            source: IconSource::Local,
+            generation: None,
+        })
+        .expect("ok personal icon");
 }

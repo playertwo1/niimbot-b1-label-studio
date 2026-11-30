@@ -11,12 +11,14 @@ path = "src/main.rs"
 
 [dependencies]
 base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 eframe = "0.37"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 label-assets = { path = "../label-assets" }
 label-core = { path = "../label-core" }
 label-html = { path = "../label-html" }
 label-printer = { path = "../label-printer" }
+label-relay = { path = "../label-relay" }
 label-store = { path = "../label-store" }
 resvg = "0.50"
 rfd = "0.17"
