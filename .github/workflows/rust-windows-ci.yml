@@ -1,14 +1,13 @@
 name: Rust Windows CI
 
-# Incorporate R7 (0dc3f74) before adopting this workflow as a required gate.
 on:
   pull_request:
-    branches: [rust/integration]
+    branches: [main]
     paths:
       - 'rust/**'
       - '.github/workflows/rust-windows-ci.yml'
   push:
-    branches: [rust/integration]
+    branches: [main]
     paths:
       - 'rust/**'
       - '.github/workflows/rust-windows-ci.yml'
