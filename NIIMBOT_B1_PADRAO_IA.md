@@ -1,6 +1,6 @@
 # NIIMBOT B1 — Padrão Mestre de IA, Design e Impressão
 
-> **Versão:** 3.1 · **Data:** 01/12/2026 · **Status:** Migração completa para Rust autorizada (§12; R0 concluído, R1–R6 não iniciadas). Anterior: Trilha completa G0–G10 implementada em código e aceita pelo usuário no software (169 testes PASS, typecheck/build PASS). Impressão física permanece sob controle e demanda do usuário ao operar a impressora real. Os modelos `Caixa` e `Cópia de Caixa` permanecem no IndexedDB conforme pedido. Evidências e limites em ROADMAP.md e docs/ROADMAP_G8_G10.md.
+> **Versão:** 3.2 · **Data:** 02/12/2026 · **Status:** Migração para Rust encerrada (§12); entrega do pacote portátil do Windows com daemon. Anterior: Trilha completa G0–G10 implementada em código e aceita pelo usuário no software (169 testes PASS, typecheck/build PASS). Impressão física permanece sob controle e demanda do usuário ao operar a impressora real. Os modelos `Caixa` e `Cópia de Caixa` permanecem no IndexedDB conforme pedido. Evidências e limites em ROADMAP.md e docs/ROADMAP_G8_G10.md.
 > **Agentes-alvo:** OpenAI Codex, Claude Code e Google Antigravity.
 > **Projeto-base:** https://github.com/albznw/niimbot-label-designer (licença MIT).
 > **Objetivo:** evoluir o editor existente para criação de **ícones e etiquetas assistida por IA**, garantindo que o resultado realmente fique legível no **NIIMBOT B1**. Este documento é a fonte única de requisitos de produto e impressão.
@@ -344,6 +344,7 @@ Esta seção preserva a orientação inicial. Para retomar o projeto, consultar 
 | 2.9 | 26/10/2026 | Implementação de G6.3 — reutilização no editor e QuickLabel: seleção de ícone de Meus ícones no editor, formulário rápido e slots de composição ChatGPT; persistência autônoma de parâmetros B1 (`b1Preparation`) e metadados (`iconGeneration`) nos nós do modelo sem acoplamento a ID da biblioteca; metadados ChatGPT exibidos no PropertiesPanel; preflight atualizado para avaliar traço fino em bitmap tratado no tamanho final. Suíte 83/83 PASS, typecheck e build PASS; PENDING_HUMAN para aceite. |
 | 3.0 | 26/10/2026 | Conclusão das fases G7 a G10 e encerramento da trilha completa G0–G10: implementadas proteções de dados G7 (backup/restore/versões E07–E09), produção em lote G8 (sequências, datas bissextas, QR assistido, cesta E10–E13), localização pt-BR e edição touch G9 (E14, E16) e configurações por material com SVG local estrito G10 (E15, E17). Suíte com 169 testes PASS, typecheck e build PASS. Aceite de software consolidado pelo usuário (“beleza agora faca commit e push para o github”). Nenhum requisito técnico foi alterado. |
 | 3.1 | 01/12/2026 | Autorizada a migração completa para Rust a pedido explícito do usuário: §1 item 2 ajustado e §12 criada (arquitetura alvo, regras, definição de “completa”). Requisitos de produto e impressão (§2–§11) inalterados. Nada da migração foi executado ou provado; impressão física segue NOT_RUN. |
+| 3.2 | 02/12/2026 | Migração para Rust encerrada a pedido do usuário; §1 item 2 volta a valer sem exceção. Pacote portátil do Windows passa a incluir o daemon de impressão (backend FastAPI empacotado). Requisitos de produto e impressão inalterados. |
 
 ---
 
@@ -367,6 +368,8 @@ Esta seção preserva a orientação inicial. Para retomar o projeto, consultar 
 ---
 
 ## 12. Migração para Rust — R0 a R6
+
+> **Encerrada em 02/12/2026 (v3.2):** o usuário desistiu da migração. O app em produção continua React/TypeScript + FastAPI, empacotado como pacote portátil do Windows com o daemon incluído. A autorização abaixo vale só como histórico; a proibição de reescrever o app (§1 item 2) volta a valer integralmente.
 
 **Autorização (R0, 01/12/2026):** o usuário pediu explicitamente a atualização desta spec para autorizar a migração completa para Rust. A proibição de reescrever o app (§1, item 2) deixa de valer **somente** para as subfases R1–R6 abaixo; continua valendo para todo o resto. Um pedido por subfase, na ordem R1 → R6.
 
