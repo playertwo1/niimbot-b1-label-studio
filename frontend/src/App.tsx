@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { useParams, useMatch, useSearchParams, useNavigate } from 'react-router-dom'
 import { wsClient } from './lib/ws-client'
 import type { WsEvent, WsStatus } from './lib/ws-client'
+import { fetchLauncherBackendUrl } from './lib/launcher'
 import * as db from './lib/db'
 import type { Template, Variable } from './types/project'
 import { getProfileById, getCanvasDims } from './types/label'
@@ -242,9 +243,11 @@ export function App() {
       } else if (lastId && tpls.some((t) => t.id === lastId)) {
         setSelectedTemplateId(lastId)
       }
-      if (storedUrl) {
-        setBackendUrl(storedUrl)
-        connectWs(storedUrl)
+      // Never configured: use the daemon bundled with the Windows launcher, if there is one.
+      const effectiveUrl = storedUrl ?? (await fetchLauncherBackendUrl())
+      if (effectiveUrl) {
+        setBackendUrl(effectiveUrl)
+        connectWs(effectiveUrl)
       }
       setLoadingTemplates(false)
     }

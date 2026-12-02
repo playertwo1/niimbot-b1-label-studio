@@ -1,93 +1,104 @@
-using System;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
-using System.Net;
+using System.Net.Sockets;
 using System.Threading;
 using System.Windows.Forms;
 
 namespace NiimbotLabelStudioLauncher
 {
-    static class Program
+    internal static class Program
     {
         private const string AppUrl = "http://localhost:5173";
+        private const string DaemonUrl = "http://localhost:8000";
+        private const int DaemonPort = 8000;
         private const string MutexName = "Global\\NiimbotB1LabelStudioLauncherMutex";
-        private static Process serverProcess;
-        private static NotifyIcon trayIcon;
-        private static ContextMenu trayMenu;
-        private static string projectRoot;
-        private static string frontendDir;
+        private static WebApplication? webApp;
+        private static Process? daemon;
+        private static NotifyIcon? trayIcon;
+        private static ContextMenuStrip? trayMenu;
 
         [STAThread]
-        static void Main()
+        private static void Main()
         {
-            // 1. Single instance check
-            bool isNewInstance;
-            using (Mutex mutex = new Mutex(true, MutexName, out isNewInstance))
+            using Mutex mutex = new(true, MutexName, out bool isNewInstance);
+            if (!isNewInstance)
             {
-                if (!isNewInstance)
-                {
-                    // Already running: open the browser and exit
-                    OpenBrowser(AppUrl);
-                    return;
-                }
-
-                Application.EnableVisualStyles();
-                Application.SetCompatibleTextRenderingDefault(false);
-
-                LocateDirectories();
-
-                // 2. Start server if not already responding
-                EnsureServerRunning();
-
-                // 3. Open browser
                 OpenBrowser(AppUrl);
-
-                // 4. Setup System Tray icon
-                SetupTray();
-
-                // 5. Cleanup on exit
-                Application.ApplicationExit += OnApplicationExit;
-                AppDomain.CurrentDomain.ProcessExit += (s, e) => KillServer();
-
-                Application.Run();
+                return;
             }
+
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+
+            try
+            {
+                StartDaemon();
+                StartServer();
+            }
+            catch (Exception ex)
+            {
+                StopServer();
+                MessageBox.Show(
+                    "Não foi possível iniciar o Niimbot Label Studio.\n\n" +
+                    "Confira se a pasta portátil está completa e se a porta localhost:5173 está livre.\n\n" +
+                    "Detalhes: " + ex.Message,
+                    "Niimbot B1 Label Studio",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error
+                );
+                return;
+            }
+
+            Application.ApplicationExit += OnApplicationExit;
+            OpenBrowser(AppUrl);
+            SetupTray();
+            Application.Run();
         }
 
-        private static void LocateDirectories()
+        private static void StartServer()
         {
-            string baseDir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\', '/');
-
-            // Check if current dir is project root
-            if (Directory.Exists(Path.Combine(baseDir, "frontend")))
+            string webRoot = Path.Combine(AppContext.BaseDirectory, "wwwroot");
+            if (!File.Exists(Path.Combine(webRoot, "index.html")))
             {
-                projectRoot = baseDir;
-            }
-            // Check if parent dir is project root
-            else if (Directory.Exists(Path.Combine(Path.GetDirectoryName(baseDir), "frontend")))
-            {
-                projectRoot = Path.GetDirectoryName(baseDir);
-            }
-            // Fallback default
-            else
-            {
-                projectRoot = @"C:\Users\notefael\projetos\niimbot-b1-label-studio";
+                throw new FileNotFoundException(
+                    "Os arquivos do aplicativo não foram encontrados na pasta wwwroot.",
+                    Path.Combine(webRoot, "index.html")
+                );
             }
 
-            frontendDir = Path.Combine(projectRoot, "frontend");
+            WebApplicationBuilder builder = WebApplication.CreateBuilder(new WebApplicationOptions
+            {
+                ContentRootPath = AppContext.BaseDirectory,
+                WebRootPath = webRoot,
+                Args = Array.Empty<string>()
+            });
+
+            builder.Logging.ClearProviders();
+            builder.WebHost.ConfigureKestrel(options => options.ListenLocalhost(5173));
+
+            WebApplication server = builder.Build();
+            // Tells the web app where the bundled daemon (print relay) listens; empty when it is not running.
+            server.MapGet("/launcher.json", () => Results.Json(new { backendUrl = DaemonRunning() ? DaemonUrl : "" }));
+            server.UseDefaultFiles();
+            server.UseStaticFiles();
+            server.MapFallbackToFile("index.html");
+            server.StartAsync().GetAwaiter().GetResult();
+            webApp = server;
         }
 
-        private static bool IsServerResponding(string url, int timeoutMs = 800)
+        private static bool PortInUse(int port)
         {
             try
             {
-                HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
-                req.Timeout = timeoutMs;
-                req.Method = "GET";
-                using (HttpWebResponse res = (HttpWebResponse)req.GetResponse())
-                {
-                    return res.StatusCode == HttpStatusCode.OK || (int)res.StatusCode < 400;
-                }
+                using TcpClient client = new();
+                IAsyncResult attempt = client.BeginConnect("127.0.0.1", port, null, null);
+                bool connected = attempt.AsyncWaitHandle.WaitOne(300) && client.Connected;
+                return connected;
             }
             catch
             {
@@ -95,41 +106,71 @@ namespace NiimbotLabelStudioLauncher
             }
         }
 
-        private static void EnsureServerRunning()
+        private static bool DaemonRunning()
         {
-            if (IsServerResponding(AppUrl))
-            {
-                return; // Already running
-            }
+            return PortInUse(DaemonPort);
+        }
+
+        // The daemon is the bundled FastAPI print relay (daemon/niimbot-daemon.exe). A daemon that is already
+        // listening on port 8000 (for example Docker) is reused instead of starting a second one.
+        private static void StartDaemon()
+        {
+            if (daemon is { HasExited: false } || PortInUse(DaemonPort)) return;
+
+            string exe = Path.Combine(AppContext.BaseDirectory, "daemon", "niimbot-daemon.exe");
+            if (!File.Exists(exe)) return;
 
             try
             {
-                ProcessStartInfo psi = new ProcessStartInfo
+                daemon = Process.Start(new ProcessStartInfo
                 {
-                    FileName = "cmd.exe",
-                    Arguments = "/c npm run dev",
-                    WorkingDirectory = frontendDir,
-                    CreateNoWindow = true,
+                    FileName = exe,
+                    WorkingDirectory = Path.GetDirectoryName(exe)!,
                     UseShellExecute = false,
+                    CreateNoWindow = true,
                     WindowStyle = ProcessWindowStyle.Hidden
-                };
+                });
+                if (daemon is not null) KillOnCloseJob.Add(daemon);
+            }
+            catch
+            {
+                daemon = null;
+            }
+        }
 
-                serverProcess = Process.Start(psi);
+        private static void StopDaemon()
+        {
+            Process? process = daemon;
+            daemon = null;
+            if (process is null) return;
 
-                // Wait up to 15 seconds for Vite to start
-                for (int i = 0; i < 60; i++)
-                {
-                    Thread.Sleep(250);
-                    if (IsServerResponding(AppUrl, 400))
-                    {
-                        break;
-                    }
-                }
+            try
+            {
+                if (!process.HasExited) process.Kill(entireProcessTree: true);
+                process.WaitForExit(3000);
+            }
+            catch { }
+            finally
+            {
+                process.Dispose();
+            }
+        }
+
+        private static void RestartServer()
+        {
+            try
+            {
+                StopServer();
+                StopDaemon();
+                StartDaemon();
+                StartServer();
+                OpenBrowser(AppUrl);
             }
             catch (Exception ex)
             {
+                StopServer();
                 MessageBox.Show(
-                    "Não foi possível iniciar o servidor local do Niimbot Label Studio.\n\nDetalhes: " + ex.Message,
+                    "Não foi possível reiniciar o servidor local.\n\nDetalhes: " + ex.Message,
                     "Niimbot B1 Label Studio",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning
@@ -151,100 +192,83 @@ namespace NiimbotLabelStudioLauncher
             {
                 try
                 {
-                    Process.Start("explorer.exe", url);
+                    Process.Start(new ProcessStartInfo("explorer.exe", url)
+                    {
+                        UseShellExecute = true
+                    });
                 }
-                catch { }
+                catch
+                {
+                    MessageBox.Show(
+                        "Não foi possível abrir o navegador. Acesse " + url + " manualmente.",
+                        "Niimbot B1 Label Studio",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Warning
+                    );
+                }
             }
         }
 
         private static void SetupTray()
         {
-            trayMenu = new ContextMenu();
-            trayMenu.MenuItems.Add(new MenuItem("🌐 Abrir no Navegador", (s, e) => OpenBrowser(AppUrl)) { DefaultItem = true });
-            trayMenu.MenuItems.Add(new MenuItem("📋 Copiar Link (" + AppUrl + ")", (s, e) =>
+            trayMenu = new ContextMenuStrip();
+            trayMenu.Items.Add("🌐 Abrir no Navegador", null, (_, _) => OpenBrowser(AppUrl));
+            trayMenu.Items.Add("📋 Copiar Link (" + AppUrl + ")", null, (_, _) =>
             {
                 try { Clipboard.SetText(AppUrl); } catch { }
-            }));
-            trayMenu.MenuItems.Add("-");
-            trayMenu.MenuItems.Add(new MenuItem("🔄 Reiniciar Servidor", (s, e) =>
+            });
+            trayMenu.Items.Add(new ToolStripSeparator());
+            trayMenu.Items.Add(new ToolStripMenuItem("🖨️ Daemon de impressão (porta " + DaemonPort + ")") { Enabled = false });
+            trayMenu.Opening += (_, _) =>
             {
-                KillServer();
-                EnsureServerRunning();
-                OpenBrowser(AppUrl);
-            }));
-            trayMenu.MenuItems.Add("-");
-            trayMenu.MenuItems.Add(new MenuItem("❌ Sair do Estúdio", (s, e) =>
-            {
-                trayIcon.Visible = false;
-                Application.Exit();
-            }));
+                trayMenu.Items[3].Text = (DaemonRunning() ? "✅ Daemon ativo" : "⚠️ Daemon parado") + " (porta " + DaemonPort + ")";
+            };
+            trayMenu.Items.Add("🔄 Reiniciar Servidor e Daemon", null, (_, _) => RestartServer());
+            trayMenu.Items.Add(new ToolStripSeparator());
+            trayMenu.Items.Add("❌ Sair do Estúdio", null, (_, _) => Application.Exit());
 
-            // Load icon from assets or extract from executable
-            Icon appIcon = null;
-            string iconPath = Path.Combine(projectRoot, @"assets\icon.ico");
-            if (File.Exists(iconPath))
-            {
-                try { appIcon = new Icon(iconPath); } catch { }
-            }
-            if (appIcon == null)
-            {
-                try { appIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
-            }
-            if (appIcon == null)
-            {
-                appIcon = SystemIcons.Application;
-            }
-
+            Icon appIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? SystemIcons.Application;
             trayIcon = new NotifyIcon
             {
                 Text = "Niimbot B1 Label Studio",
                 Icon = appIcon,
-                ContextMenu = trayMenu,
+                ContextMenuStrip = trayMenu,
                 Visible = true
             };
 
-            trayIcon.DoubleClick += (s, e) => OpenBrowser(AppUrl);
-
+            trayIcon.DoubleClick += (_, _) => OpenBrowser(AppUrl);
             trayIcon.ShowBalloonTip(
                 3000,
                 "Niimbot B1 Label Studio",
-                "Estúdio pronto em " + AppUrl + "!\nClique no ícone da bandeja para opções.",
+                "Estúdio pronto em " + AppUrl + ". Clique no ícone da bandeja para opções.",
                 ToolTipIcon.Info
             );
         }
 
-        private static void KillServer()
+        private static void StopServer()
         {
-            if (serverProcess != null && !serverProcess.HasExited)
-            {
-                try
-                {
-                    // Kill process tree
-                    Process p = Process.Start(new ProcessStartInfo
-                    {
-                        FileName = "taskkill",
-                        Arguments = "/F /T /PID " + serverProcess.Id,
-                        CreateNoWindow = true,
-                        UseShellExecute = false
-                    });
-                    if (p != null)
-                    {
-                        p.WaitForExit(3000);
-                    }
-                }
-                catch { }
-                serverProcess = null;
-            }
+            WebApplication? server = webApp;
+            webApp = null;
+            if (server is null) return;
+
+            try { server.StopAsync().GetAwaiter().GetResult(); } catch { }
+            try { server.DisposeAsync().AsTask().GetAwaiter().GetResult(); } catch { }
         }
 
-        private static void OnApplicationExit(object sender, EventArgs e)
+        private static void OnApplicationExit(object? sender, EventArgs e)
         {
-            KillServer();
-            if (trayIcon != null)
+            StopServer();
+            StopDaemon();
+
+            if (trayIcon is not null)
             {
                 trayIcon.Visible = false;
                 trayIcon.Dispose();
+                trayIcon = null;
             }
+
+            trayMenu?.Dispose();
+            trayMenu = null;
         }
     }
 }
