@@ -148,7 +148,7 @@ Executar uma subfase por pedido, na ordem G5 → G6 → G7 → G8 → G9 → G10
 
 ## 6. Migração completa para Rust — R0 a R6
 
-**Trilha encerrada em 2026-12-02:** o usuário desistiu da migração para Rust ("vamos desistir desse negócio de rust"). R0–R2 ficam registrados como feitos; R3–R6 descartados. O código em `rust/` e `rust-spike/` permanece no repositório sem uso. O app em produção é o original (React/TypeScript + FastAPI), distribuído como pacote portátil do Windows com o daemon incluído (`scripts/package-portable.ps1`). Histórico: pedida pelo usuário em 2026-12-01. **Estado: autorizada em 2026-12-01 (R0 concluído); R1–R6 não iniciadas.** Uma subfase por pedido, na ordem.
+**Trilha encerrada em 2026-12-02:** o usuário desistiu da migração para Rust ("vamos desistir desse negócio de rust"). R0–R2 ficam registrados como feitos; R3–R6 descartados. As pastas `rust/` e `rust-spike/` foram removidas do repositório em 2026-12-02 (ficam no histórico do Git até o commit `5f96ac9`); referências a elas abaixo são históricas. O app em produção é o original (React/TypeScript + FastAPI), distribuído como pacote portátil do Windows com o daemon incluído (`scripts/package-portable.ps1`). Histórico: pedida pelo usuário em 2026-12-01. **Estado: autorizada em 2026-12-01 (R0 concluído); R1–R6 não iniciadas.** Uma subfase por pedido, na ordem.
 
 **Autorização:** a spec [`NIIMBOT_B1_PADRAO_IA.md`](NIIMBOT_B1_PADRAO_IA.md) v3.1 (§1 item 2 e §12) autoriza a migração a pedido explícito do usuário em 2026-12-01, com a arquitetura alvo e as regras registradas na §12. O runtime atual (React/TypeScript, FastAPI, launcher C#) não é alterado nem retirado até o aceite de R6.
 

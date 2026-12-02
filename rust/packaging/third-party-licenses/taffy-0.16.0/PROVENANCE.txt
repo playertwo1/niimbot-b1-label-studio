@@ -1,1 +1,0 @@
-LICENSE  sha256=f97daf1a0124413dccf399a4e6626b4b74acd05282f80b6d64ac82225650b77a  https://raw.githubusercontent.com/DioxusLabs/taffy/497de49c200daee81a18ce627bec98d5340ae57a/LICENSE  (commit from the crate's .cargo_vcs_info.json)

@@ -149,7 +149,6 @@ Frontend e backend são publicados no GitHub Container Registry a cada push em `
 | `launcher/` | Launcher Windows (.NET 10, bandeja, Kestrel) |
 | `scripts/` | Empacotamento portátil |
 | `docs/` | Roadmaps, evidências e catálogo de modelos |
-| `rust/`, `rust-spike/` | Protótipo de migração para Rust, encerrado e sem uso (ver [ROADMAP](ROADMAP.md)) |
 
 A especificação do projeto está em [NIIMBOT_B1_PADRAO_IA.md](NIIMBOT_B1_PADRAO_IA.md) e o plano em [ROADMAP.md](ROADMAP.md).
 
