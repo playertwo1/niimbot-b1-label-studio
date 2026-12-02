@@ -1,0 +1,2 @@
+LICENSE-MIT  sha256=30fefc3a7d6a0041541858293bcbea2dde4caa4c0a5802f996a7f7e8c0085652  https://raw.githubusercontent.com/dioxuslabs/blitz/846ca67795b1e4fb0952fd05a91d682b44330268/LICENSE-MIT  (commit from the crate's .cargo_vcs_info.json)
+LICENSE-APACHE  sha256=95bd3988beee069fa2848f648dab43cc6e0b2add2ad6bcb17360caf749802bcc  https://raw.githubusercontent.com/dioxuslabs/blitz/846ca67795b1e4fb0952fd05a91d682b44330268/LICENSE-APACHE  (commit from the crate's .cargo_vcs_info.json)

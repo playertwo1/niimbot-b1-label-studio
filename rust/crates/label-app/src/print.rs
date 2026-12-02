@@ -9,14 +9,20 @@
 //!   with zero automatic retries on transport errors.
 
 use base64::Engine as _;
-use label_core::geometry::{get_effective_print_direction, get_profile_by_id, Bitmap1Bit};
-use label_core::model::{LabelDisplayOrientation, LabelMode, LabelPrintDirection};
+use label_core::geometry::{get_effective_print_direction, get_profile_by_id, B1PrepareOptions, Bitmap1Bit};
+use label_core::model::restore::{
+    MAX_OFFSET_X_DOTS, MAX_OFFSET_Y_DOTS, MIN_OFFSET_X_DOTS, MIN_OFFSET_Y_DOTS,
+};
+use label_core::model::{
+    parse_canvas_json, LabelDisplayOrientation, LabelMode, LabelPrintDirection, MaterialTestStatus,
+};
 use label_core::{get_print_preflight_warnings, PrintPreflightOptions};
 use label_printer::{
     BleDevice, BleTransport, Direction, Error as PrinterError, Paper, PrintJob, SerialTransport,
     Session, Settings as PrinterSettings, Transport,
 };
-use label_store::{LabelStore, NewPrintJob};
+use label_relay::ReviewJob;
+use label_store::{BasketItem, BasketItemStatus, LabelStore, NewPrintJob};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
@@ -71,12 +77,17 @@ pub struct PrintHistoryEntryRecord {
     pub printer_name: String,
     pub success: bool,
     pub error: Option<String>,
+    pub basket_status: Option<BasketItemStatus>,
 }
 
 #[derive(Debug, Clone)]
 pub enum PrintWorkerEvent {
-    Progress { current: usize, total: usize },
-    History(PrintHistoryEntryRecord),
+    Progress {
+        current: usize,
+        total: usize,
+        basket_item_id: Option<String>,
+    },
+    History(Box<PrintHistoryEntryRecord>),
     Completed { printed_labels: usize },
     Cancelled { sent_labels: usize },
     Failed(String),
@@ -136,6 +147,10 @@ pub struct PrintBatchEntry {
     pub warnings: Vec<String>,
     pub packet_count: usize,
     pub selected: bool,
+    pub entry_template_id: Option<String>,
+    pub entry_density: Option<u8>,
+    pub entry_copies: Option<u16>,
+    pub basket_item_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -165,6 +180,10 @@ pub struct PrintReviewSession {
     pub status: PrintReviewState,
     pub cancel_flag: Arc<AtomicBool>,
     pub is_batch_mode: bool,
+    pub material_name: Option<String>,
+    pub material_test_status: Option<MaterialTestStatus>,
+    pub offset_x_dots: i32,
+    pub offset_y_dots: i32,
 }
 
 impl PrintReviewSession {
@@ -187,6 +206,17 @@ impl PrintReviewSession {
         let density = state.active_density.clamp(1, 5);
         let copies = 1u16;
         let paper = PrintPaperKind::WithGaps;
+        let b1_prepare = state.active_b1_prepare_options();
+        let (material_name, material_test_status, offset_x_dots, offset_y_dots) =
+            match state.active_material() {
+                Some(mat) => (
+                    Some(mat.name.clone()),
+                    Some(mat.test_status),
+                    b1_prepare.offset_transverse_dots,
+                    b1_prepare.offset_feed_dots,
+                ),
+                None => (None, None, 0, 0),
+            };
 
         let canvas_json_owned = if state.active_mode == LabelMode::Canvas {
             Some(state.serialize_canvas_json())
@@ -224,22 +254,24 @@ impl PrintReviewSession {
             let snap = match state.active_mode {
                 LabelMode::Canvas => state
                     .preview_engine
-                    .render_nodes(
+                    .render_nodes_with_b1_options(
                         &state.nodes,
                         &profile_id,
                         orientation,
                         &state.template_variables,
                         &vars,
+                        b1_prepare,
                     )
                     .map_err(|e| e.to_string())?,
                 LabelMode::Html => state
                     .preview_engine
-                    .render_html(
+                    .render_html_with_b1_options(
                         &state.active_html,
                         &profile_id,
                         orientation,
                         &state.template_variables,
                         &vars,
+                        b1_prepare,
                     )
                     .map_err(|e| e.to_string())?,
             };
@@ -270,6 +302,10 @@ impl PrintReviewSession {
                 warnings,
                 packet_count,
                 selected: true,
+                entry_template_id: None,
+                entry_density: None,
+                entry_copies: None,
+                basket_item_id: None,
             });
         }
 
@@ -297,7 +333,327 @@ impl PrintReviewSession {
             status: PrintReviewState::AwaitingOperatorAction,
             cancel_flag: Arc::new(AtomicBool::new(false)),
             is_batch_mode,
+            material_name,
+            material_test_status,
+            offset_x_dots,
+            offset_y_dots,
         })
+    }
+
+    /// Prepares an immutable B1 print review snapshot from non-completed items of the Print Basket (E13),
+    /// preserving each item's snapshot bitmap, density, and quantity without any printer I/O.
+    pub fn prepare_from_basket(items: &[BasketItem]) -> Result<Self, String> {
+        let pending: Vec<&BasketItem> = items
+            .iter()
+            .filter(|it| it.status != BasketItemStatus::Completed)
+            .collect();
+        if items.is_empty() {
+            return Err("A cesta de impressão está vazia.".to_string());
+        }
+        if pending.is_empty() {
+            return Err(
+                "Todos os itens da cesta já foram impressos. Limpe ou adicione novos modelos."
+                    .to_string(),
+            );
+        }
+
+        let first = pending[0];
+        let profile = get_profile_by_id(&first.label_profile);
+        let core_dir = get_effective_print_direction(profile, first.display_orientation);
+        let direction = match core_dir {
+            LabelPrintDirection::Top => Direction::Top,
+            LabelPrintDirection::Left => Direction::Left,
+        };
+        let paper = PrintPaperKind::WithGaps;
+        let mut entries = Vec::with_capacity(pending.len());
+
+        for (idx, item) in pending.iter().enumerate() {
+            let bmp = Bitmap1Bit::from_raw(
+                item.bitmap.clone(),
+                item.bitmap_width,
+                item.bitmap_height,
+            )
+            .map_err(|e| format!("Bitmap inválido no item \"{}\": {e}", item.template_name))?;
+            let density = item.density.clamp(1, 5);
+            let copies = u16::try_from(item.quantity.clamp(1, 1000)).unwrap_or(1000);
+            let settings = build_printer_settings(&bmp, direction, density, paper, copies)?;
+            let job = PrintJob::prepare(bmp.data.clone(), settings)
+                .map_err(|e| format!("Falha ao preparar pacotes B1: {e}"))?;
+            let packet_count = job.packets().len();
+
+            entries.push(PrintBatchEntry {
+                row_index: idx,
+                row_label: format!(
+                    "{} ({}×, dens. {})",
+                    item.template_name, copies, density
+                ),
+                variables: item.variable_values.clone(),
+                b1_bitmap: bmp,
+                warnings: item.preflight_warnings.clone(),
+                packet_count,
+                selected: true,
+                entry_template_id: Some(item.template_id.clone()),
+                entry_density: Some(density),
+                entry_copies: Some(copies),
+                basket_item_id: Some(item.id.clone()),
+            });
+        }
+
+        Ok(Self {
+            template_id: "print-basket".to_string(),
+            template_name: format!("Cesta de Impressão ({} modelo(s))", entries.len()),
+            profile_id: first.label_profile.clone(),
+            orientation: first.display_orientation,
+            direction,
+            density: first.density.clamp(1, 5),
+            copies: 1,
+            paper,
+            entries,
+            carousel_index: 0,
+            transport_kind: PrinterTransportKind::Serial,
+            candidates: Vec::new(),
+            ble_devices: Arc::new(Vec::new()),
+            selected_candidate: None,
+            status: PrintReviewState::AwaitingOperatorAction,
+            cancel_flag: Arc::new(AtomicBool::new(false)),
+            is_batch_mode: true,
+            material_name: None,
+            material_test_status: None,
+            offset_x_dots: 0,
+            offset_y_dots: 0,
+        })
+    }
+
+    /// Prepares an immutable B1 print review snapshot from an incoming `label-relay` job.
+    /// NEVER starts printing or connects to hardware: always lands in `AwaitingOperatorAction`.
+    pub fn prepare_from_relay_job(state: &mut StudioState, job: &ReviewJob) -> Result<Self, String> {
+        match job {
+            ReviewJob::Variables(vjob) => {
+                let tpl = state
+                    .store
+                    .get_template(&vjob.template_id)
+                    .map_err(|e| format!("Erro ao buscar modelo \"{}\": {e}", vjob.template_id))?
+                    .ok_or_else(|| {
+                        format!(
+                            "Modelo \"{}\" recebido pelo relay não foi encontrado.",
+                            vjob.template_id
+                        )
+                    })?;
+
+                let profile = get_profile_by_id(&tpl.label_profile);
+                let core_dir = get_effective_print_direction(profile, tpl.display_orientation);
+                let direction = match core_dir {
+                    LabelPrintDirection::Top => Direction::Top,
+                    LabelPrintDirection::Left => Direction::Left,
+                };
+                let mat = tpl
+                    .material_config_id
+                    .as_deref()
+                    .and_then(|id| state.material_configs.iter().find(|m| m.id == id));
+                let b1_prepare = mat.map_or_else(B1PrepareOptions::default, |m| B1PrepareOptions {
+                    offset_transverse_dots: m
+                        .offset_x_dots
+                        .round()
+                        .clamp(MIN_OFFSET_X_DOTS, MAX_OFFSET_X_DOTS)
+                        as i32,
+                    offset_feed_dots: m
+                        .offset_y_dots
+                        .round()
+                        .clamp(MIN_OFFSET_Y_DOTS, MAX_OFFSET_Y_DOTS)
+                        as i32,
+                });
+                let (material_name, material_test_status) = match mat {
+                    Some(m) => (Some(m.name.clone()), Some(m.test_status)),
+                    None => (None, None),
+                };
+
+                let rows: Vec<BTreeMap<String, String>> = if vjob.rows.is_empty() {
+                    vec![BTreeMap::new()]
+                } else {
+                    vjob.rows
+                        .iter()
+                        .map(|hm| hm.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
+                        .collect()
+                };
+
+                let nodes_opt = if tpl.mode == LabelMode::Canvas {
+                    let cj = tpl.canvas_json.as_deref().unwrap_or("[]");
+                    Some(parse_canvas_json(cj).map_err(|e| e.to_string())?)
+                } else {
+                    None
+                };
+
+                let density = tpl.density.clamp(1, 5);
+                let paper = PrintPaperKind::WithGaps;
+                let copies = 1u16;
+                let mut entries = Vec::with_capacity(rows.len());
+
+                for (idx, vars) in rows.into_iter().enumerate() {
+                    let snap = match (&nodes_opt, tpl.mode) {
+                        (Some(nodes), LabelMode::Canvas) => state
+                            .preview_engine
+                            .render_nodes_with_b1_options(
+                                nodes,
+                                &tpl.label_profile,
+                                tpl.display_orientation,
+                                &tpl.variables,
+                                &vars,
+                                b1_prepare,
+                            )
+                            .map_err(|e| e.to_string())?,
+                        _ => state
+                            .preview_engine
+                            .render_html_with_b1_options(
+                                tpl.html.as_deref().unwrap_or(""),
+                                &tpl.label_profile,
+                                tpl.display_orientation,
+                                &tpl.variables,
+                                &vars,
+                                b1_prepare,
+                            )
+                            .map_err(|e| e.to_string())?,
+                    };
+
+                    let mut warnings = snap.warnings.clone();
+                    let preflight = get_print_preflight_warnings(&PrintPreflightOptions {
+                        canvas_json: tpl.canvas_json.as_deref(),
+                        bitmap: Some(&snap.b1_bitmap),
+                        print_direction: core_dir,
+                        profile_id: &tpl.label_profile,
+                    });
+                    for w in preflight {
+                        if !warnings.iter().any(|existing| existing == w) {
+                            warnings.push(w.to_string());
+                        }
+                    }
+
+                    let settings =
+                        build_printer_settings(&snap.b1_bitmap, direction, density, paper, copies)?;
+                    let job = PrintJob::prepare(snap.b1_bitmap.data.clone(), settings)
+                        .map_err(|e| format!("Falha ao preparar pacotes B1 do relay: {e}"))?;
+                    let packet_count = job.packets().len();
+
+                    entries.push(PrintBatchEntry {
+                        row_index: idx,
+                        row_label: format!("Relay #{}", idx + 1),
+                        variables: vars,
+                        b1_bitmap: snap.b1_bitmap,
+                        warnings,
+                        packet_count,
+                        selected: true,
+                        entry_template_id: Some(tpl.id.clone()),
+                        entry_density: Some(density),
+                        entry_copies: Some(copies),
+                        basket_item_id: None,
+                    });
+                }
+
+                Ok(Self {
+                    template_id: tpl.id,
+                    template_name: format!("{} [Relay]", tpl.name),
+                    profile_id: tpl.label_profile,
+                    orientation: tpl.display_orientation,
+                    direction,
+                    density,
+                    copies,
+                    paper,
+                    is_batch_mode: entries.len() > 1,
+                    entries,
+                    carousel_index: 0,
+                    transport_kind: PrinterTransportKind::Serial,
+                    candidates: Vec::new(),
+                    ble_devices: Arc::new(Vec::new()),
+                    selected_candidate: None,
+                    status: PrintReviewState::AwaitingOperatorAction,
+                    cancel_flag: Arc::new(AtomicBool::new(false)),
+                    material_name,
+                    material_test_status,
+                    offset_x_dots: b1_prepare.offset_transverse_dots,
+                    offset_y_dots: b1_prepare.offset_feed_dots,
+                })
+            }
+            ReviewJob::Bitmap(bjob) => {
+                if bjob.width == 0 || bjob.width > 384 || bjob.height == 0 || bjob.height > 4096 {
+                    return Err("Dimensões do bitmap do relay fora do limite B1.".to_string());
+                }
+                let max_b64 = ((bjob.width as usize * bjob.height as usize) * 4) / 3 + 16;
+                if bjob.bitmap_b64.len() > max_b64.max(2 * 1024 * 1024) {
+                    return Err("Payload base64 do bitmap do relay excede o tamanho esperado.".to_string());
+                }
+                let raw = base64::engine::general_purpose::STANDARD
+                    .decode(&bjob.bitmap_b64)
+                    .map_err(|_| "Bitmap do relay com base64 inválido.".to_string())?;
+                let expected = (bjob.width as usize)
+                    .checked_mul(bjob.height as usize)
+                    .ok_or_else(|| "Overflow nas dimensões do bitmap do relay.".to_string())?;
+                if raw.len() != expected || raw.iter().any(|&p| p != 0 && p != 255) {
+                    return Err("Bitmap do relay inválido (esperado 1-bit 0/255).".to_string());
+                }
+
+                // Pad columns to multiple of 8 for NIIMBOT wire packing if caller sent arbitrary width <= 384.
+                let padded_w = (bjob.width.div_ceil(8) * 8).min(384);
+                let bmp_data = if padded_w == bjob.width {
+                    raw
+                } else {
+                    let mut out = vec![255u8; (padded_w as usize) * (bjob.height as usize)];
+                    let x_off = ((padded_w - bjob.width) / 2) as usize;
+                    for y in 0..bjob.height as usize {
+                        let src_row = &raw[y * (bjob.width as usize)..(y + 1) * (bjob.width as usize)];
+                        let dst_row = &mut out[y * (padded_w as usize) + x_off
+                            ..y * (padded_w as usize) + x_off + (bjob.width as usize)];
+                        dst_row.copy_from_slice(src_row);
+                    }
+                    out
+                };
+
+                let bmp = Bitmap1Bit::from_raw(bmp_data, padded_w, bjob.height)
+                    .map_err(|e| format!("Falha ao construir bitmap B1 do relay: {e}"))?;
+                let density = (bjob.density.clamp(1, 5)) as u8;
+                let paper = PrintPaperKind::WithGaps;
+                let direction = Direction::Top;
+                let copies = 1u16;
+                let settings = build_printer_settings(&bmp, direction, density, paper, copies)?;
+                let job = PrintJob::prepare(bmp.data.clone(), settings)
+                    .map_err(|e| format!("Falha ao preparar pacotes B1 do relay: {e}"))?;
+                let packet_count = job.packets().len();
+
+                Ok(Self {
+                    template_id: "relay-bitmap".to_string(),
+                    template_name: format!("Bitmap Externo [Relay {}×{}]", bjob.width, bjob.height),
+                    profile_id: "simple-50x30".to_string(),
+                    orientation: LabelDisplayOrientation::Landscape,
+                    direction,
+                    density,
+                    copies,
+                    paper,
+                    entries: vec![PrintBatchEntry {
+                        row_index: 0,
+                        row_label: format!("Bitmap {}×{}", bjob.width, bjob.height),
+                        variables: BTreeMap::new(),
+                        b1_bitmap: bmp,
+                        warnings: Vec::new(),
+                        packet_count,
+                        selected: true,
+                        entry_template_id: Some("relay-bitmap".to_string()),
+                        entry_density: Some(density),
+                        entry_copies: Some(copies),
+                        basket_item_id: None,
+                    }],
+                    carousel_index: 0,
+                    transport_kind: PrinterTransportKind::Serial,
+                    candidates: Vec::new(),
+                    ble_devices: Arc::new(Vec::new()),
+                    selected_candidate: None,
+                    status: PrintReviewState::AwaitingOperatorAction,
+                    cancel_flag: Arc::new(AtomicBool::new(false)),
+                    is_batch_mode: false,
+                    material_name: None,
+                    material_test_status: None,
+                    offset_x_dots: 0,
+                    offset_y_dots: 0,
+                })
+            }
+        }
     }
 
     pub fn selected_count(&self) -> usize {
@@ -305,7 +661,11 @@ impl PrintReviewSession {
     }
 
     pub fn total_copies_to_print(&self) -> usize {
-        self.selected_count().saturating_mul(usize::from(self.copies))
+        self.entries
+            .iter()
+            .filter(|e| e.selected)
+            .map(|e| usize::from(e.entry_copies.unwrap_or(self.copies)))
+            .sum()
     }
 
     pub fn current_entry(&self) -> Option<&PrintBatchEntry> {
@@ -329,12 +689,14 @@ impl PrintReviewSession {
         self.density = self.density.clamp(1, 5);
         self.copies = self.copies.clamp(1, 100);
         for entry in &mut self.entries {
+            let density = entry.entry_density.unwrap_or(self.density).clamp(1, 5);
+            let copies = entry.entry_copies.unwrap_or(self.copies).clamp(1, 1000);
             let settings = build_printer_settings(
                 &entry.b1_bitmap,
                 self.direction,
-                self.density,
+                density,
                 self.paper,
-                self.copies,
+                copies,
             )?;
             let job = PrintJob::prepare(entry.b1_bitmap.data.clone(), settings)
                 .map_err(|e| format!("Falha ao preparar pacotes B1: {e}"))?;
@@ -500,23 +862,24 @@ impl PrintReviewSession {
 
         let mut prepared_jobs = Vec::with_capacity(selected_entries.len());
         for entry in selected_entries {
+            let density = entry.entry_density.unwrap_or(self.density).clamp(1, 5);
+            let entry_copies = entry.entry_copies.unwrap_or(self.copies).clamp(1, 1000);
             let settings = build_printer_settings(
                 &entry.b1_bitmap,
                 self.direction,
-                self.density,
+                density,
                 self.paper,
-                self.copies,
+                entry_copies,
             )?;
             let job = PrintJob::prepare(entry.b1_bitmap.data.clone(), settings)
                 .map_err(|e| format!("Falha ao preparar job B1: {e}"))?;
-            prepared_jobs.push((entry, job));
+            prepared_jobs.push((entry, job, entry_copies));
         }
 
         let total = prepared_jobs.len();
         self.status = PrintReviewState::Printing { current: 1, total };
 
-        let template_id = self.template_id.clone();
-        let copies = self.copies;
+        let default_template_id = self.template_id.clone();
         let cancel_flag = Arc::clone(&self.cancel_flag);
         let worker_cancel = Arc::clone(&cancel_flag);
         let (tx, rx) = mpsc::channel();
@@ -531,7 +894,7 @@ impl PrintReviewSession {
             .name("label-app-print-worker".to_string())
             .spawn(move || {
                 let mut printed_labels = 0usize;
-                for (step, (entry, job)) in prepared_jobs.into_iter().enumerate() {
+                for (step, (entry, job, entry_copies)) in prepared_jobs.into_iter().enumerate() {
                     if worker_cancel.load(Ordering::Acquire) {
                         let _ = tx.send(PrintWorkerEvent::Cancelled {
                             sent_labels: printed_labels,
@@ -543,20 +906,31 @@ impl PrintReviewSession {
                     let _ = tx.send(PrintWorkerEvent::Progress {
                         current: step + 1,
                         total,
+                        basket_item_id: entry.basket_item_id.clone(),
                     });
                     notify();
+
+                    let entry_tpl_id = entry
+                        .entry_template_id
+                        .clone()
+                        .unwrap_or_else(|| default_template_id.clone());
 
                     let transport = match open_transport(&candidate) {
                         Ok(t) => t,
                         Err(e) => {
                             let msg = format!("Falha ao conectar em {}: {e}", candidate.label);
-                            let _ = tx.send(PrintWorkerEvent::History(PrintHistoryEntryRecord {
-                                template_id,
+                            let basket_status = entry
+                                .basket_item_id
+                                .as_ref()
+                                .map(|_| BasketItemStatus::Failed);
+                            let _ = tx.send(PrintWorkerEvent::History(Box::new(PrintHistoryEntryRecord {
+                                template_id: entry_tpl_id,
                                 entry,
                                 printer_name: candidate.label,
                                 success: false,
                                 error: Some(msg.clone()),
-                            }));
+                                basket_status,
+                            })));
                             let _ = tx.send(PrintWorkerEvent::Failed(msg));
                             notify();
                             return;
@@ -588,29 +962,39 @@ impl PrintReviewSession {
 
                     match send_res {
                         Ok(()) => {
-                            printed_labels += usize::from(copies);
-                            let _ = tx.send(PrintWorkerEvent::History(PrintHistoryEntryRecord {
-                                template_id: template_id.clone(),
+                            printed_labels += usize::from(entry_copies);
+                            let basket_status = entry
+                                .basket_item_id
+                                .as_ref()
+                                .map(|_| BasketItemStatus::Completed);
+                            let _ = tx.send(PrintWorkerEvent::History(Box::new(PrintHistoryEntryRecord {
+                                template_id: entry_tpl_id,
                                 entry,
                                 printer_name: candidate.label.clone(),
                                 success: true,
                                 error: None,
-                            }));
+                                basket_status,
+                            })));
                             notify();
                         }
                         Err(e) => {
                             if is_cancelled_error(&e) || worker_cancel.load(Ordering::Acquire) {
                                 if matches!(e, PrinterError::Uncertain(_)) {
                                     let msg = format!("Impressão interrompida durante envio: {e}");
-                                    let _ = tx.send(PrintWorkerEvent::History(
+                                    let basket_status = entry
+                                        .basket_item_id
+                                        .as_ref()
+                                        .map(|_| BasketItemStatus::Uncertain);
+                                    let _ = tx.send(PrintWorkerEvent::History(Box::new(
                                         PrintHistoryEntryRecord {
-                                            template_id,
+                                            template_id: entry_tpl_id,
                                             entry,
                                             printer_name: candidate.label,
                                             success: false,
                                             error: Some(msg),
+                                            basket_status,
                                         },
-                                    ));
+                                    )));
                                 }
                                 let _ = tx.send(PrintWorkerEvent::Cancelled {
                                     sent_labels: printed_labels,
@@ -619,13 +1003,18 @@ impl PrintReviewSession {
                                 return;
                             }
                             let msg = format!("Erro de transmissão B1: {e}");
-                            let _ = tx.send(PrintWorkerEvent::History(PrintHistoryEntryRecord {
-                                template_id,
+                            let basket_status = entry
+                                .basket_item_id
+                                .as_ref()
+                                .map(|_| BasketItemStatus::Failed);
+                            let _ = tx.send(PrintWorkerEvent::History(Box::new(PrintHistoryEntryRecord {
+                                template_id: entry_tpl_id,
                                 entry,
                                 printer_name: candidate.label,
                                 success: false,
                                 error: Some(msg.clone()),
-                            }));
+                                basket_status,
+                            })));
                             let _ = tx.send(PrintWorkerEvent::Failed(msg));
                             notify();
                             return;
@@ -662,8 +1051,15 @@ impl PrintReviewSession {
     ) -> bool {
         loop {
             match task.receiver.try_recv() {
-                Ok(PrintWorkerEvent::Progress { current, total }) => {
+                Ok(PrintWorkerEvent::Progress {
+                    current,
+                    total,
+                    basket_item_id,
+                }) => {
                     self.status = PrintReviewState::Printing { current, total };
+                    if let (Some(st), Some(bid)) = (store.as_deref_mut(), basket_item_id) {
+                        let _ = st.set_basket_item_status(&bid, BasketItemStatus::Sending, None);
+                    }
                 }
                 Ok(PrintWorkerEvent::History(rec)) => {
                     record_print_history(
@@ -673,6 +1069,7 @@ impl PrintReviewSession {
                         &rec.printer_name,
                         rec.success,
                         rec.error.as_deref(),
+                        rec.basket_status,
                     );
                 }
                 Ok(PrintWorkerEvent::Completed { printed_labels }) => {
@@ -720,8 +1117,16 @@ impl PrintReviewSession {
         loop {
             match task.receiver.recv() {
                 Ok(ev) => match ev {
-                    PrintWorkerEvent::Progress { current, total } => {
+                    PrintWorkerEvent::Progress {
+                        current,
+                        total,
+                        basket_item_id,
+                    } => {
                         self.status = PrintReviewState::Printing { current, total };
+                        if let (Some(st), Some(bid)) = (store.as_deref_mut(), basket_item_id) {
+                            let _ =
+                                st.set_basket_item_status(&bid, BasketItemStatus::Sending, None);
+                        }
                     }
                     PrintWorkerEvent::History(rec) => {
                         record_print_history(
@@ -731,6 +1136,7 @@ impl PrintReviewSession {
                             &rec.printer_name,
                             rec.success,
                             rec.error.as_deref(),
+                            rec.basket_status,
                         );
                     }
                     PrintWorkerEvent::Completed { printed_labels } => {
@@ -821,7 +1227,7 @@ fn build_printer_settings(
         direction,
         density: density.clamp(1, 5),
         paper: paper.to_printer_paper(),
-        copies: copies.clamp(1, 100),
+        copies: copies.clamp(1, 1000),
     })
 }
 
@@ -832,10 +1238,14 @@ fn record_print_history(
     printer_name: &str,
     success: bool,
     error: Option<&str>,
+    basket_status: Option<BasketItemStatus>,
 ) {
     let Some(store) = store else {
         return;
     };
+    if let (Some(bid), Some(status)) = (entry.basket_item_id.as_deref(), basket_status) {
+        let _ = store.set_basket_item_status(bid, status, error);
+    }
     let png_b64 = encode_bitmap_png_b64(&entry.b1_bitmap);
     let _ = store.save_print_job(NewPrintJob {
         template_id: template_id.to_string(),
