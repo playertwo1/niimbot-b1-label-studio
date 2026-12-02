@@ -80,20 +80,32 @@ impl TolerancePolicy {
         }
     }
 
+    /// Policy for deterministic machine-readable codes (Code 128): the vector is identical to the TS oracle and
+    /// only the rotated bars differ by edge resampling. Measured: raw 0.04%, ink 0.28%, IoU 0.997.
+    pub const fn b1_codes() -> Self {
+        Self {
+            max_raw_diff_pct: 0.05,
+            max_ink_diff_pct: 0.30,
+            max_outside_1px_pct: 0.0,
+            max_outside_2px_pct: 0.0,
+            min_ink_iou: 0.995,
+        }
+    }
+
     /// Empirical policy for Konva/Canvas 2D -> 1-bit B1 labels with system font antialiasing.
     ///
     /// Compared to [`TolerancePolicy::b1_html_derived`]:
     /// - Stricter spatial layout invariants (`max_outside_2px_pct`: `0.02%` vs `0.10%`,
-    ///   `max_outside_1px_pct`: `0.50%` vs `1.00%`, `max_raw_diff_pct`: `3.50%` vs `5.00%`).
-    /// - Allows 1-px contour antialiasing threshold variance (`127 vs 128`) on thin vector frames
-    ///   and small accented typography (`max_ink_diff_pct`: `25.0%`, `min_ink_iou`: `0.78`).
+    ///   `max_outside_1px_pct`: `0.35%` vs `1.00%`, `max_raw_diff_pct`: `2.75%` vs `5.00%`).
+    /// - Allows 1-px contour antialiasing variance on small typography. Tightened on 2026-12-02 to the
+    ///   measured worst case over the 31 text goldens (raw 2.59%, ink 22.73%, out1 0.28%, IoU 0.798).
     pub const fn b1_canvas_derived() -> Self {
         Self {
-            max_raw_diff_pct: 3.5,
-            max_ink_diff_pct: 25.0,
-            max_outside_1px_pct: 0.50,
-            max_outside_2px_pct: 0.02,
-            min_ink_iou: 0.78,
+            max_raw_diff_pct: 2.75,
+            max_ink_diff_pct: 23.5,
+            max_outside_1px_pct: 0.35,
+            max_outside_2px_pct: 0.01,
+            min_ink_iou: 0.79,
         }
     }
 

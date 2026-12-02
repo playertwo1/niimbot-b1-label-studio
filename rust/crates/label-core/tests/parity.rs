@@ -226,9 +226,11 @@ fn verify_qr_structural_parity(id: &str, golden: &Bitmap1Bit, candidate: &Bitmap
                 );
             }
 
-            // 4. No stray ink outside QR box on left side, and QR ink density within ±15%.
+            // 4. The whole QR box is pixel-identical to the TS oracle (matrix, mask and scaling all match).
             let g_qr = crop_bitmap(golden, 24, 40, 160, 160);
             let c_qr = crop_bitmap(candidate, 24, 40, 160, 160);
+            let m_qr = compare_bitmaps(&g_qr, &c_qr).expect("compare c_qr_code qr box");
+            assert_eq!(m_qr.diff_pixels, 0, "c_qr_code QR box must be exact");
             let gb = count_black(&g_qr) as f64;
             let cb = count_black(&c_qr) as f64;
             let ratio = cb / gb.max(1.0);
@@ -288,6 +290,26 @@ fn verify_qr_structural_parity(id: &str, golden: &Bitmap1Bit, candidate: &Bitmap
                 mh.ink_iou
             );
 
+            // 3b. QR matrices are identical to node-qrcode (see qr_vectors.rs); what is left is only the edge
+            // resampling of Chromium for non-integer scales (4.76x and 4.17x here). Measured residual is bounded.
+            for (name, (rx, ry, rw, rh), max_diff, min_iou) in [
+                ("qr-l", (16, 30, 84, 84), 260usize, 0.93),
+                ("qr-h", (132, 30, 96, 96), 70, 0.98),
+                ("qr-r", (235, 35, 130, 115), 220usize, 0.93),
+            ] {
+                let m = compare_bitmaps(&crop_bitmap(golden, rx, ry, rw, rh), &crop_bitmap(candidate, rx, ry, rw, rh))
+                    .expect("compare qr box");
+                println!("e_qr_ecc_var_rot {name}: diff={}px iou={:.3}", m.diff_pixels, m.ink_iou);
+                {
+                    assert!(
+                        m.diff_pixels <= max_diff && m.ink_iou >= min_iou,
+                        "e_qr_ecc_var_rot {name} residual too large: diff={}px iou={:.3}",
+                        m.diff_pixels,
+                        m.ink_iou
+                    );
+                }
+            }
+
             // 4. All 3 QR footprints have balanced ink density.
             for (name, (rx, ry, rw, rh)) in ["qr-l", "qr-h", "qr-r"].into_iter().zip(boxes) {
                 let gb = count_black(&crop_bitmap(golden, rx, ry, rw, rh)) as f64;
@@ -346,6 +368,7 @@ fn parity_against_all_40_ts_goldens() {
     let html_policy = TolerancePolicy::b1_html_derived();
     let canvas_policy = TolerancePolicy::b1_canvas_derived();
     let prim_policy = TolerancePolicy::b1_canvas_primitives();
+    let codes_policy = TolerancePolicy::b1_codes();
     let exact_policy = TolerancePolicy::exact();
 
     struct Entry {
@@ -402,13 +425,26 @@ fn parity_against_all_40_ts_goldens() {
         }
 
         let (tier, passed) = match item.id.as_str() {
-            "a_calibration_no_qr" | "c_icon_png_caixa" | "e_b1_preparation" => {
+            "a_calibration_no_qr" | "a_calibration_50x30" | "c_icon_png_caixa" | "e_b1_preparation" => {
                 ("exact", exact_policy.passes(&metrics))
             }
             "c_icon_svg_food_coffee" | "c_icon_svg_org_box" | "e_shapes_geometry" => {
                 ("prim", prim_policy.passes(&metrics))
             }
-            "a_calibration_50x30" | "c_qr_code" | "e_qr_ecc_var_rot" => {
+            "e_barcode_code128" => {
+                for (n, (rx, ry, rw, rh), max_diff) in [
+                    ("bc-1", (16, 20, 170, 56), 0usize),
+                    ("bc-2", (16, 92, 170, 56), 0),
+                    ("bc-3", (16, 164, 170, 56), 0),
+                    ("bc-4 rotated", (200, 0, 184, 140), 60),
+                ] {
+                    let m = compare_bitmaps(&crop_bitmap(&golden, rx, ry, rw, rh), &crop_bitmap(&candidate, rx, ry, rw, rh))
+                        .expect("compare barcode box");
+                    assert!(m.diff_pixels <= max_diff, "e_barcode_code128 {n}: {}px differ (max {max_diff})", m.diff_pixels);
+                }
+                ("code", codes_policy.passes(&metrics))
+            }
+            "c_qr_code" | "e_qr_ecc_var_rot" => {
                 verify_qr_structural_parity(&item.id, &golden, &candidate);
                 ("qr-struct", true)
             }
@@ -421,6 +457,10 @@ fn parity_against_all_40_ts_goldens() {
             "self-cont"
         };
 
+        println!(
+            "BIAS {} golden_ink={} candidate_ink={} fp={} fn={}",
+            item.id, metrics.golden_black, metrics.candidate_black, metrics.fp_black, metrics.fn_black
+        );
         println!(
             "[{:<14}] {:<32} [{:<9}|{:<9}] raw={:>5.2}% ({:>4}px) ink_err={:>6.2}% out1={:>5.2}% ({:>3}px) out2={:>5.2}% ({:>3}px) iou={:.3} | {}",
             item.category,
@@ -469,7 +509,7 @@ fn parity_against_all_40_ts_goldens() {
     );
 
     // F3: Cluster distribution summary (Min / P25 / Median / P75 / P90 / Max)
-    for tier_name in ["exact", "prim", "qr-struct", "canvas"] {
+    for tier_name in ["exact", "code", "prim", "qr-struct", "canvas"] {
         let cluster: Vec<&ParityMetrics> = results
             .iter()
             .filter(|r| r.tier == tier_name)
@@ -519,6 +559,7 @@ fn self_contained_non_system_goldens_pass_without_os_fonts() {
     let mut renderer = CanvasRenderer::new(FontStore::embedded_only());
     let canvas_policy = TolerancePolicy::b1_canvas_derived();
     let prim_policy = TolerancePolicy::b1_canvas_primitives();
+    let codes_policy = TolerancePolicy::b1_codes();
     let exact_policy = TolerancePolicy::exact();
 
     let mut checked = 0usize;
@@ -551,13 +592,16 @@ fn self_contained_non_system_goldens_pass_without_os_fonts() {
 
         let m = compare_bitmaps(&golden, &candidate).expect("compare");
         match item.id.as_str() {
-            "a_calibration_no_qr" | "c_icon_png_caixa" | "e_b1_preparation" => {
+            "a_calibration_no_qr" | "a_calibration_50x30" | "c_icon_png_caixa" | "e_b1_preparation" => {
                 assert!(exact_policy.passes(&m), "self-contained {} failed exact", item.id);
+            }
+            "e_barcode_code128" => {
+                assert!(codes_policy.passes(&m), "self-contained {} failed codes policy", item.id);
             }
             "c_icon_svg_food_coffee" | "c_icon_svg_org_box" | "e_shapes_geometry" => {
                 assert!(prim_policy.passes(&m), "self-contained {} failed prim", item.id);
             }
-            "a_calibration_50x30" | "e_qr_ecc_var_rot" => {
+            "e_qr_ecc_var_rot" => {
                 verify_qr_structural_parity(&item.id, &golden, &candidate);
             }
             _ => {

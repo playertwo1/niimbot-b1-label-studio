@@ -27,48 +27,88 @@ const CODE128_BARS: [&str; 107] = [
     "11010011100", "1100011101011",
 ];
 
-const SET_BY_CODE: [usize; 3] = [103, 104, 105];
-const SWAP_CODE_SHIFT: usize = 98;
-const CODE_C: usize = 99;
-const CODE_B: usize = 100;
-const CODE_A: usize = 101;
 const STOP_INDEX: usize = 106;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum CodeSet {
-    A,
-    B,
-    C,
-}
+const MODULO: usize = 103;
 
 fn is_valid_code128_ascii(s: &str) -> bool {
     !s.is_empty() && s.bytes().all(|b| b <= 127)
 }
 
-fn starts_with_digits(bytes: &[u8], min_pairs: usize) -> usize {
-    let mut digits = 0usize;
-    while digits < bytes.len() && bytes[digits].is_ascii_digit() {
-        digits += 1;
-    }
-    let pairs = digits / 2;
-    if pairs >= min_pairs {
-        pairs * 2
-    } else {
-        0
-    }
+// --- Port of JsBarcode `barcodes/CODE128/auto.js` (ASCII input only). Switch symbols are bytes >= 200. ---
+const SW_C: u8 = 204; // 99 + 105
+const SW_B: u8 = 205; // 100 + 105
+const SW_A: u8 = 206; // 101 + 105
+const SHIFT_SYM: u8 = 203; // 98 + 105
+
+fn in_a(b: u8) -> bool {
+    b <= 0x5F
 }
 
-fn should_choose_set_a(bytes: &[u8]) -> bool {
-    // Same heuristic as JsBarcode CODE128_AUTO: use Set A if a control char (0..=31) appears before any lowercase/96..=127.
-    for &b in bytes {
-        if b < 32 {
-            return true;
-        }
-        if b >= 96 {
-            return false;
-        }
+fn in_b(b: u8) -> bool {
+    (0x20..=0x7F).contains(&b)
+}
+
+fn prefix_len(s: &[u8], f: impl Fn(u8) -> bool) -> usize {
+    s.iter().take_while(|&&b| f(b)).count()
+}
+
+/// `^(Ï*[0-9]{2}Ï*)*` for input without FNC1: the longest prefix made of whole digit pairs.
+fn match_set_c(s: &[u8]) -> usize {
+    prefix_len(s, |b| b.is_ascii_digit()) / 2 * 2
+}
+
+fn auto_from_c(s: &[u8], out: &mut Vec<u8>) {
+    let c = match_set_c(s);
+    out.extend_from_slice(&s[..c]);
+    if c == s.len() {
+        return;
     }
-    false
+    let rest = &s[c..];
+    let is_a = prefix_len(rest, in_a) >= prefix_len(rest, in_b);
+    out.push(if is_a { SW_A } else { SW_B });
+    auto_from_ab(rest, is_a, out);
+}
+
+fn auto_from_ab(s: &[u8], is_a: bool, out: &mut Vec<u8>) {
+    let in_range = |b: u8| if is_a { in_a(b) } else { in_b(b) };
+    // `^(RANGE+?)(([0-9]{2}){2,})([^0-9]|$)`: lazy prefix, then an even run of >= 4 digits that ends the digit run.
+    let mut p = 1;
+    while p <= s.len() && in_range(s[p - 1]) {
+        let digits = prefix_len(&s[p..], |b| b.is_ascii_digit());
+        if digits >= 4 && digits % 2 == 0 {
+            out.extend_from_slice(&s[..p]);
+            out.push(SW_C);
+            auto_from_c(&s[p..], out);
+            return;
+        }
+        p += 1;
+    }
+    let chars = prefix_len(s, in_range);
+    out.extend_from_slice(&s[..chars]);
+    if chars == s.len() {
+        return;
+    }
+    out.push(if is_a { SW_B } else { SW_A });
+    auto_from_ab(&s[chars..], !is_a, out);
+}
+
+fn auto_select_modes(s: &[u8]) -> Vec<u8> {
+    let mut out: Vec<u8> = Vec::with_capacity(s.len() + 8);
+    if match_set_c(s) >= 2 {
+        out.push(210);
+        auto_from_c(s, &mut out);
+    } else {
+        let is_a = prefix_len(s, in_a) > prefix_len(s, in_b);
+        out.push(if is_a { 208 } else { 209 });
+        auto_from_ab(s, is_a, &mut out);
+    }
+    // First occurrence of [SW_B|SW_A] <any> [SW_B|SW_A] becomes SHIFT <any>.
+    let is_sw = |b: u8| b == SW_B || b == SW_A;
+    if let Some(i) = (0..out.len().saturating_sub(2)).find(|&i| is_sw(out[i]) && is_sw(out[i + 2])) {
+        let ch = out[i + 1];
+        out.splice(i..i + 3, [SHIFT_SYM, ch]);
+    }
+    out
 }
 
 /// Encodes `content` using `JsBarcode`'s exact `CODE128` auto-selection rules and returns
@@ -87,128 +127,60 @@ pub fn encode_code128_auto(content: &str) -> Result<String> {
             content
         )));
     }
-    let bytes = content.as_bytes();
-    let mut pos = 0usize;
-    let mut values: Vec<usize> = Vec::with_capacity(bytes.len() + 4);
-
-    let mut set = if starts_with_digits(bytes, 1) >= 2 && (bytes.len() == 2 || starts_with_digits(bytes, 2) >= 4) {
-        CodeSet::C
-    } else if should_choose_set_a(bytes) {
-        CodeSet::A
-    } else {
-        CodeSet::B
+    // Port of JsBarcode `CODE128.encode` / `CODE128.next` on the string produced by `auto_select_modes`.
+    let mut bytes: std::collections::VecDeque<u8> = auto_select_modes(content.as_bytes()).into();
+    let start_index = bytes.pop_front().map(|b| b as usize - 105).unwrap_or(104);
+    let mut set = match start_index {
+        103 => 0u8, // A
+        105 => 2,   // C
+        _ => 1,     // B
     };
-
-    // Note: in JsBarcode `auto.js`, `^[0-9]{2,}` at start picks CODE128C even for 2 digits + text or 4+ digits:
-    // Let's match JsBarcode auto.js literally:
-    // if (data.match(/^[\xC8-\xCF]*[0-9]{2,}/)) -> CODE128C
-    if bytes.len() >= 2 && bytes[0].is_ascii_digit() && bytes[1].is_ascii_digit() {
-        set = CodeSet::C;
-    }
-
-    let start_idx = match set {
-        CodeSet::A => SET_BY_CODE[0],
-        CodeSet::B => SET_BY_CODE[1],
-        CodeSet::C => SET_BY_CODE[2],
-    };
-    values.push(start_idx);
-
-    while pos < bytes.len() {
-        match set {
-            CodeSet::C => {
-                if pos + 1 < bytes.len() && bytes[pos].is_ascii_digit() && bytes[pos + 1].is_ascii_digit() {
-                    let v = ((bytes[pos] - b'0') * 10 + (bytes[pos + 1] - b'0')) as usize;
-                    values.push(v);
-                    pos += 2;
-                } else if should_choose_set_a(&bytes[pos..]) {
-                    values.push(CODE_A);
-                    set = CodeSet::A;
-                } else {
-                    values.push(CODE_B);
-                    set = CodeSet::B;
-                }
-            }
-            CodeSet::A => {
-                let digit_run = starts_with_digits(&bytes[pos..], 2);
-                if digit_run >= 4 || (bytes.len() - pos == 2 && starts_with_digits(&bytes[pos..], 1) == 2) {
-                    values.push(CODE_C);
-                    set = CodeSet::C;
-                    continue;
-                }
-                let b = bytes[pos];
-                if b >= 96 {
-                    // Needs Set B
-                    if bytes[pos + 1..].iter().any(|&next| next < 32)
-                        && bytes[pos + 1..]
-                            .iter()
-                            .position(|&next| next < 32)
-                            .unwrap_or(usize::MAX)
-                            < bytes[pos + 1..]
-                                .iter()
-                                .position(|&next| next >= 96)
-                                .unwrap_or(usize::MAX)
-                    {
-                        values.push(SWAP_CODE_SHIFT);
-                        values.push((b - 32) as usize);
-                        pos += 1;
-                    } else {
-                        values.push(CODE_B);
-                        set = CodeSet::B;
+    let mut indices: Vec<usize> = Vec::with_capacity(bytes.len() + 3);
+    let mut checksum = 0usize;
+    let mut pos = 1usize;
+    while let Some(b) = bytes.pop_front() {
+        let index = if b >= 200 {
+            let idx = b as usize - 105;
+            match idx {
+                99 => set = 2,
+                100 => set = 1,
+                101 => set = 0,
+                98 if set != 2 => {
+                    if let Some(next) = bytes.front_mut() {
+                        *next = if set == 0 {
+                            if *next > 95 { *next - 96 } else { *next }
+                        } else if *next < 32 {
+                            *next + 96
+                        } else {
+                            *next
+                        };
                     }
-                } else {
-                    let v = if b < 32 { b + 64 } else { b - 32 };
-                    values.push(v as usize);
-                    pos += 1;
+                }
+                _ => {}
+            }
+            idx
+        } else {
+            match set {
+                0 => if b < 32 { b as usize + 64 } else { b as usize - 32 },
+                1 => b as usize - 32,
+                _ => {
+                    let lo = bytes.pop_front().unwrap_or(b'0');
+                    (b - 48) as usize * 10 + (lo - 48) as usize
                 }
             }
-            CodeSet::B => {
-                let digit_run = starts_with_digits(&bytes[pos..], 2);
-                if digit_run >= 4 || (bytes.len() - pos == 2 && starts_with_digits(&bytes[pos..], 1) == 2) {
-                    values.push(CODE_C);
-                    set = CodeSet::C;
-                    continue;
-                }
-                let b = bytes[pos];
-                if b < 32 {
-                    // Needs Set A
-                    if bytes[pos + 1..].iter().any(|&next| next >= 96)
-                        && bytes[pos + 1..]
-                            .iter()
-                            .position(|&next| next >= 96)
-                            .unwrap_or(usize::MAX)
-                            < bytes[pos + 1..]
-                                .iter()
-                                .position(|&next| next < 32)
-                                .unwrap_or(usize::MAX)
-                    {
-                        values.push(SWAP_CODE_SHIFT);
-                        values.push((b + 64) as usize);
-                        pos += 1;
-                    } else {
-                        values.push(CODE_A);
-                        set = CodeSet::A;
-                    }
-                } else {
-                    values.push((b - 32) as usize);
-                    pos += 1;
-                }
-            }
-        }
+        };
+        checksum += index * pos;
+        pos += 1;
+        indices.push(index);
     }
-
-    // Modulo-103 checksum
-    let mut sum = values[0];
-    for (i, &val) in values.iter().enumerate().skip(1) {
-        sum += val * i;
+    let check = (checksum + start_index) % MODULO;
+    let mut bits = String::with_capacity((indices.len() + 3) * 11 + 2);
+    bits.push_str(CODE128_BARS[start_index]);
+    for i in indices {
+        bits.push_str(CODE128_BARS[i]);
     }
-    let checksum = sum % 103;
-    values.push(checksum);
-    values.push(STOP_INDEX);
-
-    let mut bits = String::with_capacity(values.len() * 11 + 2);
-    for val in values {
-        bits.push_str(CODE128_BARS[val]);
-    }
+    bits.push_str(CODE128_BARS[check]);
+    bits.push_str(CODE128_BARS[STOP_INDEX]);
     Ok(bits)
 }
 

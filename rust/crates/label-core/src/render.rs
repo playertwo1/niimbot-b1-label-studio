@@ -1,4 +1,4 @@
-use crate::barcode::render_code128_rgba;
+use crate::barcode::render_code128_svg;
 use crate::error::{LabelError, Result};
 pub use crate::fonts::{
     resolve_family_name, FontResolutionReport, FontSourceKind, FontStore, MissingFontBehavior,
@@ -449,20 +449,11 @@ impl CanvasRenderer {
                 } => {
                     let resolved = apply_variables(content, vars);
                     if !resolved.is_empty() {
+                        // The TS app feeds JsBarcode's SVG (`shape-rendering="crispEdges"`) to the canvas, so
+                        // Chromium rasterizes the vector straight at the destination size.
                         let bar_h = height.round().max(1.0) as u32;
-                        let (rgba, iw, ih) = render_code128_rgba(&resolved, bar_h)?;
-                        draw_rgba_image(
-                            &mut pixmap,
-                            &rgba,
-                            iw,
-                            ih,
-                            *x,
-                            *y,
-                            *width,
-                            *height,
-                            *rotation,
-                            FilterQuality::Bilinear,
-                        )?;
+                        let svg = render_code128_svg(&resolved, bar_h)?;
+                        draw_svg_string(&mut pixmap, &svg, *x, *y, *width, *height, *rotation)?;
                     } else if !src.is_empty() {
                         draw_src_image(
                             &mut pixmap,
@@ -1100,6 +1091,28 @@ fn draw_rgba_image(
 }
 
 #[allow(clippy::too_many_arguments)]
+fn draw_svg_string(
+    pixmap: &mut Pixmap,
+    svg: &str,
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+    rotation: f64,
+) -> Result<()> {
+    let tree = usvg::Tree::from_str(svg, &usvg::Options::default())
+        .map_err(|e| LabelError::InvalidSvg(e.to_string()))?;
+    let size = tree.size();
+    if !size.width().is_finite() || !size.height().is_finite() || size.width() <= 0.0 || size.height() <= 0.0 {
+        return Err(LabelError::InvalidSvg("SVG com dimensões inválidas ou nulas.".into()));
+    }
+    let tr = Transform::from_scale((width as f32) / size.width(), (height as f32) / size.height())
+        .post_rotate(rotation as f32)
+        .post_translate(x as f32, y as f32);
+    resvg::render(&tree, tr, &mut pixmap.as_mut());
+    Ok(())
+}
+
 fn draw_src_image(
     pixmap: &mut Pixmap,
     src: &str,
