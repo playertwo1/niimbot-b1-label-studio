@@ -1,6 +1,6 @@
 # NIIMBOT B1 — Padrão Mestre de IA, Design e Impressão
 
-> **Versão:** 3.0 · **Data:** 26/10/2026 · **Status:** Trilha completa G0–G10 implementada em código e aceita pelo usuário no software (169 testes PASS, typecheck/build PASS). Impressão física permanece sob controle e demanda do usuário ao operar a impressora real. Os modelos `Caixa` e `Cópia de Caixa` permanecem no IndexedDB conforme pedido. Evidências e limites em ROADMAP.md e docs/ROADMAP_G8_G10.md.
+> **Versão:** 3.1 · **Data:** 01/12/2026 · **Status:** Migração completa para Rust autorizada (§12; R0 concluído, R1–R6 não iniciadas). Anterior: Trilha completa G0–G10 implementada em código e aceita pelo usuário no software (169 testes PASS, typecheck/build PASS). Impressão física permanece sob controle e demanda do usuário ao operar a impressora real. Os modelos `Caixa` e `Cópia de Caixa` permanecem no IndexedDB conforme pedido. Evidências e limites em ROADMAP.md e docs/ROADMAP_G8_G10.md.
 > **Agentes-alvo:** OpenAI Codex, Claude Code e Google Antigravity.
 > **Projeto-base:** https://github.com/albznw/niimbot-label-designer (licença MIT).
 > **Objetivo:** evoluir o editor existente para criação de **ícones e etiquetas assistida por IA**, garantindo que o resultado realmente fique legível no **NIIMBOT B1**. Este documento é a fonte única de requisitos de produto e impressão.
@@ -10,7 +10,7 @@
 ## 1. Contrato de execução para qualquer agente
 
 1. **Leia este documento integralmente** antes de planejar ou alterar arquivos. Faça primeiro uma inspeção do estado atual do repositório, das dependências, do fluxo canvas → bitmap → impressão e dos testes existentes. Não presuma que a aplicação está igual à versão pesquisada.
-2. **Não reescreva o aplicativo.** Aproveite React, TypeScript, Vite, Konva, IndexedDB e `@mmote/niimbluelib`; backend FastAPI é opcional. Preserve funcionamento offline das funções que já existem.
+2. **Não reescreva o aplicativo, exceto pela migração para Rust autorizada na [§12](#12-migração-para-rust--r0-a-r6).** Para G0–G10 e qualquer trabalho fora da §12, aproveite React, TypeScript, Vite, Konva, IndexedDB e `@mmote/niimbluelib`; backend FastAPI é opcional. A reescrita em Rust só ocorre pelas subfases R1–R6, uma por pedido, e o runtime antigo permanece intocado até o aceite de R6. Preserve funcionamento offline das funções que já existem.
 3. **Respeite as instruções existentes.** O projeto original já possui `CLAUDE.md` com regras próprias, inclusive uso de subagentes. Não apague nem substitua esse arquivo. Se houver conflito entre regras do repositório, documento técnico e pedido atual, aponte-o e solicite decisão antes de mudança destrutiva.
 4. **Trabalhe em etapas pequenas**, com um objetivo verificável por etapa, diff delimitado e testes. Não inclua funcionalidades fora do escopo sem justificativa e aprovação.
 5. **Nunca invente suporte ou resultados.** Diferencie: confirmado pela documentação, confirmado pelo código, simulado em preview e verificado em impressão física. Não diga “funciona no B1” sem teste na impressora real.
@@ -343,6 +343,7 @@ Esta seção preserva a orientação inicial. Para retomar o projeto, consultar 
 | 2.8 | 26/10/2026 | Complementadas as evidências automatizadas de G6.2: 81/81 testes PASS (proporção circular 1:1 no novo pipeline, reprocessamento não-cumulativo partindo do original e isolamento estrito de dimensões). Aceite humano de G6.2 confirmado pelo usuário (“APROVADO TUDO FUNCINOANDO”). G6.3 passa a EM ANDAMENTO. |
 | 2.9 | 26/10/2026 | Implementação de G6.3 — reutilização no editor e QuickLabel: seleção de ícone de Meus ícones no editor, formulário rápido e slots de composição ChatGPT; persistência autônoma de parâmetros B1 (`b1Preparation`) e metadados (`iconGeneration`) nos nós do modelo sem acoplamento a ID da biblioteca; metadados ChatGPT exibidos no PropertiesPanel; preflight atualizado para avaliar traço fino em bitmap tratado no tamanho final. Suíte 83/83 PASS, typecheck e build PASS; PENDING_HUMAN para aceite. |
 | 3.0 | 26/10/2026 | Conclusão das fases G7 a G10 e encerramento da trilha completa G0–G10: implementadas proteções de dados G7 (backup/restore/versões E07–E09), produção em lote G8 (sequências, datas bissextas, QR assistido, cesta E10–E13), localização pt-BR e edição touch G9 (E14, E16) e configurações por material com SVG local estrito G10 (E15, E17). Suíte com 169 testes PASS, typecheck e build PASS. Aceite de software consolidado pelo usuário (“beleza agora faca commit e push para o github”). Nenhum requisito técnico foi alterado. |
+| 3.1 | 01/12/2026 | Autorizada a migração completa para Rust a pedido explícito do usuário: §1 item 2 ajustado e §12 criada (arquitetura alvo, regras, definição de “completa”). Requisitos de produto e impressão (§2–§11) inalterados. Nada da migração foi executado ou provado; impressão física segue NOT_RUN. |
 
 ---
 
@@ -362,3 +363,30 @@ Esta seção preserva a orientação inicial. Para retomar o projeto, consultar 
 | E17 — Ícones SVG locais | Estender a biblioteca de G6 com fonte SVG e PNG derivado, preservando ambos. Validar um subconjunto documentado de formas/atributos geométricos, cores e transformações; rejeitar scripts, eventos, animação, texto, `foreignObject`, imagens embutidas e referências externas. Não inserir SVG bruto no DOM. Rasterizar localmente o conteúdo validado e encaminhar ao pipeline B1 existente; o resultado incorporado ao modelo é PNG. Arquivos incompatíveis recebem motivo claro e alternativa de importar PNG. Extensões de backup incluem o SVG como dado inerte e validado, sem execução ao restaurar. |
 
 **Dependências:** G7.4 → G8.1–G8.5 → G9.1–G9.3 → G10.1–G10.4. Os recursos seguem offline, sem API/OAuth de imagem e sem impressão automática. Todas as etapas começam como PLANEJADAS; a aprovação G1 permanece como registrada.
+
+---
+
+## 12. Migração para Rust — R0 a R6
+
+**Autorização (R0, 01/12/2026):** o usuário pediu explicitamente a atualização desta spec para autorizar a migração completa para Rust. A proibição de reescrever o app (§1, item 2) deixa de valer **somente** para as subfases R1–R6 abaixo; continua valendo para todo o resto. Um pedido por subfase, na ordem R1 → R6.
+
+**Arquitetura alvo (decisão de R0, baseada nos protótipos locais; revisável em R1 com registro aqui):**
+
+| Camada | Alvo |
+|---|---|
+| UI | App desktop nativo Rust (`egui`/`eframe`), Windows primeiro; sem navegador no runtime de produção |
+| Núcleo | `label-core`: domínio, geometria, render/bitmap 1 bit, janela 384, QR/códigos |
+| Impressão | `label-printer`: Bluetooth (`btleplug`) e Serial (`serialport`); sempre com ação explícita do usuário |
+| Dados | `label-store`: SQLite local (`rusqlite`), backup/versões e importação dos dados atuais (IndexedDB/backup v1) |
+| Relay opcional | `label-relay`: `axum` (HTTP + WebSocket), substitui o backend FastAPI |
+| Assets/HTML | `label-assets` (ícones, SVG via `resvg`), `label-html` |
+
+Os protótipos em `niimbot-b1-label-studio-r6-m2/`, `niimbot-r10-packaging/`, `niimbot-r10-rust-ci/` e `niimbot-r10-uat/` são **candidatos**, não aceitos: R1 os avalia contra os oráculos de paridade.
+
+**Regras da migração:**
+
+1. Todos os requisitos de produto e impressão das §2–§11 continuam valendo, inclusive: janela 384, 1 bit, sem dither em ícone/letra/código, offline, sem API/OAuth de imagem, nada de impressão automática.
+2. **Paridade antes de retirada:** o runtime atual (React/TypeScript, FastAPI, launcher C#) não é removido nem alterado até o aceite explícito do usuário em R6.
+3. **Dados do usuário:** nenhuma migração destrói os dados originais; trabalhar sobre cópias e verificar round-trip (R3). Os modelos `Caixa` e `Cópia de Caixa` são preservados.
+4. **“Completa”:** app de produção sem código runtime autorado em TypeScript/JavaScript, Python ou C#. Toolchain, scripts de build e testes podem ser exceções, documentadas e fora do runtime de produção.
+5. Chaves e segredos nunca no Git ou nos logs; evidências seguem a legenda do ROADMAP (`[x]` só com data e prova; físico = `NOT_RUN` até o usuário imprimir e confirmar).

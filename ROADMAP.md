@@ -24,8 +24,8 @@ Marcação: `[ ]` falta · `[x]` data + evidência (teste, comando ou foto) · `
 |---|---|
 | **Fase** | **Trilha de Evolução G0–G10 Completa:** Todas as 25 subfases (G0 a G10) implementadas no código, validadas por 169 testes automatizados, typecheck estrito e build de produção PASS. Aceite de software da fase G10 confirmado pelo usuário em 2026-10-26 (“beleza agora faca commit e push para o github”). Evidências em [G8–G10](docs/ROADMAP_G8_G10.md) e [G10 Evidências](docs/evidencias/g10/). |
 | **Feito** | G0–G10 implementadas e aceitas. G10 implementada e aceita: G10.1 (Configurações por material E15), G10.2 (Importação SVG local estrita E17), G10.3 (Persistência, versões e backup v1 das extensões) e G10.4 (Integração de ponta a ponta e testes de round-trip). Nenhuma impressão física foi feita sem ação explícita do usuário. |
-| **Próximo** | Trilha completa concluída. Testes físicos com rolos específicos de material (ex: cabos ou vinil contínuo) permanecem como opção futura para o usuário quando o hardware estiver conectado. |
-| **Pendências de evidência** | Testes físicos de papel e rolos específicos permanecem sob controle do usuário (`NOT_RUN`). Os modelos `Caixa` (`36557bbd4b09`) e `Cópia de Caixa` (`031a12fe8ba4`) seguem salvos no IndexedDB. |
+| **Próximo** | **Migração completa para Rust (R0–R6): R0 concluído em 2026-12-01 (spec v3.1 autoriza a migração); R1 é a próxima subfase, ainda não iniciada** (ver [§6](#6-migração-completa-para-rust--r0-a-r6)). Pedida pelo usuário em 2026-12-01; arquitetura alvo e regras na spec §12. Testes físicos com rolos específicos de material (ex: cabos ou vinil contínuo) permanecem como opção futura para o usuário quando o hardware estiver conectado. |
+| **Pendências de evidência** | A folha de calibração G1 foi impressa e aprovada pelo usuário; foto e detalhes de corte/orientação não foram registrados. A legibilidade física do ícone de prova e os testes com rolos específicos de material seguem `NOT_RUN`, sob controle do usuário. Os modelos `Caixa` (`36557bbd4b09`) e `Cópia de Caixa` (`031a12fe8ba4`) seguem salvos no IndexedDB. |
 
 ---
 
@@ -113,7 +113,7 @@ Só começa com G0 `[x]` e G2 `[x]`. G3 foi executada enquanto G1 ainda estava e
 
 ## 3. Fora desta trilha
 
-Firmware, RFID, medidas de etiqueta além do perfil 50×30 mm (trilha própria), redesenhar o app, impressão sozinha, chave de API no Git.
+Firmware, RFID, medidas de etiqueta além do perfil 50×30 mm (trilha própria), redesenhar o app (exceto a migração Rust autorizada, §6), impressão sozinha, chave de API no Git.
 
 ---
 
@@ -142,4 +142,24 @@ Planejamento solicitado pelo usuário em 24/10/2026 para todas as melhorias apre
 | [G9 — Português e celular](docs/ROADMAP_G8_G10.md#3-g9--experiência-em-português-e-no-celular) | G9.1 tradução da interface; G9.2 toque e responsividade; G9.3 integração e aceite. | G9.1–G9.3 implementadas e aceitas pelo usuário em 2026-10-26 (“faca commit e avance para proxima fase”). 151/151 testes, typecheck e build PASS. |
 | [G10 — Materiais e SVG](docs/ROADMAP_G8_G10.md#4-g10--materiais-e-fontes-de-ícones) | G10.1 configurações por material; G10.2 importação SVG; G10.3 persistência/backup; G10.4 integração e aceite. | G10.1–G10.4 implementadas e aceitas pelo usuário em 2026-10-26 (“beleza agora faca commit e push para o github”). 169/169 testes, typecheck e build PASS. |
 
-Executar uma subfase por pedido, na ordem G5 → G6 → G7 → G8 → G9 → G10. A aprovação de G1 e seus limites de evidência permanecem no histórico acima. G8–G10 foram incorporadas por pedido explícito do usuário; outras ideias futuras ficam fora desta fila até nova priorização.
+Executar uma subfase por pedido, na ordem G5 → G6 → G7 → G8 → G9 → G10. A aprovação de G1 e seus limites de evidência permanecem no histórico acima. G8–G10 foram incorporadas por pedido explícito do usuário e estão completas. A trilha priorizada agora é a migração completa para Rust (R0–R6, [§6](#6-migração-completa-para-rust--r0-a-r6)), autorizada (R0 concluído) e com R1–R6 não iniciadas; outras ideias futuras ficam fora desta fila até nova priorização.
+
+---
+
+## 6. Migração completa para Rust — R0 a R6
+
+Trilha futura pedida pelo usuário em 2026-12-01. **Estado: autorizada em 2026-12-01 (R0 concluído); R1–R6 não iniciadas.** Uma subfase por pedido, na ordem.
+
+**Autorização:** a spec [`NIIMBOT_B1_PADRAO_IA.md`](NIIMBOT_B1_PADRAO_IA.md) v3.1 (§1 item 2 e §12) autoriza a migração a pedido explícito do usuário em 2026-12-01, com a arquitetura alvo e as regras registradas na §12. O runtime atual (React/TypeScript, FastAPI, launcher C#) não é alterado nem retirado até o aceite de R6.
+
+**Definição de “completa”:** app de produção sem código runtime autorado em TypeScript/JavaScript, Python ou C#. Toolchain, scripts de build e testes gerados podem ser exceções, desde que documentadas e fora do runtime de produção.
+
+**Limites:** nenhum item abaixo afirma teste executado, paridade comprovada ou suporte físico ao B1. Não imprimir; impressão física segue `NOT_RUN` e sob controle do usuário. Marcação segue a legenda do topo; todos os itens abaixo estão `[ ]`.
+
+- [x] **R0 — Revisão da spec e decisão de arquitetura.** (2026-12-01, pedido explícito do usuário) Spec atualizada para v3.1: §1 item 2 ressalva a migração, §12 nova com arquitetura alvo (desktop nativo `egui`/`eframe`, `label-core`/`label-printer`/`label-store` SQLite/`label-relay` axum/`label-assets`/`label-html`) e regras. A arquitetura vem dos protótipos locais e é revisável em R1. Evidência: diff de `NIIMBOT_B1_PADRAO_IA.md` e `ROADMAP.md`; nenhum código, teste ou build executado.
+- [ ] **R1 — Inventário e oráculos de paridade.** Inventariar todas as funcionalidades atuais (G0–G10, backend/relay, launcher) e definir contratos e oráculos de paridade (bitmaps, formatos de dados, backup, protocolo). Avaliar os protótipos Rust locais (`niimbot-b1-label-studio-r6-m2/`, `niimbot-r10-packaging/`, `niimbot-r10-rust-ci/`, `niimbot-r10-uat/`) como candidatos, sem presumir que foram aceitos. Checkpoint: inventário e oráculos aprovados.
+- [ ] **R2 — Núcleo portado.** Portar domínio, geometria, render/bitmap (1 bit, janela 384, sem dither em ícone/letra/código), QR/códigos, assets e impressão, verificados contra os oráculos de R1. Checkpoint: núcleo reproduz os oráculos; nenhuma impressão física.
+- [ ] **R3 — Dados e migração.** Persistência, backup/versões e migração segura dos dados atuais (templates, biblioteca de ícones, configurações, histórico, backup v1) sem perda, com restauração verificável e cópia dos dados originais preservada. Checkpoint: round-trip sem perda sobre cópias dos dados reais.
+- [ ] **R4 — UI e integrações completas.** Interface completa, incluindo impressão Bluetooth/Serial **com confirmação humana** (nunca automática), funcionamento offline e relay opcional. Checkpoint: todas as funções do inventário R1 presentes.
+- [ ] **R5 — Launcher, empacotamento e release.** Launcher Windows, empacotamento e release sem dependência de runtime TypeScript/JavaScript, Python ou C# em produção. Checkpoint: pacote de produção sem esses runtimes; exceções de toolchain/testes documentadas.
+- [ ] **R6 — Paridade, aceite e retirada.** Paridade, e2e, migração/restauração verificadas, documentação e evidências registradas, aceite explícito do usuário. O runtime antigo (React/TypeScript, backend Python, launcher C#) só é retirado **depois** desse aceite. A validação física da versão Rust permanece `NOT_RUN` e só ocorre com impressão e confirmação explícitas do usuário; esta trilha não autoriza imprimir.
