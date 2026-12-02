@@ -7,6 +7,11 @@ export default defineConfig({
     react(),
     (monacoEditorPlugin as any).default({ languages: ['html', 'css', 'javascript', 'typescript'] }),
   ],
+  build: {
+    commonjsOptions: {
+      strictRequires: true,
+    },
+  },
   server: {
     proxy: {
       '/api': {

@@ -1,6 +1,6 @@
 # Niimbot Label Designer
 
-A browser-based label designer and print queue for Niimbot printers. No driver install, no desktop app. Design labels on a canvas or in HTML, connect over Bluetooth or Serial, and print directly from the browser. Supports batch printing with variable substitution via a CSV variable editor.
+A browser-based label designer and print queue for Niimbot printers, with a portable Windows launcher. Design labels on a canvas or in HTML, connect over Bluetooth or Serial, and print directly from the browser. Supports batch printing with variable substitution via a CSV variable editor.
 
 ![Niimbot Label Designer](docs/Niimbot%20Label%20Designer.jpeg)
 
@@ -19,7 +19,7 @@ Note: A vibe coded project but it get's the job done!
 - **26 Curated Typography Fonts:** Hand-picked Google Fonts optimized for thermal contrast (Clean Sans, Elegant Serif, Monospace, Vintage Typewriter, and Handmade Script).
 - **10 Thermal Frames & Borders:** Instant borders and double frames calibrated for safe margins.
 - **24 Ready-to-Print Starter Templates:** Including Apothecary luxury pantry, artisan candle, vintage ticket coupons, and dual-flag cable markers accessible in 1 click from the header.
-- **Native Windows Desktop Launcher:** Single-click `NiimbotLabelStudio.exe` with System Tray minimization and auto-browser opening.
+- **Portable Windows package:** Extract one folder and run `NiimbotLabelStudio.exe`; it serves the production app and starts the bundled print daemon, with no Node.js, Python or source checkout.
 - Optional FastAPI backend relay for remote print queue over WebSocket
 - PWA - works offline, installable
 
@@ -44,9 +44,18 @@ All templates, drafts, personal icons, and version history are stored locally in
 
 ## Getting Started
 
-### Windows Desktop Launcher (EXE)
+### Windows portable app
 
-Double-click `NiimbotLabelStudio.exe` in the root folder (or use the desktop shortcut). It automatically ensures the local server is running, opens your browser to http://localhost:5173, and minimizes to the Windows System Tray with options to reopen or exit.
+Download `NiimbotLabelStudio-portable-win-x64.zip` from the [latest GitHub Release](https://github.com/albznw/niimbot-label-designer/releases/latest), extract the complete folder, and double-click `NiimbotLabelStudio.exe`. The launcher serves the bundled production app at `http://localhost:5173`, starts the print daemon (the FastAPI relay, `daemon/niimbot-daemon.exe`) on `127.0.0.1:8000`, opens the app in your default browser, and stays in the Windows System Tray with options to reopen, restart, or exit. The app connects to the daemon automatically unless you configured another backend URL in Settings. Closing the launcher, even by force, also stops the daemon.
+
+- Windows x64; no installer, Node.js, Python, or separate .NET installation is required.
+- If something else already listens on port `8000` (for example the Docker backend), the launcher reuses it instead of starting its own daemon. Set `NIIMBOT_DAEMON_HOST` / `NIIMBOT_DAEMON_PORT` to change where the bundled daemon binds (it listens on localhost only by default).
+- Keep the extracted package together so the launcher can find its `wwwroot` files and runtime.
+- Use the complete ZIP from Releases; the legacy EXE in a source checkout is not the portable build.
+- Templates and settings remain in the browser profile for `http://localhost:5173`. Use the same browser profile to continue working with existing data.
+- Close another local app using port `5173` before starting the portable package.
+- Bluetooth and Serial printing still use browser APIs; use a browser that supports the required APIs.
+- Unsigned builds may show a Windows SmartScreen warning.
 
 ### Browser only
 
@@ -112,6 +121,16 @@ cd frontend && npx tsc --noEmit
 # Production build
 cd frontend && npm run build
 ```
+
+### Build the Windows portable package
+
+On Windows, install Node.js 24, the .NET 10 SDK and [uv](https://docs.astral.sh/uv/), then run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File ./scripts/package-portable.ps1
+```
+
+The script builds the frontend, freezes the backend into `daemon/niimbot-daemon.exe` with PyInstaller, publishes the launcher, and creates `artifacts/NiimbotLabelStudio-portable/` and `artifacts/NiimbotLabelStudio-portable-win-x64.zip`. Pushing a version tag such as `v0.1.0` builds this package and attaches the ZIP to a GitHub Release.
 
 ## Tech Stack
 
