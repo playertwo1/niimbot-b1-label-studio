@@ -1,0 +1,18 @@
+{
+  "id": "c_icon_png_caixa",
+  "category": "primitive-icon-png",
+  "description": "Repository fixture icons/niimbot-caixa.png cropped to B1 384x240",
+  "width": 384,
+  "height": 240,
+  "print_direction": "top",
+  "pixel_values": [
+    0,
+    255
+  ],
+  "black_pixels": 14721,
+  "total_pixels": 92160,
+  "png_file": "c_icon_png_caixa.png",
+  "png_sha256": "07162104d4472bd5c6728e24efbf3f08784b7865f5939e8a3fe37980cc19f539",
+  "raw_bitmap_sha256": "6b47e4c9493cc89281835e2eefb41c0be74d6c47ee0c7fc2d04939e1a4e9b02e",
+  "source_png": "icons/niimbot-caixa.png"
+}

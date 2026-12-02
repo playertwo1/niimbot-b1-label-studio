@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<!-- Source: https://github.com/appsnipp/html-receipt/blob/master/bill_vertical.html | Copyright (c) 2018 3iDroid (appsnipp) | License: MIT (see LICENSES/appsnipp__html-receipt.LICENSE.txt) | Modified: adapted to 400x240px thermal canvas with embedded logo PNG. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  width: 400px;
+  height: 240px;
+  padding: 10px 14px;
+  border: 2px solid #000;
+  background: #fff;
+  color: #000;
+  font-family: Arial, sans-serif;
+  position: relative;
+  overflow: hidden;
+}
+.header { text-align: center; margin-bottom: 8px; }
+.header img { position: absolute; top: 10px; left: 14px; width: 42px; height: 42px; }
+.no-margin { margin: 0; }
+.left { float: left; font-size: 11px; }
+.right { float: right; font-size: 11px; }
+.clearfix { clear: both; }
+.centre { text-align: center; margin: 6px 0; }
+.fees-content { padding: 8px 0; font-size: 12px; }
+.amount span { float: right; font-weight: bold; }
+.signarea p { text-align: right; margin-top: 12px; font-size: 11px; font-weight: bold; }
+hr { border: 0; border-top: 1px solid #000; margin: 5px 0; }
+</style>
+</head>
+<body>
+  <div class="header">
+    <img src="data:image/png;base64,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" alt="logo"/>
+    <h3 class="no-margin" style="font-size: 16px;">3iDROID</h3>
+    <h4 class="no-margin" style="font-size: 11px;">Revenue Tower · Tiruvalla</h4>
+    <h5 class="no-margin" style="font-size: 10px;">www.3idroid.example</h5>
+  </div>
+  <div class="left"><p>RegNo: 3iD#12345</p><p>Receipt: Rec-9901</p></div>
+  <div class="right"><p>Date: 22 May 2026</p></div>
+  <div class="clearfix"></div>
+  <div class="centre"><h3 style="font-size: 13px;">Admission Receipt</h3></div>
+  <p style="font-size: 11px;">Programme: Web Designing</p>
+  <hr/>
+  <div class="fees-content">
+    <p class="amount">Course Fees <span>3000</span></p>
+    <p class="amount">Tax / GST <span>100</span></p>
+  </div>
+  <hr/>
+  <div class="signarea"><p>Authorized Signatory</p></div>
+</body>
+</html>

@@ -1,0 +1,22 @@
+{
+  "id": "12_product_detail_radius",
+  "category": "html-corpus",
+  "input_html_file": "12_product_detail_radius.html",
+  "png_file": "golden/12_product_detail_radius.png",
+  "h2c_png_file": "golden-h2c/12_product_detail_radius.png",
+  "width": 384,
+  "height": 240,
+  "black_pixels": 52905,
+  "total_pixels": 92160,
+  "png_sha256": "cfca85e496403f13a3e26dc074e67664b21dc31ae0e79c0d4ca831d714fc593e",
+  "raw_bitmap_sha256": "3de8a96e394783e252834f1afac34a8482577698cafc747b8e8fbac181c1d4be",
+  "h2c_vs_chromium": {
+    "golden_black": 52905,
+    "cand_black": 52671,
+    "diff_pixels": 1760,
+    "raw_diff_pct": 1.9097222222222223,
+    "ink_diff_pct": 3.326717701540497,
+    "out_1px_pct": 0.033637152777777776,
+    "ink_iou": 0.9672057837072371
+  }
+}

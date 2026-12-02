@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    width: 400px;
+    height: 240px;
+    background: #fff;
+    font-family: Arial, sans-serif;
+    padding: 14px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 14px;
+    overflow: hidden;
+    position: relative;
+  }
+  .thumb {
+    width: 112px;
+    height: 112px;
+    border: 2px solid #000;
+    padding: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    overflow: hidden;
+  }
+  .thumb img {
+    width: 96px;
+    height: 96px;
+    object-fit: contain;
+  }
+  .content {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    overflow: hidden;
+  }
+  .label { font-size: 26px; font-weight: bold; color: #000; }
+  .notes { font-size: 15px; color: #000; line-height: 1.25; }
+  .badge {
+    position: absolute;
+    right: 14px;
+    bottom: 14px;
+    background: #000;
+    color: #fff;
+    font-size: 12px;
+    font-weight: bold;
+    padding: 4px 10px;
+    transform: rotate(-4deg);
+  }
+  .clip-bar {
+    height: 10px;
+    width: 260px;
+    background: #000;
+  }
+</style>
+</head>
+<body>
+  <div class="thumb"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAZAAAADwCAAAAAALV23+AAADAElEQVR4nO3YsW0EQAwDwe+/aTs0ffED2mCmAkKb6fNDyud6AP8JEiNIjCAxgsQIEiNIjCAxgsQIEiNIjCAxgsQIEiNIjCAxgsQIEiNIjCAxgsQIEiNIjCAxgsQIEiNIjCAxgsQIEiNIjCAxgsQIEiNIjCAxgsQIEiNIjCAxgsQIEiNIjCAxgsQIEiNIjCAxgsQIEiNIjCAxgsQIEiNIjCAxgsQEgnw6rk8hyOP6FII8rk8hyOP6FII8rk8hyOP6FII8rk8hyOP6FII8rk8hyOP6FI0gLEFiBIkRJEaQGEFiBIkRJEaQGEFiBIkRJEaQGEFiAkG+9jX3fv/SBEFGYIMgK7BBkBXYIMgKbBBkBTYIsgIbBFmBDYKswAZBVmCDICuwQZAV2CDICmwQZAU2CLICGwRZgQ2CrMAGQVZggyArsEGQFdggyApsEGQFNgiyAhsEWYENgqzABkFWYIMgK7BBkBXYIMgKbBBkBTYIsgIbBFmBDYKswAZBVmCDICuwQZAV2CDICmwQZAU2CLICGwRZgQ2CrMAGQVZggyArsEGQFdggyApsEGQFNgiyAhsEWYENgqzABkFWYIMgK7BBkBXYIMgKbBBkBTYIsgIbBFmBDYKswAZBVmCDICuwQZAV2CDICmwQZAU2CLICGwRZgQ2CrMAGQVZggyArsEGQFdggyApsEGQFNgiyAhsEWYENgqzABkFWYIMgK7BBkBXYIMgKbBBkBTYIsgIbBFmBDYKswAZBVmCDICuwQZAV2CDICmwQZAU2CLICGwRZgQ2CrMAGQVZggyArsEGQFdggyApsEGQFNgiyAhsEWYENgqzABkFWYIMgK7BBkJXYIMifwgaGIDGCxAgSI0iMIDGCxAgSI0iMIDGCxAgSI0iMIDGCxAgSI0iMIDGCxAgSI0iMIDGCxAgSI0iMIDGCxAgSI0iMIDGCxAgSI0iMIDGCxAgSI0iMIDGCxAgSI0iMIDGCxAgSI0iMIDGCxAgSI0iMIDGCxAgSI0iMIDGCxAgSI0jML8U3VAaPdwBfAAAAAElFTkSuQmCC" alt="box" /></div>
+  <div class="content">
+    <div class="label">CAIXA #14</div>
+    <div class="notes">Cabos HDMI & Adaptadores</div>
+    <div class="clip-bar"></div>
+  </div>
+  <div class="badge">CONFERIDO</div>
+</body>
+</html>

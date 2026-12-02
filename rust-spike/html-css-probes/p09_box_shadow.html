@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<!-- R0-D CSS Probe p09: box-shadow (offset + blur + spread) -->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { width: 400px; height: 240px; background: #fff; color: #000; font-family: Arial, sans-serif; padding: 20px; display: flex; flex-direction: column; gap: 22px; }
+.offset { border: 2px solid #000; padding: 12px 16px; font-weight: bold; font-size: 16px; box-shadow: 6px 6px 0 #000; }
+.spread { border: 2px dashed #fff; background: #000; color: #fff; padding: 12px 16px; font-weight: bold; font-size: 16px; box-shadow: 0 0 0 5px #000; }
+</style>
+</head>
+<body>
+  <div class="offset">BOX-SHADOW 6PX 6PX 0</div>
+  <div class="spread">SPREAD RING 5PX</div>
+</body>
+</html>

@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "sh-1",
+      "type": "rect",
+      "x": 30,
+      "y": 24,
+      "width": 90,
+      "height": 50,
+      "rotation": 0,
+      "fill": "#000000",
+      "stroke": "#000000",
+      "strokeWidth": 0
+    },
+    {
+      "id": "sh-2",
+      "type": "rect",
+      "x": 150,
+      "y": 24,
+      "width": 90,
+      "height": 50,
+      "rotation": 12,
+      "fill": "transparent",
+      "stroke": "#000000",
+      "strokeWidth": 3
+    },
+    {
+      "id": "sh-3",
+      "type": "circle",
+      "x": 95,
+      "y": 155,
+      "radiusX": 52,
+      "radiusY": 26,
+      "rotation": -18,
+      "fill": "#ffffff",
+      "stroke": "#000000",
+      "strokeWidth": 3,
+      "draggable": true
+    },
+    {
+      "id": "sh-4",
+      "type": "line",
+      "x": 230,
+      "y": 140,
+      "points": [
+        0,
+        0,
+        50,
+        -30,
+        100,
+        10,
+        130,
+        -20
+      ],
+      "stroke": "#000000",
+      "strokeWidth": 4,
+      "rotation": 8,
+      "draggable": true
+    }
+  ],
+  "vars": {},
+  "width": 400,
+  "height": 240,
+  "print_direction": "top"
+}

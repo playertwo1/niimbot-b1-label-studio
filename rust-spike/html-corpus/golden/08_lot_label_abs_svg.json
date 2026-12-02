@@ -1,0 +1,22 @@
+{
+  "id": "08_lot_label_abs_svg",
+  "category": "html-corpus",
+  "input_html_file": "08_lot_label_abs_svg.html",
+  "png_file": "golden/08_lot_label_abs_svg.png",
+  "h2c_png_file": "golden-h2c/08_lot_label_abs_svg.png",
+  "width": 384,
+  "height": 240,
+  "black_pixels": 9109,
+  "total_pixels": 92160,
+  "png_sha256": "782bc05ab546667e9b3a591cf268d9201b85a1681d01ed55451d64c17bfe6459",
+  "raw_bitmap_sha256": "956f3b6c4e640bd4b719aed2c71b48dfb6b09e12529566c634eae944b72b2768",
+  "h2c_vs_chromium": {
+    "golden_black": 9109,
+    "cand_black": 8918,
+    "diff_pixels": 2597,
+    "raw_diff_pct": 2.8179253472222223,
+    "ink_diff_pct": 28.510264573498738,
+    "out_1px_pct": 0.01953125,
+    "ink_iou": 0.7481574864235842
+  }
+}

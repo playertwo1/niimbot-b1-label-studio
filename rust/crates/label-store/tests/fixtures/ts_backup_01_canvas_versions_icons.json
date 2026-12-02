@@ -1,0 +1,229 @@
+{
+  "format": "niimbot-b1-backup",
+  "version": 1,
+  "exportedAt": "2026-11-20T12:00:00.000Z",
+  "app": "niimbot-b1-label-studio",
+  "templates": [
+    {
+      "id": "syn-tpl-pantry-01",
+      "name": "Despensa Sintética 50x30",
+      "mode": "canvas",
+      "canvas_json": "{\"version\":1,\"nodes\":[{\"id\":\"pantry-frame\",\"type\":\"rect\",\"x\":24,\"y\":16,\"width\":352,\"height\":208,\"rotation\":0,\"fill\":\"#FFFFFF\",\"stroke\":\"#000000\",\"strokeWidth\":3},{\"id\":\"pantry-title\",\"type\":\"text\",\"x\":36,\"y\":42,\"width\":328,\"height\":42,\"rotation\":0,\"text\":\"ARROZ BRANCO\",\"fontSize\":32,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"pantry-div\",\"type\":\"line\",\"x\":50,\"y\":96,\"points\":[0,0,300,0],\"stroke\":\"#000000\",\"strokeWidth\":3,\"draggable\":true,\"rotation\":0},{\"id\":\"pantry-date\",\"type\":\"text\",\"x\":36,\"y\":114,\"width\":328,\"height\":32,\"rotation\":0,\"text\":\"ENTRADA: __/__/____\",\"fontSize\":22,\"fontStyle\":\"normal\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"pantry-weight\",\"type\":\"text\",\"x\":36,\"y\":154,\"width\":328,\"height\":30,\"rotation\":0,\"text\":\"PESO LÍQUIDO: 1 kg\",\"fontSize\":20,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"}]}",
+      "html": null,
+      "variables": [
+        {
+          "name": "item",
+          "type": "text",
+          "default": "ARROZ"
+        }
+      ],
+      "label_profile": "simple-50x30",
+      "display_orientation": "landscape",
+      "corner_style": "rect",
+      "density": 3,
+      "print_rows": [
+        {
+          "item": "ARROZ"
+        },
+        {
+          "item": "FEIJAO"
+        }
+      ],
+      "variable_text": "item\nARROZ\nFEIJAO",
+      "created_at": "2026-11-20T09:00:00.000Z",
+      "updated_at": "2026-11-20T09:15:00.000Z",
+      "favorite": true,
+      "material_config_id": "mat-default-thermal-50x30"
+    },
+    {
+      "id": "syn-tpl-cable-02",
+      "name": "Cabo Rede Rack A",
+      "mode": "canvas",
+      "canvas_json": "{\"version\":1,\"nodes\":[{\"id\":\"cab-rect\",\"type\":\"rect\",\"x\":16,\"y\":16,\"width\":608,\"height\":208,\"rotation\":0,\"fill\":\"transparent\",\"stroke\":\"#000000\",\"strokeWidth\":3},{\"id\":\"cab-txt\",\"type\":\"text\",\"x\":32,\"y\":80,\"width\":260,\"height\":60,\"heightMode\":\"manual\",\"verticalAlign\":\"middle\",\"rotation\":0,\"text\":\"PORTA {{porta}}\",\"fontSize\":24,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\"}]}",
+      "html": null,
+      "variables": [
+        {
+          "name": "porta",
+          "type": "text",
+          "default": "ETH-01"
+        }
+      ],
+      "label_profile": "cable-40x30",
+      "display_orientation": "landscape",
+      "corner_style": "rect",
+      "density": 4,
+      "print_rows": [
+        {
+          "porta": "ETH-01"
+        }
+      ],
+      "variable_text": "porta\nETH-01",
+      "category": "Cabos",
+      "favorite": false,
+      "material_config_id": "mat-default-cable-40x30",
+      "created_at": "2026-11-20T10:00:00.000Z",
+      "updated_at": "2026-11-20T10:05:00.000Z"
+    }
+  ],
+  "drafts": [
+    {
+      "id": "syn-tpl-pantry-01",
+      "data": {
+        "name": "Despensa Sintética 50x30 (Editando)",
+        "density": 4
+      },
+      "updated_at": "2026-11-20T09:30:00.000Z"
+    }
+  ],
+  "personalIcons": [
+    {
+      "id": "syn-icon-png-01",
+      "name": "Caixa Sintética PNG",
+      "categories": [
+        "Armazém",
+        "Caixas"
+      ],
+      "favorite": true,
+      "originalPng": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+      "sourceFormat": "png",
+      "width": 64,
+      "height": 64,
+      "source": "chatgpt-manual",
+      "generation": {
+        "description": "caixa simples de armazenamento",
+        "style": "silhueta",
+        "simplification": "alta",
+        "variation": 1,
+        "prompt": "minimalist storage box silhouette black and white"
+      },
+      "processingParameters": {
+        "crop": {
+          "x": 0.05,
+          "y": 0.05,
+          "width": 0.9,
+          "height": 0.9
+        },
+        "threshold": 136,
+        "thickening": 1
+      },
+      "createdAt": "2026-11-20T08:00:00.000Z",
+      "updatedAt": "2026-11-20T08:10:00.000Z"
+    }
+  ],
+  "templateVersions": [
+    {
+      "id": "syn-ver-01a",
+      "template_id": "syn-tpl-pantry-01",
+      "version_number": 1,
+      "name": "Despensa Sintética Rascunho",
+      "label_profile": "simple-50x30",
+      "mode": "canvas",
+      "display_orientation": "landscape",
+      "density": 3,
+      "corner_style": "rect",
+      "material_config_id": "mat-default-thermal-50x30",
+      "canvas_json": "{\"version\":1,\"nodes\":[{\"id\":\"pantry-frame\",\"type\":\"rect\",\"x\":24,\"y\":16,\"width\":352,\"height\":208,\"rotation\":0,\"fill\":\"#FFFFFF\",\"stroke\":\"#000000\",\"strokeWidth\":3},{\"id\":\"pantry-title\",\"type\":\"text\",\"x\":36,\"y\":42,\"width\":328,\"height\":42,\"rotation\":0,\"text\":\"ARROZ BRANCO\",\"fontSize\":32,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"pantry-div\",\"type\":\"line\",\"x\":50,\"y\":96,\"points\":[0,0,300,0],\"stroke\":\"#000000\",\"strokeWidth\":3,\"draggable\":true,\"rotation\":0},{\"id\":\"pantry-date\",\"type\":\"text\",\"x\":36,\"y\":114,\"width\":328,\"height\":32,\"rotation\":0,\"text\":\"ENTRADA: __/__/____\",\"fontSize\":22,\"fontStyle\":\"normal\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"pantry-weight\",\"type\":\"text\",\"x\":36,\"y\":154,\"width\":328,\"height\":30,\"rotation\":0,\"text\":\"PESO LÍQUIDO: 1 kg\",\"fontSize\":20,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"}]}",
+      "html_content": null,
+      "variables": [
+        {
+          "name": "item",
+          "type": "text",
+          "default": "ARROZ"
+        }
+      ],
+      "variable_text": "item\nARROZ\nFEIJAO",
+      "print_rows": [
+        {
+          "item": "ARROZ"
+        },
+        {
+          "item": "FEIJAO"
+        }
+      ],
+      "created_at": "2026-11-20T09:05:00.000Z",
+      "reason": "save"
+    },
+    {
+      "id": "syn-ver-01b",
+      "template_id": "syn-tpl-pantry-01",
+      "version_number": 2,
+      "name": "Despensa Sintética 50x30",
+      "label_profile": "simple-50x30",
+      "mode": "canvas",
+      "display_orientation": "landscape",
+      "density": 3,
+      "corner_style": "rect",
+      "material_config_id": "mat-default-thermal-50x30",
+      "canvas_json": "{\"version\":1,\"nodes\":[{\"id\":\"pantry-frame\",\"type\":\"rect\",\"x\":24,\"y\":16,\"width\":352,\"height\":208,\"rotation\":0,\"fill\":\"#FFFFFF\",\"stroke\":\"#000000\",\"strokeWidth\":3},{\"id\":\"pantry-title\",\"type\":\"text\",\"x\":36,\"y\":42,\"width\":328,\"height\":42,\"rotation\":0,\"text\":\"ARROZ BRANCO\",\"fontSize\":32,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"pantry-div\",\"type\":\"line\",\"x\":50,\"y\":96,\"points\":[0,0,300,0],\"stroke\":\"#000000\",\"strokeWidth\":3,\"draggable\":true,\"rotation\":0},{\"id\":\"pantry-date\",\"type\":\"text\",\"x\":36,\"y\":114,\"width\":328,\"height\":32,\"rotation\":0,\"text\":\"ENTRADA: __/__/____\",\"fontSize\":22,\"fontStyle\":\"normal\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"},{\"id\":\"pantry-weight\",\"type\":\"text\",\"x\":36,\"y\":154,\"width\":328,\"height\":30,\"rotation\":0,\"text\":\"PESO LÍQUIDO: 1 kg\",\"fontSize\":20,\"fontStyle\":\"bold\",\"fontFamily\":\"Arial\",\"align\":\"center\",\"fill\":\"#000000\",\"heightMode\":\"manual\",\"verticalAlign\":\"middle\"}]}",
+      "html_content": null,
+      "variables": [
+        {
+          "name": "item",
+          "type": "text",
+          "default": "ARROZ"
+        }
+      ],
+      "variable_text": "item\nARROZ\nFEIJAO",
+      "print_rows": [
+        {
+          "item": "ARROZ"
+        },
+        {
+          "item": "FEIJAO"
+        }
+      ],
+      "created_at": "2026-11-20T09:15:00.000Z",
+      "reason": "manual"
+    }
+  ],
+  "materialConfigs": [
+    {
+      "id": "mat-default-thermal-50x30",
+      "name": "Papel Térmico Padrão 50×30",
+      "profile_id": "simple-50x30",
+      "density": 3,
+      "offset_x_dots": 0,
+      "offset_y_dots": 0,
+      "notes": "Configuração padrão medida na calibração física G1.3 da B1.",
+      "origin": "default",
+      "test_status": "tested_ok",
+      "created_at": "2026-10-24T00:00:00.000Z",
+      "updated_at": "2026-10-24T00:00:00.000Z"
+    },
+    {
+      "id": "mat-default-cable-40x30",
+      "name": "Etiqueta Tipo Cabo 40×30",
+      "profile_id": "cable-40x30",
+      "density": 3,
+      "offset_x_dots": 0,
+      "offset_y_dots": 0,
+      "notes": "Material para identificação de cabos e fios de rede.",
+      "origin": "default",
+      "test_status": "untested",
+      "created_at": "2026-10-26T00:00:00.000Z",
+      "updated_at": "2026-10-26T00:00:00.000Z"
+    }
+  ],
+  "settings": {
+    "favoriteStarterKeys": [
+      "starter-pantry",
+      "starter-cable"
+    ],
+    "lastTemplateId": "syn-tpl-pantry-01",
+    "backendUrl": "http://127.0.0.1:8000"
+  },
+  "printHistory": [
+    {
+      "id": "syn-job-01",
+      "template_id": "syn-tpl-pantry-01",
+      "printed_at": "2026-11-20T09:40:00.000Z",
+      "variables_used": {
+        "item": "ARROZ"
+      },
+      "bitmap_png_b64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+      "printer_name": "NIIMBOT B1 (Synthetic)",
+      "success": true,
+      "error": null
+    }
+  ]
+}

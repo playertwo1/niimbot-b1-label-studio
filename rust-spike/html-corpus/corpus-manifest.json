@@ -1,0 +1,435 @@
+{
+  "generated_at": "2026-11-24T23:04:42.731Z",
+  "oracle": "Chromium headless screenshot + label-renderer.ts BT.601 threshold=128 + prepareBitmapForB1Top (384x240)",
+  "informative_secondary_oracle": "html2canvas 1.4.1",
+  "chromium_version": "156.0.8078.4",
+  "count": 16,
+  "items": [
+    {
+      "id": "01_thermal_receipt",
+      "category": "html-corpus",
+      "input_html_file": "01_thermal_receipt.html",
+      "png_file": "golden/01_thermal_receipt.png",
+      "h2c_png_file": "golden-h2c/01_thermal_receipt.png",
+      "width": 384,
+      "height": 240,
+      "black_pixels": 5568,
+      "total_pixels": 92160,
+      "png_sha256": "09eea0b9449e9cf94b9a29925e02c0a8bca543255176e23b5f0801fa106f59d4",
+      "raw_bitmap_sha256": "eef965b21b5e14ff4567e1104979e581987d29f169a90d1b7005977e07110ff9",
+      "h2c_vs_chromium": {
+        "golden_black": 5568,
+        "cand_black": 6255,
+        "diff_pixels": 5677,
+        "raw_diff_pct": 6.159939236111111,
+        "ink_diff_pct": 101.95761494252874,
+        "out_1px_pct": 0.028211805555555552,
+        "ink_iou": 0.3512
+      }
+    },
+    {
+      "id": "02_rent_grid_receipt",
+      "category": "html-corpus",
+      "input_html_file": "02_rent_grid_receipt.html",
+      "png_file": "golden/02_rent_grid_receipt.png",
+      "h2c_png_file": "golden-h2c/02_rent_grid_receipt.png",
+      "width": 384,
+      "height": 240,
+      "black_pixels": 8221,
+      "total_pixels": 92160,
+      "png_sha256": "94d1e5116f0d200f2738b15b2167f12490341504dc36302b72f2e33103e8e63f",
+      "raw_bitmap_sha256": "54a5934e212fad618d2ded3bde2deba1644e90efbd01b2690e93ed13c2276385",
+      "h2c_vs_chromium": {
+        "golden_black": 8221,
+        "cand_black": 8328,
+        "diff_pixels": 4545,
+        "raw_diff_pct": 4.931640625,
+        "ink_diff_pct": 55.285245104001945,
+        "out_1px_pct": 0.05967881944444445,
+        "ink_iou": 0.5690717739641604
+      }
+    },
+    {
+      "id": "03_medical_copay_receipt",
+      "category": "html-corpus",
+      "input_html_file": "03_medical_copay_receipt.html",
+      "png_file": "golden/03_medical_copay_receipt.png",
+      "h2c_png_file": "golden-h2c/03_medical_copay_receipt.png",
+      "width": 384,
+      "height": 240,
+      "black_pixels": 8583,
+      "total_pixels": 92160,
+      "png_sha256": "285e7c8e5be80c54e354796726fcabad27143fa0284be1419918eaa3736ed64b",
+      "raw_bitmap_sha256": "e42df72edd9c32cc636cd7105f6968eabec0857ad356e99dcc19a5160a2e9616",
+      "h2c_vs_chromium": {
+        "golden_black": 8583,
+        "cand_black": 8462,
+        "diff_pixels": 3623,
+        "raw_diff_pct": 3.931206597222222,
+        "ink_diff_pct": 42.211348013515085,
+        "out_1px_pct": 0.048828125,
+        "ink_iou": 0.6494097155022257
+      }
+    },
+    {
+      "id": "04_taxi_receipt",
+      "category": "html-corpus",
+      "input_html_file": "04_taxi_receipt.html",
+      "png_file": "golden/04_taxi_receipt.png",
+      "h2c_png_file": "golden-h2c/04_taxi_receipt.png",
+      "width": 384,
+      "height": 240,
+      "black_pixels": 5556,
+      "total_pixels": 92160,
+      "png_sha256": "498828e99637b81ff3315f6eda5bd51a3f924062e58b30a1229edefbf3313082",
+      "raw_bitmap_sha256": "00a00fd24be51e9cf93edef9782ab67ff0c314d17b84e0e24458c5b65162c7e6",
+      "h2c_vs_chromium": {
+        "golden_black": 5556,
+        "cand_black": 5891,
+        "diff_pixels": 5201,
+        "raw_diff_pct": 5.643446180555555,
+        "ink_diff_pct": 93.61051115910726,
+        "out_1px_pct": 0.033637152777777776,
+        "ink_iou": 0.37518020182604517
+      }
+    },
+    {
+      "id": "05_recibo_es",
+      "category": "html-corpus",
+      "input_html_file": "05_recibo_es.html",
+      "png_file": "golden/05_recibo_es.png",
+      "h2c_png_file": "golden-h2c/05_recibo_es.png",
+      "width": 384,
+      "height": 240,
+      "black_pixels": 9213,
+      "total_pixels": 92160,
+      "png_sha256": "0122e3715ee2ee6fec7eebe160d4a2488ef48e2aeb800c9c4f5d0719db25e9af",
+      "raw_bitmap_sha256": "23c1bcaea52fd9f618a647d9750d5de12c3c5715398ca37c646e248969c83d49",
+      "h2c_vs_chromium": {
+        "golden_black": 9213,
+        "cand_black": 8796,
+        "diff_pixels": 3667,
+        "raw_diff_pct": 3.978949652777778,
+        "ink_diff_pct": 39.8024530554651,
+        "out_1px_pct": 0.030381944444444444,
+        "ink_iou": 0.6616534415943901
+      }
+    },
+    {
+      "id": "06_cash_receipt_simple",
+      "category": "html-corpus",
+      "input_html_file": "06_cash_receipt_simple.html",
+      "png_file": "golden/06_cash_receipt_simple.png",
+      "h2c_png_file": "golden-h2c/06_cash_receipt_simple.png",
+      "width": 384,
+      "height": 240,
+      "black_pixels": 6666,
+      "total_pixels": 92160,
+      "png_sha256": "fbeeb7996158c82e9bb9bfdba35e93a8818a96a7bf43ec5ea07e0a2d4a983491",
+      "raw_bitmap_sha256": "b4f40cf0332f14903bb555c25a36798321d6fdc70fe99bb4c13113adaa3f2b12",
+      "h2c_vs_chromium": {
+        "golden_black": 6666,
+        "cand_black": 6455,
+        "diff_pixels": 2897,
+        "raw_diff_pct": 3.143446180555556,
+        "ink_diff_pct": 43.45934593459346,
+        "out_1px_pct": 0.017361111111111112,
+        "ink_iou": 0.6382819328255712
+      }
+    },
+    {
+      "id": "07_bill_vertical_png",
+      "category": "html-corpus",
+      "input_html_file": "07_bill_vertical_png.html",
+      "png_file": "golden/07_bill_vertical_png.png",
+      "h2c_png_file": "golden-h2c/07_bill_vertical_png.png",
+      "width": 384,
+      "height": 240,
+      "black_pixels": 6680,
+      "total_pixels": 92160,
+      "png_sha256": "399e5bc08c09b0ac12014b3f9272a91e1036231760bd7f9d9776b519fd73c3ec",
+      "raw_bitmap_sha256": "250d7222544e47661dac88173b60fdf3f3d48f708feacfb3dac07ccc0b24f7d5",
+      "h2c_vs_chromium": {
+        "golden_black": 6680,
+        "cand_black": 6433,
+        "diff_pixels": 2849,
+        "raw_diff_pct": 3.0913628472222223,
+        "ink_diff_pct": 42.64970059880239,
+        "out_1px_pct": 0.002170138888888889,
+        "ink_iou": 0.6430271895752412
+      }
+    },
+    {
+      "id": "08_lot_label_abs_svg",
+      "category": "html-corpus",
+      "input_html_file": "08_lot_label_abs_svg.html",
+      "png_file": "golden/08_lot_label_abs_svg.png",
+      "h2c_png_file": "golden-h2c/08_lot_label_abs_svg.png",
+      "width": 384,
+      "height": 240,
+      "black_pixels": 9109,
+      "total_pixels": 92160,
+      "png_sha256": "782bc05ab546667e9b3a591cf268d9201b85a1681d01ed55451d64c17bfe6459",
+      "raw_bitmap_sha256": "956f3b6c4e640bd4b719aed2c71b48dfb6b09e12529566c634eae944b72b2768",
+      "h2c_vs_chromium": {
+        "golden_black": 9109,
+        "cand_black": 8918,
+        "diff_pixels": 2597,
+        "raw_diff_pct": 2.8179253472222223,
+        "ink_diff_pct": 28.510264573498738,
+        "out_1px_pct": 0.01953125,
+        "ink_iou": 0.7481574864235842
+      }
+    },
+    {
+      "id": "09_mcm_qr_png_label",
+      "category": "html-corpus",
+      "input_html_file": "09_mcm_qr_png_label.html",
+      "png_file": "golden/09_mcm_qr_png_label.png",
+      "h2c_png_file": "golden-h2c/09_mcm_qr_png_label.png",
+      "width": 384,
+      "height": 240,
+      "black_pixels": 13809,
+      "total_pixels": 92160,
+      "png_sha256": "e902890e1d514ce843434dc9bd4e169350d94e737582439080a59a98f3e17287",
+      "raw_bitmap_sha256": "8e38722b5e060180e38d4319b584f30b1bb79310d259a8ec1d9f37bc413a5896",
+      "h2c_vs_chromium": {
+        "golden_black": 13809,
+        "cand_black": 13666,
+        "diff_pixels": 1751,
+        "raw_diff_pct": 1.8999565972222223,
+        "ink_diff_pct": 12.680136143095083,
+        "out_1px_pct": 0.0010850694444444445,
+        "ink_iou": 0.8801751864777937
+      }
+    },
+    {
+      "id": "10_id_card_badge",
+      "category": "html-corpus",
+      "input_html_file": "10_id_card_badge.html",
+      "png_file": "golden/10_id_card_badge.png",
+      "h2c_png_file": "golden-h2c/10_id_card_badge.png",
+      "width": 384,
+      "height": 240,
+      "black_pixels": 14615,
+      "total_pixels": 92160,
+      "png_sha256": "43e98c3c0db8c36bc46a35d7825b147f4f797e44adfd98a213b7099782b44dec",
+      "raw_bitmap_sha256": "9b305126f1d110e589d27f02149c2ac0bf32ca06e3d992ab4982a4aac78851e5",
+      "h2c_vs_chromium": {
+        "golden_black": 14615,
+        "cand_black": 14350,
+        "diff_pixels": 3055,
+        "raw_diff_pct": 3.3148871527777777,
+        "ink_diff_pct": 20.903181662675333,
+        "out_1px_pct": 0.011935763888888888,
+        "ink_iou": 0.8091817613991256
+      }
+    },
+    {
+      "id": "11_product_card_rotate",
+      "category": "html-corpus",
+      "input_html_file": "11_product_card_rotate.html",
+      "png_file": "golden/11_product_card_rotate.png",
+      "h2c_png_file": "golden-h2c/11_product_card_rotate.png",
+      "width": 384,
+      "height": 240,
+      "black_pixels": 7867,
+      "total_pixels": 92160,
+      "png_sha256": "36e6925e5cb4a4f704d47127fefd9e75b28b631e25d39bd4024e43ccff61a87e",
+      "raw_bitmap_sha256": "ea80823eaf65e0add381cf6bde90f0ecfeca4e3ba897263269cea33db62a5309",
+      "h2c_vs_chromium": {
+        "golden_black": 7867,
+        "cand_black": 7771,
+        "diff_pixels": 1052,
+        "raw_diff_pct": 1.1414930555555556,
+        "ink_diff_pct": 13.372314732426593,
+        "out_1px_pct": 0.0032552083333333335,
+        "ink_iou": 0.8739364889155182
+      }
+    },
+    {
+      "id": "12_product_detail_radius",
+      "category": "html-corpus",
+      "input_html_file": "12_product_detail_radius.html",
+      "png_file": "golden/12_product_detail_radius.png",
+      "h2c_png_file": "golden-h2c/12_product_detail_radius.png",
+      "width": 384,
+      "height": 240,
+      "black_pixels": 52905,
+      "total_pixels": 92160,
+      "png_sha256": "cfca85e496403f13a3e26dc074e67664b21dc31ae0e79c0d4ca831d714fc593e",
+      "raw_bitmap_sha256": "3de8a96e394783e252834f1afac34a8482577698cafc747b8e8fbac181c1d4be",
+      "h2c_vs_chromium": {
+        "golden_black": 52905,
+        "cand_black": 52671,
+        "diff_pixels": 1760,
+        "raw_diff_pct": 1.9097222222222223,
+        "ink_diff_pct": 3.326717701540497,
+        "out_1px_pct": 0.033637152777777776,
+        "ink_iou": 0.9672057837072371
+      }
+    },
+    {
+      "id": "13_pricing_grid_cards",
+      "category": "html-corpus",
+      "input_html_file": "13_pricing_grid_cards.html",
+      "png_file": "golden/13_pricing_grid_cards.png",
+      "h2c_png_file": "golden-h2c/13_pricing_grid_cards.png",
+      "width": 384,
+      "height": 240,
+      "black_pixels": 27402,
+      "total_pixels": 92160,
+      "png_sha256": "026e22f5dcefd8504f7a24e64256e3dba06f1283dd08fb082c501794d2ceeaeb",
+      "raw_bitmap_sha256": "f2f7c2a929e2bd986e6eedf925319977e75644063fb7f8e76420fef52390d311",
+      "h2c_vs_chromium": {
+        "golden_black": 27402,
+        "cand_black": 27165,
+        "diff_pixels": 2299,
+        "raw_diff_pct": 2.4945746527777777,
+        "ink_diff_pct": 8.389898547551274,
+        "out_1px_pct": 0.011935763888888888,
+        "ink_iou": 0.9191432490416066
+      }
+    },
+    {
+      "id": "14_coupon_stitches",
+      "category": "html-corpus",
+      "input_html_file": "14_coupon_stitches.html",
+      "png_file": "golden/14_coupon_stitches.png",
+      "h2c_png_file": "golden-h2c/14_coupon_stitches.png",
+      "width": 384,
+      "height": 240,
+      "black_pixels": 66277,
+      "total_pixels": 92160,
+      "png_sha256": "9c4e24cf5590b62cbbdb7ded4239cdb32ffc771e43dab6c0df8572ab188cb5d4",
+      "raw_bitmap_sha256": "c9391c6ff435e2be98f21cbf9ba85c580e1cfb0e7832dfe749adf8954ea52eb0",
+      "h2c_vs_chromium": {
+        "golden_black": 66277,
+        "cand_black": 66582,
+        "diff_pixels": 6795,
+        "raw_diff_pct": 7.373046875,
+        "ink_diff_pct": 10.252425426618586,
+        "out_1px_pct": 2.7473958333333335,
+        "ink_iou": 0.9026880719492459
+      }
+    },
+    {
+      "id": "15_fancy_coupon_gradient",
+      "category": "html-corpus",
+      "input_html_file": "15_fancy_coupon_gradient.html",
+      "png_file": "golden/15_fancy_coupon_gradient.png",
+      "h2c_png_file": "golden-h2c/15_fancy_coupon_gradient.png",
+      "width": 384,
+      "height": 240,
+      "black_pixels": 66847,
+      "total_pixels": 92160,
+      "png_sha256": "9c4ee2ee3cf0f4cde55253491dd954b2ab8601e4044fbe00199bd1f233e041e3",
+      "raw_bitmap_sha256": "63a57395846ef7dc380d2f50a68c8e7df9daf2df5d270ae31b31fb93097a9dbc",
+      "h2c_vs_chromium": {
+        "golden_black": 66847,
+        "cand_black": 66216,
+        "diff_pixels": 3701,
+        "raw_diff_pct": 4.015842013888888,
+        "ink_diff_pct": 5.5365237033823504,
+        "out_1px_pct": 0.3851996527777778,
+        "ink_iou": 0.945877570120792
+      }
+    },
+    {
+      "id": "16_business_card_fontface",
+      "category": "html-corpus",
+      "input_html_file": "16_business_card_fontface.html",
+      "png_file": "golden/16_business_card_fontface.png",
+      "h2c_png_file": "golden-h2c/16_business_card_fontface.png",
+      "width": 384,
+      "height": 240,
+      "black_pixels": 7643,
+      "total_pixels": 92160,
+      "png_sha256": "427049d611cea2eb54508a77d637b8f9671440401d9889101a5c120487bb7d1f",
+      "raw_bitmap_sha256": "1d642b74bc57b39fd3aebd96bd35f630810b41c080e79180f99d133db97c9ea6",
+      "h2c_vs_chromium": {
+        "golden_black": 7643,
+        "cand_black": 8182,
+        "diff_pixels": 3887,
+        "raw_diff_pct": 4.217664930555555,
+        "ink_diff_pct": 50.85699332722753,
+        "out_1px_pct": 1.0384114583333333,
+        "ink_iou": 0.6056209415584416
+      }
+    }
+  ],
+  "existing_d_html_comparison": [
+    {
+      "id": "d_html_default_50x30",
+      "h2c_vs_chromium": {
+        "golden_black": 2238,
+        "cand_black": 2172,
+        "diff_pixels": 880,
+        "raw_diff_pct": 0.9548611111111112,
+        "ink_diff_pct": 39.32082216264522,
+        "out_1px_pct": 0.007595486111111111,
+        "ink_iou": 0.667296786389414
+      }
+    },
+    {
+      "id": "d_html_default_fallback",
+      "h2c_vs_chromium": {
+        "golden_black": 2254,
+        "cand_black": 2188,
+        "diff_pixels": 978,
+        "raw_diff_pct": 1.0611979166666667,
+        "ink_diff_pct": 43.38952972493345,
+        "out_1px_pct": 0,
+        "ink_iou": 0.6391143911439114
+      }
+    },
+    {
+      "id": "d_html_synth_flex_badge",
+      "h2c_vs_chromium": {
+        "golden_black": 18841,
+        "cand_black": 18623,
+        "diff_pixels": 2126,
+        "raw_diff_pct": 2.306857638888889,
+        "ink_diff_pct": 11.283902128337136,
+        "out_1px_pct": 0.007595486111111111,
+        "ink_iou": 0.892599141197272
+      }
+    },
+    {
+      "id": "d_html_synth_webfont",
+      "h2c_vs_chromium": {
+        "golden_black": 4762,
+        "cand_black": 4690,
+        "diff_pixels": 3556,
+        "raw_diff_pct": 3.8585069444444446,
+        "ink_diff_pct": 74.6745065098698,
+        "out_1px_pct": 1.0774739583333333,
+        "ink_iou": 0.453259532595326
+      }
+    },
+    {
+      "id": "d_html_synth_image_overflow",
+      "h2c_vs_chromium": {
+        "golden_black": 7478,
+        "cand_black": 7929,
+        "diff_pixels": 1727,
+        "raw_diff_pct": 1.8739149305555556,
+        "ink_diff_pct": 23.0944102701257,
+        "out_1px_pct": 0.529513888888889,
+        "ink_iou": 0.7984125131317847
+      }
+    },
+    {
+      "id": "d_html_synth_grid_mono",
+      "h2c_vs_chromium": {
+        "golden_black": 20373,
+        "cand_black": 20286,
+        "diff_pixels": 1283,
+        "raw_diff_pct": 1.3921440972222223,
+        "ink_diff_pct": 6.297550679821332,
+        "out_1px_pct": 0.0010850694444444445,
+        "ink_iou": 0.9388202756187115
+      }
+    }
+  ]
+}

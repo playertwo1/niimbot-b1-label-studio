@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<!-- Source: https://github.com/hanshan0228/receipt-templates/blob/main/templates/thermal-80mm.html | Copyright (c) 2026 ReceiptNumber (hanshan0228) | License: MIT (see LICENSES/hanshan0228__receipt-templates.LICENSE.txt) | Modified: adapted to 400x240px thermal canvas. -->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<style>
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  width: 400px;
+  height: 240px;
+  background: #ffffff;
+  color: #111111;
+  font-family: Arial, sans-serif;
+  padding: 8px 12px;
+  overflow: hidden;
+}
+.receipt-card { background: #fff; width: 100%; height: 100%; }
+.receipt-thermal { font-family: "Courier New", Courier, monospace; font-size: 11px; line-height: 1.25; }
+.receipt-header { text-align: center; margin-bottom: 6px; }
+.receipt-header h1, .receipt-header h2 { font-size: 15px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+.receipt-meta { font-size: 10px; color: #333; margin-top: 2px; }
+.receipt-divider { border-top: 1px dashed #000; margin: 5px 0; }
+.receipt-table { width: 100%; border-collapse: collapse; margin: 4px 0; font-size: 10px; }
+.receipt-table th { text-align: left; font-size: 9px; text-transform: uppercase; padding-bottom: 3px; border-bottom: 1px solid #000; }
+.receipt-table td { padding: 2px 0; vertical-align: top; }
+.receipt-table .num { text-align: right; white-space: nowrap; }
+.receipt-totals { margin-top: 5px; border-top: 1px dashed #000; padding-top: 4px; }
+.receipt-row { display: flex; justify-content: space-between; padding: 1px 0; font-size: 10px; }
+.receipt-row.grand-total { font-size: 12px; font-weight: 700; border-top: 1px solid #000; border-bottom: 1px solid #000; margin-top: 3px; padding: 3px 0; }
+.receipt-footer { text-align: center; margin-top: 5px; font-size: 9px; color: #333; }
+
+</style>
+</head>
+<body>
+  <div class="receipt-card receipt-thermal" style="border: 1px dashed #000; padding: 6px 10px;">
+    <div class="receipt-header">
+      <h1>METRO RETAIL STORE</h1>
+      <div class="receipt-meta">Store #402 · Springfield, OR 97477</div>
+    </div>
+    <div class="receipt-divider"></div>
+    <div class="receipt-row"><span>Receipt #: RN-2026-8492</span><span>02/11/2026 14:32</span></div>
+    <div class="receipt-divider"></div>
+    <table class="receipt-table">
+      <thead>
+        <tr><th>Item</th><th class="num">Qty</th><th class="num">Price</th><th class="num">Total</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Organic Arabica Coffee 12oz</td><td class="num">1</td><td class="num">$14.50</td><td class="num">$14.50</td></tr>
+        <tr><td>Stainless Travel Tumbler</td><td class="num">1</td><td class="num">$24.00</td><td class="num">$24.00</td></tr>
+        <tr><td>Almond Biscotti Pack</td><td class="num">2</td><td class="num">$3.75</td><td class="num">$7.50</td></tr>
+      </tbody>
+    </table>
+    <div class="receipt-totals">
+      <div class="receipt-row"><span>Subtotal</span><span>$46.00</span></div>
+      <div class="receipt-row"><span>Sales Tax (7.25%)</span><span>$3.34</span></div>
+      <div class="receipt-row grand-total"><span>TOTAL PAID</span><span>$49.34</span></div>
+    </div>
+    <div class="receipt-footer">Thank you for shopping local!</div>
+  </div>
+</body>
+</html>

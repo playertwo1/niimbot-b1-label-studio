@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<!-- Source: https://github.com/hanshan0228/receipt-templates/blob/main/templates/taxi-cab-receipt.html | Copyright (c) 2026 ReceiptNumber (hanshan0228) | License: MIT (see LICENSES/hanshan0228__receipt-templates.LICENSE.txt) | Modified: adapted to 400x240px thermal canvas. -->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<style>
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  width: 400px;
+  height: 240px;
+  background: #ffffff;
+  color: #111111;
+  font-family: Arial, sans-serif;
+  padding: 8px 12px;
+  overflow: hidden;
+}
+.receipt-card { background: #fff; width: 100%; height: 100%; }
+.receipt-thermal { font-family: "Courier New", Courier, monospace; font-size: 11px; line-height: 1.25; }
+.receipt-header { text-align: center; margin-bottom: 6px; }
+.receipt-header h1, .receipt-header h2 { font-size: 15px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+.receipt-meta { font-size: 10px; color: #333; margin-top: 2px; }
+.receipt-divider { border-top: 1px dashed #000; margin: 5px 0; }
+.receipt-table { width: 100%; border-collapse: collapse; margin: 4px 0; font-size: 10px; }
+.receipt-table th { text-align: left; font-size: 9px; text-transform: uppercase; padding-bottom: 3px; border-bottom: 1px solid #000; }
+.receipt-table td { padding: 2px 0; vertical-align: top; }
+.receipt-table .num { text-align: right; white-space: nowrap; }
+.receipt-totals { margin-top: 5px; border-top: 1px dashed #000; padding-top: 4px; }
+.receipt-row { display: flex; justify-content: space-between; padding: 1px 0; font-size: 10px; }
+.receipt-row.grand-total { font-size: 12px; font-weight: 700; border-top: 1px solid #000; border-bottom: 1px solid #000; margin-top: 3px; padding: 3px 0; }
+.receipt-footer { text-align: center; margin-top: 5px; font-size: 9px; color: #333; }
+
+</style>
+</head>
+<body>
+  <div class="receipt-card receipt-thermal" style="border: 1px solid #000; padding: 7px 10px;">
+    <div class="receipt-header">
+      <h1>METRO TAXI CAB CO.</h1>
+      <div class="receipt-meta">Vehicle #TX-4091 · Receipt #TX-9014</div>
+    </div>
+    <div class="receipt-divider"></div>
+    <div style="font-size: 10px; line-height: 1.3; margin-bottom: 4px;">
+      <div><strong>Pickup:</strong> Downtown Station</div>
+      <div><strong>Drop-off:</strong> Airport Terminal 2 (14.8 mi)</div>
+    </div>
+    <table class="receipt-table">
+      <thead><tr><th>Charge Item</th><th class="num">Rate</th><th class="num">Amount</th></tr></thead>
+      <tbody>
+        <tr><td>Base Flag Drop Fare</td><td class="num">Flat</td><td class="num">$4.50</td></tr>
+        <tr><td>Metered Distance</td><td class="num">$2.60/mi</td><td class="num">$38.48</td></tr>
+        <tr><td>Airport Toll</td><td class="num">State</td><td class="num">$5.00</td></tr>
+      </tbody>
+    </table>
+    <div class="receipt-totals">
+      <div class="receipt-row"><span>Tip (20%):</span><span>$9.60</span></div>
+      <div class="receipt-row grand-total"><span>TOTAL CHARGED</span><span>$57.58</span></div>
+    </div>
+  </div>
+</body>
+</html>

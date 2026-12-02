@@ -1,0 +1,24 @@
+{
+  "id": "d_html_synth_grid_mono",
+  "category": "html-mode",
+  "description": "Synthetic HTML: CSS grid / table borders with monospace font and high-density specs",
+  "width": 384,
+  "height": 240,
+  "print_direction": "top",
+  "pixel_values": [
+    0,
+    255
+  ],
+  "black_pixels": 20286,
+  "total_pixels": 92160,
+  "png_file": "d_html_synth_grid_mono.png",
+  "png_sha256": "9555a764a4cf8e48a3fc568ed62b0d063ba4e8a6739fba3838a14cf03a6c04d4",
+  "raw_bitmap_sha256": "19117b4658c984df7114a195447421dd3cd9b9ac02fa064c7024ba1183d7c33a",
+  "input_html_file": "inputs/d_html_synth_grid_mono.html",
+  "variables": {
+    "asset": "PAT-0402",
+    "model": "Switch 24P PoE",
+    "dept": "Sala Servidores",
+    "date": "24/11/2026"
+  }
+}

@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<!-- R0-D CSS Probe p08: CSS custom properties var() and calc() -->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<style>
+:root { --box-w: 360px; --pad: 12px; --ink: #000000; --fg: #ffffff; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { width: 400px; height: 240px; background: #fff; color: var(--ink); font-family: Arial, sans-serif; padding: 16px 20px; }
+.bar { width: calc(var(--box-w) - 40px); padding: var(--pad); border: 3px solid var(--ink); margin-bottom: 12px; font-weight: bold; font-size: 16px; }
+.inv { width: calc(50% + 40px); padding: 10px; background: var(--ink); color: var(--fg); font-size: 14px; font-weight: bold; }
+</style>
+</head>
+<body>
+  <div class="bar">VAR() + CALC(360PX - 40PX)</div>
+  <div class="inv">CALC(50% + 40PX)</div>
+</body>
+</html>

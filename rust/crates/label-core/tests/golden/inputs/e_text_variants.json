@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "tx-1",
+      "type": "text",
+      "x": 24,
+      "y": 16,
+      "width": 160,
+      "rotation": 0,
+      "text": "{{item}} × {{qty}} AUTO",
+      "fontSize": 18,
+      "fontStyle": "bold",
+      "fontFamily": "Arial",
+      "align": "left",
+      "fill": "#000000",
+      "heightMode": "auto"
+    },
+    {
+      "id": "tx-2",
+      "type": "text",
+      "x": 24,
+      "y": 56,
+      "width": 160,
+      "height": 64,
+      "rotation": 0,
+      "text": "TOP ALIGN",
+      "fontSize": 16,
+      "fontStyle": "normal",
+      "fontFamily": "Arial",
+      "align": "right",
+      "fill": "#000000",
+      "heightMode": "manual",
+      "verticalAlign": "top"
+    },
+    {
+      "id": "tx-3",
+      "type": "text",
+      "x": 24,
+      "y": 130,
+      "width": 160,
+      "height": 64,
+      "rotation": 0,
+      "text": "BOTTOM\nBOLD ITALIC",
+      "fontSize": 16,
+      "fontStyle": "bold italic",
+      "fontFamily": "Arial",
+      "align": "center",
+      "fill": "#000000",
+      "heightMode": "manual",
+      "verticalAlign": "bottom"
+    },
+    {
+      "id": "tx-4",
+      "type": "text",
+      "x": 220,
+      "y": 60,
+      "width": 150,
+      "height": 40,
+      "rotation": 15,
+      "text": "ROTATED 15°",
+      "fontSize": 20,
+      "fontStyle": "bold",
+      "fontFamily": "Arial",
+      "align": "center",
+      "fill": "#000000",
+      "heightMode": "manual",
+      "verticalAlign": "middle"
+    }
+  ],
+  "vars": {
+    "item": "CABO",
+    "qty": "12"
+  },
+  "width": 400,
+  "height": 240,
+  "print_direction": "top"
+}

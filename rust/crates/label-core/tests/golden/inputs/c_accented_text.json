@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "acc-1",
+      "type": "text",
+      "x": 24,
+      "y": 20,
+      "width": 352,
+      "height": 48,
+      "heightMode": "manual",
+      "verticalAlign": "middle",
+      "rotation": 0,
+      "text": "Atenção: Café & Maçã",
+      "fontSize": 30,
+      "fontStyle": "bold",
+      "fontFamily": "Arial",
+      "align": "center",
+      "fill": "#000000"
+    },
+    {
+      "id": "acc-2",
+      "type": "text",
+      "x": 24,
+      "y": 80,
+      "width": 352,
+      "height": 60,
+      "heightMode": "manual",
+      "verticalAlign": "middle",
+      "rotation": 0,
+      "text": "Pão de Açúcar · Açaí · Coração\nÓrgão Público — Nº 01/2026",
+      "fontSize": 20,
+      "fontStyle": "normal",
+      "fontFamily": "Arial",
+      "align": "center",
+      "fill": "#000000"
+    },
+    {
+      "id": "acc-3",
+      "type": "text",
+      "x": 24,
+      "y": 158,
+      "width": 352,
+      "height": 40,
+      "heightMode": "manual",
+      "verticalAlign": "middle",
+      "rotation": 0,
+      "text": "Tensão 220 V · Seção Técnica · Çãõéáíóú",
+      "fontSize": 16,
+      "fontStyle": "italic",
+      "fontFamily": "Arial",
+      "align": "center",
+      "fill": "#000000"
+    }
+  ]
+}

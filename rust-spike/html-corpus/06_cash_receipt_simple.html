@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<!-- Source: https://github.com/cas8180/cash-receipt-template/blob/main/receipt.html | Copyright (c) 2026 cas8180 | License: MIT (see LICENSES/cas8180__cash-receipt-template.LICENSE.txt) | Modified: adapted to 400x240px thermal canvas. -->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: Arial, Helvetica, sans-serif;
+  background: #ffffff;
+  color: #000;
+  width: 400px;
+  height: 240px;
+  padding: 10px;
+  overflow: hidden;
+}
+.receipt {
+  width: 100%;
+  height: 100%;
+  background: #ffffff;
+  padding: 10px 14px;
+  border: 2px solid #000;
+}
+h1 { text-align: center; font-size: 16px; margin-bottom: 8px; }
+.row { display: flex; justify-content: space-between; margin-bottom: 5px; font-size: 11px; }
+.label { font-weight: bold; }
+.value { text-align: right; }
+.section { margin-top: 6px; font-size: 11px; }
+.box { border: 1px solid #000; padding: 5px 8px; min-height: 24px; margin-top: 2px; font-size: 11px; }
+.signature-line { border-top: 1px solid #000; margin-top: 14px; padding-top: 3px; font-size: 10px; }
+.footer { margin-top: 6px; font-size: 9px; color: #333; text-align: center; }
+</style>
+</head>
+<body>
+  <div class="receipt">
+    <h1>Cash Receipt</h1>
+    <div class="row"><div class="label">Date:</div><div class="value">2026-11-24</div></div>
+    <div class="row"><div class="label">Receipt #:</div><div class="value">CR-00412</div></div>
+    <div class="section">
+      <div class="label">Description of Services:</div>
+      <div class="box">Thermal printer calibration &amp; label setup</div>
+    </div>
+    <div class="row section"><div class="label">Payment Method:</div><div class="value">Cash</div></div>
+    <div class="row"><div class="label">Amount Paid:</div><div class="value">$120.00</div></div>
+    <div class="signature-line">Customer Signature</div>
+    <div class="footer">Documents payment received for services rendered.</div>
+  </div>
+</body>
+</html>

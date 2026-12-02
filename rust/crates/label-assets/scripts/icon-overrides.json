@@ -1,0 +1,323 @@
+{
+ "_doc": "Intentional divergence from the TS oracle: icons not provably Lucide were replaced by upstream Lucide icons (ISC) of the same concept. `identical`: TS svg equals the upstream icon (same elements/attributes). `adapted`: modified Lucide-style icons. `replaced`: svg taken from upstream byte for byte (whitespace between elements removed), TS svg wrapper kept. Used by gen-data.mjs.",
+ "upstream": {
+  "repo": "lucide-icons/lucide",
+  "replacement_tag": "1.79.0",
+  "replacement_commit": "c26ce5515667640ca2753e095ba319d225fc0d8d",
+  "license": "ISC (+MIT for icons derived from Feather)"
+ },
+ "identical": {
+  "comm-badge-percent": {
+   "icon": "percent-circle",
+   "tag": "0.294.0"
+  },
+  "comm-bag": {
+   "icon": "shopping-bag",
+   "tag": "0.294.0"
+  },
+  "comm-barcode": {
+   "icon": "barcode",
+   "tag": "0.294.0"
+  },
+  "comm-cart": {
+   "icon": "shopping-cart",
+   "tag": "0.294.0"
+  },
+  "comm-credit-card": {
+   "icon": "credit-card",
+   "tag": "0.294.0"
+  },
+  "comm-heart": {
+   "icon": "heart",
+   "tag": "0.294.0"
+  },
+  "comm-percent": {
+   "icon": "percent",
+   "tag": "0.294.0"
+  },
+  "comm-qr": {
+   "icon": "qr-code",
+   "tag": "0.294.0"
+  },
+  "comm-star": {
+   "icon": "star",
+   "tag": "0.294.0"
+  },
+  "elec-battery": {
+   "icon": "battery",
+   "tag": "0.294.0"
+  },
+  "elec-camera": {
+   "icon": "camera",
+   "tag": "0.294.0"
+  },
+  "elec-cpu": {
+   "icon": "cpu",
+   "tag": "0.294.0"
+  },
+  "elec-hard-drive": {
+   "icon": "hard-drive",
+   "tag": "0.294.0"
+  },
+  "elec-headphones": {
+   "icon": "headphones",
+   "tag": "0.294.0"
+  },
+  "elec-laptop": {
+   "icon": "laptop",
+   "tag": "0.294.0"
+  },
+  "elec-monitor": {
+   "icon": "monitor",
+   "tag": "0.294.0"
+  },
+  "elec-zap": {
+   "icon": "zap",
+   "tag": "0.294.0"
+  },
+  "food-apple": {
+   "icon": "apple",
+   "tag": "0.294.0"
+  },
+  "food-cookie": {
+   "icon": "cookie",
+   "tag": "0.294.0"
+  },
+  "food-flame": {
+   "icon": "flame",
+   "tag": "0.294.0"
+  },
+  "food-leaf": {
+   "icon": "leaf",
+   "tag": "0.294.0"
+  },
+  "food-snowflake": {
+   "icon": "snowflake",
+   "tag": "0.294.0"
+  },
+  "food-utensils": {
+   "icon": "utensils",
+   "tag": "0.400.0"
+  },
+  "food-wine": {
+   "icon": "wine",
+   "tag": "0.294.0"
+  },
+  "health-eye": {
+   "icon": "eye",
+   "tag": "0.294.0"
+  },
+  "health-heartbeat": {
+   "icon": "activity",
+   "tag": "0.294.0"
+  },
+  "health-pill": {
+   "icon": "pill",
+   "tag": "0.294.0"
+  },
+  "health-stethoscope": {
+   "icon": "stethoscope",
+   "tag": "0.294.0"
+  },
+  "health-syringe": {
+   "icon": "syringe",
+   "tag": "0.294.0"
+  },
+  "health-thermometer": {
+   "icon": "thermometer",
+   "tag": "0.294.0"
+  },
+  "net-cloud": {
+   "icon": "cloud",
+   "tag": "0.294.0"
+  },
+  "net-download": {
+   "icon": "download",
+   "tag": "0.294.0"
+  },
+  "net-server": {
+   "icon": "server",
+   "tag": "0.294.0"
+  },
+  "net-shield-check": {
+   "icon": "shield-check",
+   "tag": "0.294.0"
+  },
+  "net-upload": {
+   "icon": "upload",
+   "tag": "0.294.0"
+  },
+  "net-wifi": {
+   "icon": "wifi",
+   "tag": "0.344.0"
+  },
+  "off-briefcase": {
+   "icon": "briefcase",
+   "tag": "0.400.0"
+  },
+  "off-calculator": {
+   "icon": "calculator",
+   "tag": "0.294.0"
+  },
+  "off-calendar": {
+   "icon": "calendar",
+   "tag": "0.294.0"
+  },
+  "off-check-circle": {
+   "icon": "check-circle",
+   "tag": "0.294.0"
+  },
+  "off-clipboard": {
+   "icon": "clipboard-check",
+   "tag": "0.294.0"
+  },
+  "off-file-text": {
+   "icon": "file-text",
+   "tag": "0.344.0"
+  },
+  "off-mail": {
+   "icon": "mail",
+   "tag": "0.294.0"
+  },
+  "off-pencil": {
+   "icon": "pencil",
+   "tag": "0.400.0"
+  },
+  "off-printer": {
+   "icon": "printer",
+   "tag": "0.294.0"
+  },
+  "org-archive": {
+   "icon": "archive",
+   "tag": "0.294.0"
+  },
+  "org-bookmark": {
+   "icon": "bookmark",
+   "tag": "0.294.0"
+  },
+  "org-box": {
+   "icon": "box",
+   "tag": "0.294.0"
+  },
+  "org-check-square": {
+   "icon": "check-square",
+   "tag": "0.294.0"
+  },
+  "org-key": {
+   "icon": "key",
+   "tag": "0.294.0"
+  },
+  "org-lock": {
+   "icon": "lock",
+   "tag": "0.294.0"
+  },
+  "org-pin": {
+   "icon": "pin",
+   "tag": "0.294.0"
+  },
+  "org-tag": {
+   "icon": "tag",
+   "tag": "0.294.0"
+  },
+  "org-trash": {
+   "icon": "trash",
+   "tag": "0.294.0"
+  },
+  "tool-gear": {
+   "icon": "settings",
+   "tag": "0.294.0"
+  },
+  "tool-paint-roller": {
+   "icon": "paint-roller",
+   "tag": "0.344.0"
+  },
+  "tool-ruler": {
+   "icon": "ruler",
+   "tag": "0.294.0"
+  },
+  "tool-scissors": {
+   "icon": "scissors",
+   "tag": "0.294.0"
+  },
+  "tool-wrench": {
+   "icon": "wrench",
+   "tag": "0.294.0"
+  },
+  "warn-skull": {
+   "icon": "skull",
+   "tag": "0.468.0"
+  }
+ },
+ "adapted": [
+  "comm-receipt",
+  "comm-store",
+  "comm-truck-fast",
+  "elec-keyboard",
+  "elec-mouse",
+  "elec-plug",
+  "elec-smartphone",
+  "food-coffee",
+  "food-drumstick",
+  "food-fish",
+  "food-wheat",
+  "health-bandage",
+  "health-plus",
+  "net-cable",
+  "net-globe",
+  "net-router",
+  "org-folder",
+  "tool-construction",
+  "tool-paint-brush",
+  "warn-alert",
+  "warn-ban",
+  "warn-fragile",
+  "warn-recycle",
+  "warn-truck",
+  "warn-umbrella",
+  "warn-up"
+ ],
+ "replaced": {
+  "food-carrot": {
+   "icon": "carrot",
+   "tag": "1.79.0",
+   "blob": "3f272c8187b74d66609c6dbf40c98bb966a72d6f",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M15 16a1 1 0 0 0-7-7q-4 4-5.987 12.385a.5.5 0 0 0 .602.602Q11 20 15 16l-3-3\" /><path d=\"M15 9q4 4 7 0-3-4-7 0 4-4 0-7-4 3 0 7\" /><path d=\"m8 15-2.58-2.58\" /></svg>"
+  },
+  "org-layers": {
+   "icon": "layers",
+   "tag": "1.79.0",
+   "blob": "a3b69ae319a8d3036bb5b26f92195bfe337e17bf",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z\" /><path d=\"M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12\" /><path d=\"M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17\" /></svg>"
+  },
+  "tool-hammer": {
+   "icon": "hammer",
+   "tag": "1.79.0",
+   "blob": "0f393235219ed8ff4614e11e5cfe4fad91ffa4b8",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m15 12-9.373 9.373a1 1 0 0 1-3.001-3L12 9\" /><path d=\"m18 15 4-4\" /><path d=\"m21.5 11.5-1.914-1.914A2 2 0 0 1 19 8.172v-.344a2 2 0 0 0-.586-1.414l-1.657-1.657A6 6 0 0 0 12.516 3H9l1.243 1.243A6 6 0 0 1 12 8.485V10l2 2h1.172a2 2 0 0 1 1.414.586L18.5 14.5\" /></svg>"
+  },
+  "comm-sparkles": {
+   "icon": "sparkles",
+   "tag": "1.79.0",
+   "blob": "2d749398b6068eff83ddb0c165c0e14184f9fb6d",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z\" /><path d=\"M20 2v4\" /><path d=\"M22 4h-4\" /><circle cx=\"4\" cy=\"20\" r=\"2\" /></svg>"
+  },
+  "warn-shield": {
+   "icon": "shield",
+   "tag": "1.79.0",
+   "blob": "e40d7d2ba8de46aa649c1ed5b1fce7d6ed2939bd",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z\" /></svg>"
+  },
+  "off-paperclip": {
+   "icon": "paperclip",
+   "tag": "1.79.0",
+   "blob": "74bf51832569c9605e29107d50f192986770a367",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551\" /></svg>"
+  },
+  "tool-flashlight": {
+   "icon": "flashlight",
+   "tag": "1.79.0",
+   "blob": "712ee0eaba628ad0af33eb0aec25cb6c38a8115e",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 13v1\" /><path d=\"M17 2a1 1 0 0 1 1 1v4a3 3 0 0 1-.6 1.8l-.6.8A4 4 0 0 0 16 12v8a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2v-8a4 4 0 0 0-.8-2.4l-.6-.8A3 3 0 0 1 6 7V3a1 1 0 0 1 1-1z\" /><path d=\"M6 6h12\" /></svg>"
+  }
+ }
+}

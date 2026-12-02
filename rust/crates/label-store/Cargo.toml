@@ -1,0 +1,24 @@
+[package]
+name = "label-store"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Offline SQLite store, migrations, backup v1 export/restore, and IndexedDB import verification for NIIMBOT B1 Label Studio"
+
+[[bin]]
+name = "import-check"
+path = "src/bin/import_check.rs"
+
+[dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+directories = "6.0"
+label-core = { path = "../label-core" }
+rusqlite = { version = "0.39", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+thiserror = "2"
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+tempfile = "3"

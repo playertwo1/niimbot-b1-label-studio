@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<!-- Source: https://github.com/a3ng7n/mcm-label/blob/main/src/mcm_label/default_template.html | Copyright (c) 2025 Aaron Goldstein (a3ng7n) | License: MIT (see LICENSES/a3ng7n__mcm-label.LICENSE.txt) | Modified: adapted to 400x240px thermal canvas with local PNG/SVG. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { width: 400px; height: 240px; background: #fff; color: #000; font-family: Arial, sans-serif; overflow: hidden; }
+.print-area { box-sizing: border-box; width: 400px; height: 240px; padding: 12px; border: 2px solid #000; display: flex; flex-direction: column; justify-content: space-between; }
+.top { display: flex; flex-direction: row; flex: 1; gap: 14px; align-items: center; }
+.qr-code { width: 132px; height: 132px; flex-shrink: 0; border: 2px solid #000; padding: 4px; display: flex; align-items: center; justify-content: center; }
+.metadata { display: flex; flex-direction: column; justify-content: center; align-items: center; flex: 1; gap: 8px; }
+.thumbnail img { display: block; width: 96px; height: 58px; image-rendering: pixelated; object-fit: contain; }
+.part-number { font-size: 20px; font-weight: 700; text-align: center; }
+.bottom { font-size: 14px; font-weight: 700; line-height: 1.2; border-top: 2px solid #000; padding-top: 8px; }
+</style>
+</head>
+<body>
+  <div class="print-area">
+    <div class="top">
+      <div class="qr-code">
+        <svg width="116" height="116" viewBox="0 0 11 11" xmlns="http://www.w3.org/2000/svg">
+          <rect width="11" height="11" fill="#fff"/>
+          <path d="M0 0h4v4H0z M7 0h4v4H7z M0 7h4v4H0z M1 1h2v2H1z M8 1h2v2H8z M1 8h2v2H1z" fill="#000" fill-rule="evenodd"/>
+          <rect x="5" y="1" width="1" height="2" fill="#000"/>
+          <rect x="4" y="4" width="3" height="1" fill="#000"/>
+          <rect x="1" y="5" width="2" height="1" fill="#000"/>
+          <rect x="5" y="6" width="2" height="2" fill="#000"/>
+          <rect x="8" y="5" width="3" height="2" fill="#000"/>
+          <rect x="7" y="8" width="4" height="3" fill="#000"/>
+          <rect x="8" y="9" width="2" height="1" fill="#fff"/>
+        </svg>
+      </div>
+      <div class="metadata">
+        <div class="thumbnail">
+          <img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAZAAAADwCAAAAAALV23+AAADAElEQVR4nO3YsW0EQAwDwe+/aTs0ffED2mCmAkKb6fNDyud6AP8JEiNIjCAxgsQIEiNIjCAxgsQIEiNIjCAxgsQIEiNIjCAxgsQIEiNIjCAxgsQIEiNIjCAxgsQIEiNIjCAxgsQIEiNIjCAxgsQIEiNIjCAxgsQIEiNIjCAxgsQIEiNIjCAxgsQIEiNIjCAxgsQIEiNIjCAxgsQIEiNIjCAxgsQEgnw6rk8hyOP6FII8rk8hyOP6FII8rk8hyOP6FII8rk8hyOP6FII8rk8hyOP6FI0gLEFiBIkRJEaQGEFiBIkRJEaQGEFiBIkRJEaQGEFiAkG+9jX3fv/SBEFGYIMgK7BBkBXYIMgKbBBkBTYIsgIbBFmBDYKswAZBVmCDICuwQZAV2CDICmwQZAU2CLICGwRZgQ2CrMAGQVZggyArsEGQFdggyApsEGQFNgiyAhsEWYENgqzABkFWYIMgK7BBkBXYIMgKbBBkBTYIsgIbBFmBDYKswAZBVmCDICuwQZAV2CDICmwQZAU2CLICGwRZgQ2CrMAGQVZggyArsEGQFdggyApsEGQFNgiyAhsEWYENgqzABkFWYIMgK7BBkBXYIMgKbBBkBTYIsgIbBFmBDYKswAZBVmCDICuwQZAV2CDICmwQZAU2CLICGwRZgQ2CrMAGQVZggyArsEGQFdggyApsEGQFNgiyAhsEWYENgqzABkFWYIMgK7BBkBXYIMgKbBBkBTYIsgIbBFmBDYKswAZBVmCDICuwQZAV2CDICmwQZAU2CLICGwRZgQ2CrMAGQVZggyArsEGQFdggyApsEGQFNgiyAhsEWYENgqzABkFWYIMgK7BBkJXYIMifwgaGIDGCxAgSI0iMIDGCxAgSI0iMIDGCxAgSI0iMIDGCxAgSI0iMIDGCxAgSI0iMIDGCxAgSI0iMIDGCxAgSI0iMIDGCxAgSI0iMIDGCxAgSI0iMIDGCxAgSI0iMIDGCxAgSI0iMIDGCxAgSI0iMIDGCxAgSI0iMIDGCxAgSI0jML8U3VAaPdwBfAAAAAElFTkSuQmCC" alt="part"/>
+        </div>
+        <div class="part-number">91290A326</div>
+      </div>
+    </div>
+    <div class="bottom">18-8 Stainless Steel Socket Head Screw, M6 x 1 mm Thread, 20 mm Long</div>
+  </div>
+</body>
+</html>

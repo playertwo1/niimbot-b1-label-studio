@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<!-- Source: https://github.com/hanshan0228/receipt-templates/blob/main/templates/rent-receipt.html | Copyright (c) 2026 ReceiptNumber (hanshan0228) | License: MIT (see LICENSES/hanshan0228__receipt-templates.LICENSE.txt) | Modified: adapted to 400x240px thermal canvas. -->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<style>
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  width: 400px;
+  height: 240px;
+  background: #ffffff;
+  color: #111111;
+  font-family: Arial, sans-serif;
+  padding: 8px 12px;
+  overflow: hidden;
+}
+.receipt-card { background: #fff; width: 100%; height: 100%; }
+.receipt-thermal { font-family: "Courier New", Courier, monospace; font-size: 11px; line-height: 1.25; }
+.receipt-header { text-align: center; margin-bottom: 6px; }
+.receipt-header h1, .receipt-header h2 { font-size: 15px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+.receipt-meta { font-size: 10px; color: #333; margin-top: 2px; }
+.receipt-divider { border-top: 1px dashed #000; margin: 5px 0; }
+.receipt-table { width: 100%; border-collapse: collapse; margin: 4px 0; font-size: 10px; }
+.receipt-table th { text-align: left; font-size: 9px; text-transform: uppercase; padding-bottom: 3px; border-bottom: 1px solid #000; }
+.receipt-table td { padding: 2px 0; vertical-align: top; }
+.receipt-table .num { text-align: right; white-space: nowrap; }
+.receipt-totals { margin-top: 5px; border-top: 1px dashed #000; padding-top: 4px; }
+.receipt-row { display: flex; justify-content: space-between; padding: 1px 0; font-size: 10px; }
+.receipt-row.grand-total { font-size: 12px; font-weight: 700; border-top: 1px solid #000; border-bottom: 1px solid #000; margin-top: 3px; padding: 3px 0; }
+.receipt-footer { text-align: center; margin-top: 5px; font-size: 9px; color: #333; }
+
+.rent-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; font-size: 10px; margin: 5px 0; }
+.rent-box { background: #f3f4f6; border: 1px solid #000; border-radius: 4px; padding: 4px 6px; }
+.rent-box strong { display: block; font-size: 8px; text-transform: uppercase; color: #333; }
+</style>
+</head>
+<body>
+  <div class="receipt-card" style="border: 1px solid #000; border-radius: 6px; padding: 8px 10px;">
+    <div class="receipt-header" style="text-align: left; display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 4px;">
+      <div>
+        <h2 style="font-size: 14px;">RENT PAYMENT RECEIPT</h2>
+        <div class="receipt-meta">Official Tenant Acknowledgment</div>
+      </div>
+      <div style="text-align: right;">
+        <div style="font-size: 11px; font-weight: 700;">#RR-2026-0201</div>
+        <div class="receipt-meta">Feb 01, 2026</div>
+      </div>
+    </div>
+    <div class="rent-grid">
+      <div class="rent-box"><strong>Tenant</strong><span>Unit 4B · Resident A</span></div>
+      <div class="rent-box"><strong>Management</strong><span>Oakridge LLC</span></div>
+      <div class="rent-box" style="grid-column: span 2;"><strong>Property Address</strong><span>742 Oakridge Ave, Austin, TX 78701</span></div>
+    </div>
+    <table class="receipt-table">
+      <thead><tr><th>Description</th><th class="num">Due</th><th class="num">Paid</th></tr></thead>
+      <tbody>
+        <tr><td>Monthly Apartment Rent</td><td class="num">$1,850.00</td><td class="num">$1,850.00</td></tr>
+        <tr><td>Reserved Parking (#22)</td><td class="num">$75.00</td><td class="num">$75.00</td></tr>
+      </tbody>
+    </table>
+    <div class="receipt-totals">
+      <div class="receipt-row grand-total"><span>TOTAL RECEIVED</span><span>$1,925.00</span></div>
+    </div>
+  </div>
+</body>
+</html>

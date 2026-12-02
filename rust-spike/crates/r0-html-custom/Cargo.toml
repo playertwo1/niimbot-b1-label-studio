@@ -1,0 +1,15 @@
+[package]
+name = "r0-html-custom"
+version = "0.1.0"
+edition.workspace = true
+
+[dependencies]
+r0-parity = { path = "../r0-parity" }
+scraper = "0.29"
+taffy = { version = "0.16", default-features = false, features = ["std", "taffy_tree", "flexbox", "block_layout", "content_size"] }
+cosmic-text = "0.19"
+tiny-skia = "0.12"
+data-url = "0.3"
+image = { version = "0.25", default-features = false, features = ["png"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

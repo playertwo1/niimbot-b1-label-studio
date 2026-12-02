@@ -1,0 +1,10 @@
+[workspace]
+
+[package]
+name = "r0-ui-dioxus"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[dependencies]
+dioxus = { version = "0.7.3", features = ["native"] }

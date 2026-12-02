@@ -1,0 +1,20 @@
+{
+  "id": "c_icon_svg_food_coffee",
+  "category": "primitive-icon-svg",
+  "description": "Curated SVG icon food-coffee (Café / Xícara) rasterized at 128x128 centered",
+  "width": 384,
+  "height": 240,
+  "print_direction": "top",
+  "pixel_values": [
+    0,
+    255
+  ],
+  "black_pixels": 4243,
+  "total_pixels": 92160,
+  "png_file": "c_icon_svg_food_coffee.png",
+  "png_sha256": "0b9e55b7fb78f9a120f08b7b8c84584e5962afc121646f7538032cb20230c5c2",
+  "raw_bitmap_sha256": "3906913ac5c18d8f4c2d8e528a4ec31d6d173b9366209287e5022c28ce6cf12f",
+  "icon_id": "food-coffee",
+  "input_svg_file": "inputs/c_icon_svg_food_coffee.svg",
+  "render_size": 128
+}
