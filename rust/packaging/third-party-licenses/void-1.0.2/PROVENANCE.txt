@@ -1,6 +1,7 @@
-UNVERIFIED FOR THIS VERSION (open blocker, see MISSING.txt).
+UNVERIFIED FOR THIS VERSION (accepted by owner with this warning, see MISSING.txt).
 void 1.0.2 (crates.io package, Cargo.toml: license = "MIT", authors = "Jonathan Reem"; README: "License: MIT") contains no license file, and the upstream tag 1.0.2
 (commit ab2f4dbb7c95c144ccba2fa8afd11e155aa91133) contains none either. The only upstream license text is from a LATER commit (upstream master a6e061227f47ba8798b7e828ed0ac4e25382eb15, 2016-04-18,
 "Relicense to dual MIT/Apache-2.0"):
 LICENSE-MIT.master-NOT-1.0.2  sha256=cdc52ff9219a75ecc314567c862e31a369afe276ee75884f4211cf8cbacd2667  https://raw.githubusercontent.com/reem/rust-void/a6e061227f47ba8798b7e828ed0ac4e25382eb15/LICENSE-MIT
-It is included only as the best available upstream text of the MIT terms and copyright line; it is not proof that 1.0.2 was granted under it. Owner decision required.
+It is included only as the best available upstream text of the MIT terms and copyright line; it is not proof that 1.0.2 was granted under it.
+OWNER DECISION (recorded): the owner explicitly accepted the dependency void 1.0.2 with this UNVERIFIED warning. The decision accepts the risk only; it does NOT verify the text, does NOT establish the license of 1.0.2, and no copyright holder or origin beyond what is stated above is asserted. void is neither removed nor replaced.

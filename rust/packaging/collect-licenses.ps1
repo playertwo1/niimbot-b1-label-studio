@@ -31,7 +31,7 @@ foreach ($p in $meta.packages | Where-Object { $seen.Contains($_.id) -and $_.sou
     New-Item -ItemType Directory -Force $d | Out-Null
     Get-ChildItem -LiteralPath $up -File | Copy-Item -Destination $d
     $prov = Get-Content -LiteralPath (Join-Path $up 'PROVENANCE.txt') -TotalCount 1
-    if ($prov -like 'UNVERIFIED*') { $missing += "UNVERIFIED: $($p.name) $($p.version) ($($p.license)) - upstream text is not proven for this version (see PROVENANCE.txt)" }
+    if ($prov -like 'UNVERIFIED*') { $missing += "UNVERIFIED: $($p.name) $($p.version) ($($p.license)) - ACCEPTED BY OWNER WITH UNVERIFIED WARNING: the shipped license text comes from a LATER upstream commit (a6e061227f47ba8798b7e828ed0ac4e25382eb15) and is NOT verified; it does not prove the license of this version (see PROVENANCE.txt)" }
     continue
   }
   $missing += "$($p.name) $($p.version) ($($p.license))"
