@@ -1,63 +1,71 @@
-# Niimbot Label Designer
+<div align="center">
 
-A browser-based label designer and print queue for Niimbot printers, with a portable Windows launcher. Design labels on a canvas or in HTML, connect over Bluetooth or Serial, and print directly from the browser. Supports batch printing with variable substitution via a CSV variable editor.
+<img src="docs/img/banner.svg" alt="Niimbot B1 Label Studio" width="100%">
 
-![Niimbot Label Designer](docs/Niimbot%20Label%20Designer.jpeg)
+**Editor de etiquetas para a impressora térmica Niimbot B1, com prévia exata do bitmap e impressão direto do navegador. Também roda como app portátil de Windows.**
 
-Note: A vibe coded project but it get's the job done!
+[![Licença MIT](https://img.shields.io/github/license/playertwo1/niimbot-b1-label-studio)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/playertwo1/niimbot-b1-label-studio)](https://github.com/playertwo1/niimbot-b1-label-studio/releases/latest)
 
-## Features
+[Baixar para Windows](https://github.com/playertwo1/niimbot-b1-label-studio/releases/latest) ·
+[Início rápido](#início-rápido) ·
+[Funcionalidades](#funcionalidades) ·
+[Desenvolvimento](#desenvolvimento)
 
-- Drag-and-drop canvas editor (text, QR codes, barcodes, images, shapes, frames, and vector icons)
-- HTML mode with live bitmap preview
-- Variable substitution via CSV editor - batch print rows with different values
-- Batch print with per-row selection and bitmap carousel preview
-- Tested with the B1 Niimbot printer (203 DPI, 384 dots width limit)
-- Bluetooth and Serial printer connection (via Web Bluetooth / Web Serial)
-- Three label profiles: 50×30mm, 2× 30×15mm, Cable 40×30mm
-- **307 Curated Thermal Vector Icons:** High-contrast 1-bit vector icons categorized across Kitchen, Organization, Electronics, Retail, Workshop, Network/IT, Logistics, Health, and Office with instant Portuguese keyword search.
-- **26 Curated Typography Fonts:** Hand-picked Google Fonts optimized for thermal contrast (Clean Sans, Elegant Serif, Monospace, Vintage Typewriter, and Handmade Script).
-- **10 Thermal Frames & Borders:** Instant borders and double frames calibrated for safe margins.
-- **24 Ready-to-Print Starter Templates:** Including Apothecary luxury pantry, artisan candle, vintage ticket coupons, and dual-flag cable markers accessible in 1 click from the header.
-- **Portable Windows package:** Extract one folder and run `NiimbotLabelStudio.exe`; it serves the production app and starts the bundled print daemon, with no Node.js, Python or source checkout.
-- Optional FastAPI backend relay for remote print queue over WebSocket
-- PWA - works offline, installable
+</div>
 
-## Label Profiles
+---
 
-| Profile | Physical size | Use case |
-|---------|---------------|----------|
-| 50×30mm | 50 × 30 mm | General purpose labels |
-| 2× 30×15mm | 2 × 30 × 15 mm (dual) | Small paired labels |
-| Cable 40×30mm | 40 × 30 mm (wrap) | Cable and wire labels |
+![Editor com o modelo "Congelados & Marmitas": canvas, prévia do bitmap e camadas](docs/img/editor.png)
 
-## Backup & Data Protection (G7)
+*O editor: canvas à esquerda, **prévia do bitmap** (exatamente o que vai para a impressora) e camadas à direita, variáveis CSV embaixo.*
 
-All templates, drafts, personal icons, and version history are stored locally in your browser (IndexedDB). No cloud account or external database required.
+## Por que existe
 
-- **Full Local Backup (JSON v1):** Export all canvas/HTML templates, active drafts, personal icons with custom B1 adjustments, immutable version snapshots, and preferences (`niimbot-b1-backup` schema v1). Print history and relay connection URL are optional selections.
-- **Preview & Conflict Resolution:** Inspect incoming file contents, version counts, and name collisions before committing any change to the database.
-- **Safe Restore Modes:**
-  - *Add as new copies (default):* Generates fresh IDs and automatically disambiguates names with `(Cópia N)` suffixes, preserving existing work. Remaps draft, version, and print history references consistently.
-  - *Replace all:* Replaces current data inside an all-or-nothing atomic transaction, automatically saving an immediate recovery snapshot in local settings.
-- **Template Versioning:** Every explicit Save creates an immutable snapshot with content deduplication. Restore previous versions with a single click, or delete older versions to manage storage.
+A B1 imprime em 1 bit, 203 DPI, com janela de 384 pontos. O que parece bom na tela pode sair borrado no papel. Este projeto mostra **o bitmap final antes de imprimir**, evita dithering em ícones, letras e códigos, e exige que uma pessoa confirme cada impressão.
 
-## Getting Started
+Tudo roda localmente: modelos, rascunhos, ícones e histórico ficam no IndexedDB do seu navegador. Sem conta, sem nuvem.
 
-### Windows portable app
+## Funcionalidades
 
-Download `NiimbotLabelStudio-portable-win-x64.zip` from the [latest GitHub Release](https://github.com/albznw/niimbot-label-designer/releases/latest), extract the complete folder, and double-click `NiimbotLabelStudio.exe`. The launcher serves the bundled production app at `http://localhost:5173`, starts the print daemon (the FastAPI relay, `daemon/niimbot-daemon.exe`) on `127.0.0.1:8000`, opens the app in your default browser, and stays in the Windows System Tray with options to reopen, restart, or exit. The app connects to the daemon automatically unless you configured another backend URL in Settings. Closing the launcher, even by force, also stops the daemon.
+- **Editor de canvas:** texto, QR Code, código de barras, imagens, formas, molduras e ícones vetoriais. Snap, alinhar, distribuir e desfazer/refazer (50 passos).
+- **Modo HTML** com prévia do bitmap ao vivo.
+- **Variáveis e lote:** edite um CSV (`{{nome}}`), escolha as linhas e imprima em lote com carrossel de prévia. Gerador de sequências e datas, e QR guiado.
+- **Biblioteca pronta:** 24 modelos iniciais ([catálogo](docs/CATALOGO_TEMPLATES_E_RECURSOS.md)), 307 ícones vetoriais com busca em português, 26 fontes e 10 molduras térmicas.
+- **Ícones pessoais:** importe imagem ou SVG local e ajuste para 1 bit.
+- **Impressão segura:** Bluetooth (Web Bluetooth) ou USB/Serial (Web Serial). Nada é enviado sem confirmação humana, e a cesta de impressão agrupa as etiquetas antes do envio.
+- **Backup e versões:** exporte e restaure tudo em JSON (`niimbot-b1-backup` v1), com modos "adicionar como cópias" e "substituir tudo". Cada salvamento cria uma versão restaurável.
+- **Interface em português** e PWA instalável, com uso offline.
+- **Relay opcional (FastAPI):** outras máquinas ou scripts enfileiram impressões por HTTP; o navegador com a impressora conectada recebe e pede confirmação.
 
-- Windows x64; no installer, Node.js, Python, or separate .NET installation is required.
-- If something else already listens on port `8000` (for example the Docker backend), the launcher reuses it instead of starting its own daemon. Set `NIIMBOT_DAEMON_HOST` / `NIIMBOT_DAEMON_PORT` to change where the bundled daemon binds (it listens on localhost only by default).
-- Keep the extracted package together so the launcher can find its `wwwroot` files and runtime.
-- Use the complete ZIP from Releases; the legacy EXE in a source checkout is not the portable build.
-- Templates and settings remain in the browser profile for `http://localhost:5173`. Use the same browser profile to continue working with existing data.
-- Close another local app using port `5173` before starting the portable package.
-- Bluetooth and Serial printing still use browser APIs; use a browser that supports the required APIs.
-- Unsigned builds may show a Windows SmartScreen warning.
+### Perfis de etiqueta
 
-### Browser only
+| Perfil | Tamanho físico | Uso |
+|---|---|---|
+| 50×30 mm | 50 × 30 mm | Etiquetas gerais |
+| 2× 30×15 mm | 2 × 30 × 15 mm | Etiquetas pequenas pareadas |
+| Cabo 40×30 mm | 40 × 30 mm (dobra) | Identificação de cabos |
+
+![Galeria com 24 modelos prontos, filtros por categoria e busca](docs/img/galeria.png)
+
+## Início rápido
+
+### Windows: app portátil (mais fácil)
+
+1. Baixe `NiimbotLabelStudio-portable-win-x64.zip` na [última release](https://github.com/playertwo1/niimbot-b1-label-studio/releases/latest).
+2. Extraia a **pasta inteira**.
+3. Dê dois cliques em `NiimbotLabelStudio.exe`.
+
+O launcher serve o app em `http://localhost:5173`, inicia o daemon de impressão em `127.0.0.1:8000`, abre o navegador e fica na bandeja do sistema (abrir, copiar link, reiniciar, sair). O app conecta ao daemon sozinho, a menos que você tenha configurado outra URL de backend. Fechar o launcher, mesmo à força, encerra o daemon.
+
+- Não precisa instalar Node.js, Python nem .NET.
+- Se algo já usa a porta `8000` (por exemplo o backend do Docker), o launcher reaproveita. Para mudar onde o daemon escuta: `NIIMBOT_DAEMON_HOST` e `NIIMBOT_DAEMON_PORT`.
+- Libere a porta `5173` antes de abrir.
+- Seus dados ficam no perfil do navegador para `http://localhost:5173`; use o mesmo perfil para manter o que já criou.
+- Bluetooth e Serial usam APIs do navegador (Chrome ou Edge).
+- O build não é assinado: o Windows SmartScreen pode avisar.
+
+### Só o navegador
 
 ```bash
 cd frontend
@@ -65,84 +73,96 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173, connect your printer via Bluetooth or Serial from the toolbar.
+Abra http://localhost:5173 e conecte a impressora por **BLE** ou **USB** na barra superior.
 
-### With backend relay
+> Web Bluetooth e Web Serial só funcionam em contexto seguro: `localhost` ou HTTPS.
 
-The backend is optional - use it to forward print jobs over WebSocket from a remote machine.
+### Com o relay (opcional)
 
 ```bash
 cd backend
 uv run uvicorn app.main:app --reload
-```
-
-Or with Docker:
-
-```bash
+# ou
 docker compose up --build
 ```
 
-Enter the backend URL in Settings to connect.
-
-The backend relay acts as a shared print queue. Your browser (with the printer connected) stays open and listens for incoming jobs via WebSocket. Other devices or scripts on your network can submit print jobs to the backend over HTTP. The frontend opens the print review; a person must review the job and press the print button before anything is sent. Opening `/print`, receiving a remote job, or connecting/reconnecting the printer only prepares the review and never prints by itself.
-
-**Example:** the label designer is open on your desktop with the printer connected. From a script on another machine, POST a print job to `http://192.168.1.50:8000/queue`. The frontend displays it for review; the operator checks the details and explicitly presses Print to send it.
-
-## Container images
-
-Both services are published to GitHub Container Registry on every push to `main`:
-
-| Image | Tags |
-|-------|------|
-| `ghcr.io/albznw/niimbot-label-designer/frontend` | `latest`, `sha-<short>`, `v*` semver |
-| `ghcr.io/albznw/niimbot-label-designer/backend` | `latest`, `sha-<short>`, `v*` semver |
-
-`latest` tracks `main`. Pushing a `v*` git tag additionally publishes `{{version}}`, `{{major}}.{{minor}}`, and `{{major}}` (the bare major is skipped for `v0.x`, where minor bumps may break). For reproducible deploys, pin to `sha-<short>` or a semver tag rather than `latest`.
+Informe a URL do backend nas configurações. Com o navegador aberto e a impressora conectada, outro computador pode enfileirar impressões, por exemplo:
 
 ```bash
-docker compose -f compose.ghcr.yml pull
-docker compose -f compose.ghcr.yml up -d
+curl "http://192.168.1.50:8000/api/meu-modelo/print?nome=Maria&local=Cozinha"
 ```
 
-**Serve the frontend over HTTPS.** Web Bluetooth and Web Serial are only exposed in a secure context, so on plain HTTP over a LAN hostname the browser cannot reach the printer at all. Put it behind a reverse proxy with TLS, or use `localhost`.
+O app abre a revisão do trabalho e só imprime quando uma pessoa aperta **Imprimir**. Abrir `/print`, receber um trabalho remoto ou reconectar a impressora nunca imprime sozinho.
 
-## Development
+| Rota | Função |
+|---|---|
+| `GET /api/status` | Informa se há um navegador conectado |
+| `GET`/`POST /api/{id}/print` | Enfileira um modelo com variáveis (query ou lista de linhas) |
+| `POST /api/print/image` | Enfileira uma imagem enviada |
+| `POST /api/print` | Enfileira um bitmap em base64 |
+| `WS /ws/terminal` | Canal do navegador com a impressora |
+
+## Como funciona
+
+```mermaid
+flowchart LR
+    subgraph PC["Seu computador"]
+        L["NiimbotLabelStudio.exe<br/>(launcher na bandeja)"]
+        L -->|serve :5173| W["App web<br/>React + Konva"]
+        L -->|inicia :8000| D["Daemon FastAPI"]
+        W <-->|WebSocket| D
+    end
+    W -->|Web Bluetooth / Serial| P(("Niimbot B1"))
+    S["Scripts e outros PCs"] -->|HTTP| D
+```
+
+## Desenvolvimento
 
 ```bash
-# Frontend dev server
-cd frontend && npm run dev
-
-# Backend dev server
-cd backend && uv run uvicorn app.main:app --reload
-
-# Type check
-cd frontend && npx tsc --noEmit
-
-# Production build
-cd frontend && npm run build
+cd frontend && npm run dev          # servidor de desenvolvimento
+cd frontend && npx tsc --noEmit     # checagem de tipos
+cd frontend && npm test             # testes do frontend
+cd frontend && npm run build        # build de produção
+cd backend  && uv run uvicorn app.main:app --reload
 ```
 
-### Build the Windows portable package
+### Gerar o pacote portátil do Windows
 
-On Windows, install Node.js 24, the .NET 10 SDK and [uv](https://docs.astral.sh/uv/), then run:
+Requer Node.js 24, SDK do .NET 10 e [uv](https://docs.astral.sh/uv/):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File ./scripts/package-portable.ps1
 ```
 
-The script builds the frontend, freezes the backend into `daemon/niimbot-daemon.exe` with PyInstaller, publishes the launcher, and creates `artifacts/NiimbotLabelStudio-portable/` and `artifacts/NiimbotLabelStudio-portable-win-x64.zip`. Pushing a version tag such as `v0.1.0` builds this package and attaches the ZIP to a GitHub Release.
+Gera `artifacts/NiimbotLabelStudio-portable/` e o ZIP correspondente: constrói o frontend, congela o backend em `daemon/niimbot-daemon.exe` com PyInstaller e publica o launcher. Enviar uma tag `v*` roda esse processo no GitHub Actions e anexa o ZIP à release.
 
-## Tech Stack
+### Imagens Docker
 
-**Frontend:** React 18, TypeScript, Vite, Tailwind CSS, Konva / react-konva, Monaco Editor, @mmote/niimbluelib, IndexedDB
+Frontend e backend são publicados no GitHub Container Registry a cada push em `main` e em tags `v*`. Use `compose.ghcr.yml` com `docker compose -f compose.ghcr.yml pull && docker compose -f compose.ghcr.yml up -d`. Para deploys reproduzíveis, fixe `sha-<curto>` ou uma tag semântica.
 
+### Estrutura
+
+| Pasta | Conteúdo |
+|---|---|
+| `frontend/` | App React 18 + TypeScript (Vite, Tailwind, Konva, Monaco) |
+| `backend/` | Relay FastAPI (`app/main.py`) e entrada do daemon (`daemon.py`) |
+| `launcher/` | Launcher Windows (.NET 10, bandeja, Kestrel) |
+| `scripts/` | Empacotamento portátil |
+| `docs/` | Roadmaps, evidências e catálogo de modelos |
+| `rust/`, `rust-spike/` | Protótipo de migração para Rust, encerrado e sem uso (ver [ROADMAP](ROADMAP.md)) |
+
+A especificação do projeto está em [NIIMBOT_B1_PADRAO_IA.md](NIIMBOT_B1_PADRAO_IA.md) e o plano em [ROADMAP.md](ROADMAP.md).
+
+## Tecnologias
+
+**Frontend:** React 18, TypeScript, Vite, Tailwind CSS, Konva, Monaco Editor, [@mmote/niimbluelib](https://github.com/MultiMote/niimbluelib), IndexedDB
 **Backend:** FastAPI, Uvicorn, Python 3.12, Pillow, uv
+**Launcher:** .NET 10, WinForms, ASP.NET Core (Kestrel)
 
+## Créditos
 
-## Acknowledgements
+Derivado de [albznw/niimbot-label-designer](https://github.com/albznw/niimbot-label-designer) (MIT). O protocolo Bluetooth/Serial vem da [niimbluelib](https://github.com/MultiMote/niimbluelib), de MultiMote.
 
-[niimbluelib](https://github.com/MultiMote/niimbluelib) by [MultiMote](https://github.com/MultiMote) - the Bluetooth/Serial protocol library that makes talking to Niimbot printers possible. This project would not exist without it.
+## Licença
 
-## License
-
-MIT - see [LICENSE](LICENSE)
+MIT. Veja [LICENSE](LICENSE).

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="300" viewBox="0 0 1200 300" role="img" aria-labelledby="t">
+  <title id="t">Niimbot B1 Label Studio</title>
+  <rect width="1200" height="300" fill="#1a1a1a"/>
+  <rect x="0" y="296" width="1200" height="4" fill="#3b82f6"/>
+  <g transform="translate(70 60)">
+    <rect width="260" height="156" rx="10" fill="#ffffff"/>
+    <rect x="10" y="10" width="240" height="136" rx="4" fill="none" stroke="#000" stroke-width="3"/>
+    <rect x="10" y="10" width="240" height="40" fill="#000"/>
+    <text x="130" y="39" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="24" fill="#fff">CONGELADO</text>
+    <text x="24" y="86" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="18" fill="#000">ITEM: ________</text>
+    <rect x="10" y="100" width="240" height="2" fill="#000"/>
+    <text x="24" y="130" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#000">PREPARO</text><text x="150" y="130" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="14" fill="#000">VALIDADE</text>
+  </g>
+  <text x="380" y="130" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-weight="700" font-size="58" fill="#f5f5f5">Niimbot B1 Label Studio</text>
+  <text x="382" y="178" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="26" fill="#9ca3af">Desenhe, pré-visualize em 1 bit e imprima etiquetas na B1.</text>
+  <text x="382" y="222" font-family="Consolas, monospace" font-size="20" fill="#3b82f6">canvas · HTML · variáveis CSV · Bluetooth/USB · exe portátil</text>
+</svg>
