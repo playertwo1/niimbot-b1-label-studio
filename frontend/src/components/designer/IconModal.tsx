@@ -1,6 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CURATED_ICONS, type CuratedIcon } from '../../data/curated-icons'
-import { ICONS, type IconEntry } from '../../data/icon-list'
+import type { CuratedIcon } from '../../data/curated-icons'
+import type { IconEntry } from '../../data/icon-list'
+import {
+  buildVirtualIconLayout,
+  getVisibleRowRange,
+  groupIconsByCategory,
+  type IconGridSize,
+} from '../../lib/icon-virtualizer'
 import { buildIconPrompt, createIconGenerationMetadata } from '../../lib/icon-prompt'
 import type { IconPromptSimplification, IconPromptStyle, IconPromptVariation } from '../../lib/icon-prompt'
 import type { IconGenerationMetadata } from '../../lib/icon-prompt'
@@ -42,23 +48,9 @@ let persistedScrollTop = 0
 let persistedActiveCategory: string | null = null
 let persistedSearch = ''
 
-interface CategoryGroup {
-  category: string
-  items: IconEntry[]
-}
-
-function groupByCategory(icons: IconEntry[]): CategoryGroup[] {
-  const map = new Map<string, IconEntry[]>()
-  for (const icon of icons) {
-    const arr = map.get(icon.category)
-    if (arr) {
-      arr.push(icon)
-    } else {
-      map.set(icon.category, [icon])
-    }
-  }
-  return Array.from(map.entries()).map(([category, items]) => ({ category, items }))
-}
+// Cache dynamically imported icon catalogs across modal open/close cycles
+let cachedCuratedIcons: readonly CuratedIcon[] | null = null
+let cachedLibraryIcons: IconEntry[] | null = null
 
 export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: IconModalProps) {
   const [search, setSearch] = useState(persistedSearch)
@@ -67,7 +59,16 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
   const [curatedSearch, setCuratedSearch] = useState('')
   const [curatedCategory, setCuratedCategory] = useState<string | null>(null)
   const [iconTheme, setIconTheme] = useState<'paper' | 'dark'>('paper')
-  const [iconGridSize, setIconGridSize] = useState<'sm' | 'md' | 'lg'>('md')
+  const [iconGridSize, setIconGridSize] = useState<IconGridSize>('md')
+  const [curatedIcons, setCuratedIcons] = useState<readonly CuratedIcon[] | null>(cachedCuratedIcons)
+  const [curatedLoading, setCuratedLoading] = useState(false)
+  const [libraryIcons, setLibraryIcons] = useState<IconEntry[] | null>(cachedLibraryIcons)
+  const [libraryLoading, setLibraryLoading] = useState(false)
+  const [libraryScrollTop, setLibraryScrollTop] = useState<number>(persistedScrollTop)
+  const [libraryViewport, setLibraryViewport] = useState<{ width: number; height: number }>({
+    width: 820,
+    height: 520,
+  })
   const [generationForNextImport, setGenerationForNextImport] = useState<IconGenerationMetadata | null>(null)
   const [description, setDescription] = useState('')
   const [style, setStyle] = useState<IconPromptStyle>('silhueta')
@@ -77,19 +78,61 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
 
   const rightPanelRef = useRef<HTMLDivElement | null>(null)
   const scrollTopRef = useRef<number>(persistedScrollTop)
-  const sectionRefs = useRef<Map<string, HTMLDivElement>>(new Map())
+
+  // Dynamically import curated icons only when the curated tab is active
+  useEffect(() => {
+    if (activeTab !== 'curated' || curatedIcons !== null) return
+    let cancelled = false
+    setCuratedLoading(true)
+    import('../../data/curated-icons')
+      .then((mod) => {
+        cachedCuratedIcons = mod.CURATED_ICONS
+        if (!cancelled) {
+          setCuratedIcons(mod.CURATED_ICONS)
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setCuratedLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [activeTab, curatedIcons])
+
+  // Dynamically import library icons only when the library tab is active
+  useEffect(() => {
+    if (activeTab !== 'library' || libraryIcons !== null) return
+    let cancelled = false
+    setLibraryLoading(true)
+    import('../../data/icon-list')
+      .then((mod) => {
+        cachedLibraryIcons = mod.ICONS
+        if (!cancelled) {
+          setLibraryIcons(mod.ICONS)
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLibraryLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [activeTab, libraryIcons])
+
+  const curatedList = curatedIcons ?? []
+  const libraryList = libraryIcons ?? []
 
   const curatedCategories = useMemo(() => {
     const map = new Map<string, number>()
-    for (const icon of CURATED_ICONS) {
+    for (const icon of curatedList) {
       map.set(icon.category, (map.get(icon.category) || 0) + 1)
     }
     return Array.from(map.entries()).map(([name, count]) => ({ name, count }))
-  }, [])
+  }, [curatedList])
 
   const curatedFiltered = useMemo(() => {
     const q = curatedSearch.trim().toLowerCase()
-    return CURATED_ICONS.filter((icon) => {
+    return curatedList.filter((icon) => {
       if (curatedCategory && icon.category !== curatedCategory) return false
       if (!q) return true
       return (
@@ -98,7 +141,7 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
         icon.keywords.some((k) => k.toLowerCase().includes(q))
       )
     })
-  }, [curatedSearch, curatedCategory])
+  }, [curatedList, curatedSearch, curatedCategory])
 
   const handleSelectCurated = (icon: CuratedIcon) => {
     const dataUrl = `data:image/svg+xml;utf8,${encodeURIComponent(icon.svg)}`
@@ -108,12 +151,28 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
-    if (!q) return ICONS
-    return ICONS.filter((i) => i.name.toLowerCase().includes(q))
-  }, [search])
+    if (!q) return libraryList
+    return libraryList.filter((i) => i.name.toLowerCase().includes(q))
+  }, [libraryList, search])
 
-  const groups = useMemo(() => groupByCategory(filtered), [filtered])
-  const allCategories = useMemo(() => groupByCategory(ICONS).map((g) => g.category), [])
+  const groups = useMemo(() => groupIconsByCategory(filtered), [filtered])
+  const allCategories = useMemo(
+    () => groupIconsByCategory(libraryList).map((g) => g.category),
+    [libraryList]
+  )
+  const virtualLayout = useMemo(
+    () => buildVirtualIconLayout(groups, libraryViewport.width, iconGridSize),
+    [groups, libraryViewport.width, iconGridSize]
+  )
+  const visibleRange = useMemo(
+    () => getVisibleRowRange(virtualLayout.rows, libraryScrollTop, libraryViewport.height),
+    [virtualLayout.rows, libraryScrollTop, libraryViewport.height]
+  )
+  const visibleRows = useMemo(() => {
+    if (visibleRange.endIndex < visibleRange.startIndex) return []
+    return virtualLayout.rows.slice(visibleRange.startIndex, visibleRange.endIndex + 1)
+  }, [virtualLayout.rows, visibleRange.startIndex, visibleRange.endIndex])
+
   const prompt = useMemo(() => {
     try {
       return buildIconPrompt({ description, style, simplification, variation })
@@ -122,13 +181,37 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
     }
   }, [description, style, simplification, variation])
 
-  // Restore library scroll position when opening the modal or returning to the tab
+  // Track viewport size of the virtualized library scroll panel
   useEffect(() => {
     if (activeTab !== 'library') return
     const el = rightPanelRef.current
     if (!el) return
-    el.scrollTop = scrollTopRef.current
+
+    const updateSize = () => {
+      const width = el.clientWidth
+      const height = el.clientHeight
+      if (width > 0 && height > 0) {
+        setLibraryViewport((prev) =>
+          prev.width === width && prev.height === height ? prev : { width, height }
+        )
+      }
+    }
+    updateSize()
+
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(updateSize)
+    observer.observe(el)
+    return () => observer.disconnect()
   }, [activeTab])
+
+  // Restore library scroll position when opening the modal, returning to the tab, or after catalog loads
+  useEffect(() => {
+    if (activeTab !== 'library' || libraryIcons === null) return
+    const el = rightPanelRef.current
+    if (!el) return
+    el.scrollTop = scrollTopRef.current
+    setLibraryScrollTop(el.scrollTop)
+  }, [activeTab, libraryIcons])
 
   // Track scroll position
   const handleScroll = () => {
@@ -136,6 +219,7 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
     if (!el) return
     scrollTopRef.current = el.scrollTop
     persistedScrollTop = el.scrollTop
+    setLibraryScrollTop(el.scrollTop)
   }
 
   // Persist search / active category as they change
@@ -157,11 +241,13 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
 
   const scrollToCategory = (category: string) => {
     setActiveCategory(category)
-    const section = sectionRefs.current.get(category)
+    const offset = virtualLayout.categoryOffsets.get(category)
     const panel = rightPanelRef.current
-    if (section && panel) {
-      const top = section.offsetTop - panel.offsetTop
-      panel.scrollTo({ top, behavior: 'smooth' })
+    if (offset !== undefined && panel) {
+      panel.scrollTo({ top: offset, behavior: 'auto' })
+      scrollTopRef.current = panel.scrollTop
+      persistedScrollTop = panel.scrollTop
+      setLibraryScrollTop(panel.scrollTop)
     }
   }
 
@@ -298,7 +384,7 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
                 )}
               </div>
               <span className="text-xs text-gray-400">
-                {curatedFiltered.length} de {CURATED_ICONS.length} ícones
+                {curatedLoading ? 'Carregando…' : `${curatedFiltered.length} de ${curatedList.length} ícones`}
               </span>
               <div className="flex items-center gap-2 ml-auto">
                 <div className="flex items-center bg-[#141414] border border-white/10 rounded p-0.5 text-[11px]">
@@ -346,7 +432,7 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
                     : 'bg-[#2a2a2a] text-gray-300 hover:bg-[#333]'
                 }`}
               >
-                Todas ({CURATED_ICONS.length})
+                Todas ({curatedList.length})
               </button>
               {curatedCategories.map((cat) => (
                 <button
@@ -366,7 +452,11 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
 
             {/* Icon Grid */}
             <div className="flex-1 overflow-y-auto p-4">
-              {curatedFiltered.length === 0 ? (
+              {curatedLoading || curatedIcons === null ? (
+                <div className="flex items-center justify-center h-full text-gray-400 text-xs py-12">
+                  Carregando ícones prontos…
+                </div>
+              ) : curatedFiltered.length === 0 ? (
                 <div className="flex flex-col items-center justify-center h-full text-gray-400 text-xs py-12">
                   <p>Nenhum ícone encontrado para "{curatedSearch}".</p>
                   <button
@@ -428,7 +518,9 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
                   </button>
                 )}
               </div>
-              <span className="text-xs text-gray-400">{filtered.length} ícones</span>
+              <span className="text-xs text-gray-400">
+                {libraryLoading ? 'Carregando…' : `${filtered.length} ícones`}
+              </span>
               <div className="flex items-center gap-2 ml-auto">
                 <div className="flex items-center bg-[#141414] border border-white/10 rounded p-0.5 text-[11px]">
                   <button
@@ -482,60 +574,75 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
                 </ul>
               </div>
               <div ref={rightPanelRef} className="flex-1 overflow-y-auto" onScroll={handleScroll}>
-                {groups.length === 0 ? (
+                {libraryLoading || libraryIcons === null ? (
+                  <div className="flex items-center justify-center h-full text-gray-400 text-xs">
+                    Carregando biblioteca de ícones…
+                  </div>
+                ) : groups.length === 0 ? (
                   <div className="flex items-center justify-center h-full text-gray-500 text-xs">
                     Nenhum ícone corresponde a "{search}"
                   </div>
                 ) : (
-                  groups.map((group) => (
-                    <div
-                      key={group.category}
-                      ref={(el) => {
-                        if (el) sectionRefs.current.set(group.category, el)
-                        else sectionRefs.current.delete(group.category)
-                      }}
-                      className="px-4 py-3"
-                    >
-                      <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2 sticky top-0 bg-[#1a1a1a] py-1 z-10">
-                        {group.category}
-                        <span className="ml-2 text-gray-600 font-normal normal-case tracking-normal">{group.items.length}</span>
-                      </h3>
-                      <div
-                        className="grid gap-2"
-                        style={{
-                          gridTemplateColumns: `repeat(auto-fill, minmax(${iconGridSize === 'sm' ? '48px' : iconGridSize === 'lg' ? '84px' : '64px'}, 1fr))`,
-                        }}
-                      >
-                        {group.items.map((icon) => (
-                          <button
-                            key={icon.filename}
-                            type="button"
-                            title={`${icon.name} (${group.category})`}
-                            onClick={() => handleSelect(icon.filename)}
-                            className={`aspect-square flex flex-col items-center justify-center rounded-lg border transition-all cursor-pointer ${
-                              iconGridSize === 'sm' ? 'p-1.5' : iconGridSize === 'lg' ? 'p-3' : 'p-2'
-                            } ${
-                              iconTheme === 'paper'
-                                ? 'bg-white border-gray-200 hover:border-blue-500 hover:shadow-md'
-                                : 'bg-[#252525] border-white/10 hover:border-blue-500 hover:bg-[#303030]'
-                            }`}
-                          >
-                            <img
-                              src={`/icons/${icon.filename}`}
-                              alt={icon.name}
-                              className="w-full h-full object-contain"
-                              style={{
-                                filter: iconTheme === 'paper' ? 'none' : 'invert(1)',
-                                imageRendering: 'pixelated',
-                              }}
-                              loading="lazy"
-                              draggable={false}
-                            />
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  ))
+                  <div
+                    className="relative w-full"
+                    style={{ height: `${virtualLayout.totalHeight}px` }}
+                  >
+                    {visibleRows.map((row) =>
+                      row.type === 'header' ? (
+                        <div
+                          key={row.key}
+                          className="absolute left-0 right-0 px-4 flex items-center"
+                          style={{ top: `${row.top}px`, height: `${row.height}px` }}
+                        >
+                          <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider bg-[#1a1a1a] py-1">
+                            {row.category}
+                            <span className="ml-2 text-gray-600 font-normal normal-case tracking-normal">
+                              {row.count}
+                            </span>
+                          </h3>
+                        </div>
+                      ) : (
+                        <div
+                          key={row.key}
+                          className="absolute left-0 right-0 px-4 grid gap-2"
+                          style={{
+                            top: `${row.top}px`,
+                            height: `${virtualLayout.cellSize}px`,
+                            gridTemplateColumns: `repeat(${virtualLayout.columnCount}, minmax(0, 1fr))`,
+                            gridTemplateRows: `${virtualLayout.cellSize}px`,
+                          }}
+                        >
+                          {row.items.map((icon) => (
+                            <button
+                              key={icon.filename}
+                              type="button"
+                              title={`${icon.name} (${row.category})`}
+                              onClick={() => handleSelect(icon.filename)}
+                              className={`w-full h-full min-h-0 overflow-hidden flex flex-col items-center justify-center rounded-lg border transition-all cursor-pointer ${
+                                iconGridSize === 'sm' ? 'p-1.5' : iconGridSize === 'lg' ? 'p-3' : 'p-2'
+                              } ${
+                                iconTheme === 'paper'
+                                  ? 'bg-white border-gray-200 hover:border-blue-500 hover:shadow-md'
+                                  : 'bg-[#252525] border-white/10 hover:border-blue-500 hover:bg-[#303030]'
+                              }`}
+                            >
+                              <img
+                                src={`/icons/${icon.filename}`}
+                                alt={icon.name}
+                                className="w-full h-full object-contain"
+                                style={{
+                                  filter: iconTheme === 'paper' ? 'none' : 'invert(1)',
+                                  imageRendering: 'pixelated',
+                                }}
+                                loading="lazy"
+                                draggable={false}
+                              />
+                            </button>
+                          ))}
+                        </div>
+                      )
+                    )}
+                  </div>
                 )}
               </div>
             </div>

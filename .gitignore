@@ -11,4 +11,9 @@ backend/data/
 .DS_Store
 .omc/
 .playwright_mcp/
+.impeccable/
 *.tsbuildinfo
+*.exe
+*.dll
+*.zip
+*.docx
