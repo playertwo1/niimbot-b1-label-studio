@@ -38,6 +38,7 @@ class QueuePrintImageTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(result, {"queued": 1})
         send.assert_awaited_once()
+        assert send.await_args is not None
         message = send.await_args.args[0]
         self.assertEqual(message["width"], 3)
         self.assertEqual(message["height"], 2)
