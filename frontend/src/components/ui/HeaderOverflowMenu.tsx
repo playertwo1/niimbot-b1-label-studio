@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { ptBR } from '../../i18n/pt-BR'
 import { clampRightAlignedDropdownLeft } from '../../lib/viewport'
 import { useMenuFocus } from './useMenuFocus'
+import { isTopmostOverlay } from './useDialogAccessibility'
 
 export interface HeaderOverflowMenuItem {
   id: string
@@ -42,6 +43,8 @@ export function HeaderOverflowMenu({ items }: HeaderOverflowMenuProps) {
     setOpen((prev) => !prev)
   }
 
+  const menuOverlayId = useMenuFocus(open, menuRef, buttonRef, () => setOpen(false), true)
+
   useEffect(() => {
     if (!open) return
     updatePosition()
@@ -58,7 +61,9 @@ export function HeaderOverflowMenu({ items }: HeaderOverflowMenuProps) {
       }
     }
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && isTopmostOverlay(menuOverlayId)) {
+        e.preventDefault()
+        e.stopPropagation()
         setOpen(false)
         buttonRef.current?.focus()
       }
@@ -75,9 +80,7 @@ export function HeaderOverflowMenu({ items }: HeaderOverflowMenuProps) {
       document.removeEventListener('mousedown', handleMouseDown)
       document.removeEventListener('keydown', handleKeyDown)
     }
-  }, [open, updatePosition])
-
-  useMenuFocus(open, menuRef, buttonRef, () => setOpen(false), true)
+  }, [open, updatePosition, menuOverlayId])
 
   const menuNode = open ? (
     <div

@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { NodeConfig } from '../designer/LabelCanvas'
 import type { Template } from '../../types/project'
 import * as db from '../../lib/db'
 import { starterTemplates, type StarterTemplateDefinition } from '../../data/starter-templates'
 import { getProfileById } from '../../types/label'
+import { useDialogAccessibility } from '../ui/useDialogAccessibility'
 
 type TemplateData = Omit<Template, 'id' | 'created_at' | 'updated_at'>
 
@@ -230,41 +231,10 @@ export function TemplateGallery({
   const [favoriteLoadAttempt, setFavoriteLoadAttempt] = useState(0)
   const [busyKey, setBusyKey] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const dialogRef = useRef<HTMLElement>(null)
-  const returnFocusRef = useRef<HTMLElement | null>(typeof document === 'undefined' ? null : document.activeElement as HTMLElement)
-  const closeRef = useRef(onClose)
-  const busyRef = useRef(busyKey)
-  closeRef.current = onClose
-  busyRef.current = busyKey
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !busyRef.current) {
-        closeRef.current()
-        return
-      }
-      if (event.key !== 'Tab') return
-      const focusable = dialogRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])')
-      if (!focusable?.length) {
-        event.preventDefault()
-        return
-      }
-      const first = focusable[0]
-      const last = focusable[focusable.length - 1]
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault()
-        last.focus()
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault()
-        first.focus()
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => {
-      window.removeEventListener('keydown', onKeyDown)
-      returnFocusRef.current?.focus()
-    }
-  }, [favoriteLoadAttempt])
+  const { dialogRef, titleId } = useDialogAccessibility<HTMLElement>({
+    onClose,
+    canClose: !busyKey,
+  })
 
   useEffect(() => {
     let active = true
@@ -291,7 +261,7 @@ export function TemplateGallery({
       if (active) setError('Não foi possível carregar os favoritos. Tente novamente.')
     })
     return () => { active = false }
-  }, [])
+  }, [favoriteLoadAttempt])
 
   const entries = useMemo(() => {
     const saved = templates.map((template) => savedEntry(template, savedFavorites[template.id] ?? template.favorite ?? false))
@@ -357,10 +327,10 @@ export function TemplateGallery({
       className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-3 sm:p-6"
       onMouseDown={(event) => { if (event.target === event.currentTarget && !busyKey) onClose() }}
     >
-      <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="template-gallery-title" className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-lg border border-white/10 bg-[#2a2a2a] shadow-2xl">
+      <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-lg border border-white/10 bg-[#2a2a2a] shadow-2xl">
         <header className="flex items-center justify-between border-b border-white/10 px-4 py-3 sm:px-6">
           <div>
-            <h2 id="template-gallery-title" className="text-base font-semibold">Galeria de etiquetas</h2>
+            <h2 id={titleId} className="text-base font-semibold">Galeria de etiquetas</h2>
             <p className="mt-0.5 text-xs text-gray-400">Exemplos locais e modelos salvos. Usar um exemplo cria uma cópia editável.</p>
           </div>
             <button type="button" onClick={onClose} disabled={Boolean(busyKey)} className="rounded px-2 text-xl leading-none text-gray-400 hover:bg-white/5 hover:text-white disabled:opacity-50" aria-label="Fechar galeria">×</button>

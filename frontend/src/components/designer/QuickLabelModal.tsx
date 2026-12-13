@@ -11,6 +11,7 @@ import {
 } from '../../lib/quick-label'
 import type { QuickLabelIcon, QuickLabelLayoutId, QuickLabelOption } from '../../lib/quick-label'
 import { getProfileById } from '../../types/label'
+import { useDialogAccessibility } from '../ui/useDialogAccessibility'
 
 interface QuickLabelModalProps {
   onCreate: (title: string, nodes: LabelCanvasNodeDraft[]) => Promise<void>
@@ -48,7 +49,6 @@ export function QuickLabelModal({ onCreate, onClose }: QuickLabelModalProps) {
   const fieldsRevisionRef = useRef(0)
   const isCreatingRef = useRef(false)
   const onCloseRef = useRef(onClose)
-  const dialogRef = useRef<HTMLElement>(null)
   const titleInputRef = useRef<HTMLInputElement>(null)
   const optionsFocusRef = useRef<HTMLButtonElement>(null)
 
@@ -64,48 +64,10 @@ export function QuickLabelModal({ onCreate, onClose }: QuickLabelModalProps) {
     if (!isCreatingRef.current) onCloseRef.current()
   }
 
-  useEffect(() => {
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        if (!isCreatingRef.current) onCloseRef.current()
-        return
-      }
-      if (event.key !== 'Tab') return
-
-      const dialog = dialogRef.current
-      if (!dialog) return
-      const focusable = Array.from(dialog.querySelectorAll<HTMLElement>(
-        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-      )).filter((element) => element.tabIndex >= 0)
-      if (focusable.length === 0) {
-        event.preventDefault()
-        dialog.focus()
-        return
-      }
-
-      const first = focusable[0]
-      const last = focusable[focusable.length - 1]
-      const active = document.activeElement
-      if (event.shiftKey && (active === first || !dialog.contains(active))) {
-        event.preventDefault()
-        last.focus()
-      } else if (!event.shiftKey && (active === last || !dialog.contains(active))) {
-        event.preventDefault()
-        first.focus()
-      }
-    }
-
-    document.addEventListener('keydown', handleKeyDown)
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown)
-      // Deferring lets React Strict Mode's development-only effect replay retain focus in the open dialog.
-      queueMicrotask(() => {
-        if (!dialogRef.current?.isConnected && opener?.isConnected) opener.focus()
-      })
-    }
-  }, [])
+  const { dialogRef, titleId } = useDialogAccessibility<HTMLElement>({
+    onClose: requestClose,
+    canClose: !isCreating,
+  })
 
   useEffect(() => {
     if (step === 'fields') titleInputRef.current?.focus()
@@ -249,14 +211,14 @@ export function QuickLabelModal({ onCreate, onClose }: QuickLabelModalProps) {
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        aria-labelledby="quick-label-title"
+        aria-labelledby={titleId}
         tabIndex={-1}
         className="flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-lg border border-white/10 bg-[#1a1a1a] shadow-2xl"
         onMouseDown={(event) => event.stopPropagation()}
       >
         <header className="flex shrink-0 items-center justify-between border-b border-white/10 px-4 py-3">
           <div>
-            <h2 id="quick-label-title" className="text-sm font-semibold">Criar etiqueta rápida</h2>
+            <h2 id={titleId} className="text-sm font-semibold">Criar etiqueta rápida</h2>
             <p className="mt-1 text-[11px] text-gray-500">
               {step === 'fields' ? '1 de 2 · Conteúdo' : '2 de 2 · Escolha uma composição'}
             </p>
