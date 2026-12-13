@@ -108,3 +108,61 @@ test('WsClient.connect cancels any pending reconnect timer', () => {
     globalThis.clearTimeout = originalClearTimeout
   }
 })
+
+test('WsClient auto-reconnects after unexpected close and ignores late callbacks from prior socket', () => {
+  const originalWebSocket = globalThis.WebSocket
+  const originalSetTimeout = globalThis.setTimeout
+  const originalClearTimeout = globalThis.clearTimeout
+  MockWebSocket.instances = []
+  globalThis.WebSocket = MockWebSocket
+
+  const timers = new Map()
+  let nextTimerId = 1
+
+  globalThis.setTimeout = (fn, delay) => {
+    const id = nextTimerId++
+    timers.set(id, { fn, delay })
+    return id
+  }
+  globalThis.clearTimeout = (id) => {
+    timers.delete(id)
+  }
+
+  try {
+    const client = new WsClient()
+    const events = []
+    client.connect('ws://localhost:8000/ws/terminal', (e) => events.push(e))
+    const ws1 = MockWebSocket.instances[0]
+    ws1.onopen?.()
+    assert.equal(client.getStatus(), 'connected')
+
+    // Unexpected close schedules reconnect
+    ws1.onclose?.()
+    assert.equal(client.getStatus(), 'disconnected')
+    assert.equal(timers.size, 1)
+
+    // Execute scheduled reconnect timer -> opens ws2
+    const [{ fn }] = timers.values()
+    timers.clear()
+    fn()
+    assert.equal(MockWebSocket.instances.length, 2)
+    const ws2 = MockWebSocket.instances[1]
+    ws2.onopen?.()
+    assert.equal(client.getStatus(), 'connected')
+
+    // Stale events on ws1 after reconnect must not affect ws2
+    ws1.onclose?.()
+    ws1.onerror?.()
+    assert.equal(client.getStatus(), 'connected')
+
+    ws2.onmessage?.({ data: JSON.stringify({ type: 'queue:variables', template_id: 'reconnected', rows: [] }) })
+    assert.equal(events.length, 1)
+    assert.equal(events[0].template_id, 'reconnected')
+
+    client.disconnect()
+  } finally {
+    globalThis.WebSocket = originalWebSocket
+    globalThis.setTimeout = originalSetTimeout
+    globalThis.clearTimeout = originalClearTimeout
+  }
+})

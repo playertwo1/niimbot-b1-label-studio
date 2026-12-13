@@ -65,3 +65,68 @@ test('getLibraryColumnCount adapts to sm, md, and lg grid sizes', () => {
   assert.ok(smCols > mdCols, `expected sm (${smCols}) > md (${mdCols})`)
   assert.ok(mdCols > lgCols, `expected md (${mdCols}) > lg (${lgCols})`)
 })
+
+test('virtualizer handles 5,000 synthetic icons with fast search and bounded navigation window', () => {
+  const categories = 50
+  const perCategory = 100
+  const syntheticIcons = []
+  for (let c = 0; c < categories; c++) {
+    const category = `Category_${String(c).padStart(2, '0')}`
+    for (let i = 0; i < perCategory; i++) {
+      const idx = c * perCategory + i
+      const suffix = idx % 250 === 0 ? '_needle' : ''
+      syntheticIcons.push({
+        filename: `${category}_icon_${idx}${suffix}.png`,
+        category,
+        name: `${category}_icon_${idx}${suffix}`,
+      })
+    }
+  }
+
+  const t0 = performance.now()
+  const allGroups = groupIconsByCategory(syntheticIcons)
+  const fullLayout = buildVirtualIconLayout(allGroups, 820, 'md')
+  const topRange = getVisibleRowRange(fullLayout.rows, 0, 520, 3)
+
+  // Navigate to a distant category near the end of the catalog
+  const targetCategory = 'Category_45'
+  const targetOffset = fullLayout.categoryOffsets.get(targetCategory)
+  assert.equal(typeof targetOffset, 'number')
+  const jumpedRange = getVisibleRowRange(fullLayout.rows, targetOffset, 520, 3)
+
+  // Search filtering across 5,000 icons
+  const query = 'needle'
+  const filtered = syntheticIcons.filter((icon) => icon.name.toLowerCase().includes(query))
+  const filteredGroups = groupIconsByCategory(filtered)
+  const filteredLayout = buildVirtualIconLayout(filteredGroups, 820, 'md')
+  const filteredRange = getVisibleRowRange(filteredLayout.rows, 0, 520, 3)
+
+  // Empty search result
+  const emptyLayout = buildVirtualIconLayout(groupIconsByCategory([]), 820, 'md')
+  const emptyRange = getVisibleRowRange(emptyLayout.rows, 0, 520, 3)
+  const elapsedMs = performance.now() - t0
+
+  const countMounted = (rows, range) =>
+    range.endIndex < range.startIndex
+      ? 0
+      : rows
+          .slice(range.startIndex, range.endIndex + 1)
+          .reduce((sum, row) => sum + (row.type === 'icons' ? row.items.length : 0), 0)
+
+  const topMounted = countMounted(fullLayout.rows, topRange)
+  const jumpedRows = fullLayout.rows.slice(jumpedRange.startIndex, jumpedRange.endIndex + 1)
+
+  assert.equal(allGroups.length, 50)
+  assert.ok(topMounted > 0 && topMounted < 200, `expected <200 mounted icons out of 5,000, got ${topMounted}`)
+  assert.equal(
+    jumpedRows.some((row) => row.type === 'header' && row.category === targetCategory),
+    true,
+    `expected jumped header ${targetCategory} in visible rows`
+  )
+  assert.equal(filtered.length, 20)
+  const filteredMounted = countMounted(filteredLayout.rows, filteredRange)
+  assert.ok(filteredMounted > 0 && filteredMounted <= 20, `expected bounded mounted count in (0, 20], got ${filteredMounted}`)
+  assert.equal(emptyLayout.totalHeight, 0)
+  assert.deepEqual(emptyRange, { startIndex: 0, endIndex: -1 })
+  assert.ok(elapsedMs < 500, `expected 5,000-icon layout+search+navigation under 500ms, took ${elapsedMs.toFixed(2)}ms`)
+})

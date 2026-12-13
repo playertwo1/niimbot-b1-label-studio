@@ -138,3 +138,40 @@ test('PrinterClient switches Bluetooth -> Serial -> Bluetooth, disconnects prior
     type: null,
   })
 })
+
+test('PrinterClient same-transport reconnect ignores late disconnect from displaced client', async () => {
+  const bleInstances = []
+  const client = new PrinterClient({
+    createBluetoothClient: () => {
+      const inst = new MockTransportClient(`BLE-${bleInstances.length + 1}`)
+      bleInstances.push(inst)
+      return inst
+    },
+  })
+
+  let disconnectCallbackCount = 0
+  client.setDisconnectCallback(() => {
+    disconnectCallbackCount += 1
+  })
+
+  await client.connectBluetooth()
+  assert.equal(client.getStatus().deviceName, 'BLE-1')
+
+  // Reconnect Bluetooth -> BLE-2 replaces BLE-1
+  await client.connectBluetooth()
+  assert.equal(bleInstances[0].disconnectCalls, 1)
+  assert.deepEqual(client.getStatus(), {
+    connected: true,
+    deviceName: 'BLE-2',
+    type: 'bluetooth',
+  })
+
+  // Late disconnect on BLE-1 must NOT drop BLE-2
+  bleInstances[0].emit('disconnect')
+  assert.equal(disconnectCallbackCount, 0)
+  assert.deepEqual(client.getStatus(), {
+    connected: true,
+    deviceName: 'BLE-2',
+    type: 'bluetooth',
+  })
+})
