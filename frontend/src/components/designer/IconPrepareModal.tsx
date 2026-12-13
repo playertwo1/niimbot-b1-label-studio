@@ -6,6 +6,7 @@ import {
   type ProcessedIconB1Raster,
 } from '../../lib/icon-b1'
 import type { NodeConfig } from './LabelCanvas'
+import { useDialogAccessibility } from '../ui/useDialogAccessibility'
 
 type ImageNode = Extract<NodeConfig, { type: 'image' }>
 
@@ -113,6 +114,7 @@ function OriginalCropPreview({
 }
 
 export function IconPrepareModal({ node, onApply, onClose }: IconPrepareModalProps) {
+  const { dialogRef } = useDialogAccessibility<HTMLElement>({ onClose })
   const [source, setSource] = useState<{ rgba: Uint8ClampedArray; width: number; height: number } | null>(null)
   const [loadError, setLoadError] = useState('')
   const [preparation, setPreparation] = useState<IconB1ProcessingOptions>(() => ({
@@ -134,14 +136,6 @@ export function IconPrepareModal({ node, onApply, onClose }: IconPrepareModalPro
     })
     return () => { active = false }
   }, [node.src])
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onClose])
 
   const raster = useMemo(() => {
     if (!source) return null
@@ -182,6 +176,8 @@ export function IconPrepareModal({ node, onApply, onClose }: IconPrepareModalPro
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-3" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
       <section
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby="icon-prepare-title"

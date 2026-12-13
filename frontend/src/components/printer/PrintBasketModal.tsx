@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useMemo } from 'react'
+import { useState, useRef, useEffect, useMemo, type ReactNode } from 'react'
 import type { BasketItem } from '../../types/print-basket'
 import {
   getBasketSummary,
@@ -10,6 +10,7 @@ import {
 } from '../../lib/print-basket'
 import { bitmapToImageData } from '../../lib/label-renderer'
 import type { PrinterStatus } from '../../lib/printer-client'
+import { useDialogAccessibility } from '../ui/useDialogAccessibility'
 
 interface PrintBasketModalProps {
   items: BasketItem[]
@@ -52,6 +53,23 @@ function BasketItemPreview({
   )
 }
 
+function ConfirmOverlay({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  const { dialogRef, titleId } = useDialogAccessibility<HTMLDivElement>({ onClose })
+  return (
+    <div
+      ref={dialogRef}
+      tabIndex={-1}
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+      className="fixed inset-0 bg-black/80 flex items-center justify-center z-60 p-4"
+    >
+      <span id={titleId} className="sr-only">Confirmar impressão da cesta</span>
+      {children}
+    </div>
+  )
+}
+
 export function PrintBasketModal({
   items,
   printerStatus,
@@ -64,6 +82,7 @@ export function PrintBasketModal({
   const [showConfirm, setShowConfirm] = useState(false)
 
   const summary = useMemo(() => getBasketSummary(items), [items])
+  const { dialogRef } = useDialogAccessibility<HTMLDivElement>({ onClose, canClose: !isExecuting })
 
   const isPrinterReady = printerStatus.connected
 
@@ -126,6 +145,8 @@ export function PrintBasketModal({
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-labelledby="basket-modal-title"
@@ -151,6 +172,7 @@ export function PrintBasketModal({
             disabled={isExecuting}
             className="text-gray-400 hover:text-white text-lg font-bold p-1 rounded transition-colors disabled:opacity-30"
             title="Fechar"
+            aria-label="Fechar"
           >
             ✕
           </button>
@@ -414,11 +436,7 @@ export function PrintBasketModal({
 
         {/* Confirmation Modal */}
         {showConfirm && (
-          <div
-            role="alertdialog"
-            aria-modal="true"
-            className="fixed inset-0 bg-black/80 flex items-center justify-center z-60 p-4"
-          >
+          <ConfirmOverlay onClose={() => setShowConfirm(false)}>
             <div className="bg-[#262626] border border-white/20 rounded-lg max-w-md w-full p-5 space-y-4 shadow-2xl text-gray-200">
               <h3 className="text-sm font-bold text-white flex items-center gap-2">
                 <span>⚠️</span> Confirmar Impressão da Cesta
@@ -451,7 +469,7 @@ export function PrintBasketModal({
                 </button>
               </div>
             </div>
-          </div>
+          </ConfirmOverlay>
         )}
       </div>
     </div>

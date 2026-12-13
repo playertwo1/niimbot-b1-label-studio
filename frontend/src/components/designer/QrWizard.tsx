@@ -10,6 +10,7 @@ import {
   buildQrPayload,
   validateQrState,
 } from '../../lib/qr-payload'
+import { useDialogAccessibility } from '../ui/useDialogAccessibility'
 
 interface QrWizardProps {
   initialPayload?: string
@@ -24,6 +25,7 @@ export function QrWizard({
   onClose,
   onApply,
 }: QrWizardProps) {
+  const { dialogRef } = useDialogAccessibility<HTMLDivElement>({ onClose })
   // Detect initial mode from payload if provided
   const initialMode: QrPayloadMode = initialPayload.startsWith('WIFI:')
     ? 'wifi'
@@ -76,6 +78,8 @@ export function QrWizard({
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-labelledby="qr-wizard-title"
@@ -92,6 +96,7 @@ export function QrWizard({
             onClick={onClose}
             className="text-gray-400 hover:text-white text-lg font-bold p-1 rounded transition-colors"
             title="Fechar"
+            aria-label="Fechar"
           >
             ✕
           </button>

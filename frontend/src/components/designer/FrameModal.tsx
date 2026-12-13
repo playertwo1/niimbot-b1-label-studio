@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { FRAME_TEMPLATES, type FrameDefinition } from '../../data/frame-templates'
+import { useDialogAccessibility } from '../ui/useDialogAccessibility'
 
 export interface FrameModalProps {
   onSelect: (frame: FrameDefinition) => void
@@ -7,17 +8,9 @@ export interface FrameModalProps {
 }
 
 export function FrameModal({ onSelect, onClose }: FrameModalProps) {
+  const { dialogRef, titleId } = useDialogAccessibility<HTMLDivElement>({ onClose })
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null)
   const [search, setSearch] = useState('')
-
-  // Close on ESC
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
 
   const categories = useMemo(() => {
     const set = new Set<string>()
@@ -123,21 +116,27 @@ export function FrameModal({ onSelect, onClose }: FrameModalProps) {
   return (
     <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-4" onClick={onClose}>
       <div
-        className="bg-[#1c1c1c] border border-white/10 rounded-xl shadow-2xl flex flex-col overflow-hidden"
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        className="bg-[#1c1c1c] border border-white/10 rounded-xl shadow-2xl flex flex-col overflow-hidden focus:outline-none"
         style={{ width: 'min(94vw, 56rem)', maxHeight: '86vh' }}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-white/10 bg-[#262626] shrink-0">
           <div>
-            <h2 className="text-sm font-semibold text-white">Molduras & Bordas Prontas</h2>
+            <h2 id={titleId} className="text-sm font-semibold text-white">Molduras & Bordas Prontas</h2>
             <p className="text-[11px] text-gray-400 mt-0.5">
               Selecione uma moldura profissional para inserir diretamente na sua etiqueta.
             </p>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="text-gray-400 hover:text-white text-2xl leading-none w-8 h-8 flex items-center justify-center rounded-lg hover:bg-white/10"
+            className="text-gray-400 hover:text-white text-2xl leading-none w-8 h-8 flex items-center justify-center rounded-lg hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
             aria-label="Fechar"
           >
             ×

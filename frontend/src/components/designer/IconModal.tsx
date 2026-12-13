@@ -12,6 +12,7 @@ import type { IconPromptSimplification, IconPromptStyle, IconPromptVariation } f
 import type { IconGenerationMetadata } from '../../lib/icon-prompt'
 import type { PersonalIcon } from '../../types/icon'
 import { MyIconsPanel } from './MyIconsPanel'
+import { useDialogAccessibility } from '../ui/useDialogAccessibility'
 
 export interface IconModalProps {
   onSelect: (filename: string) => void
@@ -53,6 +54,7 @@ let cachedCuratedIcons: readonly CuratedIcon[] | null = null
 let cachedLibraryIcons: IconEntry[] | null = null
 
 export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: IconModalProps) {
+  const { dialogRef, titleId } = useDialogAccessibility<HTMLDivElement>({ onClose })
   const [search, setSearch] = useState(persistedSearch)
   const [activeCategory, setActiveCategory] = useState<string | null>(persistedActiveCategory)
   const [activeTab, setActiveTab] = useState<'curated' | 'library' | 'chatgpt' | 'mine'>('curated')
@@ -230,15 +232,6 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
     persistedActiveCategory = activeCategory
   }, [activeCategory])
 
-  // Close on ESC
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
-
   const scrollToCategory = (category: string) => {
     setActiveCategory(category)
     const offset = virtualLayout.categoryOffsets.get(category)
@@ -297,7 +290,12 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
       onClick={onClose}
     >
       <div
-        className="bg-[#1a1a1a] border border-white/10 rounded-lg shadow-2xl flex flex-col"
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        className="bg-[#1a1a1a] border border-white/10 rounded-lg shadow-2xl flex flex-col focus:outline-none"
         style={activeTab === 'chatgpt'
           ? { width: 'min(92vw, 36rem)', height: 'min(88vh, 38rem)', maxHeight: '88vh' }
           : { width: 'min(92vw, 72rem)', height: '80vh' }}
@@ -305,10 +303,11 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
       >
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-3 border-b border-white/10 bg-[#2a2a2a] rounded-t-lg shrink-0">
-          <h2 className="text-sm font-semibold text-white">Selecionar ícone</h2>
+          <h2 id={titleId} className="text-sm font-semibold text-white">Selecionar ícone</h2>
           <button
+            type="button"
             onClick={onClose}
-            className="text-gray-400 hover:text-white text-xl leading-none w-6 h-6 flex items-center justify-center"
+            className="text-gray-400 hover:text-white text-xl leading-none w-6 h-6 flex items-center justify-center rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
             aria-label="Fechar"
           >
             ×

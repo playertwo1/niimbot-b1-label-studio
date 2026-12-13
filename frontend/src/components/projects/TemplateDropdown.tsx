@@ -60,9 +60,11 @@ export function TemplateDropdown({
   const updatePosition = () => {
     if (buttonRef.current) {
       const rect = buttonRef.current.getBoundingClientRect()
+      const menuWidth = Math.min(400, window.innerWidth - 16)
+      const maxLeft = Math.max(8, window.innerWidth - menuWidth - 8)
       setDropdownPos({
         top: rect.bottom + 4,
-        left: Math.max(8, rect.left),
+        left: Math.min(Math.max(8, rect.left), maxLeft),
       })
     }
   }
@@ -72,6 +74,13 @@ export function TemplateDropdown({
       updatePosition()
     }
     setOpen((v) => !v)
+  }
+
+  // A menu item that opens a dialog is unmounted with the menu: hand focus to the
+  // trigger first, so the dialog has an opener to return it to.
+  const closeMenuForDialog = () => {
+    buttonRef.current?.focus()
+    setOpen(false)
   }
 
   useEffect(() => {
@@ -85,11 +94,20 @@ export function TemplateDropdown({
         setOpen(false)
       }
     }
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        setOpen(false)
+        buttonRef.current?.focus()
+      }
+    }
     document.addEventListener('mousedown', handler)
+    document.addEventListener('keydown', handleKeyDown)
     return () => {
       window.removeEventListener('resize', handleScrollOrResize)
       window.removeEventListener('scroll', handleScrollOrResize, true)
       document.removeEventListener('mousedown', handler)
+      document.removeEventListener('keydown', handleKeyDown)
     }
   }, [open])
 
@@ -202,17 +220,21 @@ export function TemplateDropdown({
       <div ref={containerRef} className="relative flex items-center gap-2">
         <button
           ref={buttonRef}
+          type="button"
+          aria-expanded={open}
+          aria-haspopup="true"
           onClick={toggleDropdown}
-          className="flex items-center gap-2 text-xs px-3 py-1.5 bg-[#333] hover:bg-[#444] rounded transition-colors border border-white/10 max-w-[320px]"
+          className="flex items-center gap-2 text-xs px-3 py-1.5 bg-[#333] hover:bg-[#444] rounded transition-colors border border-white/10 max-w-[320px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
         >
           <span className="truncate">
             {loading ? ptBR.templateDropdown.loading : (selectedTemplate?.name ?? ptBR.templateDropdown.selectTemplate)}
           </span>
-          <span className="shrink-0 text-gray-400">▾</span>
+          <span className="shrink-0 text-gray-400" aria-hidden="true">▾</span>
         </button>
         {selectedTemplate && (
           <button
-            className={"text-xs font-mono transition-colors select-all " + (copied ? 'text-green-400' : 'text-gray-500 hover:text-gray-300')}
+            type="button"
+            className={"text-xs font-mono transition-colors select-all rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 " + (copied ? 'text-green-400' : 'text-gray-500 hover:text-gray-300')}
             title={ptBR.templateDropdown.clickToCopy}
             onClick={() => {
               navigator.clipboard.writeText(selectedTemplate.id).then(() => {
@@ -237,7 +259,7 @@ export function TemplateDropdown({
                   }
                 : undefined
             }
-            className={`${dropdownPos ? '' : 'absolute top-full left-0 mt-1 z-50 '}min-w-[320px] max-w-[400px] bg-[#2a2a2a] border border-white/15 rounded-lg shadow-2xl overflow-hidden`}
+            className={`${dropdownPos ? '' : 'absolute top-full left-0 mt-1 z-50 '}w-[min(400px,calc(100vw-16px))] bg-[#2a2a2a] border border-white/15 rounded-lg shadow-2xl overflow-hidden`}
           >
             {loading ? (
               <div className="px-4 py-3 text-xs text-gray-400">{ptBR.templateDropdown.loading}</div>
@@ -247,7 +269,7 @@ export function TemplateDropdown({
                   type="button"
                   onClick={() => {
                     setShowGallery(true)
-                    setOpen(false)
+                    closeMenuForDialog()
                   }}
                   className="w-full flex items-center justify-between px-3 py-2.5 text-xs font-semibold text-blue-200 bg-blue-900/40 hover:bg-blue-900/60 transition-colors border-b border-white/10 text-left"
                 >
@@ -265,89 +287,107 @@ export function TemplateDropdown({
                       {ptBR.templateDropdown.noTemplates}
                     </div>
                   ) : (
-                    templates.map((template) => (
-                      <div
-                        key={template.id}
-                        className={`group flex items-center justify-between px-3 py-2 cursor-pointer transition-colors border-b border-white/5 last:border-b-0 ${
-                          template.id === selectedTemplateId
-                            ? 'bg-accent/20 text-white'
-                            : 'hover:bg-white/5 text-gray-300'
-                        }`}
-                        onClick={() => {
-                          onSelectTemplate(template.id)
-                          setOpen(false)
-                        }}
-                      >
-                        <div className="flex flex-col min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="text-sm font-medium truncate">{template.name}</span>
-                            <span className={`shrink-0 text-xs px-1.5 py-0.5 rounded ${MODE_COLORS[template.mode]}`}>
-                              {MODE_LABELS[template.mode]}
-                            </span>
-                            <span className="shrink-0 text-xs text-gray-500">
-                              {profileById(template.label_profile)?.name ?? template.label_profile}
-                            </span>
-                          </div>
-                          <span className="text-xs font-mono text-gray-600">{template.id}</span>
-                        </div>
-                        <div className="opacity-0 group-hover:opacity-100 flex items-center gap-1 ml-2 shrink-0 transition-all">
-                          <button
-                            className="text-gray-500 hover:text-green-400 transition-colors text-xs px-1"
-                            onClick={(e) => handleExport(template, e)}
-                            title={ptBR.templateDropdown.export}
+                    <ul>
+                      {templates.map((template) => {
+                        const isSelected = template.id === selectedTemplateId
+                        return (
+                          <li
+                            key={template.id}
+                            className={`group flex items-center justify-between px-2 py-1.5 transition-colors border-b border-white/5 last:border-b-0 ${
+                              isSelected
+                                ? 'bg-accent/20 text-white'
+                                : 'hover:bg-white/5 focus-within:bg-white/5 text-gray-300'
+                            }`}
                           >
-                            ↓
-                          </button>
-                          <button
-                            className="text-gray-500 hover:text-blue-400 transition-colors text-xs px-1"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              setRenamingId(template.id)
-                              setRenameValue(template.name)
-                              setOpen(false)
-                            }}
-                            title={ptBR.templateDropdown.rename}
-                          >
-                            ✎
-                          </button>
-                          <button
-                            className="text-gray-500 hover:text-red-400 transition-colors text-lg leading-none"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              setConfirmDeleteId(template.id)
-                              setOpen(false)
-                            }}
-                            title={ptBR.templateDropdown.delete}
-                          >
-                            ×
-                          </button>
-                        </div>
-                      </div>
-                    ))
+                            <button
+                              type="button"
+                              aria-current={isSelected ? 'true' : undefined}
+                              onClick={() => {
+                                onSelectTemplate(template.id)
+                                setOpen(false)
+                              }}
+                              className="flex flex-1 flex-col min-w-0 text-left px-1.5 py-0.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                            >
+                              <span className="flex items-center gap-2 min-w-0">
+                                <span className="text-sm font-medium truncate">{template.name}</span>
+                                <span className={`shrink-0 text-xs px-1.5 py-0.5 rounded ${MODE_COLORS[template.mode]}`}>
+                                  {MODE_LABELS[template.mode]}
+                                </span>
+                                <span className="shrink-0 text-xs text-gray-500">
+                                  {profileById(template.label_profile)?.name ?? template.label_profile}
+                                </span>
+                              </span>
+                              <span className="text-xs font-mono text-gray-500 truncate">{template.id}</span>
+                            </button>
+                            <div className="opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 flex items-center gap-1 ml-2 shrink-0 transition-opacity">
+                              <button
+                                type="button"
+                                className="w-6 h-6 flex items-center justify-center rounded text-gray-400 hover:text-green-400 hover:bg-white/10 transition-colors text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                                onClick={(e) => handleExport(template, e)}
+                                aria-label={`${ptBR.templateDropdown.export}: ${template.name}`}
+                                title={ptBR.templateDropdown.export}
+                              >
+                                ↓
+                              </button>
+                              <button
+                                type="button"
+                                className="w-6 h-6 flex items-center justify-center rounded text-gray-400 hover:text-blue-400 hover:bg-white/10 transition-colors text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  setRenamingId(template.id)
+                                  setRenameValue(template.name)
+                                  closeMenuForDialog()
+                                }}
+                                aria-label={`${ptBR.templateDropdown.rename}: ${template.name}`}
+                                title={ptBR.templateDropdown.rename}
+                              >
+                                ✎
+                              </button>
+                              <button
+                                type="button"
+                                className="w-6 h-6 flex items-center justify-center rounded text-gray-400 hover:text-red-400 hover:bg-white/10 transition-colors text-base leading-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  setConfirmDeleteId(template.id)
+                                  closeMenuForDialog()
+                                }}
+                                aria-label={`${ptBR.templateDropdown.delete}: ${template.name}`}
+                                title={ptBR.templateDropdown.delete}
+                              >
+                                ×
+                              </button>
+                            </div>
+                          </li>
+                        )
+                      })}
+                    </ul>
                   )}
                 </div>
                 <div className="border-t border-white/10">
                   <button
+                    type="button"
                     onClick={() => {
                       setShowGallery(true)
-                      setOpen(false)
+                      closeMenuForDialog()
                     }}
-                    className="w-full text-left px-3 py-2 text-xs text-blue-300 hover:text-white hover:bg-white/5 transition-colors font-medium"
+                    className="w-full text-left px-3 py-2 text-xs text-blue-300 hover:text-white hover:bg-white/5 transition-colors font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400"
                   >
                     📂 Abrir galeria de modelos (24 prontos)
                   </button>
                   <button
+                    type="button"
                     onClick={() => {
                       setShowCreate(true)
-                      setOpen(false)
+                      closeMenuForDialog()
                     }}
-                    className="w-full text-left px-3 py-2 text-xs text-gray-400 hover:text-white hover:bg-white/5 transition-colors"
+                    className="w-full text-left px-3 py-2 text-xs text-gray-400 hover:text-white hover:bg-white/5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400"
                   >
                     {ptBR.templateDropdown.newTemplate}
                   </button>
                   <button
+                    type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="w-full text-left px-3 py-2 text-xs text-gray-400 hover:text-white hover:bg-white/5 transition-colors border-t border-white/5"
+                    className="w-full text-left px-3 py-2 text-xs text-gray-400 hover:text-white hover:bg-white/5 transition-colors border-t border-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400"
                   >
                     {ptBR.templateDropdown.importTemplate}
                   </button>
@@ -390,6 +430,7 @@ export function TemplateDropdown({
                 {(['canvas', 'html'] as const).map((mode) => (
                   <button
                     key={mode}
+                    type="button"
                     onClick={() => setNewMode(mode)}
                     className={`flex-1 py-1.5 rounded text-sm border transition-colors ${
                       newMode === mode

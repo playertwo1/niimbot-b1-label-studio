@@ -44,6 +44,7 @@ import type { AlignDocDirection } from './components/designer/DocAlignPanel'
 import { PropertiesPanel } from './components/designer/PropertiesPanel'
 import { LayerPanel } from './components/designer/LayerPanel'
 import { LabelSettings } from './components/designer/LabelSettings'
+import { Modal } from './components/ui/Modal'
 import { MaterialSettingsModal } from './components/settings/MaterialSettingsModal'
 import type { MaterialConfig } from './types/material'
 import { VariableList } from './components/designer/VariableList'
@@ -1826,6 +1827,28 @@ export function App() {
         />
       )}
 
+      {showLabelSettings && (
+        <Modal
+          title={ptBR.labelSettings.title}
+          onClose={() => setShowLabelSettings(false)}
+          dialogClassName="max-w-xs border border-white/10 shadow-2xl"
+          bodyClassName="p-0"
+        >
+          <LabelSettings
+            labelProfile={labelProfile!}
+            displayOrientation={selectedTemplate!.display_orientation}
+            density={selectedTemplate!.density}
+            cornerStyle={selectedTemplate!.corner_style}
+            materialConfigId={selectedTemplate!.material_config_id}
+            materials={materialConfigs.filter((m) => m.profile_id === labelProfile?.id)}
+            onProfileChange={handleProfileChange}
+            onChange={handleProjectSettingsChange}
+            onOpenMaterialModal={() => setShowMaterialModal(true)}
+          />
+        </Modal>
+      )}
+
+      {/* Depois de Ajustes: aberto a partir dele, precisa pintar por cima (mesmo z-index). */}
       {showMaterialModal && (
         <MaterialSettingsModal
           currentProfileId={labelProfile?.id ?? 'simple-50x30'}
@@ -1839,28 +1862,6 @@ export function App() {
             void db.listMaterialConfigs().then(setMaterialConfigs).catch(() => {})
           }}
         />
-      )}
-
-      {showLabelSettings && (
-        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50" onClick={() => setShowLabelSettings(false)}>
-          <div className="bg-[#2a2a2a] border border-white/10 rounded-lg w-80 shadow-2xl" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between px-4 py-3 border-b border-white/10">
-              <h2 className="text-sm font-semibold">{ptBR.labelSettings.title}</h2>
-              <button onClick={() => setShowLabelSettings(false)} className="text-gray-400 hover:text-white text-lg leading-none">×</button>
-            </div>
-            <LabelSettings
-              labelProfile={labelProfile!}
-              displayOrientation={selectedTemplate!.display_orientation}
-              density={selectedTemplate!.density}
-              cornerStyle={selectedTemplate!.corner_style}
-              materialConfigId={selectedTemplate!.material_config_id}
-              materials={materialConfigs.filter((m) => m.profile_id === labelProfile?.id)}
-              onProfileChange={handleProfileChange}
-              onChange={handleProjectSettingsChange}
-              onOpenMaterialModal={() => setShowMaterialModal(true)}
-            />
-          </div>
-        </div>
       )}
 
       {showSettings && (
