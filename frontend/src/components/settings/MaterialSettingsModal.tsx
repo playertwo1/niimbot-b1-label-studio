@@ -17,6 +17,7 @@ import {
 } from '../../lib/db'
 import { LABEL_PROFILES } from '../../types/label'
 import { ptBR } from '../../i18n/pt-BR'
+import { useDialogAccessibility } from '../ui/useDialogAccessibility'
 
 interface MaterialSettingsModalProps {
   currentProfileId: string
@@ -37,6 +38,7 @@ export function MaterialSettingsModal({
   onSelectMaterial,
   onClose,
 }: MaterialSettingsModalProps) {
+  const { dialogRef, titleId } = useDialogAccessibility<HTMLDivElement>({ onClose })
   const [materials, setMaterials] = useState<MaterialConfig[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -181,20 +183,26 @@ export function MaterialSettingsModal({
       onClick={onClose}
     >
       <div
-        className="bg-[#2a2a2a] border border-white/10 rounded-lg w-full max-w-2xl max-h-[calc(100dvh-2rem)] flex flex-col shadow-2xl overflow-hidden"
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        className="bg-[#2a2a2a] border border-white/10 rounded-lg w-full max-w-2xl max-h-[calc(100dvh-2rem)] flex flex-col shadow-2xl overflow-hidden focus:outline-none"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3 border-b border-white/10 bg-[#222]">
           <div>
-            <h2 className="text-sm font-semibold text-white">Configurações de Materiais</h2>
+            <h2 id={titleId} className="text-sm font-semibold text-white">Configurações de Materiais</h2>
             <p className="text-[11px] text-gray-400 mt-0.5">
               Densidade, alinhamento calibrado e histórico de testes por papel/material (E15)
             </p>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="text-gray-400 hover:text-white text-xl leading-none w-8 h-8 flex items-center justify-center rounded"
+            className="text-gray-400 hover:text-white text-xl leading-none w-8 h-8 flex items-center justify-center rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
             aria-label="Fechar"
           >
             ×
