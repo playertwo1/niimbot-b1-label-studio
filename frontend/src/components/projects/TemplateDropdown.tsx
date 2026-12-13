@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import type { Template } from '../../types/project'
 import { LABEL_PROFILES, DEFAULT_PROFILE_ID } from '../../types/label'
 import { Button } from '../ui/Button'
@@ -6,6 +7,7 @@ import { Input } from '../ui/Input'
 import { Modal } from '../ui/Modal'
 import { TemplateGallery } from './TemplateGallery'
 import { ptBR } from '../../i18n/pt-BR'
+import { clampDropdownLeft } from '../../lib/viewport'
 
 interface TemplateDropdownProps {
   templates: Template[]
@@ -53,6 +55,7 @@ export function TemplateDropdown({
 
   const containerRef = useRef<HTMLDivElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const selectedTemplate = templates.find((t) => t.id === selectedTemplateId)
@@ -60,9 +63,10 @@ export function TemplateDropdown({
   const updatePosition = () => {
     if (buttonRef.current) {
       const rect = buttonRef.current.getBoundingClientRect()
+      const menuWidth = menuRef.current?.offsetWidth || Math.min(360, window.innerWidth - 16)
       setDropdownPos({
         top: rect.bottom + 4,
-        left: Math.max(8, rect.left),
+        left: clampDropdownLeft(rect.left, menuWidth, window.innerWidth, 8),
       })
     }
   }
@@ -81,15 +85,28 @@ export function TemplateDropdown({
     window.addEventListener('resize', handleScrollOrResize)
     window.addEventListener('scroll', handleScrollOrResize, true)
     const handler = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+      const target = e.target as Node
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(target) &&
+        (!menuRef.current || !menuRef.current.contains(target))
+      ) {
         setOpen(false)
       }
     }
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpen(false)
+        buttonRef.current?.focus()
+      }
+    }
     document.addEventListener('mousedown', handler)
+    document.addEventListener('keydown', handleKeyDown)
     return () => {
       window.removeEventListener('resize', handleScrollOrResize)
       window.removeEventListener('scroll', handleScrollOrResize, true)
       document.removeEventListener('mousedown', handler)
+      document.removeEventListener('keydown', handleKeyDown)
     }
   }, [open])
 
@@ -202,31 +219,21 @@ export function TemplateDropdown({
       <div ref={containerRef} className="relative flex items-center gap-2">
         <button
           ref={buttonRef}
+          type="button"
           onClick={toggleDropdown}
-          className="flex items-center gap-2 text-xs px-3 py-1.5 bg-[#333] hover:bg-[#444] rounded transition-colors border border-white/10 max-w-[320px]"
+          aria-haspopup="menu"
+          aria-expanded={open}
+          className="flex items-center gap-2 text-xs px-2.5 py-1.5 bg-[#333] hover:bg-[#444] rounded transition-colors border border-white/10 max-w-[200px] xl:max-w-[280px]"
         >
           <span className="truncate">
             {loading ? ptBR.templateDropdown.loading : (selectedTemplate?.name ?? ptBR.templateDropdown.selectTemplate)}
           </span>
           <span className="shrink-0 text-gray-400">▾</span>
         </button>
-        {selectedTemplate && (
-          <button
-            className={"text-xs font-mono transition-colors select-all " + (copied ? 'text-green-400' : 'text-gray-500 hover:text-gray-300')}
-            title={ptBR.templateDropdown.clickToCopy}
-            onClick={() => {
-              navigator.clipboard.writeText(selectedTemplate.id).then(() => {
-                setCopied(true)
-                setTimeout(() => setCopied(false), 1500)
-              }).catch(() => {})
-            }}
-          >
-            {copied ? ptBR.templateDropdown.copied : selectedTemplate.id}
-          </button>
-        )}
 
-        {open && (
+        {open && createPortal(
           <div
+            ref={menuRef}
             style={
               dropdownPos
                 ? {
@@ -237,8 +244,29 @@ export function TemplateDropdown({
                   }
                 : undefined
             }
-            className={`${dropdownPos ? '' : 'absolute top-full left-0 mt-1 z-50 '}min-w-[320px] max-w-[400px] bg-[#2a2a2a] border border-white/15 rounded-lg shadow-2xl overflow-hidden`}
+            className="w-[min(360px,calc(100vw-16px))] max-w-[calc(100vw-16px)] bg-[#2a2a2a] border border-white/15 rounded-lg shadow-2xl overflow-hidden text-white"
           >
+            {selectedTemplate && (
+              <div className="flex items-center justify-between gap-2 px-3 py-2 bg-[#232323] border-b border-white/10">
+                <span className="text-[11px] text-gray-400 shrink-0">
+                  {ptBR.templateDropdown.templateIdLabel}
+                </span>
+                <button
+                  type="button"
+                  className={"text-xs font-mono transition-colors select-all truncate " + (copied ? 'text-green-400' : 'text-gray-300 hover:text-white')}
+                  title={ptBR.templateDropdown.clickToCopy}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    navigator.clipboard.writeText(selectedTemplate.id).then(() => {
+                      setCopied(true)
+                      setTimeout(() => setCopied(false), 1500)
+                    }).catch(() => {})
+                  }}
+                >
+                  {copied ? ptBR.templateDropdown.copied : selectedTemplate.id}
+                </button>
+              </div>
+            )}
             {loading ? (
               <div className="px-4 py-3 text-xs text-gray-400">{ptBR.templateDropdown.loading}</div>
             ) : (
@@ -354,7 +382,8 @@ export function TemplateDropdown({
                 </div>
               </>
             )}
-          </div>
+          </div>,
+          document.body
         )}
       </div>
 

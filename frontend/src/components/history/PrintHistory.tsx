@@ -56,7 +56,7 @@ export function PrintHistory({ onClose }: PrintHistoryProps) {
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-end">
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
-      <div className="relative bg-[#2a2a2a] border-l border-white/10 w-[400px] h-full flex flex-col shadow-2xl">
+      <div className="relative bg-[#2a2a2a] border-l border-white/10 w-[400px] max-w-full h-full flex flex-col shadow-2xl">
         <div className="flex items-center justify-between px-5 py-3 border-b border-white/10 shrink-0">
           <h2 className="text-sm font-semibold">{ptBR.history.title}</h2>
           <button onClick={onClose} className="text-gray-400 hover:text-white text-lg leading-none">×</button>

@@ -42,6 +42,10 @@ export const ptBR = {
     versionsTitle: 'Histórico de versões deste modelo',
     mode: 'Modo:',
     composeGpt: 'Compor etiqueta com ChatGPT',
+    more: 'Mais',
+    moreTitle: 'Mais opções',
+    materials: 'Materiais',
+    materialsTitle: 'Configurações de Materiais e Calibração (E15)',
   },
   tools: {
     select: { label: 'Selecionar', title: 'Selecionar (V)' },
@@ -209,6 +213,7 @@ export const ptBR = {
     selectTemplate: 'Selecionar modelo',
     clickToCopy: 'Clique para copiar o ID',
     copied: 'copiado!',
+    templateIdLabel: 'ID do modelo',
     noTemplates: 'Nenhum modelo salvo.',
     export: 'Exportar modelo',
     rename: 'Renomear modelo',

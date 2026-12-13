@@ -59,6 +59,9 @@ import { TemplateVersionsModal } from './components/projects/TemplateVersionsMod
 import { SequenceModal } from './components/designer/SequenceModal'
 import { DateFieldsModal } from './components/designer/DateFieldsModal'
 import { PrintBasketModal } from './components/printer/PrintBasketModal'
+import { FeedbackOverlay } from './components/ui/FeedbackOverlay'
+import { HeaderOverflowMenu } from './components/ui/HeaderOverflowMenu'
+import type { HeaderOverflowMenuItem } from './components/ui/HeaderOverflowMenu'
 import type { BasketItem } from './types/print-basket'
 import { validateBasketCompatibility, createBasketItem } from './lib/print-basket'
 import { getPrintPreflightWarnings } from './lib/print-preflight'
@@ -184,6 +187,8 @@ export function App() {
   const canvasRef = useRef<LabelCanvasHandle | null>(null)
   const saveDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const varSaveDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const toastTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const printSuccessTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const selectedTemplateIdRef = useRef(selectedTemplateId)
   selectedTemplateIdRef.current = selectedTemplateId
@@ -210,8 +215,32 @@ export function App() {
   const hydratingRef = useRef(false)
 
   const showToast = useCallback((msg: string) => {
+    if (toastTimeoutRef.current) {
+      clearTimeout(toastTimeoutRef.current)
+    }
     setToast(msg)
-    setTimeout(() => setToast(null), 3000)
+    toastTimeoutRef.current = setTimeout(() => {
+      setToast(null)
+      toastTimeoutRef.current = null
+    }, 3000)
+  }, [])
+
+  const showPrintSuccess = useCallback((msg: string) => {
+    if (printSuccessTimeoutRef.current) {
+      clearTimeout(printSuccessTimeoutRef.current)
+    }
+    setPrintSuccess(msg)
+    printSuccessTimeoutRef.current = setTimeout(() => {
+      setPrintSuccess(null)
+      printSuccessTimeoutRef.current = null
+    }, 4000)
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current)
+      if (printSuccessTimeoutRef.current) clearTimeout(printSuccessTimeoutRef.current)
+    }
   }, [])
 
   // Wire up disconnect callback
@@ -989,9 +1018,8 @@ export function App() {
       }
     }
 
-    setPrintSuccess(`Printed ${frozenOptions.quantity}x on ${printerName}`)
-    setTimeout(() => setPrintSuccess(null), 4000)
-  }, [bitmap, bitmapDims, selectedTemplate, templates, printerStatus, dims])
+    showPrintSuccess(`Printed ${frozenOptions.quantity}x on ${printerName}`)
+  }, [bitmap, bitmapDims, selectedTemplate, templates, printerStatus, dims, showPrintSuccess])
 
   const handleBatchPrint = useCallback(async (
     rows: ReviewedBatchRow[],
@@ -1040,9 +1068,8 @@ export function App() {
       }
     })
 
-    setPrintSuccess(`Printed ${frozenRows.length} labels on ${printerName}`)
-    setTimeout(() => setPrintSuccess(null), 4000)
-  }, [templates, printerStatus])
+    showPrintSuccess(`Printed ${frozenRows.length} labels on ${printerName}`)
+  }, [templates, printerStatus, showPrintSuccess])
 
   const handleAddToBasket = useCallback(() => {
     if (!selectedTemplate || !bitmap || !labelProfile) {
@@ -1321,12 +1348,51 @@ export function App() {
   }, [showToast])
 
 
+  const overflowMenuItems = useMemo<HeaderOverflowMenuItem[]>(() => [
+    {
+      id: 'save-file',
+      label: ptBR.header.saveFile,
+      title: ptBR.header.saveFileTitle,
+      disabled: !selectedTemplate,
+      onSelect: handleSaveTemplateFile,
+    },
+    {
+      id: 'versions',
+      label: ptBR.header.versions,
+      title: ptBR.header.versionsTitle,
+      disabled: !selectedTemplate,
+      onSelect: () => setShowVersionsModal(true),
+    },
+    {
+      id: 'label-settings',
+      label: ptBR.header.labelSettings,
+      disabled: !selectedTemplate,
+      onSelect: () => setShowLabelSettings(true),
+    },
+    {
+      id: 'materials',
+      label: ptBR.header.materials,
+      title: ptBR.header.materialsTitle,
+      disabled: !selectedTemplate,
+      onSelect: () => setShowMaterialModal(true),
+    },
+    {
+      id: 'history',
+      label: ptBR.header.history,
+      onSelect: () => setShowHistory(true),
+    },
+    {
+      id: 'backup',
+      label: ptBR.header.backup,
+      onSelect: () => setShowBackup(true),
+    },
+  ], [selectedTemplate, handleSaveTemplateFile])
+
   return (
     <div className="flex flex-col h-screen bg-[#1a1a1a] text-white overflow-hidden">
       {/* Top bar */}
-      <header className="relative z-30 flex items-center gap-2 px-3 py-2 border-b border-white/10 bg-[#2a2a2a] shrink-0 overflow-x-auto scrollbar-none whitespace-nowrap">
+      <header className="relative z-30 flex items-center gap-1.5 px-3 py-2 border-b border-white/10 bg-[#2a2a2a] shrink-0 overflow-x-auto scrollbar-none whitespace-nowrap">
         <h1 className="text-sm font-semibold tracking-wide">Niimbot Label Designer</h1>
-        <span className="text-xs bg-accent/20 text-accent px-1.5 py-0.5 rounded font-mono">M4</span>
         <TemplateDropdown
           templates={templates}
           selectedTemplateId={selectedTemplateId}
@@ -1342,7 +1408,7 @@ export function App() {
             <button
               type="button"
               onClick={() => setShowGallery(true)}
-              className="flex items-center gap-1.5 rounded border border-blue-500/40 bg-blue-600/20 px-3 py-1.5 text-xs font-semibold text-blue-200 transition-colors hover:bg-blue-600/35 hover:border-blue-400 shadow-sm"
+              className="flex items-center gap-1.5 rounded border border-blue-500/40 bg-blue-600/20 px-2.5 py-1.5 text-xs font-semibold text-blue-200 transition-colors hover:bg-blue-600/35 hover:border-blue-400 shadow-sm"
               title="Abrir Galeria com 24 modelos prontos de etiquetas"
             >
               <span>📂</span>
@@ -1352,7 +1418,7 @@ export function App() {
             <button
               type="button"
               onClick={() => setShowQuickLabelModal(true)}
-              className="rounded border border-white/10 bg-[#333] px-3 py-1.5 text-xs text-gray-200 transition-colors hover:bg-[#444]"
+              className="rounded border border-white/10 bg-[#333] px-2.5 py-1.5 text-xs text-gray-200 transition-colors hover:bg-[#444]"
             >
               Criar etiqueta rápida
             </button>
@@ -1362,7 +1428,7 @@ export function App() {
           <div className="flex items-center gap-1.5">
             <button
               onClick={handleSaveTemplate}
-              className={`flex items-center gap-1 text-xs px-3 py-1.5 rounded border border-white/10 transition-colors ${
+              className={`flex items-center gap-1 text-xs px-2.5 py-1.5 rounded border border-white/10 transition-colors ${
                 isDirty
                   ? 'bg-accent hover:bg-accent/80 text-white'
                   : 'bg-[#333] hover:bg-[#444] text-gray-300'
@@ -1371,27 +1437,10 @@ export function App() {
               {isDirty && <span className="w-1.5 h-1.5 rounded-full bg-white inline-block" />}
               {ptBR.common.save}
             </button>
-            <button
-              type="button"
-              onClick={handleSaveTemplateFile}
-              title={ptBR.header.saveFileTitle}
-              aria-label={ptBR.header.saveFileTitle}
-              className="text-xs px-3 py-1.5 bg-[#333] hover:bg-[#444] text-gray-300 rounded border border-white/10 transition-colors"
-            >
-              {ptBR.header.saveFile}
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowVersionsModal(true)}
-              title={ptBR.header.versionsTitle}
-              className="text-xs px-3 py-1.5 bg-[#333] hover:bg-[#444] text-gray-300 rounded border border-white/10 transition-colors"
-            >
-              {ptBR.header.versions}
-            </button>
             {isDirty && (
               <button
                 onClick={handleRevertTemplate}
-                className="text-xs px-3 py-1.5 bg-[#333] hover:bg-[#444] text-gray-400 hover:text-gray-200 rounded border border-white/10 transition-colors"
+                className="text-xs px-2.5 py-1.5 bg-[#333] hover:bg-[#444] text-gray-400 hover:text-gray-200 rounded border border-white/10 transition-colors"
               >
                 {ptBR.common.revert}
               </button>
@@ -1407,39 +1456,10 @@ export function App() {
           onConnectSerial={handleConnectSerial}
           onDisconnect={handleDisconnect}
         />
-        {selectedTemplate && (
-          <>
-            <button
-              onClick={() => setShowLabelSettings(true)}
-              className="text-xs px-3 py-1.5 bg-[#333] hover:bg-[#444] rounded transition-colors border border-white/10"
-            >
-              {ptBR.header.labelSettings}
-            </button>
-            <button
-              onClick={() => setShowMaterialModal(true)}
-              className="text-xs px-3 py-1.5 bg-[#333] hover:bg-[#444] rounded transition-colors border border-white/10"
-              title="Configurações de Materiais e Calibração (E15)"
-            >
-              Materiais
-            </button>
-          </>
-        )}
-        <button
-          onClick={() => setShowHistory(true)}
-          className="text-xs px-3 py-1.5 bg-[#333] hover:bg-[#444] rounded transition-colors border border-white/10"
-        >
-          {ptBR.header.history}
-        </button>
-        <button
-          onClick={() => setShowBackup(true)}
-          className="text-xs px-3 py-1.5 bg-[#333] hover:bg-[#444] rounded transition-colors border border-white/10"
-        >
-          Backup
-        </button>
         <button
           type="button"
           onClick={() => setShowPrintBasket(true)}
-          className={`text-xs px-3 py-1.5 rounded transition-colors border flex items-center gap-1.5 ${
+          className={`text-xs px-2.5 py-1.5 rounded transition-colors border flex items-center gap-1.5 ${
             basketItems.length > 0
               ? 'bg-blue-900/40 hover:bg-blue-800/40 border-blue-500/50 text-blue-200'
               : 'bg-[#333] hover:bg-[#444] border-white/10 text-gray-300'
@@ -1453,23 +1473,15 @@ export function App() {
             </span>
           )}
         </button>
-        {error && (
-          <span className="text-xs text-red-400 bg-red-900/20 px-2 py-0.5 rounded">
-            {error}
-            <button className="ml-2 text-red-300 hover:text-white" onClick={() => setError(null)}>×</button>
-          </span>
-        )}
-        {printSuccess && (
-          <span className="text-xs text-green-400 bg-green-900/20 px-2 py-0.5 rounded">
-            {printSuccess}
-          </span>
-        )}
-        {toast && (
-          <span className="text-xs text-blue-300 bg-blue-900/20 px-2 py-0.5 rounded animate-pulse">
-            {toast}
-          </span>
-        )}
+        <HeaderOverflowMenu items={overflowMenuItems} />
       </header>
+
+      <FeedbackOverlay
+        error={error}
+        onDismissError={() => setError(null)}
+        printSuccess={printSuccess}
+        toast={toast}
+      />
 
       <div className="flex flex-1 overflow-hidden">
         <div className="flex-1 flex overflow-hidden">
@@ -1490,72 +1502,75 @@ export function App() {
               )}
               <div className="flex flex-col flex-1 overflow-hidden">
                 {/* Mode toggle + print toolbar */}
-                <div className="flex items-center gap-3 px-3 py-1.5 border-b border-white/10 bg-[#252525] shrink-0">
-                  <span className="text-xs text-gray-400">{ptBR.header.mode}</span>
-                  <button
-                    onClick={handleSwitchMode}
-                    className={`text-xs px-2.5 py-1 rounded font-mono transition-colors ${
-                      editorMode === 'canvas'
-                        ? 'bg-blue-600 text-white'
-                        : 'bg-[#333] text-gray-300 hover:bg-[#444]'
-                    }`}
-                  >
-                    Canvas
-                  </button>
-                  <button
-                    onClick={handleSwitchMode}
-                    className={`text-xs px-2.5 py-1 rounded font-mono transition-colors ${
-                      editorMode === 'html'
-                        ? 'bg-blue-600 text-white'
-                        : 'bg-[#333] text-gray-300 hover:bg-[#444]'
-                    }`}
-                  >
-                    HTML
-                  </button>
-                  {editorMode === 'canvas' && !isPreview && !isPrint && (
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 px-3 py-1.5 border-b border-white/10 bg-[#252525] shrink-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs text-gray-400">{ptBR.header.mode}</span>
+                    <button
+                      onClick={handleSwitchMode}
+                      className={`text-xs px-2.5 py-1 rounded font-mono transition-colors ${
+                        editorMode === 'canvas'
+                          ? 'bg-blue-600 text-white'
+                          : 'bg-[#333] text-gray-300 hover:bg-[#444]'
+                      }`}
+                    >
+                      Canvas
+                    </button>
+                    <button
+                      onClick={handleSwitchMode}
+                      className={`text-xs px-2.5 py-1 rounded font-mono transition-colors ${
+                        editorMode === 'html'
+                          ? 'bg-blue-600 text-white'
+                          : 'bg-[#333] text-gray-300 hover:bg-[#444]'
+                      }`}
+                    >
+                      HTML
+                    </button>
+                    {editorMode === 'canvas' && !isPreview && !isPrint && (
+                      <button
+                        type="button"
+                        aria-haspopup="dialog"
+                        onClick={() => setShowLabelComposeModal(true)}
+                        className="rounded border border-white/15 bg-[#333] px-2.5 py-1 text-xs text-gray-100 transition-colors hover:bg-[#444]"
+                      >
+                        {ptBR.header.composeGpt}
+                      </button>
+                    )}
+                    {modeSwitchNotice && (
+                      <span className="text-xs text-yellow-400/80">{modeSwitchNotice}</span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 ml-auto">
                     <button
                       type="button"
-                      aria-haspopup="dialog"
-                      onClick={() => setShowLabelComposeModal(true)}
-                      className="rounded border border-white/15 bg-[#333] px-2.5 py-1 text-xs text-gray-100 transition-colors hover:bg-[#444]"
+                      onClick={() => setMobilePanelOpen((v) => !v)}
+                      className={`lg:hidden text-xs px-2.5 py-1 rounded border transition-colors flex items-center gap-1 ${
+                        mobilePanelOpen
+                          ? 'bg-accent text-white border-accent'
+                          : 'bg-[#333] hover:bg-[#444] text-gray-200 border-white/10'
+                      }`}
+                      title="Alternar painel lateral no celular (E14)"
+                      aria-label="Alternar painel lateral de propriedades e camadas"
                     >
-                      {ptBR.header.composeGpt}
+                      <span>{mobilePanelOpen ? '✕ Fechar' : '⚙ Painel'}</span>
                     </button>
-                  )}
-                  {modeSwitchNotice && (
-                    <span className="text-xs text-yellow-400/80 ml-2">{modeSwitchNotice}</span>
-                  )}
-                  <div className="flex-1" />
-                  <button
-                    type="button"
-                    onClick={() => setMobilePanelOpen((v) => !v)}
-                    className={`lg:hidden text-xs px-2.5 py-1 rounded border transition-colors flex items-center gap-1 mr-2 ${
-                      mobilePanelOpen
-                        ? 'bg-accent text-white border-accent'
-                        : 'bg-[#333] hover:bg-[#444] text-gray-200 border-white/10'
-                    }`}
-                    title="Alternar painel lateral no celular (E14)"
-                    aria-label="Alternar painel lateral de propriedades e camadas"
-                  >
-                    <span>{mobilePanelOpen ? '✕ Fechar' : '⚙ Painel'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleAddToBasket}
-                    disabled={!bitmap}
-                    className="text-xs px-2.5 py-1 bg-[#333] hover:bg-[#444] text-blue-200 hover:text-white disabled:opacity-40 rounded border border-white/10 transition-colors flex items-center gap-1 font-medium mr-2"
-                    title="Adicionar snapshot deste modelo à cesta de impressão (E13)"
-                  >
-                    <span>🧺</span>
-                    <span>+ Cesta</span>
-                  </button>
-                  <button
-                    onClick={() => setShowPrintDialog(true)}
-                    disabled={!bitmap}
-                    className="text-xs px-3 py-1 bg-green-700 hover:bg-green-600 disabled:opacity-40 disabled:cursor-not-allowed rounded transition-colors font-medium"
-                  >
-                    {ptBR.header.print}
-                  </button>
+                    <button
+                      type="button"
+                      onClick={handleAddToBasket}
+                      disabled={!bitmap}
+                      className="text-xs px-2.5 py-1 bg-[#333] hover:bg-[#444] text-blue-200 hover:text-white disabled:opacity-40 rounded border border-white/10 transition-colors flex items-center gap-1 font-medium"
+                      title="Adicionar snapshot deste modelo à cesta de impressão (E13)"
+                    >
+                      <span>🧺</span>
+                      <span>+ Cesta</span>
+                    </button>
+                    <button
+                      onClick={() => setShowPrintDialog(true)}
+                      disabled={!bitmap}
+                      className="text-xs px-3 py-1 bg-green-700 hover:bg-green-600 disabled:opacity-40 disabled:cursor-not-allowed rounded transition-colors font-medium"
+                    >
+                      {ptBR.header.print}
+                    </button>
+                  </div>
                 </div>
 
                 {templateLoading ? (
