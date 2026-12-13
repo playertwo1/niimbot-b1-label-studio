@@ -1827,21 +1827,6 @@ export function App() {
         />
       )}
 
-      {showMaterialModal && (
-        <MaterialSettingsModal
-          currentProfileId={labelProfile?.id ?? 'simple-50x30'}
-          selectedMaterialId={selectedTemplate?.material_config_id}
-          onSelectMaterial={(mat) => {
-            void handleProjectSettingsChange({ material_config_id: mat.id, density: mat.density })
-            void db.listMaterialConfigs().then(setMaterialConfigs).catch(() => {})
-          }}
-          onClose={() => {
-            setShowMaterialModal(false)
-            void db.listMaterialConfigs().then(setMaterialConfigs).catch(() => {})
-          }}
-        />
-      )}
-
       {showLabelSettings && (
         <Modal
           title={ptBR.labelSettings.title}
@@ -1861,6 +1846,22 @@ export function App() {
             onOpenMaterialModal={() => setShowMaterialModal(true)}
           />
         </Modal>
+      )}
+
+      {/* Depois de Ajustes: aberto a partir dele, precisa pintar por cima (mesmo z-index). */}
+      {showMaterialModal && (
+        <MaterialSettingsModal
+          currentProfileId={labelProfile?.id ?? 'simple-50x30'}
+          selectedMaterialId={selectedTemplate?.material_config_id}
+          onSelectMaterial={(mat) => {
+            void handleProjectSettingsChange({ material_config_id: mat.id, density: mat.density })
+            void db.listMaterialConfigs().then(setMaterialConfigs).catch(() => {})
+          }}
+          onClose={() => {
+            setShowMaterialModal(false)
+            void db.listMaterialConfigs().then(setMaterialConfigs).catch(() => {})
+          }}
+        />
       )}
 
       {showSettings && (

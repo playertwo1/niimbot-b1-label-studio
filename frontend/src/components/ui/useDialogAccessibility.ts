@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type RefObject } from 'react'
+import { useEffect, useId, useRef, useState, type RefObject } from 'react'
 
 export const FOCUSABLE_SELECTOR = [
   'a[href]',
@@ -125,12 +125,15 @@ export function useDialogAccessibility<T extends HTMLElement = HTMLDivElement>({
   onCloseRef.current = onClose
   canCloseRef.current = canClose
 
-  useEffect(() => {
-    const previouslyFocused =
-      typeof document !== 'undefined' && document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null
+  // Captured during the first render: by effect time an `autoFocus` field inside
+  // the dialog already holds focus, and the opener would be lost.
+  const [previouslyFocused] = useState(() =>
+    typeof document !== 'undefined' && document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null
+  )
 
+  useEffect(() => {
     pushActiveDialog(dialogId)
 
     const container = dialogRef.current
@@ -182,7 +185,7 @@ export function useDialogAccessibility<T extends HTMLElement = HTMLDivElement>({
       observer.observe(previouslyFocused, { attributes: true, attributeFilter: ['disabled'] })
       const timer = window.setTimeout(() => observer.disconnect(), 1000)
     }
-  }, [dialogId])
+  }, [dialogId, previouslyFocused])
 
   return { dialogRef, titleId }
 }

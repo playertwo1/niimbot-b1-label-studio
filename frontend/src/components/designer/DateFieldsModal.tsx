@@ -9,6 +9,7 @@ import {
   parseIsoDate,
   validateDateFieldsOptions,
 } from '../../lib/label-dates'
+import { useDialogAccessibility } from '../ui/useDialogAccessibility'
 
 interface DateFieldsModalProps {
   existingVariables: Variable[]
@@ -23,6 +24,7 @@ export function DateFieldsModal({
   onClose,
   onApply,
 }: DateFieldsModalProps) {
+  const { dialogRef } = useDialogAccessibility<HTMLDivElement>({ onClose })
   const today = getTodayCalendarDate()
   const [baseDate, setBaseDate] = useState<CalendarDate>(today)
   const [targetBaseVar, setTargetBaseVar] = useState('fabricacao')
@@ -73,6 +75,8 @@ export function DateFieldsModal({
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-labelledby="dates-modal-title"
@@ -89,6 +93,7 @@ export function DateFieldsModal({
             onClick={onClose}
             className="text-gray-400 hover:text-white text-lg font-bold p-1 rounded transition-colors"
             title="Fechar"
+            aria-label="Fechar"
           >
             ✕
           </button>

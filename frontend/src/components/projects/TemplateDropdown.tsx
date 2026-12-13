@@ -76,6 +76,13 @@ export function TemplateDropdown({
     setOpen((v) => !v)
   }
 
+  // A menu item that opens a dialog is unmounted with the menu: hand focus to the
+  // trigger first, so the dialog has an opener to return it to.
+  const closeMenuForDialog = () => {
+    buttonRef.current?.focus()
+    setOpen(false)
+  }
+
   useEffect(() => {
     if (!open) return
     updatePosition()
@@ -262,7 +269,7 @@ export function TemplateDropdown({
                   type="button"
                   onClick={() => {
                     setShowGallery(true)
-                    setOpen(false)
+                    closeMenuForDialog()
                   }}
                   className="w-full flex items-center justify-between px-3 py-2.5 text-xs font-semibold text-blue-200 bg-blue-900/40 hover:bg-blue-900/60 transition-colors border-b border-white/10 text-left"
                 >
@@ -329,7 +336,7 @@ export function TemplateDropdown({
                                   e.stopPropagation()
                                   setRenamingId(template.id)
                                   setRenameValue(template.name)
-                                  setOpen(false)
+                                  closeMenuForDialog()
                                 }}
                                 aria-label={`${ptBR.templateDropdown.rename}: ${template.name}`}
                                 title={ptBR.templateDropdown.rename}
@@ -342,7 +349,7 @@ export function TemplateDropdown({
                                 onClick={(e) => {
                                   e.stopPropagation()
                                   setConfirmDeleteId(template.id)
-                                  setOpen(false)
+                                  closeMenuForDialog()
                                 }}
                                 aria-label={`${ptBR.templateDropdown.delete}: ${template.name}`}
                                 title={ptBR.templateDropdown.delete}
@@ -361,7 +368,7 @@ export function TemplateDropdown({
                     type="button"
                     onClick={() => {
                       setShowGallery(true)
-                      setOpen(false)
+                      closeMenuForDialog()
                     }}
                     className="w-full text-left px-3 py-2 text-xs text-blue-300 hover:text-white hover:bg-white/5 transition-colors font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400"
                   >
@@ -371,7 +378,7 @@ export function TemplateDropdown({
                     type="button"
                     onClick={() => {
                       setShowCreate(true)
-                      setOpen(false)
+                      closeMenuForDialog()
                     }}
                     className="w-full text-left px-3 py-2 text-xs text-gray-400 hover:text-white hover:bg-white/5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400"
                   >

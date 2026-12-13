@@ -251,3 +251,31 @@ test('TemplateDropdown e LayerPanel usam controles semânticos acessíveis por t
   assert.match(layerPanelSrc, /aria-label=\{`\$\{ptBR\.layerPanel\.moveDown\}: \$\{layerLabel\}`\}/)
   assert.match(layerPanelSrc, /draggable/)
 })
+
+test('todos os diálogos usam o hook compartilhado e o gatilho é capturado antes do autoFocus', async () => {
+  const files = [
+    'designer/DateFieldsModal',
+    'designer/SequenceModal',
+    'designer/QrWizard',
+    'designer/IconPrepareModal',
+    'designer/LabelComposeModal',
+    'designer/BitmapPreview',
+    'printer/PrintBasketModal',
+  ]
+
+  for (const name of files) {
+    const src = await readFile(new URL(`../src/components/${name}.tsx`, import.meta.url), 'utf8')
+    assert.match(src, /useDialogAccessibility</, `${name} deve usar o hook`)
+    assert.match(src, /ref=\{dialogRef\}/, `${name} deve ligar o dialogRef`)
+  }
+
+  assert.match(hookSource, /const \[previouslyFocused\] = useState\(/)
+
+  const app = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8')
+  assert.ok(
+    app.indexOf('<MaterialSettingsModal') > app.indexOf('<LabelSettings'),
+    'Materiais abre sobre Ajustes: precisa vir depois no DOM'
+  )
+  const dropdown = await readFile(new URL('../src/components/projects/TemplateDropdown.tsx', import.meta.url), 'utf8')
+  assert.equal(dropdown.match(/closeMenuForDialog\(\)\r?\n/g)?.length, 5)
+})

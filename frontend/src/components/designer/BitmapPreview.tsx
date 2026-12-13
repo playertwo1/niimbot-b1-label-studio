@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, useCallback, useMemo } from 'react'
+import { useEffect, useRef, useState, useCallback, useMemo, type ReactNode } from 'react'
 import type { LabelProfile, LabelDisplayOrientation, LabelCornerStyle } from '../../types/label'
 import { getEffectivePrintDirection } from '../../types/label'
 import { bitmapToImageData, prepareBitmapForB1 } from '../../lib/label-renderer'
+import { useDialogAccessibility } from '../ui/useDialogAccessibility'
 
 interface BitmapPreviewProps {
   bitmap: Uint8Array | null
@@ -31,6 +32,23 @@ function drawBitmap(
   canvas.style.height = `${displayH}px`
   const ctx = canvas.getContext('2d')!
   ctx.putImageData(bitmapToImageData(bitmap, width, height), 0, 0)
+}
+
+function ZoomDialog({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  const { dialogRef } = useDialogAccessibility<HTMLDivElement>({ onClose })
+  return (
+    <div
+      ref={dialogRef}
+      tabIndex={-1}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Prévia ampliada do bitmap"
+      className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 cursor-zoom-out focus:outline-none"
+      onClick={onClose}
+    >
+      {children}
+    </div>
+  )
 }
 
 export function BitmapPreview({
@@ -74,21 +92,6 @@ export function BitmapPreview({
     }
   }, [expanded, printBitmap, modalW, modalH])
 
-  // Fix #1 - ESC closes expanded modal
-  useEffect(() => {
-    if (!expanded) return
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        e.stopPropagation()
-        setExpanded(false)
-      }
-    }
-    // Capture Escape before an enclosing dialog can handle it.
-    document.addEventListener('keydown', handler, true)
-    return () => document.removeEventListener('keydown', handler, true)
-  }, [expanded])
-
   const toggle = useCallback(() => setExpanded((v) => !v), [])
 
   return (
@@ -107,10 +110,12 @@ export function BitmapPreview({
             Renderize uma etiqueta para ver a prévia
           </div>
         ) : (
-          <div
-            className="border border-white/10 cursor-zoom-in mx-auto"
+          <button
+            type="button"
+            className="block border border-white/10 cursor-zoom-in mx-auto p-0 bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
             style={{ width: displayW, height: displayH, lineHeight: 0 }}
             onClick={toggle}
+            aria-label="Expandir prévia do bitmap"
             title="Clique para expandir"
           >
             <canvas
@@ -119,7 +124,7 @@ export function BitmapPreview({
               height={displayH}
               style={{ imageRendering: 'pixelated', display: 'block' }}
             />
-          </div>
+          </button>
         )}
 
         <p className="text-xs text-gray-600">
@@ -129,10 +134,7 @@ export function BitmapPreview({
       </div>
 
       {expanded && (
-        <div
-          className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 cursor-zoom-out"
-          onClick={toggle}
-        >
+        <ZoomDialog onClose={toggle}>
           <div
             className="border border-white/20 shadow-2xl"
             style={{ width: modalW, height: modalH, lineHeight: 0 }}
@@ -144,7 +146,7 @@ export function BitmapPreview({
               style={{ imageRendering: 'pixelated', display: 'block' }}
             />
           </div>
-        </div>
+        </ZoomDialog>
       )}
     </>
   )
