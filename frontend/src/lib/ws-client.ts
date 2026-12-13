@@ -7,7 +7,7 @@ export type WsStatus = 'disconnected' | 'connecting' | 'connected'
 type Handler = (event: WsEvent) => void
 type StatusHandler = (status: WsStatus) => void
 
-class WsClient {
+export class WsClient {
   private ws: WebSocket | null = null
   private handler: Handler | null = null
   private statusHandler: StatusHandler | null = null
@@ -22,12 +22,33 @@ class WsClient {
     this.statusHandler?.(s)
   }
 
+  private _clearReconnectTimer() {
+    if (this.reconnectTimer !== null) {
+      clearTimeout(this.reconnectTimer)
+      this.reconnectTimer = null
+    }
+  }
+
+  private _closeActiveSocket() {
+    const previous = this.ws
+    this.ws = null
+    if (previous) {
+      try {
+        previous.close()
+      } catch {
+        // ignore close errors on stale socket
+      }
+    }
+  }
+
   getStatus(): WsStatus {
     return this._status
   }
 
   connect(url: string, handler: Handler, statusHandler?: StatusHandler) {
     this.intentionalClose = false
+    this._clearReconnectTimer()
+    this._closeActiveSocket()
     this.url = url
     this.handler = handler
     if (statusHandler) this.statusHandler = statusHandler
@@ -36,6 +57,8 @@ class WsClient {
 
   private _open() {
     if (!this.url) return
+    this._clearReconnectTimer()
+    this._closeActiveSocket()
     this.setStatus('connecting')
     let ws: WebSocket
     try {
@@ -47,11 +70,13 @@ class WsClient {
     this.ws = ws
 
     ws.onopen = () => {
+      if (this.ws !== ws) return
       this.reconnectDelay = 1000
       this.setStatus('connected')
     }
 
     ws.onmessage = (e) => {
+      if (this.ws !== ws) return
       try {
         const event = JSON.parse(e.data as string) as WsEvent
         this.handler?.(event)
@@ -61,11 +86,16 @@ class WsClient {
     }
 
     ws.onclose = () => {
+      if (this.ws !== ws) return
+      this.ws = null
       this.setStatus('disconnected')
       if (!this.intentionalClose) this._scheduleReconnect()
     }
 
-    ws.onerror = () => ws.close()
+    ws.onerror = () => {
+      if (this.ws !== ws) return
+      ws.close()
+    }
   }
 
   private _scheduleReconnect() {
@@ -81,12 +111,8 @@ class WsClient {
   disconnect() {
     this.intentionalClose = true
     this.url = null
-    if (this.reconnectTimer) {
-      clearTimeout(this.reconnectTimer)
-      this.reconnectTimer = null
-    }
-    this.ws?.close()
-    this.ws = null
+    this._clearReconnectTimer()
+    this._closeActiveSocket()
     this.setStatus('disconnected')
     this.handler = null
     this.statusHandler = null

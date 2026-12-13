@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
+import { useState, useEffect, useCallback, useRef, useMemo, lazy, Suspense } from 'react'
 import { useParams, useMatch, useSearchParams, useNavigate } from 'react-router-dom'
 import { wsClient } from './lib/ws-client'
 import type { WsEvent, WsStatus } from './lib/ws-client'
@@ -22,7 +22,11 @@ import type { PersonalIcon, ImageB1Preparation } from './types/icon'
 import { QuickLabelModal } from './components/designer/QuickLabelModal'
 import { ToolSidebar } from './components/designer/ToolSidebar'
 import type { Tool } from './components/designer/ToolSidebar'
-import { IconModal } from './components/designer/IconModal'
+const IconModal = lazy(() =>
+  import('./components/designer/IconModal').then((module) => ({
+    default: module.IconModal,
+  }))
+)
 import { FrameModal } from './components/designer/FrameModal'
 import type { FrameDefinition } from './data/frame-templates'
 import { LabelComposeModal } from './components/designer/LabelComposeModal'
@@ -1777,12 +1781,22 @@ export function App() {
       {showHistory && <PrintHistory onClose={() => setShowHistory(false)} />}
 
       {showIconModal && (
-        <IconModal
-          onSelect={handleIconSelect}
-          onSelectPersonal={handlePersonalIconSelect}
-          onImportPng={handleIconPngImport}
-          onClose={() => setShowIconModal(false)}
-        />
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50">
+              <div className="bg-[#1a1a1a] border border-white/10 rounded-lg shadow-2xl px-6 py-4 text-xs text-gray-300">
+                Carregando ícones…
+              </div>
+            </div>
+          }
+        >
+          <IconModal
+            onSelect={handleIconSelect}
+            onSelectPersonal={handlePersonalIconSelect}
+            onImportPng={handleIconPngImport}
+            onClose={() => setShowIconModal(false)}
+          />
+        </Suspense>
       )}
 
       {showFrameModal && (

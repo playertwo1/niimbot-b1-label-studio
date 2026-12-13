@@ -1,0 +1,64 @@
+name: Repository hygiene
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  hygiene:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Check tracked binaries and oversized files
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          MAX_BYTES=512000
+          ALLOWLIST_FILE=".github/hygiene-allowlist.txt"
+
+          declare -A ALLOWLIST=()
+          if [[ -f "$ALLOWLIST_FILE" ]]; then
+            while IFS= read -r line || [[ -n "$line" ]]; do
+              line="${line%%#*}"
+              line="$(echo "$line" | xargs)"
+              if [[ -n "$line" ]]; then
+                ALLOWLIST["$line"]=1
+              fi
+            done < "$ALLOWLIST_FILE"
+          fi
+
+          FAILED=0
+
+          while IFS= read -r -d '' file; do
+            [[ -f "$file" ]] || continue
+
+            lower_file="${file,,}"
+            if [[ "$lower_file" =~ \.(exe|zip|dll|docx)$ ]]; then
+              echo "::error file=$file::Disallowed binary tracked in Git: $file. Attach release executables and archives to GitHub Releases instead."
+              FAILED=1
+            fi
+
+            size=$(stat -c%s "$file")
+            if (( size > MAX_BYTES )) && [[ -z "${ALLOWLIST[$file]+x}" ]]; then
+              echo "::error file=$file::Tracked file exceeds 500 KB limit ($size bytes > $MAX_BYTES bytes): $file. Move heavy assets to GitHub Releases or add an explicit entry to $ALLOWLIST_FILE."
+              FAILED=1
+            fi
+          done < <(git ls-files -z)
+
+          if (( FAILED != 0 )); then
+            echo "Repository hygiene check failed."
+            exit 1
+          fi
+
+          echo "Repository hygiene check passed."

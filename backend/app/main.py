@@ -26,13 +26,15 @@ class TerminalManager:
         self.ws: WebSocket | None = None
 
     async def connect(self, ws: WebSocket) -> None:
-        if self.ws is not None:
-            with contextlib.suppress(Exception):
-                await self.ws.close()
+        previous = self.ws
         self.ws = ws
+        if previous is not None and previous is not ws:
+            with contextlib.suppress(Exception):
+                await previous.close()
 
-    def disconnect(self) -> None:
-        self.ws = None
+    def disconnect(self, ws: WebSocket) -> None:
+        if self.ws is ws:
+            self.ws = None
 
     async def send(self, data: dict[str, Any]) -> bool:
         ws = self.ws  # capture reference before await
@@ -73,10 +75,10 @@ async def terminal_endpoint(ws: WebSocket) -> None:
         while True:
             await ws.receive_text()
     except WebSocketDisconnect:
-        terminal.disconnect()
+        terminal.disconnect(ws)
     except Exception as e:
         logger.error("WS connection error: %s", e)
-        terminal.disconnect()
+        terminal.disconnect(ws)
 
 
 @app.get("/api/status")

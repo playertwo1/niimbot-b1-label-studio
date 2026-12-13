@@ -18,15 +18,51 @@ export type PrintOptions = {
 }
 
 
-class PrinterClient {
+export interface PrinterTransportFactories {
+  createBluetoothClient?: () => NiimbotBluetoothClient
+  createSerialClient?: () => NiimbotSerialClient
+}
+
+export class PrinterClient {
   private bleClient: NiimbotBluetoothClient | null = null
   private serialClient: NiimbotSerialClient | null = null
   private activeType: ConnectionType | null = null
   private deviceName: string | null = null
   private disconnectCallback: (() => void) | null = null
+  private readonly createBluetoothClient: () => NiimbotBluetoothClient
+  private readonly createSerialClient: () => NiimbotSerialClient
+
+  constructor(factories: PrinterTransportFactories = {}) {
+    this.createBluetoothClient = factories.createBluetoothClient ?? (() => new NiimbotBluetoothClient())
+    this.createSerialClient = factories.createSerialClient ?? (() => new NiimbotSerialClient())
+  }
 
   setDisconnectCallback(cb: () => void) {
     this.disconnectCallback = cb
+  }
+
+  private async disconnectTransport(type: ConnectionType): Promise<void> {
+    if (type === 'bluetooth') {
+      const previous = this.bleClient
+      this.bleClient = null
+      if (this.activeType === 'bluetooth') {
+        this.activeType = null
+        this.deviceName = null
+      }
+      if (previous) {
+        await previous.disconnect().catch(() => undefined)
+      }
+      return
+    }
+    const previous = this.serialClient
+    this.serialClient = null
+    if (this.activeType === 'serial') {
+      this.activeType = null
+      this.deviceName = null
+    }
+    if (previous) {
+      await previous.disconnect().catch(() => undefined)
+    }
   }
 
   getStatus(): PrinterStatus {
@@ -42,42 +78,81 @@ class PrinterClient {
   }
 
   async connectBluetooth(): Promise<string> {
-    if (this.bleClient) {
-      await this.bleClient.disconnect().catch(() => undefined)
-    }
-    this.bleClient = new NiimbotBluetoothClient()
-    this.bleClient.on('disconnect', () => {
+    await this.disconnectTransport('bluetooth')
+    await this.disconnectTransport('serial')
+
+    const client = this.createBluetoothClient()
+    this.bleClient = client
+    client.on('disconnect', () => {
+      if (this.activeType !== 'bluetooth' || this.bleClient !== client) return
       this.activeType = null
       this.deviceName = null
       this.disconnectCallback?.()
     })
-    const info = await this.bleClient.connect()
-    this.activeType = 'bluetooth'
-    this.deviceName = info.deviceName ?? 'Bluetooth Printer'
-    return this.deviceName
+
+    try {
+      const info = await client.connect()
+      if (this.bleClient !== client) {
+        await client.disconnect().catch(() => undefined)
+        throw new Error('Bluetooth connection superseded')
+      }
+      this.activeType = 'bluetooth'
+      this.deviceName = info.deviceName ?? 'Bluetooth Printer'
+      return this.deviceName
+    } catch (error) {
+      if (this.bleClient === client) {
+        this.bleClient = null
+      }
+      throw error
+    }
   }
 
   async connectSerial(): Promise<string> {
-    if (this.serialClient) {
-      await this.serialClient.disconnect().catch(() => undefined)
-    }
-    this.serialClient = new NiimbotSerialClient()
-    this.serialClient.on('disconnect', () => {
+    await this.disconnectTransport('serial')
+    await this.disconnectTransport('bluetooth')
+
+    const client = this.createSerialClient()
+    this.serialClient = client
+    client.on('disconnect', () => {
+      if (this.activeType !== 'serial' || this.serialClient !== client) return
       this.activeType = null
       this.deviceName = null
       this.disconnectCallback?.()
     })
-    const info = await this.serialClient.connect()
-    this.activeType = 'serial'
-    this.deviceName = info.deviceName ?? 'Serial Printer'
-    return this.deviceName
+
+    try {
+      const info = await client.connect()
+      if (this.serialClient !== client) {
+        await client.disconnect().catch(() => undefined)
+        throw new Error('Serial connection superseded')
+      }
+      this.activeType = 'serial'
+      this.deviceName = info.deviceName ?? 'Serial Printer'
+      return this.deviceName
+    } catch (error) {
+      if (this.serialClient === client) {
+        this.serialClient = null
+      }
+      throw error
+    }
   }
 
   async disconnect(): Promise<void> {
     if (this.activeType === 'bluetooth' && this.bleClient) {
-      await this.bleClient.disconnect()
-    } else if (this.activeType === 'serial' && this.serialClient) {
-      await this.serialClient.disconnect()
+      const client = this.bleClient
+      this.bleClient = null
+      this.activeType = null
+      this.deviceName = null
+      await client.disconnect()
+      return
+    }
+    if (this.activeType === 'serial' && this.serialClient) {
+      const client = this.serialClient
+      this.serialClient = null
+      this.activeType = null
+      this.deviceName = null
+      await client.disconnect()
+      return
     }
     this.activeType = null
     this.deviceName = null
