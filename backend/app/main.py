@@ -140,7 +140,7 @@ async def queue_print_image(
     if width or height:
         w = width or int(img.width * (height / img.height))  # type: ignore[operator]
         h = height or int(img.height * (width / img.width))  # type: ignore[operator]
-        img = img.resize((w, h), Image.LANCZOS)
+        img = img.resize((w, h), Image.Resampling.LANCZOS)
     img1 = img.convert("1")
     w, h = img1.width, img1.height
     # np.array on mode "1" is bool (True = white). Emit 1 byte per pixel,

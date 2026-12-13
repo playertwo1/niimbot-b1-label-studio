@@ -77,11 +77,11 @@ cd frontend && npm run dev
 # Backend dev server
 cd backend && uv run uvicorn app.main:app --reload
 
-# Type check
-cd frontend && npx tsc --noEmit
+# Frontend checks (matches .github/workflows/ci.yml)
+cd frontend && npm ci && npm run typecheck && npm test && npm run build
 
-# Build for production
-cd frontend && npm run build
+# Backend checks (matches .github/workflows/ci.yml)
+cd backend && uv sync --frozen && uv run ruff check . && uv run mypy app tests daemon.py && uv run python -m unittest discover -s tests -v
 
 # Docker
 docker compose up --build

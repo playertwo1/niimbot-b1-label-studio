@@ -1,4 +1,6 @@
-"""Entry point of the packaged Windows daemon (built with PyInstaller, see scripts/package-portable.ps1).
+"""Entry point of the packaged Windows daemon.
+
+Built with PyInstaller (see scripts/package-portable.ps1).
 
 Runs the same FastAPI relay as `uvicorn app.main:app`, bound to localhost by default.
 Override with NIIMBOT_DAEMON_HOST / NIIMBOT_DAEMON_PORT.
