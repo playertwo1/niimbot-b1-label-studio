@@ -228,6 +228,8 @@ export const ptBR = {
     profileLabel: 'Perfil da etiqueta',
     modeLabel: 'Modo',
     confirmDelete: (name: string) => `Deseja excluir "${name}"? Esta ação não pode ser desfeita.`,
+    importInvalidFile: 'Arquivo de modelo inválido: campos obrigatórios ausentes.',
+    importFailed: 'Falha ao importar o modelo. Verifique se o arquivo JSON é válido.',
   },
   bitmapPreview: {
     title: 'Prévia do Bitmap',
@@ -245,5 +247,7 @@ export const ptBR = {
     incompatibleMaterial: (currentProfile: string, newProfile: string) =>
       `Material incompatível: a cesta contém itens para perfil "${currentProfile}", mas o modelo usa "${newProfile}".`,
     networkNotAllowed: 'Operação offline: conexões externas e envio automático são estritamente bloqueados.',
+    modeSwitchToHtml: 'Alternar para o modo HTML não transfere os elementos do Canvas.',
+    modeSwitchToCanvas: 'Alternar para o modo Canvas não transfere o conteúdo HTML.',
   },
 } as const
