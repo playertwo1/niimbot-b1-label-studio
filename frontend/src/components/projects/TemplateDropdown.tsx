@@ -248,11 +248,12 @@ export function TemplateDropdown({
                     position: 'fixed',
                     top: `${dropdownPos.top}px`,
                     left: `${dropdownPos.left}px`,
+                    maxHeight: `calc(100dvh - ${dropdownPos.top + 8}px)`,
                     zIndex: 100,
                   }
                 : undefined
             }
-            className={`${dropdownPos ? '' : 'absolute top-full left-0 mt-1 z-50 '}w-[min(400px,calc(100vw-16px))] bg-[#2a2a2a] border border-white/15 rounded-lg shadow-2xl overflow-hidden`}
+            className={`${dropdownPos ? '' : 'absolute top-full left-0 mt-1 z-50 '}flex flex-col whitespace-normal w-[min(400px,calc(100vw-16px))] bg-[#2a2a2a] border border-white/15 rounded-lg shadow-2xl overflow-hidden`}
           >
             {loading ? (
               <div className="px-4 py-3 text-xs text-gray-400">{ptBR.templateDropdown.loading}</div>
@@ -264,7 +265,7 @@ export function TemplateDropdown({
                     setShowGallery(true)
                     setOpen(false)
                   }}
-                  className="w-full flex items-center justify-between px-3 py-2.5 text-xs font-semibold text-blue-200 bg-blue-900/40 hover:bg-blue-900/60 transition-colors border-b border-white/10 text-left"
+                  className="w-full shrink-0 flex items-center justify-between px-3 py-2.5 text-xs font-semibold text-blue-200 bg-blue-900/40 hover:bg-blue-900/60 transition-colors border-b border-white/10 text-left"
                 >
                   <span className="flex items-center gap-1.5">
                     <span className="text-sm">📂</span>
@@ -274,7 +275,7 @@ export function TemplateDropdown({
                     24 modelos
                   </span>
                 </button>
-                <div className="max-h-72 overflow-y-auto">
+                <div className="min-h-0 flex-1 max-h-72 overflow-y-auto">
                   {templates.length === 0 ? (
                     <div className="px-4 py-4 text-xs text-gray-500 text-center">
                       {ptBR.templateDropdown.noTemplates}
@@ -356,7 +357,7 @@ export function TemplateDropdown({
                     </ul>
                   )}
                 </div>
-                <div className="border-t border-white/10">
+                <div className="border-t border-white/10 flex flex-col shrink-0">
                   <button
                     type="button"
                     onClick={() => {

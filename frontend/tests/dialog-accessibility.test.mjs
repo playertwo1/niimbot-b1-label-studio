@@ -251,3 +251,26 @@ test('TemplateDropdown e LayerPanel usam controles semânticos acessíveis por t
   assert.match(layerPanelSrc, /aria-label=\{`\$\{ptBR\.layerPanel\.moveDown\}: \$\{layerLabel\}`\}/)
   assert.match(layerPanelSrc, /draggable/)
 })
+
+test('Modais, gavetas e TemplateDropdown evitam corte vertical e overflow horizontal em desktops menores', async () => {
+  const modalSrc = await readFile(new URL('../src/components/ui/Modal.tsx', import.meta.url), 'utf8')
+  assert.match(modalSrc, /max-h-\[calc\(100dvh-2rem\)\]/)
+  assert.match(modalSrc, /flex flex-col overflow-hidden/)
+  assert.match(modalSrc, /overflow-y-auto/)
+
+  const backupSrc = await readFile(new URL('../src/components/settings/BackupPanel.tsx', import.meta.url), 'utf8')
+  assert.match(backupSrc, /dialogClassName="max-w-lg"/)
+  assert.doesNotMatch(backupSrc, /sm:min-w-\[440px\]/)
+
+  const versionsSrc = await readFile(new URL('../src/components/projects/TemplateVersionsModal.tsx', import.meta.url), 'utf8')
+  assert.match(versionsSrc, /dialogClassName="max-w-xl"/)
+  assert.doesNotMatch(versionsSrc, /sm:min-w-\[480px\]/)
+
+  const dropdownSrc = await readFile(new URL('../src/components/projects/TemplateDropdown.tsx', import.meta.url), 'utf8')
+  assert.match(dropdownSrc, /whitespace-normal/)
+  assert.match(dropdownSrc, /border-t border-white\/10 flex flex-col/)
+  assert.match(dropdownSrc, /maxHeight:\s*`calc\(100dvh - \$\{dropdownPos\.top \+ 8\}px\)`/)
+
+  const historySrc = await readFile(new URL('../src/components/history/PrintHistory.tsx', import.meta.url), 'utf8')
+  assert.match(historySrc, /w-\[400px\] max-w-full/)
+})

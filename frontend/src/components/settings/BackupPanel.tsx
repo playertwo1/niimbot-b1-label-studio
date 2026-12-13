@@ -166,8 +166,8 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
   }
 
   return (
-    <Modal title="Backup e Restauração" onClose={onClose}>
-      <div className="flex flex-col gap-3 text-xs max-w-lg min-w-[340px] sm:min-w-[440px]">
+    <Modal title="Backup e Restauração" onClose={onClose} dialogClassName="max-w-lg">
+      <div className="flex flex-col gap-3 text-xs w-full min-w-0">
         {/* Navigation Tabs */}
         <div className="flex border-b border-white/10 gap-1 pb-1">
           <button

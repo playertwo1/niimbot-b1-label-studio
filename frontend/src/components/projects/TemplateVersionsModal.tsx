@@ -85,8 +85,8 @@ export function TemplateVersionsModal({ template, onClose, onRestore }: Template
   }
 
   return (
-    <Modal title={`Histórico de Versões — ${template.name}`} onClose={onClose}>
-      <div className="flex flex-col gap-3 text-xs max-w-lg min-w-[340px] sm:min-w-[480px]">
+    <Modal title={`Histórico de Versões — ${template.name}`} onClose={onClose} dialogClassName="max-w-xl">
+      <div className="flex flex-col gap-3 text-xs w-full min-w-0">
         <div className="flex items-center justify-between text-gray-400 border-b border-white/10 pb-2">
           <span>
             {versions.length} versão(ões) armazenada(s) ({formatByteSize(storageBytes)})

@@ -248,7 +248,7 @@ export function PrintDialog({
 
   useEffect(() => {
     if (!isBatchMode && expanded && modalCanvasRef.current) {
-      drawOnCanvas(modalCanvasRef.current, window.innerWidth * 0.85, window.innerHeight * 0.85)
+      drawOnCanvas(modalCanvasRef.current, window.innerWidth * 0.85, Math.max(160, window.innerHeight * 0.85 - 52))
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [expanded, reviewBitmap, reviewBitmapWidth, reviewBitmapHeight, isBatchMode])
@@ -371,7 +371,7 @@ export function PrintDialog({
     if (!isBatchMode || !expanded || !modalCanvasRef.current) return
     const entry = carouselBitmaps.get(carouselIndex)
     if (!entry) return
-    drawOnCanvas(modalCanvasRef.current, window.innerWidth * 0.85, window.innerHeight * 0.85, entry)
+    drawOnCanvas(modalCanvasRef.current, window.innerWidth * 0.85, Math.max(160, window.innerHeight * 0.85 - 52), entry)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [expanded, carouselBitmaps, carouselIndex, isBatchMode])
 
