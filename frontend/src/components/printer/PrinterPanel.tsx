@@ -23,9 +23,9 @@ export function PrinterPanel({
     : 'bg-gray-500'
 
   return (
-    <div className="flex items-center gap-2 px-3 py-1 bg-[#222] rounded border border-white/10">
+    <div className="flex items-center gap-2 px-2.5 py-1 bg-[#222] rounded border border-white/10">
       <span className={`w-2 h-2 rounded-full shrink-0 ${dotColor}`} />
-      <span className="text-xs text-gray-300 min-w-[120px] truncate">
+      <span className="text-xs text-gray-300 max-w-[120px] truncate">
         {connecting
           ? ptBR.printer.connecting
           : status.connected && status.deviceName

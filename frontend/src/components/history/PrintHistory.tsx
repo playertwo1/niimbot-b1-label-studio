@@ -64,7 +64,7 @@ export function PrintHistory({ onClose }: PrintHistoryProps) {
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="relative bg-[#2a2a2a] border-l border-white/10 w-[400px] h-full flex flex-col shadow-2xl focus:outline-none"
+        className="relative bg-[#2a2a2a] border-l border-white/10 w-[400px] max-w-full h-full flex flex-col shadow-2xl focus:outline-none"
       >
         <div className="flex items-center justify-between px-5 py-3 border-b border-white/10 shrink-0">
           <h2 id={titleId} className="text-sm font-semibold">{ptBR.history.title}</h2>
