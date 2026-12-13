@@ -1,6 +1,8 @@
-import { useState } from 'react'
+import { useState, type FormEvent } from 'react'
 import type { LabelCanvasHandle } from './LabelCanvas'
 import { Button } from '../ui/Button'
+import { Input } from '../ui/Input'
+import { Modal } from '../ui/Modal'
 import { ptBR } from '../../i18n/pt-BR'
 
 interface ElementToolbarProps {
@@ -10,6 +12,7 @@ interface ElementToolbarProps {
 
 export function ElementToolbar({ canvasRef, hasSelection }: ElementToolbarProps) {
   const [busy, setBusy] = useState(false)
+  const [pendingCode, setPendingCode] = useState<{ type: 'qr' | 'barcode'; value: string } | null>(null)
 
   const run = async (fn: () => Promise<void> | void) => {
     setBusy(true)
@@ -17,6 +20,27 @@ export function ElementToolbar({ canvasRef, hasSelection }: ElementToolbarProps)
       await fn()
     } finally {
       setBusy(false)
+    }
+  }
+
+  const handleCloseCodeModal = () => {
+    setPendingCode(null)
+  }
+
+  const handleSubmitCodeModal = (e: FormEvent) => {
+    e.preventDefault()
+    if (!pendingCode) return
+    const trimmed = pendingCode.value.trim()
+    if (!trimmed) {
+      setPendingCode(null)
+      return
+    }
+    const { type } = pendingCode
+    setPendingCode(null)
+    if (type === 'qr') {
+      void run(() => canvasRef.current?.addQR(trimmed) ?? Promise.resolve())
+    } else {
+      void run(() => canvasRef.current?.addBarcode(trimmed) ?? Promise.resolve())
     }
   }
 
@@ -46,11 +70,7 @@ export function ElementToolbar({ canvasRef, hasSelection }: ElementToolbarProps)
         variant="ghost"
         size="sm"
         disabled={busy}
-        onClick={() => {
-          const content = window.prompt('Conteúdo do QR code', '{{url}}')
-          if (content == null) return
-          run(() => canvasRef.current?.addQR(content) ?? Promise.resolve())
-        }}
+        onClick={() => setPendingCode({ type: 'qr', value: '{{url}}' })}
         title={ptBR.tools.qr.title}
       >
         ⬛ {ptBR.tools.qr.label}
@@ -60,11 +80,7 @@ export function ElementToolbar({ canvasRef, hasSelection }: ElementToolbarProps)
         variant="ghost"
         size="sm"
         disabled={busy}
-        onClick={() => {
-          const content = window.prompt('Conteúdo do código de barras', '{{barcode}}')
-          if (content == null) return
-          run(() => canvasRef.current?.addBarcode(content) ?? Promise.resolve())
-        }}
+        onClick={() => setPendingCode({ type: 'barcode', value: '{{barcode}}' })}
         title={ptBR.tools.barcode.title}
       >
         ▦ {ptBR.tools.barcode.label}
@@ -81,6 +97,36 @@ export function ElementToolbar({ canvasRef, hasSelection }: ElementToolbarProps)
       >
         🗑 {ptBR.tools.delete.label}
       </Button>
+
+      {pendingCode && (
+        <Modal
+          title={pendingCode.type === 'qr' ? ptBR.codePlacement.qrTitle : ptBR.codePlacement.barcodeTitle}
+          onClose={handleCloseCodeModal}
+        >
+          <form onSubmit={handleSubmitCodeModal} className="flex flex-col gap-4">
+            <Input
+              id="toolbar-code-content"
+              label={ptBR.codePlacement.contentLabel}
+              value={pendingCode.value}
+              placeholder={
+                pendingCode.type === 'qr'
+                  ? ptBR.codePlacement.qrPlaceholder
+                  : ptBR.codePlacement.barcodePlaceholder
+              }
+              autoFocus
+              onChange={(e) => setPendingCode((prev) => (prev ? { ...prev, value: e.target.value } : null))}
+            />
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="ghost" onClick={handleCloseCodeModal}>
+                {ptBR.common.cancel}
+              </Button>
+              <Button type="submit" variant="primary" disabled={!pendingCode.value.trim()}>
+                {ptBR.codePlacement.insert}
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
     </div>
   )
 }
