@@ -7,6 +7,7 @@ import {
   buildLabelCompositionPrompt,
   parseLabelComposition,
 } from '../../lib/label-compose'
+import { useDialogAccessibility } from '../ui/useDialogAccessibility'
 
 export type ComposeIconInput =
   | File
@@ -32,6 +33,7 @@ export function LabelComposeModal({
   onInsert,
   onClose,
 }: LabelComposeModalProps) {
+  const { dialogRef } = useDialogAccessibility<HTMLElement>({ onClose })
   const [description, setDescription] = useState('')
   const [json, setJson] = useState('')
   const [iconInputs, setIconInputs] = useState<Array<ComposeIconInput | null>>([])
@@ -44,14 +46,6 @@ export function LabelComposeModal({
   useEffect(() => {
     void listPersonalIcons().then(setPersonalIcons).catch(() => {})
   }, [])
-
-  useEffect(() => {
-    const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', handleEscape)
-    return () => window.removeEventListener('keydown', handleEscape)
-  }, [onClose])
 
   const prompt = useMemo(() => {
     try {
@@ -166,6 +160,8 @@ export function LabelComposeModal({
       onClick={(event) => { if (event.target === event.currentTarget) onClose() }}
     >
       <section
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby="label-compose-title"

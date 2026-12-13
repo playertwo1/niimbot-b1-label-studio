@@ -132,14 +132,15 @@ export function LayerPanel({
       {displayed.length === 0 ? (
         <p className="text-xs text-gray-500">{ptBR.layerPanel.empty}</p>
       ) : (
-        <div className="flex flex-col gap-1">
+        <ul className="flex flex-col gap-1" aria-label={ptBR.layerPanel.title}>
           {displayed.map((node, index) => {
             const isSelected = selectedIds.includes(node.id)
             const isDragging = draggedIndex === index
             const indicator = dropIndicator?.index === index ? dropIndicator.position : null
+            const layerLabel = labelForNode(node)
 
             return (
-              <div
+              <li
                 key={node.id}
                 draggable
                 onDragStart={() => handleDragStart(index)}
@@ -148,7 +149,7 @@ export function LayerPanel({
                 onDragLeave={handleDragLeave}
                 onDrop={(e) => handleDrop(e, index)}
                 onDragEnd={handleDragEnd}
-                className={`flex items-center gap-2 px-2 py-1.5 rounded border cursor-pointer transition-colors select-none
+                className={`flex items-center gap-1.5 px-2 py-1.5 rounded border transition-colors select-none
                   ${isSelected
                     ? 'border-accent bg-accent/20 text-white'
                     : 'border-white/10 bg-[#1a1a1a] text-gray-300 hover:border-white/30'
@@ -157,39 +158,44 @@ export function LayerPanel({
                   ${indicator === 'top' ? 'border-t-2 border-t-blue-400' : ''}
                   ${indicator === 'bottom' ? 'border-b-2 border-b-blue-400' : ''}
                 `}
-                onClick={() => onSelect(node.id)}
               >
-                <span className="text-gray-500 hover:text-gray-300 cursor-grab active:cursor-grabbing flex-shrink-0">
+                <span
+                  aria-hidden="true"
+                  className="text-gray-500 hover:text-gray-300 cursor-grab active:cursor-grabbing flex-shrink-0"
+                >
                   <Icon path={mdiDragVertical} size={0.6} />
                 </span>
-                <Icon path={iconForNode(node)} size={0.6} />
-                <span className="text-xs flex-1 truncate">{labelForNode(node)}</span>
                 <button
                   type="button"
+                  aria-pressed={isSelected}
+                  onClick={() => onSelect(node.id)}
+                  className="flex flex-1 min-w-0 items-center gap-2 text-left rounded px-1 py-0.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                >
+                  <Icon path={iconForNode(node)} size={0.6} />
+                  <span className="text-xs flex-1 truncate">{layerLabel}</span>
+                </button>
+                <button
+                  type="button"
+                  aria-label={`${ptBR.layerPanel.moveUp}: ${layerLabel}`}
                   title={ptBR.layerPanel.moveUp}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    onMoveForward(node.id)
-                  }}
-                  className="w-5 h-5 flex items-center justify-center rounded hover:bg-white/10 text-gray-400 hover:text-white"
+                  onClick={() => onMoveForward(node.id)}
+                  className="w-5 h-5 flex items-center justify-center rounded hover:bg-white/10 text-gray-400 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 shrink-0"
                 >
                   <Icon path={mdiChevronUp} size={0.6} />
                 </button>
                 <button
                   type="button"
+                  aria-label={`${ptBR.layerPanel.moveDown}: ${layerLabel}`}
                   title={ptBR.layerPanel.moveDown}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    onMoveBackward(node.id)
-                  }}
-                  className="w-5 h-5 flex items-center justify-center rounded hover:bg-white/10 text-gray-400 hover:text-white"
+                  onClick={() => onMoveBackward(node.id)}
+                  className="w-5 h-5 flex items-center justify-center rounded hover:bg-white/10 text-gray-400 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 shrink-0"
                 >
                   <Icon path={mdiChevronDown} size={0.6} />
                 </button>
-              </div>
+              </li>
             )
           })}
-        </div>
+        </ul>
       )}
     </div>
   )

@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import * as db from '../../lib/db'
 import type { PrintJobRecord, PrintHistoryResponse } from '../../lib/db'
 import { ptBR } from '../../i18n/pt-BR'
+import { useDialogAccessibility } from '../ui/useDialogAccessibility'
 
 interface PrintHistoryProps {
   onClose: () => void
@@ -22,6 +23,7 @@ function formatAbsolute(dateStr: string): string {
 }
 
 export function PrintHistory({ onClose }: PrintHistoryProps) {
+  const { dialogRef, titleId } = useDialogAccessibility<HTMLDivElement>({ onClose })
   const [jobs, setJobs] = useState<PrintJobRecord[]>([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
@@ -56,10 +58,24 @@ export function PrintHistory({ onClose }: PrintHistoryProps) {
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-end">
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
-      <div className="relative bg-[#2a2a2a] border-l border-white/10 w-[400px] max-w-full h-full flex flex-col shadow-2xl">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        className="relative bg-[#2a2a2a] border-l border-white/10 w-[400px] max-w-full h-full flex flex-col shadow-2xl focus:outline-none"
+      >
         <div className="flex items-center justify-between px-5 py-3 border-b border-white/10 shrink-0">
-          <h2 className="text-sm font-semibold">{ptBR.history.title}</h2>
-          <button onClick={onClose} className="text-gray-400 hover:text-white text-lg leading-none">×</button>
+          <h2 id={titleId} className="text-sm font-semibold">{ptBR.history.title}</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={ptBR.common.close}
+            className="text-gray-400 hover:text-white text-lg leading-none rounded px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+          >
+            ×
+          </button>
         </div>
 
         {toast && (
@@ -114,6 +130,7 @@ export function PrintHistory({ onClose }: PrintHistoryProps) {
                       <p className="text-[11px] text-red-400 truncate">{job.error}</p>
                     )}
                     <button
+                      type="button"
                       onClick={() => showToast(ptBR.history.reprintNotice)}
                       className="self-start text-[11px] px-2 py-0.5 bg-[#333] hover:bg-[#444] rounded transition-colors mt-0.5"
                     >
@@ -128,6 +145,7 @@ export function PrintHistory({ onClose }: PrintHistoryProps) {
           {!loading && jobs.length < total && (
             <div className="p-4">
               <button
+                type="button"
                 onClick={() => loadPage(page + 1)}
                 className="w-full text-xs py-2 bg-[#333] hover:bg-[#444] rounded transition-colors"
               >

@@ -115,3 +115,10 @@ test('PrintHistory drawer includes max-w-full for narrow mobile viewports', asyn
   const source = await readFile(new URL('../src/components/history/PrintHistory.tsx', import.meta.url), 'utf8')
   assert.match(source, /w-\[400px\]\s+max-w-full/)
 })
+
+test('menus em portal gerenciam o foco e o aviso fica fora da barra de impressão', async () => {
+  const read = (path) => readFile(new URL(`../src/components/${path}`, import.meta.url), 'utf8')
+  assert.match(await read('projects/TemplateDropdown.tsx'), /useMenuFocus\(open, menuRef, buttonRef/)
+  assert.match(await read('ui/HeaderOverflowMenu.tsx'), /useMenuFocus\(open, menuRef, buttonRef/)
+  assert.match(await read('ui/FeedbackOverlay.tsx'), /fixed bottom-3 right-3/)
+})

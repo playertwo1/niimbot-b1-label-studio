@@ -7,6 +7,7 @@ import {
   previewSequence,
   validateSequenceOptions,
 } from '../../lib/sequence-generator'
+import { useDialogAccessibility } from '../ui/useDialogAccessibility'
 
 interface SequenceModalProps {
   existingVariables: Variable[]
@@ -25,6 +26,7 @@ export function SequenceModal({
   onClose,
   onApply,
 }: SequenceModalProps) {
+  const { dialogRef } = useDialogAccessibility<HTMLDivElement>({ onClose })
   const defaultVar = existingVariables[0]?.name ?? 'codigo'
 
   const [isCustomVar, setIsCustomVar] = useState(existingVariables.length === 0)
@@ -74,6 +76,8 @@ export function SequenceModal({
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-labelledby="seq-modal-title"
@@ -90,6 +94,7 @@ export function SequenceModal({
             onClick={onClose}
             className="text-gray-400 hover:text-white text-lg font-bold p-1 rounded transition-colors"
             title="Fechar"
+            aria-label="Fechar"
           >
             ✕
           </button>

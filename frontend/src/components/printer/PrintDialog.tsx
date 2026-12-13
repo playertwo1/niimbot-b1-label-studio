@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
+import { useState, useEffect, useRef, useCallback, useMemo, type RefObject } from 'react'
 import type { Template } from '../../types/project'
 import type { PrinterStatus, PrintOptions } from '../../lib/printer-client'
 import type { LabelProfile } from '../../types/label'
@@ -6,6 +6,7 @@ import type { MaterialConfig } from '../../types/material'
 import { getEffectivePrintDirection } from '../../types/label'
 import { bitmapToImageData, prepareBitmapForB1 } from '../../lib/label-renderer'
 import { getPrintPreflightWarnings } from '../../lib/print-preflight'
+import { useDialogAccessibility } from '../ui/useDialogAccessibility'
 
 interface PrintDialogProps {
   template: Template
@@ -44,6 +45,50 @@ function sameVariableValues(left: Record<string, string>, right: Record<string, 
   const rightKeys = Object.keys(right).sort()
   return leftKeys.length === rightKeys.length && leftKeys.every((key, index) =>
     key === rightKeys[index] && left[key] === right[key]
+  )
+}
+
+function ExpandedBitmapDialog({
+  canvasRef,
+  onClose,
+}: {
+  canvasRef: RefObject<HTMLCanvasElement>
+  onClose: () => void
+}) {
+  const { dialogRef, titleId } = useDialogAccessibility<HTMLDivElement>({ onClose })
+
+  return (
+    <div
+      className="fixed inset-0 bg-black/80 flex items-center justify-center z-[60] p-4 cursor-zoom-out"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose()
+      }}
+    >
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        className="relative flex flex-col items-center gap-3 max-w-[92vw] max-h-[92vh] focus:outline-none cursor-default"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex w-full items-center justify-between gap-4">
+          <h3 id={titleId} className="text-xs font-semibold text-gray-200">
+            Prévia ampliada da etiqueta
+          </h3>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Fechar prévia ampliada"
+            className="rounded border border-white/20 bg-[#2a2a2a] px-2.5 py-1 text-xs text-gray-200 hover:bg-[#3a3a3a] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+          >
+            Fechar ×
+          </button>
+        </div>
+        <canvas ref={canvasRef} style={{ imageRendering: 'pixelated', display: 'block' }} />
+      </div>
+    </div>
   )
 }
 
@@ -131,13 +176,10 @@ export function PrintDialog({
   }, [cancelVariableValues, initialVariableValues, onCancelReview, onClose])
 
   // ESC cancels the review, but cannot interrupt a send that has already started.
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') dismiss()
-    }
-    window.addEventListener('keydown', handler)
-    return () => window.removeEventListener('keydown', handler)
-  }, [dismiss])
+  const { dialogRef, titleId } = useDialogAccessibility<HTMLDivElement>({
+    onClose: dismiss,
+    canClose: !printing,
+  })
 
   useEffect(() => {
     if (isBatchMode || bitmapLocked || !onRenderRow) return
@@ -459,10 +501,25 @@ export function PrintDialog({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/60 p-2 sm:p-4">
-      <div className="min-w-0 w-full max-w-[480px] max-h-[calc(100dvh-1rem)] sm:max-h-[90vh] overflow-x-hidden overflow-y-auto bg-[#2a2a2a] border border-white/10 rounded-lg shadow-2xl">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        className="min-w-0 w-full max-w-[480px] max-h-[calc(100dvh-1rem)] sm:max-h-[90vh] overflow-x-hidden overflow-y-auto bg-[#2a2a2a] border border-white/10 rounded-lg shadow-2xl focus:outline-none"
+      >
         <div className="flex items-start justify-between gap-2 px-4 sm:px-5 py-3 border-b border-white/10">
-          <h2 className="min-w-0 flex-1 break-words text-sm font-semibold">Revisão da impressão — {template.name}</h2>
-          <button onClick={dismiss} disabled={printing} aria-label="Fechar revisão" className="text-gray-400 hover:text-white disabled:opacity-40 text-lg leading-none">×</button>
+          <h2 id={titleId} className="min-w-0 flex-1 break-words text-sm font-semibold">Revisão da impressão — {template.name}</h2>
+          <button
+            type="button"
+            onClick={dismiss}
+            disabled={printing}
+            aria-label="Fechar revisão"
+            className="text-gray-400 hover:text-white disabled:opacity-40 text-lg leading-none rounded px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+          >
+            ×
+          </button>
         </div>
 
         {(externalPrintError ?? internalPrintError) && (
@@ -525,24 +582,29 @@ export function PrintDialog({
               <div className="flex flex-col gap-2">
                 <div className="flex items-center justify-between text-xs text-gray-400">
                   <button
+                    type="button"
+                    aria-label="Etiqueta anterior"
                     onClick={() => setCarouselIndex((i) => Math.max(0, i - 1))}
                     disabled={printing || carouselIndex === 0}
-                    className="px-2 py-0.5 bg-[#1a1a1a] border border-white/10 rounded disabled:opacity-30 hover:bg-[#242424] disabled:cursor-not-allowed"
+                    className="px-2 py-0.5 bg-[#1a1a1a] border border-white/10 rounded disabled:opacity-30 hover:bg-[#242424] disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
                   >
                     ←
                   </button>
                   <span>Linha {carouselIndex + 1} de {printRows.length}</span>
                   <button
+                    type="button"
+                    aria-label="Próxima etiqueta"
                     onClick={() => setCarouselIndex((i) => Math.min(printRows.length - 1, i + 1))}
                     disabled={printing || carouselIndex === printRows.length - 1}
-                    className="px-2 py-0.5 bg-[#1a1a1a] border border-white/10 rounded disabled:opacity-30 hover:bg-[#242424] disabled:cursor-not-allowed"
+                    className="px-2 py-0.5 bg-[#1a1a1a] border border-white/10 rounded disabled:opacity-30 hover:bg-[#242424] disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
                   >
                     →
                   </button>
                 </div>
               <div className="flex w-full min-w-0 flex-col items-center gap-1">
-                  <div
-                    className="relative w-full max-w-full border border-white/10 cursor-zoom-in"
+                  <button
+                    type="button"
+                    className="relative block w-full max-w-full border border-white/10 cursor-zoom-in p-0 bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
                     style={{
                       lineHeight: 0,
                       overflow: 'hidden',
@@ -550,6 +612,7 @@ export function PrintDialog({
                       minHeight: 40,
                     }}
                     onClick={toggle}
+                    aria-label={`Expandir prévia da linha ${carouselIndex + 1}`}
                     title="Clique para expandir"
                   >
                     <canvas ref={carouselCanvasRef} style={{ imageRendering: 'pixelated', display: 'block' }} />
@@ -558,7 +621,7 @@ export function PrintDialog({
                         Gerando prévia…
                       </div>
                     )}
-                  </div>
+                  </button>
                   <p className="text-xs text-gray-500">Linha {carouselIndex + 1}: confira o bitmap antes de imprimir.</p>
                 </div>
               </div>
@@ -571,6 +634,7 @@ export function PrintDialog({
                   </span>
                   <div className="flex gap-1">
                     <button
+                      type="button"
                       onClick={selectAll}
                       disabled={printing}
                       className="px-2 py-0.5 bg-[#1a1a1a] border border-white/10 rounded hover:bg-[#242424] text-gray-300"
@@ -578,6 +642,7 @@ export function PrintDialog({
                       Todas
                     </button>
                     <button
+                      type="button"
                       onClick={selectNone}
                       disabled={printing}
                       className="px-2 py-0.5 bg-[#1a1a1a] border border-white/10 rounded hover:bg-[#242424] text-gray-300"
@@ -620,17 +685,19 @@ export function PrintDialog({
               {/* Bitmap preview - single mode */}
               <div className="flex w-full min-w-0 flex-col gap-1 items-center">
                 {reviewBitmap ? (
-                  <div
-                    className="w-full max-w-full border border-white/10 cursor-zoom-in"
+                  <button
+                    type="button"
+                    className="block w-full max-w-full border border-white/10 cursor-zoom-in p-0 bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
                     style={{
                       lineHeight: 0,
                       overflow: 'hidden',
                     }}
                     onClick={toggle}
+                    aria-label="Expandir prévia da etiqueta"
                     title="Clique para expandir"
                   >
                     <canvas ref={canvasRef} style={{ imageRendering: 'pixelated', display: 'block' }} />
-                  </div>
+                  </button>
                 ) : (
                   <div className="text-xs text-gray-500 py-4">{previewLoading ? 'Gerando prévia…' : 'Prévia indisponível'}</div>
                 )}
@@ -661,12 +728,7 @@ export function PrintDialog({
           )}
 
           {expanded && (
-            <div
-              className="fixed inset-0 bg-black/80 flex items-center justify-center z-[60] cursor-zoom-out"
-              onClick={toggle}
-            >
-              <canvas ref={modalCanvasRef} style={{ imageRendering: 'pixelated', display: 'block' }} />
-            </div>
+            <ExpandedBitmapDialog canvasRef={modalCanvasRef} onClose={toggle} />
           )}
 
           {/* Print options */}

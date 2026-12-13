@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { ptBR } from '../../i18n/pt-BR'
 import { clampRightAlignedDropdownLeft } from '../../lib/viewport'
+import { useMenuFocus } from './useMenuFocus'
 
 export interface HeaderOverflowMenuItem {
   id: string
@@ -76,6 +77,8 @@ export function HeaderOverflowMenu({ items }: HeaderOverflowMenuProps) {
     }
   }, [open, updatePosition])
 
+  useMenuFocus(open, menuRef, buttonRef, () => setOpen(false), true)
+
   const menuNode = open ? (
     <div
       ref={menuRef}
@@ -100,9 +103,10 @@ export function HeaderOverflowMenu({ items }: HeaderOverflowMenuProps) {
           role="menuitem"
           disabled={item.disabled}
           title={item.title}
-          aria-label={item.title ?? item.label}
           onClick={() => {
             if (item.disabled) return
+            // Focus the trigger first so a dialog opened here can return focus to it.
+            buttonRef.current?.focus()
             setOpen(false)
             item.onSelect()
           }}
