@@ -1358,7 +1358,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
         const tag = el.tagName
         if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true
         if (el.isContentEditable) return true
-        if (el.closest('.monaco-editor')) return true
+        if (el.closest('.cm-editor')) return true
         return false
       }
       const handleKeyDown = (e: KeyboardEvent) => {

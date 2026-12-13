@@ -3,9 +3,7 @@
 FROM node:22-alpine AS builder
 WORKDIR /app
 
-# patches/ has to land before `npm ci`, because postinstall runs patch-package.
 COPY package.json package-lock.json ./
-COPY patches/ ./patches/
 RUN npm ci
 
 COPY . .

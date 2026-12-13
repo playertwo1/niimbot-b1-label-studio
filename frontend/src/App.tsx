@@ -50,7 +50,11 @@ import type { MaterialConfig } from './types/material'
 import { VariableList } from './components/designer/VariableList'
 import { BitmapPreview } from './components/designer/BitmapPreview'
 import { ptBR } from './i18n/pt-BR'
-import { HtmlEditor } from './components/designer/HtmlEditor'
+const HtmlEditor = lazy(() =>
+  import('./components/designer/HtmlEditor').then((module) => ({
+    default: module.HtmlEditor,
+  }))
+)
 import { PrinterPanel } from './components/printer/PrinterPanel'
 import { PrintDialog } from './components/printer/PrintDialog'
 import { PrintHistory } from './components/history/PrintHistory'
@@ -1182,8 +1186,8 @@ export function App() {
       const active = document.activeElement
       const tag = (active?.tagName ?? '').toLowerCase()
       const isEditable = active?.hasAttribute('contenteditable') === true
-      const isInsideMonaco = !!active?.closest?.('.monaco-editor')
-      if (['input', 'textarea', 'select'].includes(tag) || isEditable || isInsideMonaco) return
+      const isInsideCodeEditor = !!active?.closest?.('.cm-editor')
+      if (['input', 'textarea', 'select'].includes(tag) || isEditable || isInsideCodeEditor) return
 
       const key = e.key.toLowerCase()
 
@@ -1591,14 +1595,22 @@ export function App() {
                     onImageImportError={showToast}
                   />
                 ) : (
-                  <HtmlEditor
-                    templateId={selectedTemplate.id}
-                    html={selectedTemplate.html ?? defaultHtmlForProfile(selectedTemplate.label_profile)}
-                    profileId={selectedTemplate.label_profile}
-                    variableValues={variableValues}
-                    onChange={handleHtmlChange}
-                    onBitmapUpdate={handleBitmapUpdate}
-                  />
+                  <Suspense
+                    fallback={
+                      <div className="flex-1 flex items-center justify-center bg-[#1e1e1e] text-xs text-gray-400">
+                        Carregando editor HTML…
+                      </div>
+                    }
+                  >
+                    <HtmlEditor
+                      templateId={selectedTemplate.id}
+                      html={selectedTemplate.html ?? defaultHtmlForProfile(selectedTemplate.label_profile)}
+                      profileId={selectedTemplate.label_profile}
+                      variableValues={variableValues}
+                      onChange={handleHtmlChange}
+                      onBitmapUpdate={handleBitmapUpdate}
+                    />
+                  </Suspense>
                 )}
 
                 {/* Variable pane */}
