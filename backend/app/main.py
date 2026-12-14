@@ -1,24 +1,38 @@
+import asyncio
 import base64
 import contextlib
 import io
 import json
 import logging
-from typing import Any
+from typing import Annotated, Any
 
-import numpy as np
 from fastapi import (
     FastAPI,
     HTTPException,
+    Query,
     Request,
     UploadFile,
     WebSocket,
     WebSocketDisconnect,
 )
 from fastapi.middleware.cors import CORSMiddleware
-from PIL import Image
+from PIL import Image, UnidentifiedImageError
 from pydantic import BaseModel
 
 logger = logging.getLogger(__name__)
+
+MAX_IMAGE_UPLOAD_BYTES = 10 * 1024 * 1024
+IMAGE_READ_CHUNK_SIZE = 64 * 1024
+MIN_IMAGE_DIMENSION = 1
+MAX_IMAGE_DIMENSION = 4096
+MAX_SOURCE_PIXELS = 25_000_000
+MAX_CONCURRENT_IMAGE_JOBS = 2
+
+_image_decode_semaphore = asyncio.Semaphore(MAX_CONCURRENT_IMAGE_JOBS)
+
+
+class InvalidImageDimensionsError(ValueError):
+    """Raised when requested or computed target dimensions are out of bounds."""
 
 
 class TerminalManager:
@@ -128,25 +142,123 @@ async def queue_print_single(
     return {"queued": 1}
 
 
+def _validate_dimension(name: str, value: int | None) -> None:
+    if value is not None and not (MIN_IMAGE_DIMENSION <= value <= MAX_IMAGE_DIMENSION):
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f"{name} must be between {MIN_IMAGE_DIMENSION} and "
+                f"{MAX_IMAGE_DIMENSION} pixels"
+            ),
+        )
+
+
+async def _read_upload_bytes(file: UploadFile, max_bytes: int) -> bytes:
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        remaining = max_bytes - total
+        chunk = await file.read(min(IMAGE_READ_CHUNK_SIZE, remaining + 1))
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            raise HTTPException(
+                status_code=413,
+                detail=f"Image upload exceeds maximum size of {max_bytes} bytes",
+            )
+        chunks.append(chunk)
+    if total == 0:
+        raise HTTPException(status_code=400, detail="Uploaded image file is empty")
+    return b"".join(chunks)
+
+
+def _decode_and_encode_bitmap(
+    data: bytes,
+    width: int | None,
+    height: int | None,
+    *,
+    max_source_pixels: int = MAX_SOURCE_PIXELS,
+) -> tuple[str, int, int]:
+    with Image.open(io.BytesIO(data)) as opened:
+        src_w, src_h = opened.size
+        if src_w <= 0 or src_h <= 0:
+            raise ValueError("Image has invalid dimensions")
+        if src_w * src_h > max_source_pixels:
+            raise Image.DecompressionBombError(
+                f"Image size ({src_w * src_h} pixels) exceeds limit of "
+                f"{max_source_pixels} pixels"
+            )
+
+        target_size: tuple[int, int] | None = None
+        if width is not None or height is not None:
+            if width is not None and height is not None:
+                target_w, target_h = width, height
+            elif width is not None:
+                target_w = width
+                target_h = int(src_h * (width / src_w))
+            else:
+                assert height is not None
+                target_w = int(src_w * (height / src_h))
+                target_h = height
+
+            if not (MIN_IMAGE_DIMENSION <= target_w <= MAX_IMAGE_DIMENSION) or not (
+                MIN_IMAGE_DIMENSION <= target_h <= MAX_IMAGE_DIMENSION
+            ):
+                raise InvalidImageDimensionsError(
+                    f"Computed dimensions {target_w}x{target_h} must be between "
+                    f"{MIN_IMAGE_DIMENSION} and {MAX_IMAGE_DIMENSION} pixels"
+                )
+            target_size = (target_w, target_h)
+
+        img = opened.convert("L")
+
+    if target_size is not None:
+        img = img.resize(target_size, Image.Resampling.LANCZOS)
+
+    img1 = img.convert("1")
+    w, h = img1.width, img1.height
+    # Convert 1-bit image back to 8-bit grayscale to emit 1 byte per pixel,
+    # row-major: 0 = black, 255 = white (frontend requires width*height bytes).
+    bitmap_bytes = img1.convert("L").tobytes()
+    bitmap_b64 = base64.b64encode(bitmap_bytes).decode("ascii")
+    return bitmap_b64, w, h
+
+
 @app.post("/api/print/image", status_code=202)
 async def queue_print_image(
     file: UploadFile,
-    width: int | None = None,
-    height: int | None = None,
+    width: Annotated[
+        int | None, Query(ge=MIN_IMAGE_DIMENSION, le=MAX_IMAGE_DIMENSION)
+    ] = None,
+    height: Annotated[
+        int | None, Query(ge=MIN_IMAGE_DIMENSION, le=MAX_IMAGE_DIMENSION)
+    ] = None,
     density: int = 3,
 ) -> dict[str, int]:
-    data = await file.read()
-    img = Image.open(io.BytesIO(data)).convert("L")
-    if width or height:
-        w = width or int(img.width * (height / img.height))  # type: ignore[operator]
-        h = height or int(img.height * (width / img.width))  # type: ignore[operator]
-        img = img.resize((w, h), Image.Resampling.LANCZOS)
-    img1 = img.convert("1")
-    w, h = img1.width, img1.height
-    # np.array on mode "1" is bool (True = white). Emit 1 byte per pixel,
-    # row-major: 0 = black, 255 = white (frontend requires width*height bytes).
-    arr = np.where(np.array(img1) != 0, 255, 0).astype(np.uint8)
-    bitmap_b64 = base64.b64encode(arr.tobytes()).decode()
+    _validate_dimension("width", width)
+    _validate_dimension("height", height)
+    data = await _read_upload_bytes(file, MAX_IMAGE_UPLOAD_BYTES)
+
+    try:
+        async with _image_decode_semaphore:
+            bitmap_b64, w, h = await asyncio.to_thread(
+                _decode_and_encode_bitmap,
+                data,
+                width,
+                height,
+                max_source_pixels=MAX_SOURCE_PIXELS,
+            )
+    except InvalidImageDimensionsError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Image.DecompressionBombError as exc:
+        raise HTTPException(status_code=413, detail=str(exc)) from exc
+    except (UnidentifiedImageError, OSError, ValueError) as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid or corrupt image: {exc}",
+        ) from exc
+
     sent = await terminal.send(
         {
             "type": "queue:bitmap",

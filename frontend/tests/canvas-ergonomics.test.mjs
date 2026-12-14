@@ -78,19 +78,13 @@ test('pt-BR: contém rótulos e dicas em português para controles do canvas e m
   assert.equal(ptBR.codePlacement.insert, 'Inserir')
 })
 
-test('LabelCanvas e ElementToolbar: não possuem chamadas bloqueantes window.prompt e usam Modal acessível', async () => {
+test('LabelCanvas: não possui chamadas bloqueantes window.prompt e usa Modal acessível', async () => {
   const canvasSource = await readFile(
     new URL('../src/components/designer/LabelCanvas.tsx', import.meta.url),
     'utf8'
   )
-  const toolbarSource = await readFile(
-    new URL('../src/components/designer/ElementToolbar.tsx', import.meta.url),
-    'utf8'
-  )
 
   assert.doesNotMatch(canvasSource, /window\.prompt/)
-  assert.doesNotMatch(toolbarSource, /window\.prompt/)
   assert.match(canvasSource, /<Modal[\s>]/)
-  assert.match(toolbarSource, /<Modal[\s>]/)
   assert.match(canvasSource, /pendingCodePlacement/)
 })

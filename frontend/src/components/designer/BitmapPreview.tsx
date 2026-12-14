@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useCallback, useMemo, type ReactNode } from 'react'
 import type { LabelProfile, LabelDisplayOrientation, LabelCornerStyle } from '../../types/label'
 import { getEffectivePrintDirection } from '../../types/label'
-import { bitmapToImageData, prepareBitmapForB1 } from '../../lib/label-renderer'
+import { bitmapToImageData, prepareBitmapForB1, type B1PrepareOptions } from '../../lib/label-renderer'
 import { useDialogAccessibility } from '../ui/useDialogAccessibility'
 
 interface BitmapPreviewProps {
@@ -13,6 +13,7 @@ interface BitmapPreviewProps {
   printCount?: number
   activePrintRow?: number
   cornerStyle?: LabelCornerStyle
+  prepareOptions?: B1PrepareOptions
 }
 
 const MAX_W = 240
@@ -59,15 +60,23 @@ export function BitmapPreview({
   displayOrientation = 'landscape',
   printCount = 1,
   activePrintRow = 0,
+  prepareOptions,
 }: BitmapPreviewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const modalCanvasRef = useRef<HTMLCanvasElement>(null)
   const [expanded, setExpanded] = useState(false)
 
+  const offsetTransverseDots = prepareOptions?.offsetTransverseDots
+  const offsetFeedDots = prepareOptions?.offsetFeedDots
   const printDirection = getEffectivePrintDirection(labelProfile, displayOrientation)
   const printBitmap = useMemo(
-    () => bitmap ? prepareBitmapForB1(bitmap, width, height, printDirection) : null,
-    [bitmap, width, height, printDirection]
+    () => bitmap
+      ? prepareBitmapForB1(bitmap, width, height, printDirection, {
+          offsetTransverseDots,
+          offsetFeedDots,
+        })
+      : null,
+    [bitmap, width, height, printDirection, offsetTransverseDots, offsetFeedDots]
   )
   const previewWidth = printBitmap?.width ?? width
   const previewHeight = printBitmap?.height ?? height
