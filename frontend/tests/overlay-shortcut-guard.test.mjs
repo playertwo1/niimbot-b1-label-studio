@@ -1,0 +1,318 @@
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { test } from 'node:test'
+import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
+
+async function loadPureModule(relPath, stripPattern) {
+  const source = await readFile(new URL(relPath, import.meta.url), 'utf8')
+  const pureSource = source
+    .replace(/^import\s+.*from\s+['"][^'"]+['"]\s*$/gm, '')
+    .replace(stripPattern, '')
+  const js = transpileModule(pureSource, {
+    compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 },
+  }).outputText
+  return import(`data:text/javascript;base64,${Buffer.from(js).toString('base64')}`)
+}
+
+const dialogHelpers = await loadPureModule(
+  '../src/components/ui/useDialogAccessibility.ts',
+  /export function useDialogAccessibility[\s\S]*$/
+)
+
+const menuHelpers = await loadPureModule(
+  '../src/components/ui/useMenuFocus.ts',
+  /export function useMenuFocus[\s\S]*$/
+)
+
+const {
+  pushActiveOverlay,
+  removeActiveOverlay,
+  isTopmostOverlay,
+  hasActiveOverlay,
+  pushActiveDialog,
+  removeActiveDialog,
+  isTopmostDialog,
+  shouldIgnoreGlobalShortcut,
+  handleDialogKeyDown,
+} = dialogHelpers
+
+const { handleMenuKeyDown } = menuHelpers
+
+function makeFakeElement(name, opts = {}) {
+  let focused = false
+  const attrs = opts.attrs ?? {}
+  return {
+    name,
+    tagName: opts.tagName ?? 'BUTTON',
+    isContentEditable: opts.isContentEditable ?? false,
+    hasAttribute: (attr) => Object.prototype.hasOwnProperty.call(attrs, attr),
+    getAttribute: (attr) => (Object.prototype.hasOwnProperty.call(attrs, attr) ? attrs[attr] : null),
+    closest: (selector) => {
+      if (opts.insideCodeEditor && selector === '.cm-editor') return {}
+      if (opts.insideContentEditable && selector.includes('contenteditable')) return {}
+      return null
+    },
+    focus() {
+      focused = true
+    },
+    get isFocused() {
+      return focused
+    },
+    resetFocus() {
+      focused = false
+    },
+  }
+}
+
+function makeKeyEvent(key, { shiftKey = false, target = null } = {}) {
+  return {
+    key,
+    shiftKey,
+    target,
+    defaultPrevented: false,
+    propagationStopped: false,
+    preventDefault() {
+      this.defaultPrevented = true
+    },
+    stopPropagation() {
+      this.propagationStopped = true
+    },
+  }
+}
+
+test('shared overlay registry tracks dialogs and menus in one stack', () => {
+  assert.equal(hasActiveOverlay(), false)
+
+  pushActiveOverlay('menu-1')
+  assert.equal(hasActiveOverlay(), true)
+  assert.equal(isTopmostOverlay('menu-1'), true)
+
+  pushActiveDialog('dialog-1')
+  assert.equal(hasActiveOverlay(), true)
+  assert.equal(isTopmostOverlay('menu-1'), false)
+  assert.equal(isTopmostOverlay('dialog-1'), true)
+  assert.equal(isTopmostDialog('dialog-1'), true)
+
+  // Re-pushing an existing overlay moves it to the top without duplicating
+  pushActiveOverlay('menu-1')
+  assert.equal(isTopmostOverlay('menu-1'), true)
+  assert.equal(isTopmostDialog('dialog-1'), false)
+
+  removeActiveOverlay('menu-1')
+  assert.equal(hasActiveOverlay(), true)
+  assert.equal(isTopmostDialog('dialog-1'), true)
+
+  removeActiveDialog('dialog-1')
+  assert.equal(hasActiveOverlay(), false)
+  assert.equal(isTopmostOverlay('dialog-1'), false)
+})
+
+test('shouldIgnoreGlobalShortcut blocks when any overlay is active and resumes after close', () => {
+  const canvasDiv = makeFakeElement('canvas', { tagName: 'DIV' })
+  const event = makeKeyEvent('Delete', { target: canvasDiv })
+
+  assert.equal(shouldIgnoreGlobalShortcut(event, canvasDiv), false)
+
+  pushActiveOverlay('menu-overflow')
+  try {
+    assert.equal(shouldIgnoreGlobalShortcut(event, canvasDiv), true)
+  } finally {
+    removeActiveOverlay('menu-overflow')
+  }
+
+  assert.equal(shouldIgnoreGlobalShortcut(event, canvasDiv), false)
+
+  pushActiveDialog('dialog-quick-label')
+  try {
+    assert.equal(shouldIgnoreGlobalShortcut(event, canvasDiv), true)
+  } finally {
+    removeActiveDialog('dialog-quick-label')
+  }
+
+  assert.equal(shouldIgnoreGlobalShortcut(event, canvasDiv), false)
+})
+
+test('shouldIgnoreGlobalShortcut detects editable targets and activeElement including CodeMirror', () => {
+  const neutralDiv = makeFakeElement('canvas', { tagName: 'DIV' })
+  const input = makeFakeElement('input', { tagName: 'INPUT' })
+  const textarea = makeFakeElement('textarea', { tagName: 'TEXTAREA' })
+  const select = makeFakeElement('select', { tagName: 'SELECT' })
+  const editableTrue = makeFakeElement('editable', { tagName: 'DIV', isContentEditable: true })
+  const editableAttr = makeFakeElement('editable-attr', { tagName: 'DIV', attrs: { contenteditable: '' } })
+  const editableFalse = makeFakeElement('editable-false', { tagName: 'DIV', attrs: { contenteditable: 'false' } })
+  const codeEditorChild = makeFakeElement('cm-editor', { tagName: 'DIV', insideCodeEditor: true })
+
+  // Editable event.target
+  assert.equal(shouldIgnoreGlobalShortcut(makeKeyEvent('i', { target: input }), neutralDiv), true)
+  assert.equal(shouldIgnoreGlobalShortcut(makeKeyEvent('i', { target: textarea }), neutralDiv), true)
+  assert.equal(shouldIgnoreGlobalShortcut(makeKeyEvent('i', { target: select }), neutralDiv), true)
+  assert.equal(shouldIgnoreGlobalShortcut(makeKeyEvent('i', { target: editableTrue }), neutralDiv), true)
+  assert.equal(shouldIgnoreGlobalShortcut(makeKeyEvent('i', { target: editableAttr }), neutralDiv), true)
+  assert.equal(shouldIgnoreGlobalShortcut(makeKeyEvent('i', { target: codeEditorChild }), neutralDiv), true)
+
+  // Editable activeElement even when event.target is neutral
+  assert.equal(shouldIgnoreGlobalShortcut(makeKeyEvent('Delete', { target: neutralDiv }), input), true)
+  assert.equal(shouldIgnoreGlobalShortcut(makeKeyEvent('Delete', { target: neutralDiv }), codeEditorChild), true)
+
+  // Non-editable elements and contenteditable="false" do not block global shortcuts
+  assert.equal(shouldIgnoreGlobalShortcut(makeKeyEvent('Delete', { target: editableFalse }), editableFalse), false)
+  assert.equal(shouldIgnoreGlobalShortcut(makeKeyEvent('Delete', { target: neutralDiv }), neutralDiv), false)
+})
+
+test('handleMenuKeyDown stops propagation on arrow/Home/End navigation and Tab exit', () => {
+  const trigger = makeFakeElement('trigger')
+  const itemA = makeFakeElement('itemA')
+  const itemB = makeFakeElement('itemB')
+  const itemC = makeFakeElement('itemC')
+  const items = [itemA, itemB, itemC]
+  let closeCount = 0
+
+  // ArrowDown moves focus and stops propagation
+  const down = makeKeyEvent('ArrowDown')
+  assert.equal(
+    handleMenuKeyDown(down, { items, activeElement: itemA, trigger, close: () => { closeCount += 1 }, arrows: true }),
+    true
+  )
+  assert.equal(down.defaultPrevented, true)
+  assert.equal(down.propagationStopped, true)
+  assert.equal(itemB.isFocused, true)
+
+  // ArrowUp wraps from first to last and stops propagation
+  itemB.resetFocus()
+  const up = makeKeyEvent('ArrowUp')
+  assert.equal(
+    handleMenuKeyDown(up, { items, activeElement: itemA, trigger, close: () => { closeCount += 1 }, arrows: true }),
+    true
+  )
+  assert.equal(up.defaultPrevented, true)
+  assert.equal(up.propagationStopped, true)
+  assert.equal(itemC.isFocused, true)
+
+  // Home and End jump to ends and stop propagation
+  itemC.resetFocus()
+  const home = makeKeyEvent('Home')
+  assert.equal(
+    handleMenuKeyDown(home, { items, activeElement: itemB, trigger, close: () => { closeCount += 1 }, arrows: true }),
+    true
+  )
+  assert.equal(home.defaultPrevented, true)
+  assert.equal(home.propagationStopped, true)
+  assert.equal(itemA.isFocused, true)
+
+  itemA.resetFocus()
+  const end = makeKeyEvent('End')
+  assert.equal(
+    handleMenuKeyDown(end, { items, activeElement: itemA, trigger, close: () => { closeCount += 1 }, arrows: true }),
+    true
+  )
+  assert.equal(end.defaultPrevented, true)
+  assert.equal(end.propagationStopped, true)
+  assert.equal(itemC.isFocused, true)
+
+  // Arrows disabled (TemplateDropdown): arrow keys are ignored by menu handler
+  const downNoArrows = makeKeyEvent('ArrowDown')
+  assert.equal(
+    handleMenuKeyDown(downNoArrows, { items, activeElement: itemA, trigger, close: () => { closeCount += 1 }, arrows: false }),
+    false
+  )
+  assert.equal(downNoArrows.defaultPrevented, false)
+  assert.equal(downNoArrows.propagationStopped, false)
+
+  // Shift+Tab leaves menu, prevents default, stops propagation, focuses trigger, and closes
+  const shiftTab = makeKeyEvent('Tab', { shiftKey: true })
+  assert.equal(
+    handleMenuKeyDown(shiftTab, { items, activeElement: itemA, trigger, close: () => { closeCount += 1 }, arrows: true }),
+    true
+  )
+  assert.equal(shiftTab.defaultPrevented, true)
+  assert.equal(shiftTab.propagationStopped, true)
+  assert.equal(trigger.isFocused, true)
+  assert.equal(closeCount, 1)
+
+  // Forward Tab on last item leaves menu without preventing default, stops propagation, and closes
+  trigger.resetFocus()
+  const forwardTab = makeKeyEvent('Tab', { shiftKey: false })
+  assert.equal(
+    handleMenuKeyDown(forwardTab, { items, activeElement: itemC, trigger, close: () => { closeCount += 1 }, arrows: false }),
+    true
+  )
+  assert.equal(forwardTab.defaultPrevented, false)
+  assert.equal(forwardTab.propagationStopped, true)
+  assert.equal(trigger.isFocused, true)
+  assert.equal(closeCount, 2)
+})
+
+test('Escape closes only topmost overlay and stops propagation when dialog is stacked above menu', () => {
+  let dialogClosed = 0
+  pushActiveOverlay('menu-1')
+  pushActiveDialog('dialog-top')
+  try {
+    const esc = makeKeyEvent('Escape')
+    assert.equal(
+      handleDialogKeyDown(esc, {
+        dialogId: 'dialog-top',
+        container: null,
+        activeElement: null,
+        canClose: true,
+        onClose: () => { dialogClosed += 1 },
+      }),
+      true
+    )
+    assert.equal(esc.defaultPrevented, true)
+    assert.equal(esc.propagationStopped, true)
+    assert.equal(dialogClosed, 1)
+    assert.equal(isTopmostOverlay('menu-1'), false)
+  } finally {
+    removeActiveDialog('dialog-top')
+    assert.equal(isTopmostOverlay('menu-1'), true)
+    removeActiveOverlay('menu-1')
+  }
+})
+
+test('App and LabelCanvas share shouldIgnoreGlobalShortcut and LabelCanvas is single owner of Delete/Backspace', async () => {
+  const appSrc = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8')
+  const canvasSrc = await readFile(new URL('../src/components/designer/LabelCanvas.tsx', import.meta.url), 'utf8')
+
+  assert.match(appSrc, /import\s*\{\s*shouldIgnoreGlobalShortcut\s*\}\s*from\s*'\.\/components\/ui\/useDialogAccessibility'/)
+  assert.match(appSrc, /if\s*\(shouldIgnoreGlobalShortcut\(e\)\)\s*return/)
+  assert.doesNotMatch(appSrc, /e\.key === 'Delete'\s*\|\|\s*e\.key === 'Backspace'/)
+  const appKeyDownBlock = appSrc.match(/const handleKeyDown = \(e: KeyboardEvent\) => \{[\s\S]*?window\.addEventListener\('keydown', handleKeyDown\)/)?.[0] ?? ''
+  assert.ok(appKeyDownBlock.length > 0, 'App.tsx deve definir handleKeyDown')
+  assert.doesNotMatch(appKeyDownBlock, /deleteSelected/)
+
+  assert.match(canvasSrc, /import\s*\{\s*shouldIgnoreGlobalShortcut\s*\}\s*from\s*'\.\.\/ui\/useDialogAccessibility'/)
+  assert.match(canvasSrc, /if\s*\(shouldIgnoreGlobalShortcut\(e\)\)\s*return/)
+  assert.match(canvasSrc, /if\s*\(e\.key === 'Delete'\s*\|\|\s*e\.key === 'Backspace'\)/)
+  assert.match(canvasSrc, /deleteSelectedInternal\(\)/)
+})
+
+test('portaled menus register in overlay stack, stop Escape propagation, and expose role="menu"', async () => {
+  const overflowSrc = await readFile(new URL('../src/components/ui/HeaderOverflowMenu.tsx', import.meta.url), 'utf8')
+  const dropdownSrc = await readFile(new URL('../src/components/projects/TemplateDropdown.tsx', import.meta.url), 'utf8')
+  const menuFocusSrc = await readFile(new URL('../src/components/ui/useMenuFocus.ts', import.meta.url), 'utf8')
+
+  assert.match(menuFocusSrc, /pushActiveOverlay\(overlayId\)/)
+  assert.match(menuFocusSrc, /removeActiveOverlay\(overlayId\)/)
+  assert.match(menuFocusSrc, /e\.stopPropagation\(\)/)
+
+  for (const [name, src] of [['HeaderOverflowMenu', overflowSrc], ['TemplateDropdown', dropdownSrc]]) {
+    assert.match(src, /role="menu"/, `${name} deve expor role="menu"`)
+    assert.match(src, /isTopmostOverlay\(menuOverlayId\)/, `${name} deve respeitar o overlay no topo ao pressionar Escape`)
+    assert.match(src, /e\.stopPropagation\(\)/, `${name} deve chamar e.stopPropagation() no Escape`)
+  }
+})
+
+test('TemplateGallery e QuickLabelModal usam useDialogAccessibility sem listener customizado de keydown', async () => {
+  const gallerySrc = await readFile(new URL('../src/components/projects/TemplateGallery.tsx', import.meta.url), 'utf8')
+  const quickSrc = await readFile(new URL('../src/components/designer/QuickLabelModal.tsx', import.meta.url), 'utf8')
+
+  assert.match(gallerySrc, /useDialogAccessibility<HTMLElement>\(\{[\s\S]*onClose,[\s\S]*canClose:\s*!busyKey/)
+  assert.match(gallerySrc, /aria-labelledby=\{titleId\}/)
+  assert.match(gallerySrc, /id=\{titleId\}/)
+  assert.doesNotMatch(gallerySrc, /addEventListener\('keydown'/)
+
+  assert.match(quickSrc, /useDialogAccessibility<HTMLElement>\(\{[\s\S]*onClose:\s*requestClose,[\s\S]*canClose:\s*!isCreating/)
+  assert.match(quickSrc, /aria-labelledby=\{titleId\}/)
+  assert.match(quickSrc, /id=\{titleId\}/)
+  assert.doesNotMatch(quickSrc, /addEventListener\('keydown'/)
+})

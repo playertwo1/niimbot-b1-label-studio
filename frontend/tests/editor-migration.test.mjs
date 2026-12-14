@@ -74,7 +74,10 @@ test('CSV parsing, quoting, serialization, and TSV migration round-trip cleanly'
 })
 
 test('App.tsx lazy-loads HtmlEditor inside Suspense and guards .cm-editor shortcuts', async () => {
-  const appSource = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8')
+  const [appSource, dialogA11ySource] = await Promise.all([
+    readFile(new URL('../src/App.tsx', import.meta.url), 'utf8'),
+    readFile(new URL('../src/components/ui/useDialogAccessibility.ts', import.meta.url), 'utf8'),
+  ])
 
   assert.doesNotMatch(
     appSource,
@@ -91,8 +94,10 @@ test('App.tsx lazy-loads HtmlEditor inside Suspense and guards .cm-editor shortc
     /<Suspense[\s\S]*?<HtmlEditor/,
     'HtmlEditor must be wrapped in a Suspense boundary'
   )
-  assert.match(appSource, /\.closest\?\.\('\.cm-editor'\)/)
+  assert.match(appSource, /shouldIgnoreGlobalShortcut\(e\)/)
   assert.doesNotMatch(appSource, /\.monaco-editor/)
+  assert.match(dialogA11ySource, /\.closest\('\.cm-editor'\)/)
+  assert.doesNotMatch(dialogA11ySource, /\.monaco-editor/)
 })
 
 test('LabelCanvas, VariableList, and HtmlEditor have zero Monaco references and use CodeMirror/textarea', async () => {
@@ -102,7 +107,7 @@ test('LabelCanvas, VariableList, and HtmlEditor have zero Monaco references and 
     readFile(new URL('../src/components/designer/HtmlEditor.tsx', import.meta.url), 'utf8'),
   ])
 
-  assert.match(labelCanvasSource, /el\.closest\('\.cm-editor'\)/)
+  assert.match(labelCanvasSource, /shouldIgnoreGlobalShortcut\(e\)/)
   assert.doesNotMatch(labelCanvasSource, /\.monaco-editor/)
 
   assert.match(variableListSource, /<textarea\b/)

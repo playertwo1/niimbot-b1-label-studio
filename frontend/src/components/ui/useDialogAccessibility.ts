@@ -9,25 +9,76 @@ export const FOCUSABLE_SELECTOR = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(', ')
 
-const activeDialogStack: string[] = []
+const activeOverlayStack: string[] = []
+
+export function pushActiveOverlay(id: string): void {
+  const existingIndex = activeOverlayStack.indexOf(id)
+  if (existingIndex !== -1) {
+    activeOverlayStack.splice(existingIndex, 1)
+  }
+  activeOverlayStack.push(id)
+}
+
+export function removeActiveOverlay(id: string): void {
+  const existingIndex = activeOverlayStack.indexOf(id)
+  if (existingIndex !== -1) {
+    activeOverlayStack.splice(existingIndex, 1)
+  }
+}
+
+export function isTopmostOverlay(id: string): boolean {
+  return activeOverlayStack.length > 0 && activeOverlayStack[activeOverlayStack.length - 1] === id
+}
+
+export function hasActiveOverlay(): boolean {
+  return activeOverlayStack.length > 0
+}
 
 export function pushActiveDialog(id: string): void {
-  const existingIndex = activeDialogStack.indexOf(id)
-  if (existingIndex !== -1) {
-    activeDialogStack.splice(existingIndex, 1)
-  }
-  activeDialogStack.push(id)
+  pushActiveOverlay(id)
 }
 
 export function removeActiveDialog(id: string): void {
-  const existingIndex = activeDialogStack.indexOf(id)
-  if (existingIndex !== -1) {
-    activeDialogStack.splice(existingIndex, 1)
-  }
+  removeActiveOverlay(id)
 }
 
 export function isTopmostDialog(id: string): boolean {
-  return activeDialogStack.length > 0 && activeDialogStack[activeDialogStack.length - 1] === id
+  return isTopmostOverlay(id)
+}
+
+function isEditableElement(element: unknown): boolean {
+  if (!element || typeof element !== 'object') return false
+  const candidate = element as {
+    tagName?: unknown
+    isContentEditable?: unknown
+    hasAttribute?: (name: string) => boolean
+    getAttribute?: (name: string) => string | null
+    closest?: (selector: string) => unknown
+  }
+  const tag = typeof candidate.tagName === 'string' ? candidate.tagName.toLowerCase() : ''
+  if (tag === 'input' || tag === 'textarea' || tag === 'select') return true
+  if (candidate.isContentEditable === true) return true
+  if (typeof candidate.getAttribute === 'function') {
+    const contentEditable = candidate.getAttribute('contenteditable')
+    if (contentEditable !== null && contentEditable.toLowerCase() !== 'false') return true
+  } else if (typeof candidate.hasAttribute === 'function' && candidate.hasAttribute('contenteditable')) {
+    return true
+  }
+  if (typeof candidate.closest === 'function') {
+    if (candidate.closest('.cm-editor')) return true
+    if (candidate.closest('[contenteditable]:not([contenteditable="false"])')) return true
+  }
+  return false
+}
+
+export function shouldIgnoreGlobalShortcut(
+  event?: Pick<KeyboardEvent, 'target'> | null,
+  activeElement: Element | null = typeof document !== 'undefined' ? document.activeElement : null
+): boolean {
+  if (hasActiveOverlay()) return true
+  if (isEditableElement(event?.target)) return true
+  if (isEditableElement(activeElement)) return true
+  return false
 }
 
 function isElementVisible(element: HTMLElement): boolean {

@@ -9,6 +9,7 @@ import { TemplateGallery } from './TemplateGallery'
 import { ptBR } from '../../i18n/pt-BR'
 import { clampDropdownLeft } from '../../lib/viewport'
 import { useMenuFocus } from '../ui/useMenuFocus'
+import { isTopmostOverlay } from '../ui/useDialogAccessibility'
 
 interface TemplateDropdownProps {
   templates: Template[]
@@ -81,7 +82,7 @@ export function TemplateDropdown({
     setOpen((v) => !v)
   }
 
-  useMenuFocus(open, menuRef, buttonRef, () => setOpen(false))
+  const menuOverlayId = useMenuFocus(open, menuRef, buttonRef, () => setOpen(false))
 
   // A menu item that opens a dialog is unmounted with the menu: hand focus to the
   // trigger first, so the dialog has an opener to return it to.
@@ -107,8 +108,9 @@ export function TemplateDropdown({
       }
     }
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && isTopmostOverlay(menuOverlayId)) {
         e.preventDefault()
+        e.stopPropagation()
         setOpen(false)
         buttonRef.current?.focus()
       }
@@ -121,7 +123,7 @@ export function TemplateDropdown({
       document.removeEventListener('mousedown', handler)
       document.removeEventListener('keydown', handleKeyDown)
     }
-  }, [open])
+  }, [open, menuOverlayId])
 
   const handleCreate = async () => {
     if (!newName.trim()) return
@@ -249,6 +251,7 @@ export function TemplateDropdown({
         {open && createPortal(
           <div
             ref={menuRef}
+            role="menu"
             style={
               dropdownPos
                 ? {

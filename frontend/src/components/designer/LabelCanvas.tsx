@@ -41,6 +41,7 @@ import { canvasTo1BitBitmap } from '../../lib/label-renderer'
 import type { DitherAlgorithm, ImageDitherRegion } from '../../lib/label-renderer'
 import { processIconForB1 } from '../../lib/icon-b1'
 import type { LabelCanvasNodeDraft } from '../../lib/label-compose'
+import { shouldIgnoreGlobalShortcut } from '../ui/useDialogAccessibility'
 import { attachIconGenerationMetadata } from '../../lib/icon-prompt'
 import type { IconGenerationMetadata } from '../../lib/icon-prompt'
 import {
@@ -1493,16 +1494,8 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
 
     // Keyboard shortcuts: copy/paste/delete
     useEffect(() => {
-      const isEditableTarget = (el: EventTarget | null): boolean => {
-        if (!(el instanceof HTMLElement)) return false
-        const tag = el.tagName
-        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true
-        if (el.isContentEditable) return true
-        if (el.closest('.cm-editor')) return true
-        return false
-      }
       const handleKeyDown = (e: KeyboardEvent) => {
-        if (isEditableTarget(e.target)) return
+        if (shouldIgnoreGlobalShortcut(e)) return
         const mod = e.ctrlKey || e.metaKey
         if (mod && e.shiftKey && e.key.toLowerCase() === 'z') {
           redoInternal()

@@ -16,6 +16,7 @@ import type { ReviewedLabelBitmap } from './lib/print-confirmation'
 import { prepareBitmapForB1, selectBitmapHalfForB1 } from './lib/label-renderer'
 import { TemplateDropdown } from './components/projects/TemplateDropdown'
 import { TemplateGallery } from './components/projects/TemplateGallery'
+import { shouldIgnoreGlobalShortcut } from './components/ui/useDialogAccessibility'
 import { LabelCanvas } from './components/designer/LabelCanvas'
 import type { LabelCanvasHandle, NodeConfig } from './components/designer/LabelCanvas'
 import type { PersonalIcon, ImageB1Preparation } from './types/icon'
@@ -1189,11 +1190,7 @@ export function App() {
       if (editorMode !== 'canvas') return
       if (!selectedTemplate) return
       if (e.metaKey || e.ctrlKey || e.altKey) return
-      const active = document.activeElement
-      const tag = (active?.tagName ?? '').toLowerCase()
-      const isEditable = active?.hasAttribute('contenteditable') === true
-      const isInsideCodeEditor = !!active?.closest?.('.cm-editor')
-      if (['input', 'textarea', 'select'].includes(tag) || isEditable || isInsideCodeEditor) return
+      if (shouldIgnoreGlobalShortcut(e)) return
 
       const key = e.key.toLowerCase()
 
@@ -1221,15 +1218,12 @@ export function App() {
       } else if (key === 'i') {
         canvasRef.current?.triggerImageUpload()
         e.preventDefault()
-      } else if ((e.key === 'Delete' || e.key === 'Backspace') && hasSelection) {
-        canvasRef.current?.deleteSelected()
-        e.preventDefault()
       }
     }
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [editorMode, selectedTemplate, hasSelection])
+  }, [editorMode, selectedTemplate])
 
   const handleFrameSelect = useCallback((frame: FrameDefinition) => {
     const width = dims?.w ?? 400
