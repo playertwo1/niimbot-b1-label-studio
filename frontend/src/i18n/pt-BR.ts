@@ -59,6 +59,27 @@ export const ptBR = {
     icon: { label: 'Ícones', title: 'Biblioteca de Ícones' },
     delete: { label: 'Excluir', title: 'Excluir selecionado (Del)' },
   },
+  canvasControls: {
+    toolbarLabel: 'Controles do canvas',
+    undo: 'Desfazer',
+    undoTitle: 'Desfazer (Ctrl+Z)',
+    redo: 'Refazer',
+    redoTitle: 'Refazer (Ctrl+Shift+Z)',
+    zoomOut: 'Diminuir zoom',
+    zoomOutTitle: 'Diminuir zoom',
+    resetZoom: 'Redefinir zoom para 100%',
+    resetZoomTitle: 'Redefinir zoom para 100%',
+    zoomIn: 'Aumentar zoom',
+    zoomInTitle: 'Aumentar zoom',
+  },
+  codePlacement: {
+    qrTitle: 'Inserir QR Code',
+    barcodeTitle: 'Inserir Código de Barras',
+    contentLabel: 'Conteúdo',
+    qrPlaceholder: '{{url}} ou texto do QR Code',
+    barcodePlaceholder: '{{barcode}} ou código',
+    insert: 'Inserir',
+  },
   properties: {
     title: 'Propriedades',
     text: {

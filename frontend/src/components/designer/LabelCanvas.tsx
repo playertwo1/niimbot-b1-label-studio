@@ -8,7 +8,15 @@ import {
   useState,
   type ChangeEvent,
   type CSSProperties,
+  type FormEvent,
 } from 'react'
+import Icon from '@mdi/react'
+import {
+  mdiUndo,
+  mdiRedo,
+  mdiMagnifyMinusOutline,
+  mdiMagnifyPlusOutline,
+} from '@mdi/js'
 import {
   Stage,
   Layer,
@@ -43,9 +51,20 @@ import {
 import type { Tool } from './ToolSidebar'
 import type { AlignDirection, DistributeDirection } from './AlignPanel'
 import type { AlignDocDirection } from './DocAlignPanel'
+import { Button } from '../ui/Button'
+import { Input } from '../ui/Input'
+import { Modal } from '../ui/Modal'
+import { ptBR } from '../../i18n/pt-BR'
+import {
+  getInlineEditorBackground,
+  VARIABLE_TEXT_HIGHLIGHT_COLOR,
+} from '../../utils/canvasContrast'
 
 const GENERAL_IMAGE_ACCEPT = '.png,.jpg,.jpeg,.svg,image/*'
 const PNG_SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10]
+const MIN_ZOOM = 0.25
+const MAX_ZOOM = 8
+const ZOOM_BUTTON_STEP = 1.25
 
 export interface ManualIconUploadOptions {
   source: 'chatgpt-manual'
@@ -179,6 +198,11 @@ export interface LabelCanvasHandle {
   addImage: (src: string, options?: { b1Preparation?: ImageB1Preparation; iconGeneration?: IconGenerationMetadata }) => void
   insertComposedNodes: (nodes: LabelCanvasNodeDraft[]) => Promise<void>
   addNodes: (newNodes: NodeConfig[]) => void
+  undo: () => void
+  redo: () => void
+  zoomIn: () => void
+  zoomOut: () => void
+  resetZoom: () => void
 }
 
 interface LabelCanvasProps {
@@ -425,6 +449,14 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
     const effectivePrintDir = getEffectivePrintDirection(labelProfile, displayOrientation)
 
     const [zoom, setZoom] = useState(1)
+    const [canUndo, setCanUndo] = useState(false)
+    const [canRedo, setCanRedo] = useState(false)
+    const [pendingCodePlacement, setPendingCodePlacement] = useState<{
+      type: 'qr' | 'barcode'
+      x: number
+      y: number
+      value: string
+    } | null>(null)
 
     const [nodes, setNodes] = useState<NodeConfig[]>(() =>
       parseCanvasJson(template.canvas_json)
@@ -467,12 +499,48 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
     const onToolUsedRef = useRef(onToolUsed)
     const onImageImportErrorRef = useRef(onImageImportError)
 
+    const syncHistoryFlags = useCallback(() => {
+      setCanUndo(historyIndexRef.current > 0)
+      setCanRedo(historyIndexRef.current < historyRef.current.length - 1)
+    }, [])
+
+    const undoInternal = useCallback(() => {
+      if (historyIndexRef.current > 0) {
+        historyIndexRef.current--
+        isUndoRedoRef.current = true
+        setNodes(cloneNodesForHistory(historyRef.current[historyIndexRef.current]))
+        syncHistoryFlags()
+      }
+    }, [syncHistoryFlags])
+
+    const redoInternal = useCallback(() => {
+      if (historyIndexRef.current < historyRef.current.length - 1) {
+        historyIndexRef.current++
+        isUndoRedoRef.current = true
+        setNodes(cloneNodesForHistory(historyRef.current[historyIndexRef.current]))
+        syncHistoryFlags()
+      }
+    }, [syncHistoryFlags])
+
+    const zoomInInternal = useCallback(() => {
+      setZoom((z) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z * ZOOM_BUTTON_STEP)))
+    }, [])
+
+    const zoomOutInternal = useCallback(() => {
+      setZoom((z) => Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, z / ZOOM_BUTTON_STEP)))
+    }, [])
+
+    const resetZoomInternal = useCallback(() => {
+      setZoom(1)
+    }, [])
+
     useEffect(() => {
       nodesRef.current = nodes
     }, [nodes])
     useEffect(() => {
       if (isUndoRedoRef.current) {
         isUndoRedoRef.current = false
+        syncHistoryFlags()
         return
       }
       if (skipHistoryRef.current) {
@@ -486,7 +554,8 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
         historyRef.current.shift()
         historyIndexRef.current--
       }
-    }, [nodes])
+      syncHistoryFlags()
+    }, [nodes, syncHistoryFlags])
     useEffect(() => {
       selectedIdsRef.current = selectedIds
     }, [selectedIds])
@@ -810,6 +879,8 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
       const w = Math.max(konvaNode.width() * zoom, 60)
       const h = Math.max(konvaNode.height() * zoom, konvaNode.fontSize() * zoom * 1.5)
       const rotation = konvaNode.rotation()
+      const rawFill = konvaNode.fill()
+      const textFill = typeof rawFill === 'string' && rawFill ? rawFill : '#000000'
       setTextareaStyle({
         position: 'fixed',
         left: stageRect.left + absPos.x * zoom,
@@ -821,8 +892,8 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
         fontWeight: konvaNode.fontStyle()?.includes('bold') ? 'bold' : 'normal',
         fontStyle: konvaNode.fontStyle()?.includes('italic') ? 'italic' : 'normal',
         textAlign: konvaNode.align() as CSSProperties['textAlign'],
-        color: konvaNode.fill() as string,
-        background: 'rgba(20,20,20,0.95)',
+        color: textFill,
+        background: getInlineEditorBackground(textFill),
         border: '1.5px solid rgba(59,130,246,0.8)',
         outline: 'none',
         padding: '0px',
@@ -1403,6 +1474,21 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
         setNodes((prev) => [...prev, ...newNodes])
         setSelectedIds(newNodes.map((node) => node.id))
       },
+      undo() {
+        undoInternal()
+      },
+      redo() {
+        redoInternal()
+      },
+      zoomIn() {
+        zoomInInternal()
+      },
+      zoomOut() {
+        zoomOutInternal()
+      },
+      resetZoom() {
+        resetZoomInternal()
+      },
     }))
 
     // Keyboard shortcuts: copy/paste/delete
@@ -1419,22 +1505,12 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
         if (isEditableTarget(e.target)) return
         const mod = e.ctrlKey || e.metaKey
         if (mod && e.shiftKey && e.key.toLowerCase() === 'z') {
-          // Redo
-          if (historyIndexRef.current < historyRef.current.length - 1) {
-            historyIndexRef.current++
-            isUndoRedoRef.current = true
-            setNodes(cloneNodesForHistory(historyRef.current[historyIndexRef.current]))
-          }
+          redoInternal()
           e.preventDefault()
           return
         }
         if (mod && e.key.toLowerCase() === 'z') {
-          // Undo
-          if (historyIndexRef.current > 0) {
-            historyIndexRef.current--
-            isUndoRedoRef.current = true
-            setNodes(cloneNodesForHistory(historyRef.current[historyIndexRef.current]))
-          }
+          undoInternal()
           e.preventDefault()
           return
         }
@@ -1488,6 +1564,8 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
       window.addEventListener('keydown', handleKeyDown)
       return () => window.removeEventListener('keydown', handleKeyDown)
     }, [
+      undoInternal,
+      redoInternal,
       copySelectedInternal,
       pasteSelectedInternal,
       deleteSelectedInternal,
@@ -1553,22 +1631,38 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
         return
       }
       if (tool === 'qr') {
-        const content = window.prompt('QR code content', '{{url}}')
-        if (content != null) {
-          void addQRAt(x, y, content)
-        }
-        onToolUsedRef.current()
+        setPendingCodePlacement({ type: 'qr', x, y, value: '{{url}}' })
         return
       }
       if (tool === 'barcode') {
-        const content = window.prompt('Barcode content', '{{barcode}}')
-        if (content != null) {
-          void addBarcodeAt(x, y, content)
-        }
-        onToolUsedRef.current()
+        setPendingCodePlacement({ type: 'barcode', x, y, value: '{{barcode}}' })
         return
       }
     }
+
+    const handleCancelCodePlacement = useCallback(() => {
+      setPendingCodePlacement(null)
+      onToolUsedRef.current()
+    }, [])
+
+    const handleSubmitCodePlacement = useCallback((e: FormEvent) => {
+      e.preventDefault()
+      if (!pendingCodePlacement) return
+      const trimmed = pendingCodePlacement.value.trim()
+      if (!trimmed) {
+        setPendingCodePlacement(null)
+        onToolUsedRef.current()
+        return
+      }
+      const { type, x, y } = pendingCodePlacement
+      setPendingCodePlacement(null)
+      if (type === 'qr') {
+        void addQRAt(x, y, trimmed)
+      } else {
+        void addBarcodeAt(x, y, trimmed)
+      }
+      onToolUsedRef.current()
+    }, [pendingCodePlacement, addQRAt, addBarcodeAt])
 
 
     const handleImageInputChange = (e: ChangeEvent<HTMLInputElement>) => {
@@ -1852,7 +1946,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
       const onWheel = (e: WheelEvent) => {
         e.preventDefault()
         const factor = e.deltaY < 0 ? 1.1 : 1 / 1.1
-        setZoom((z) => Math.max(0.25, Math.min(8, z * factor)))
+        setZoom((z) => Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, z * factor)))
       }
       el.addEventListener('wheel', onWheel, { passive: false })
 
@@ -1878,7 +1972,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
             e.touches[0].clientY - e.touches[1].clientY
           )
           const scale = dist / initialDist
-          setZoom(Math.max(0.25, Math.min(8, baseZoom * scale)))
+          setZoom(Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, baseZoom * scale)))
         }
       }
 
@@ -1921,7 +2015,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
     return (
       <div
         ref={containerRef}
-        className="flex items-center justify-center flex-1 bg-[#1a1a1a] overflow-auto p-4"
+        className="relative flex-1 bg-[#1a1a1a] overflow-hidden"
         onDrop={handleDrop}
         onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy' }}
       >
@@ -1933,10 +2027,11 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
           style={{ display: 'none' }}
           onChange={handleImageInputChange}
         />
-        <div
-          className="shadow-2xl border border-white/10"
-          style={{ lineHeight: 0, transform: `scale(${zoom})`, transformOrigin: 'center center', transition: 'transform 0.05s ease-out' }}
-        >
+        <div className="w-full h-full flex items-center justify-center overflow-auto p-4">
+          <div
+            className="shadow-2xl border border-white/10"
+            style={{ lineHeight: 0, transform: `scale(${zoom})`, transformOrigin: 'center center', transition: 'transform 0.05s ease-out' }}
+          >
           <Stage
             width={dims.w + STAGE_PAD * 2}
             height={dims.h + STAGE_PAD * 2}
@@ -2011,7 +2106,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
                       fontStyle={node.fontStyle}
                       fontFamily={node.fontFamily}
                       align={node.align}
-                      fill={Object.keys(variableValues).some(name => node.text.includes('{{' + name + '}}')) ? '#6b8e23' : node.fill}
+                      fill={Object.keys(variableValues).some(name => node.text.includes('{{' + name + '}}')) ? VARIABLE_TEXT_HIGHLIGHT_COLOR : node.fill}
                       draggable
                       visible={editingNodeId !== node.id}
                       onClick={(e) => handleSelectNode(node.id, e)}
@@ -2243,6 +2338,63 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
             </Layer>
             <Layer ref={guideLayerRef} x={STAGE_PAD} y={STAGE_PAD} listening={false} />
           </Stage>
+          </div>
+        </div>
+        <div
+          role="toolbar"
+          aria-label={ptBR.canvasControls.toolbarLabel}
+          className="absolute bottom-3 right-3 z-20 flex items-center gap-1 rounded-lg border border-white/15 bg-[#2a2a2a]/95 p-1 shadow-lg backdrop-blur-sm"
+        >
+          <button
+            type="button"
+            onClick={undoInternal}
+            disabled={!canUndo}
+            title={ptBR.canvasControls.undoTitle}
+            aria-label={ptBR.canvasControls.undo}
+            className="min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center rounded text-gray-200 hover:bg-white/10 hover:text-white transition-colors touch-manipulation disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+          >
+            <Icon path={mdiUndo} size={0.85} />
+          </button>
+          <button
+            type="button"
+            onClick={redoInternal}
+            disabled={!canRedo}
+            title={ptBR.canvasControls.redoTitle}
+            aria-label={ptBR.canvasControls.redo}
+            className="min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center rounded text-gray-200 hover:bg-white/10 hover:text-white transition-colors touch-manipulation disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+          >
+            <Icon path={mdiRedo} size={0.85} />
+          </button>
+          <div className="w-px h-6 bg-white/15 mx-0.5" aria-hidden="true" />
+          <button
+            type="button"
+            onClick={zoomOutInternal}
+            disabled={zoom <= MIN_ZOOM + 1e-6}
+            title={ptBR.canvasControls.zoomOutTitle}
+            aria-label={ptBR.canvasControls.zoomOut}
+            className="min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center rounded text-gray-200 hover:bg-white/10 hover:text-white transition-colors touch-manipulation disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+          >
+            <Icon path={mdiMagnifyMinusOutline} size={0.85} />
+          </button>
+          <button
+            type="button"
+            onClick={resetZoomInternal}
+            title={ptBR.canvasControls.resetZoomTitle}
+            aria-label={ptBR.canvasControls.resetZoom}
+            className="min-w-[44px] min-h-[44px] h-11 px-2 flex items-center justify-center rounded text-xs font-medium tabular-nums text-gray-100 hover:bg-white/10 hover:text-white transition-colors touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+          >
+            {Math.round(zoom * 100)}%
+          </button>
+          <button
+            type="button"
+            onClick={zoomInInternal}
+            disabled={zoom >= MAX_ZOOM - 1e-6}
+            title={ptBR.canvasControls.zoomInTitle}
+            aria-label={ptBR.canvasControls.zoomIn}
+            className="min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center rounded text-gray-200 hover:bg-white/10 hover:text-white transition-colors touch-manipulation disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+          >
+            <Icon path={mdiMagnifyPlusOutline} size={0.85} />
+          </button>
         </div>
         {editingNodeId && (
           <textarea
@@ -2258,6 +2410,45 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
               if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); commitEdit() }
             }}
           />
+        )}
+        {pendingCodePlacement && (
+          <Modal
+            title={
+              pendingCodePlacement.type === 'qr'
+                ? ptBR.codePlacement.qrTitle
+                : ptBR.codePlacement.barcodeTitle
+            }
+            onClose={handleCancelCodePlacement}
+          >
+            <form onSubmit={handleSubmitCodePlacement} className="flex flex-col gap-4">
+              <Input
+                id="canvas-code-content"
+                label={ptBR.codePlacement.contentLabel}
+                value={pendingCodePlacement.value}
+                placeholder={
+                  pendingCodePlacement.type === 'qr'
+                    ? ptBR.codePlacement.qrPlaceholder
+                    : ptBR.codePlacement.barcodePlaceholder
+                }
+                autoFocus
+                onChange={(e) =>
+                  setPendingCodePlacement((prev) => (prev ? { ...prev, value: e.target.value } : null))
+                }
+              />
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="ghost" onClick={handleCancelCodePlacement}>
+                  {ptBR.common.cancel}
+                </Button>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  disabled={!pendingCodePlacement.value.trim()}
+                >
+                  {ptBR.codePlacement.insert}
+                </Button>
+              </div>
+            </form>
+          </Modal>
         )}
       </div>
     )
