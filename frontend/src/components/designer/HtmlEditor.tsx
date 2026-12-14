@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import type * as MonacoType from 'monaco-editor'
+import { EditorState } from '@codemirror/state'
+import { EditorView } from '@codemirror/view'
+import { basicSetup } from 'codemirror'
+import { html as htmlLang } from '@codemirror/lang-html'
+import { oneDark } from '@codemirror/theme-one-dark'
 import { getProfileById } from '../../types/label'
 import { htmlTo1BitBitmap } from '../../lib/html-renderer'
 import {
@@ -21,6 +25,17 @@ interface HtmlEditorProps {
   ) => void
 }
 
+const editorLayoutTheme = EditorView.theme({
+  '&': {
+    height: '100%',
+    fontSize: '13px',
+  },
+  '.cm-scroller': {
+    overflow: 'auto',
+    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+  },
+})
+
 export function HtmlEditor({
   templateId,
   html,
@@ -30,20 +45,19 @@ export function HtmlEditor({
   onBitmapUpdate,
 }: HtmlEditorProps) {
   const containerRef = useRef<HTMLDivElement>(null)
-  const editorRef = useRef<MonacoType.editor.IStandaloneCodeEditor | null>(null)
+  const viewRef = useRef<EditorView | null>(null)
+  const suppressExternalRef = useRef(false)
   const [rendering, setRendering] = useState(false)
 
   const templateIdRef = useRef(templateId)
   const profileIdRef = useRef(profileId)
   const variableValuesRef = useRef(variableValues)
-  const htmlRef = useRef(html)
   const onChangeRef = useRef(onChange)
   const onBitmapUpdateRef = useRef(onBitmapUpdate)
 
   templateIdRef.current = templateId
   profileIdRef.current = profileId
   variableValuesRef.current = variableValues
-  htmlRef.current = html
   onChangeRef.current = onChange
   onBitmapUpdateRef.current = onBitmapUpdate
 
@@ -64,62 +78,70 @@ export function HtmlEditor({
     })
   }
 
-  // Mount Monaco
+  // Mount CodeMirror 6
   useEffect(() => {
     if (!containerRef.current) return
 
-    let disposed = false
     const controller = renderControllerRef.current!
     controller.mount()
 
-    import('monaco-editor').then((monaco) => {
-      if (disposed || !containerRef.current) return
-
-      const editor = monaco.editor.create(containerRef.current, {
-        value: htmlRef.current,
-        language: 'html',
-        theme: 'vs-dark',
-        wordWrap: 'on',
-        minimap: { enabled: false },
-        automaticLayout: true,
-        fontSize: 13,
-        lineNumbers: 'on',
-        scrollBeyondLastLine: false,
-      })
-
-      editorRef.current = editor
-
-      editor.onDidChangeModelContent(() => {
-        const value = editor.getValue()
-        onChangeRef.current(value)
-        controller.triggerRender(value)
-      })
-
-      // Initial render
-      controller.triggerRender(editor.getValue())
+    const updateListener = EditorView.updateListener.of((update) => {
+      if (!update.docChanged || suppressExternalRef.current) return
+      const value = update.state.doc.toString()
+      onChangeRef.current(value)
+      controller.triggerRender(value)
     })
 
+    const state = EditorState.create({
+      doc: html,
+      extensions: [
+        basicSetup,
+        htmlLang(),
+        oneDark,
+        EditorView.lineWrapping,
+        editorLayoutTheme,
+        updateListener,
+      ],
+    })
+
+    const view = new EditorView({
+      state,
+      parent: containerRef.current,
+    })
+
+    viewRef.current = view
+
+    // Initial render
+    controller.triggerRender(html)
+
     return () => {
-      disposed = true
       controller.dispose()
-      editorRef.current?.dispose()
-      editorRef.current = null
+      view.destroy()
+      viewRef.current = null
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   // Sync external html prop into editor if it differs (e.g. template switch)
   useEffect(() => {
-    const editor = editorRef.current
-    if (!editor) return
-    if (editor.getValue() !== html) {
-      editor.setValue(html)
+    const view = viewRef.current
+    if (!view) return
+    const current = view.state.doc.toString()
+    if (current !== html) {
+      suppressExternalRef.current = true
+      view.dispatch({
+        changes: { from: 0, to: current.length, insert: html },
+      })
+      suppressExternalRef.current = false
+      renderControllerRef.current?.triggerRender(html)
     }
   }, [html])
 
   // Re-render when variableValues, profileId, or templateId change
   useEffect(() => {
-    const value = editorRef.current?.getValue() ?? htmlRef.current
+    const value = viewRef.current?.state.doc.toString() ?? html
     renderControllerRef.current?.triggerRender(value)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [variableValues, profileId, templateId])
 
   return (
