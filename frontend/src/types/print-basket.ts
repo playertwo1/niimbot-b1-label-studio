@@ -10,6 +10,8 @@ export interface BasketItem {
   displayOrientation: LabelDisplayOrientation
   density: number
   quantity: number
+  offsetTransverseDots?: number
+  offsetFeedDots?: number
   variableValues: Record<string, string>
   canvasJson?: string
   bitmap: Uint8Array
