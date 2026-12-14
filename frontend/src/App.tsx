@@ -8,6 +8,8 @@ import type { Template, Variable } from './types/project'
 import { getProfileById, getCanvasDims } from './types/label'
 import type { LabelProfile } from './types/label'
 import { defaultHtmlForProfile } from './lib/defaults'
+import { htmlTo1BitBitmap } from './lib/html-renderer'
+import { createDirectRowRenderer, resolveBatchRenderConcurrency } from './lib/batch-render'
 import { printerClient } from './lib/printer-client'
 import type { PrinterStatus, PrintOptions } from './lib/printer-client'
 import { bitmapToPngBase64 } from './lib/bitmap-utils'
@@ -228,19 +230,13 @@ export function App() {
 
   const selectedTemplateIdRef = useRef(selectedTemplateId)
   selectedTemplateIdRef.current = selectedTemplateId
+  const selectedTemplateRef = useRef<Template | null>(null)
+  const editorModeRef = useRef(editorMode)
+  editorModeRef.current = editorMode
   const variableValuesRef = useRef(variableValues)
   variableValuesRef.current = variableValues
   const activePrintRowRef = useRef(activePrintRow)
   activePrintRowRef.current = activePrintRow
-  const bitmapResolverRef = useRef<{
-    templateId: string
-    variableValues: Record<string, string>
-    epoch: number
-    resolve: (rendered: { bitmap: Uint8Array; w: number; h: number }) => void
-    reject: (error: Error) => void
-    timeout: ReturnType<typeof setTimeout>
-  } | null>(null)
-  const bitmapRenderQueueRef = useRef<Promise<void>>(Promise.resolve())
   const bitmapRenderEpochRef = useRef(0)
   const cancelBitmapRendersRef = useRef<() => void>(() => {})
   const remoteReviewIdRef = useRef(0)
@@ -369,9 +365,6 @@ export function App() {
               setTemplateLoading(true)
               setSelectedTemplateId(event.template_id)
               showToast('Template switched by remote print request; review before printing')
-            } else {
-              setBitmap(null)
-              setVariableValues(review.rows[0] ?? {})
             }
             setRemotePrintReview((current) => current?.id === review.id ? { ...current, ready: true } : current)
           }).catch((e: unknown) => {
@@ -616,13 +609,6 @@ export function App() {
     if (renderContext && !sameVariableValues(renderContext.variableValues, variableValuesRef.current)) return
     setBitmap(bmp)
     setBitmapDims({ w, h })
-    const waiter = bitmapResolverRef.current
-    if (waiter && waiter.epoch === bitmapRenderEpochRef.current && renderContext?.templateId === waiter.templateId &&
-      sameVariableValues(renderContext.variableValues, waiter.variableValues)) {
-      clearTimeout(waiter.timeout)
-      bitmapResolverRef.current = null
-      waiter.resolve({ bitmap: new Uint8Array(bmp), w, h })
-    }
   }, [])
 
   const handleSelectionChange = useCallback((objs: NodeConfig[]) => {
@@ -640,11 +626,6 @@ export function App() {
 
   cancelBitmapRendersRef.current = () => {
     bitmapRenderEpochRef.current += 1
-    const waiter = bitmapResolverRef.current
-    if (!waiter) return
-    clearTimeout(waiter.timeout)
-    bitmapResolverRef.current = null
-    waiter.reject(new Error('The print preview request was cancelled'))
   }
 
   const flushVarSave = useCallback((id: string) => {
@@ -809,6 +790,7 @@ export function App() {
   }
 
   const selectedTemplate = templates.find((t) => t.id === selectedTemplateId) ?? null
+  selectedTemplateRef.current = selectedTemplate
 
   const activeMaterialConfig = useMemo(() => {
     if (!selectedTemplate?.material_config_id) return null
@@ -1184,43 +1166,26 @@ export function App() {
     })
   }, [handlePrint, labelProfile])
 
-  const handleRenderRow = useCallback(async (
-    vars: Record<string, string>
-  ): Promise<{ bitmap: Uint8Array; w: number; h: number }> => {
-    const templateId = selectedTemplateIdRef.current
-    if (!templateId) throw new Error('Select a template before rendering a print preview')
-    const requestedValues = { ...vars }
-    const renderEpoch = bitmapRenderEpochRef.current
-    const renderPromise = bitmapRenderQueueRef.current.then(() => new Promise<{ bitmap: Uint8Array; w: number; h: number }>((resolve, reject) => {
-      if (renderEpoch !== bitmapRenderEpochRef.current) {
-        reject(new Error('The print preview request was cancelled'))
-        return
-      }
-      if (selectedTemplateIdRef.current !== templateId) {
-        reject(new Error('The selected template changed before the preview was rendered'))
-        return
-      }
-      const timeout = setTimeout(() => {
-        if (bitmapResolverRef.current?.epoch === renderEpoch && bitmapResolverRef.current.templateId === templateId &&
-          sameVariableValues(bitmapResolverRef.current.variableValues, requestedValues)) {
-          bitmapResolverRef.current = null
-          reject(new Error('The preview did not finish rendering. Review again before printing.'))
-        }
-      }, 5000)
-      bitmapResolverRef.current = {
-        templateId,
-        variableValues: requestedValues,
-        epoch: renderEpoch,
-        resolve,
-        reject,
-        timeout,
-      }
-      setBitmap(null)
-      setVariableValues(requestedValues)
-    }))
-    bitmapRenderQueueRef.current = renderPromise.then(() => undefined, () => undefined)
-    return renderPromise
-  }, [])
+  const handleRenderRow = useMemo(
+    () =>
+      createDirectRowRenderer({
+        getSelectedTemplate: () => selectedTemplateRef.current,
+        getSelectedTemplateId: () => selectedTemplateIdRef.current,
+        getEditorMode: () => editorModeRef.current,
+        getRenderEpoch: () => bitmapRenderEpochRef.current,
+        renderCanvasVariables: async (requestedValues) => {
+          const canvas = canvasRef.current
+          if (!canvas) {
+            throw new Error('The label canvas is not ready to render a print preview')
+          }
+          return canvas.renderBitmapForVariables(requestedValues)
+        },
+        renderHtml: htmlTo1BitBitmap,
+        getDefaultHtml: defaultHtmlForProfile,
+        getCanvasSize: (profileId) => getProfileById(profileId).canvasSize,
+      }),
+    []
+  )
 
   // Intercept 'icon' tool: open modal and revert tool to 'select'
   useEffect(() => {
@@ -1818,6 +1783,7 @@ export function App() {
           onPrint={handlePrint}
           onBatchPrint={handleBatchPrint}
           onRenderRow={remotePrintReview?.kind === 'bitmap' ? undefined : handleRenderRow}
+          batchRenderConcurrency={resolveBatchRenderConcurrency(editorMode)}
           initialVariableValues={remotePrintReview?.kind === 'variables'
             ? remotePrintReview.rows[0] ?? {}
             : variableValues}
@@ -1830,27 +1796,36 @@ export function App() {
           onPrintError={setPrintError}
           onCancelReview={(values) => {
             cancelBitmapRendersRef.current()
-            setBitmap(null)
             const returnContext = remoteReviewReturnContextRef.current
             remoteReviewReturnContextRef.current = null
             if (!returnContext) {
-              setVariableValues(values)
+              if (!sameVariableValues(values, variableValuesRef.current)) {
+                setBitmap(null)
+                setVariableValues(values)
+              }
               return
             }
 
             const restoredValues = { ...returnContext.variableValues }
             if (returnContext.templateId === selectedTemplateIdRef.current) {
-              pendingRemoteReviewRestoreRef.current = activePrintRowRef.current === returnContext.activePrintRow
-                ? null
-                : returnContext
-              setActivePrintRow(returnContext.activePrintRow)
-              setVariableValues(restoredValues)
+              const needsRowRestore = activePrintRowRef.current !== returnContext.activePrintRow
+              const needsVarRestore = !sameVariableValues(restoredValues, variableValuesRef.current)
+              pendingRemoteReviewRestoreRef.current = needsRowRestore ? returnContext : null
+              if (needsRowRestore) {
+                setActivePrintRow(returnContext.activePrintRow)
+              }
+              if (needsVarRestore) {
+                setBitmap(null)
+                setVariableValues(restoredValues)
+              }
             } else if (returnContext.templateId) {
               pendingRemoteReviewRestoreRef.current = returnContext
+              setBitmap(null)
               setTemplateLoading(true)
               setSelectedTemplateId(returnContext.templateId)
             } else {
               pendingRemoteReviewRestoreRef.current = null
+              setBitmap(null)
               setSelectedTemplateId(null)
               setPrintRows([])
               setActivePrintRow(0)
