@@ -169,7 +169,7 @@ export interface LabelCanvasHandle {
   moveToBack: (id: string) => void
   moveForward: (id: string) => void
   moveBackward: (id: string) => void
-  reorderNodes: (fromDisplayed: number, toDisplayed: number) => void
+  reorderNodes: (fromIndex: number, toIndex: number) => void
   triggerImageUpload: (manualIconUpload?: ManualIconUploadOptions) => void
   addImage: (src: string, options?: { b1Preparation?: ImageB1Preparation; iconGeneration?: IconGenerationMetadata }) => void
   insertComposedNodes: (nodes: LabelCanvasNodeDraft[]) => Promise<void>
@@ -1257,14 +1257,20 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
       moveBackward(id: string) {
         moveBackwardInternal(id)
       },
-      reorderNodes(fromDisplayed: number, toDisplayed: number) {
-        const len = nodesRef.current.length
-        const from = len - 1 - fromDisplayed
-        const to = len - 1 - toDisplayed
+      reorderNodes(fromIndex: number, toIndex: number) {
         setNodes((prev) => {
+          if (
+            fromIndex === toIndex ||
+            fromIndex < 0 ||
+            toIndex < 0 ||
+            fromIndex >= prev.length ||
+            toIndex >= prev.length
+          ) {
+            return prev
+          }
           const next = [...prev]
-          const [item] = next.splice(from, 1)
-          next.splice(to, 0, item)
+          const [item] = next.splice(fromIndex, 1)
+          next.splice(toIndex, 0, item)
           return next
         })
       },
