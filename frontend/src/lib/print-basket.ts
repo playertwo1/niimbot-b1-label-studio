@@ -36,10 +36,20 @@ export function createBasketItem(params: {
   variableValues: Record<string, string>
   density?: number
   quantity?: number
+  offsetTransverseDots?: number
+  offsetFeedDots?: number
   preflightWarnings?: string[]
 }): BasketItem {
   const quantity = Math.max(1, Math.min(1000, Math.floor(params.quantity ?? 1)))
   const density = Math.max(1, Math.min(5, Math.floor(params.density ?? params.template.density ?? 3)))
+  const offsetTransverseDots =
+    typeof params.offsetTransverseDots === 'number' && Number.isFinite(params.offsetTransverseDots)
+      ? Math.round(params.offsetTransverseDots) || 0
+      : 0
+  const offsetFeedDots =
+    typeof params.offsetFeedDots === 'number' && Number.isFinite(params.offsetFeedDots)
+      ? Math.round(params.offsetFeedDots) || 0
+      : 0
 
   // Independent copy of bitmap and variable values
   const clonedBitmap = new Uint8Array(params.bitmap)
@@ -55,6 +65,8 @@ export function createBasketItem(params: {
     displayOrientation: params.template.display_orientation,
     density,
     quantity,
+    offsetTransverseDots,
+    offsetFeedDots,
     variableValues: clonedVariables,
     canvasJson: params.template.canvas_json ?? undefined,
     bitmap: clonedBitmap,

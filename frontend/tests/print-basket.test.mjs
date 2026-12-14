@@ -247,3 +247,47 @@ test('execução sequencial E13: falha no 2º item interrompe envio sem afetar 1
   assert.equal(result.finalItems[1].errorMessage, 'Falha de comunicação Bluetooth no meio do lote')
   assert.equal(result.finalItems[2].status, 'pending') // 3º item NUNCA executado
 })
+
+test('createBasketItem congela offsets calibrados e padroniza ausentes/inválidos para 0', () => {
+  const template = {
+    id: 't-offsets',
+    name: 'Com Offsets',
+    label_profile: 'simple-50x30',
+    display_orientation: 'landscape',
+    density: 3,
+  }
+
+  const withOffsets = createBasketItem({
+    template,
+    bitmap: new Uint8Array([0, 255]),
+    width: 2,
+    height: 1,
+    variableValues: {},
+    offsetTransverseDots: 8,
+    offsetFeedDots: -12,
+  })
+  assert.equal(withOffsets.offsetTransverseDots, 8)
+  assert.equal(withOffsets.offsetFeedDots, -12)
+
+  const defaultOffsets = createBasketItem({
+    template,
+    bitmap: new Uint8Array([0, 255]),
+    width: 2,
+    height: 1,
+    variableValues: {},
+  })
+  assert.equal(defaultOffsets.offsetTransverseDots, 0)
+  assert.equal(defaultOffsets.offsetFeedDots, 0)
+
+  const sanitizedOffsets = createBasketItem({
+    template,
+    bitmap: new Uint8Array([0, 255]),
+    width: 2,
+    height: 1,
+    variableValues: {},
+    offsetTransverseDots: 3.6,
+    offsetFeedDots: Number.NaN,
+  })
+  assert.equal(sanitizedOffsets.offsetTransverseDots, 4)
+  assert.equal(sanitizedOffsets.offsetFeedDots, 0)
+})
