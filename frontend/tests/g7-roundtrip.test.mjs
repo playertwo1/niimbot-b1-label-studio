@@ -8,6 +8,7 @@ const backupSource = await readFile(new URL('../src/lib/backup.ts', import.meta.
 const compiledBackup = transpileModule(backupSource, {
   compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 },
 }).outputText
+const backupModuleUrl = `data:text/javascript;base64,${Buffer.from(compiledBackup).toString('base64')}`
 const {
   BACKUP_FORMAT_ID,
   BACKUP_SCHEMA_VERSION,
@@ -15,13 +16,13 @@ const {
   createBackupPackage,
   validateBackupPackage,
   formatByteSize,
-} = await import(`data:text/javascript;base64,${Buffer.from(compiledBackup).toString('base64')}`)
+} = await import(backupModuleUrl)
 
 // Transpile restore.ts
 const restoreSource = await readFile(new URL('../src/lib/restore.ts', import.meta.url), 'utf8')
 const compiledRestore = transpileModule(restoreSource, {
   compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 },
-}).outputText
+}).outputText.replace(/from\s+['"]\.\/backup['"]/g, `from '${backupModuleUrl}'`)
 const {
   SUPPORTED_BACKUP_PROFILES,
   analyzeRestoreConflicts,
@@ -253,6 +254,8 @@ test('banco isolado completo: exportação gera pacote JSON v1 contendo todas as
   assert.equal(pkg.settings.backendUrl, 'http://127.0.0.1:8000')
 
   // Validação estrita do pacote exportado
+  const backupValidation = validateBackupPackage(pkg)
+  assert.equal(backupValidation.valid, true)
   const validation = validateBackupForRestore(pkg)
   assert.equal(validation.valid, true)
   assert.equal(validation.error, undefined)

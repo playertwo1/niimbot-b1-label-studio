@@ -10,26 +10,14 @@ import type {
   RestorePreview,
 } from '../types/restore'
 
-function isValidRestoreSvg(svg: string): boolean {
-  if (typeof svg !== 'string' || !svg.toLowerCase().includes('<svg')) return false
-  if (/\b(script|animate|foreignobject|iframe|embed|object)\b/i.test(svg)) return false
-  if (/\bon[a-z]+\s*=/i.test(svg)) return false
-  const clean = svg.replace(/xmlns[^=]*=["']https?:\/\/www\.w3\.org\/[^"']+["']/gi, '')
-  if (/https?:\/\/|javascript:|\/\//i.test(clean)) return false
-  return true
-}
+import {
+  BACKUP_FORMAT_ID,
+  BACKUP_SCHEMA_VERSION,
+  SUPPORTED_BACKUP_PROFILES,
+  validateBackupPackage,
+} from './backup'
 
-function isValidRestoreMaterial(mat: Partial<MaterialConfig>): boolean {
-  if (!mat || typeof mat !== 'object') return false
-  if (typeof mat.name !== 'string' || !mat.name.trim() || mat.name.length > 80) return false
-  if (typeof mat.profile_id !== 'string' || !SUPPORTED_BACKUP_PROFILES.includes(mat.profile_id as any)) return false
-  if (typeof mat.density !== 'number' || !Number.isInteger(mat.density) || mat.density < 1 || mat.density > 5) return false
-  if (typeof mat.offset_x_dots !== 'number' || mat.offset_x_dots < -32 || mat.offset_x_dots > 32) return false
-  if (typeof mat.offset_y_dots !== 'number' || mat.offset_y_dots < -64 || mat.offset_y_dots > 64) return false
-  return true
-}
-
-export const SUPPORTED_BACKUP_PROFILES = ['simple-50x30', 'double-30x15', 'cable-40x30'] as const
+export { SUPPORTED_BACKUP_PROFILES }
 
 export function genRestoreId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -41,106 +29,11 @@ export function genRestoreId(): string {
 export function validateBackupForRestore(
   pkg: unknown,
 ): { valid: true; package: BackupPackage } | { valid: false; error: string } {
-  if (!pkg || typeof pkg !== 'object') {
-    return { valid: false, error: 'O arquivo informado não é um objeto JSON válido.' }
+  const result = validateBackupPackage(pkg)
+  if (!result.valid) {
+    return result
   }
-
-  const record = pkg as Record<string, unknown>
-
-  if (record.format !== 'niimbot-b1-backup') {
-    return {
-      valid: false,
-      error: `Formato de backup inválido ou incompatível (esperado: "niimbot-b1-backup", recebido: "${String(record.format)}").`,
-    }
-  }
-
-  if (record.version !== 1) {
-    return {
-      valid: false,
-      error: `Versão do esquema de backup não suportada (versão esperada: 1, recebida: ${String(record.version)}).`,
-    }
-  }
-
-  if (typeof record.exportedAt !== 'string' || Number.isNaN(Date.parse(record.exportedAt))) {
-    return { valid: false, error: 'Data de exportação inválida no pacote de backup.' }
-  }
-
-  if (!Array.isArray(record.templates)) {
-    return { valid: false, error: 'O pacote não contém uma lista válida de modelos ("templates").' }
-  }
-
-  for (let i = 0; i < record.templates.length; i++) {
-    const tpl = record.templates[i] as Partial<Template>
-    if (!tpl || typeof tpl !== 'object') {
-      return { valid: false, error: `Modelo no índice ${i} é inválido.` }
-    }
-    if (typeof tpl.id !== 'string' || !tpl.id.trim()) {
-      return { valid: false, error: `Modelo no índice ${i} não possui um ID válido.` }
-    }
-    if (typeof tpl.name !== 'string' || !tpl.name.trim()) {
-      return { valid: false, error: `Modelo "${tpl.id}" não possui um nome válido.` }
-    }
-    if (tpl.mode !== 'canvas' && tpl.mode !== 'html') {
-      return { valid: false, error: `Modelo "${tpl.name}" possui modo de edição desconhecido ("${String(tpl.mode)}").` }
-    }
-    const profile = tpl.label_profile
-    if (typeof profile !== 'string' || !SUPPORTED_BACKUP_PROFILES.includes(profile as (typeof SUPPORTED_BACKUP_PROFILES)[number])) {
-      return {
-        valid: false,
-        error: `O modelo "${tpl.name}" utiliza o perfil de etiqueta não suportado "${String(profile)}".`,
-      }
-    }
-  }
-
-  if (!Array.isArray(record.personalIcons)) {
-    return { valid: false, error: 'O pacote não contém uma lista válida de ícones pessoais ("personalIcons").' }
-  }
-
-  for (let i = 0; i < record.personalIcons.length; i++) {
-    const icon = record.personalIcons[i] as Partial<PersonalIcon>
-    if (!icon || typeof icon !== 'object') {
-      return { valid: false, error: `Ícone pessoal no índice ${i} é inválido.` }
-    }
-    if (typeof icon.id !== 'string' || !icon.id.trim()) {
-      return { valid: false, error: `Ícone no índice ${i} não possui um ID válido.` }
-    }
-    if (typeof icon.name !== 'string' || !icon.name.trim()) {
-      return { valid: false, error: `Ícone "${icon.id}" não possui um nome válido.` }
-    }
-    if (typeof icon.originalPng !== 'string' || !icon.originalPng.startsWith('data:image/png;base64,')) {
-      return { valid: false, error: `O ícone "${icon.name}" possui dados de imagem PNG corrompidos ou ausentes.` }
-    }
-    if (icon.originalSvg !== undefined) {
-      if (typeof icon.originalSvg !== 'string') {
-        return { valid: false, error: `O ícone "${icon.name}" possui dados de fonte SVG corrompidos.` }
-      }
-      if (!isValidRestoreSvg(icon.originalSvg)) {
-        return { valid: false, error: `O ícone "${icon.name}" possui código SVG incompatível ou inseguro.` }
-      }
-    }
-  }
-
-  if (record.materialConfigs !== undefined) {
-    if (!Array.isArray(record.materialConfigs)) {
-      return { valid: false, error: 'A coleção de configurações de material deve ser uma lista quando presente.' }
-    }
-    for (let i = 0; i < record.materialConfigs.length; i++) {
-      const mat = record.materialConfigs[i] as Partial<MaterialConfig>
-      if (!isValidRestoreMaterial(mat)) {
-        return { valid: false, error: `Configuração de material no índice ${i} é inválida.` }
-      }
-    }
-  }
-
-  if (!Array.isArray(record.drafts)) {
-    return { valid: false, error: 'A lista de rascunhos ("drafts") deve ser uma lista.' }
-  }
-
-  if (record.printHistory !== undefined && !Array.isArray(record.printHistory)) {
-    return { valid: false, error: 'O histórico de impressão ("printHistory") deve ser uma lista quando presente.' }
-  }
-
-  return { valid: true, package: record as unknown as BackupPackage }
+  return { valid: true, package: result.data }
 }
 
 export function analyzeRestoreConflicts(
@@ -228,8 +121,8 @@ export function prepareRestorePayload(
 
   if (mode === 'replace') {
     const recoveryBackup: BackupPackage = {
-      format: 'niimbot-b1-backup',
-      version: 1,
+      format: BACKUP_FORMAT_ID,
+      version: BACKUP_SCHEMA_VERSION,
       exportedAt: new Date().toISOString(),
       app: 'niimbot-b1-label-studio',
       templates: currentSnapshot.templates || [],

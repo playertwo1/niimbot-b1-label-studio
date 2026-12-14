@@ -3,10 +3,16 @@ import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
 
+const backupSource = await readFile(new URL('../src/lib/backup.ts', import.meta.url), 'utf8')
+const compiledBackup = transpileModule(backupSource, {
+  compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 },
+}).outputText
+const backupModuleUrl = `data:text/javascript;base64,${Buffer.from(compiledBackup).toString('base64')}`
+
 const source = await readFile(new URL('../src/lib/restore.ts', import.meta.url), 'utf8')
 const compiled = transpileModule(source, {
   compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 },
-}).outputText
+}).outputText.replace(/from\s+['"]\.\/backup['"]/g, `from '${backupModuleUrl}'`)
 const {
   SUPPORTED_BACKUP_PROFILES,
   analyzeRestoreConflicts,
@@ -108,6 +114,43 @@ test('rejeita ícone com imagem PNG corrompida ou sem assinatura data URL', () =
   const res = validateBackupForRestore(pkg)
   assert.equal(res.valid, false)
   assert.match(res.error, /dados de imagem PNG corrompidos/)
+})
+
+test('rejeita templateVersions que não seja lista e settings que não seja objeto simples', () => {
+  const badVersionsPkg = makeValidPackage()
+  badVersionsPkg.templateVersions = { not: 'an-array' }
+  const resVersions = validateBackupForRestore(badVersionsPkg)
+  assert.equal(resVersions.valid, false)
+  assert.match(resVersions.error, /templateVersions/)
+
+  const nullSettingsPkg = makeValidPackage()
+  nullSettingsPkg.settings = null
+  const resNullSettings = validateBackupForRestore(nullSettingsPkg)
+  assert.equal(resNullSettings.valid, false)
+  assert.match(resNullSettings.error, /settings/)
+
+  const arraySettingsPkg = makeValidPackage()
+  arraySettingsPkg.settings = []
+  const resArraySettings = validateBackupForRestore(arraySettingsPkg)
+  assert.equal(resArraySettings.valid, false)
+  assert.match(resArraySettings.error, /settings/)
+
+  const primitiveSettingsPkg = makeValidPackage()
+  primitiveSettingsPkg.settings = 'invalid-settings'
+  const resPrimitiveSettings = validateBackupForRestore(primitiveSettingsPkg)
+  assert.equal(resPrimitiveSettings.valid, false)
+  assert.match(resPrimitiveSettings.error, /settings/)
+})
+
+test('aceita pacote legado v1 sem templateVersions e sem settings', () => {
+  const legacyPkg = makeValidPackage()
+  delete legacyPkg.templateVersions
+  delete legacyPkg.settings
+  delete legacyPkg.printHistory
+
+  const res = validateBackupForRestore(legacyPkg)
+  assert.equal(res.valid, true)
+  assert.equal(res.package.format, 'niimbot-b1-backup')
 })
 
 test('analisa conflitos de nomes e IDs contra o banco atual', () => {
