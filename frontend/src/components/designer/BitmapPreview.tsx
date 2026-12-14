@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useCallback, useMemo, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import type { LabelProfile, LabelDisplayOrientation, LabelCornerStyle } from '../../types/label'
 import { getEffectivePrintDirection } from '../../types/label'
 import { bitmapToImageData, prepareBitmapForB1, type B1PrepareOptions } from '../../lib/label-renderer'
@@ -37,7 +38,7 @@ function drawBitmap(
 
 function ZoomDialog({ onClose, children }: { onClose: () => void; children: ReactNode }) {
   const { dialogRef } = useDialogAccessibility<HTMLDivElement>({ onClose })
-  return (
+  return createPortal(
     <div
       ref={dialogRef}
       tabIndex={-1}
@@ -48,7 +49,8 @@ function ZoomDialog({ onClose, children }: { onClose: () => void; children: Reac
       onClick={onClose}
     >
       {children}
-    </div>
+    </div>,
+    document.body
   )
 }
 
