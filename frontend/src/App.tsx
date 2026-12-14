@@ -517,6 +517,17 @@ export function App() {
   }, [])
 
   const handleDeleteTemplate = useCallback(async (id: string) => {
+    if (selectedTemplateId === id) {
+      if (saveDebounceRef.current) {
+        clearTimeout(saveDebounceRef.current)
+        saveDebounceRef.current = null
+      }
+      if (varSaveDebounceRef.current) {
+        clearTimeout(varSaveDebounceRef.current)
+        varSaveDebounceRef.current = null
+      }
+      pendingVarData.current = {}
+    }
     await db.deleteTemplate(id)
     setTemplates((prev) => prev.filter((t) => t.id !== id))
     if (selectedTemplateId === id) setSelectedTemplateId(null)

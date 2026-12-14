@@ -12,7 +12,7 @@ import {
 import { executeRestore } from './restore'
 
 const DB_NAME = 'niimbot-designer'
-const DB_VERSION = 9
+const DB_VERSION = 10
 
 export interface PrintJobRecord {
   id: string
@@ -53,6 +53,67 @@ function mapLabelSizeToProfileId(labelSize: string | undefined): string {
 
 function stripCornerSuffix(presetId: string): string {
   return presetId.replace(/-(rect|rounded)$/, '')
+}
+
+export function migrateTemplateRecord(
+  record: Record<string, unknown>,
+  oldVersion: number,
+): { record: Record<string, unknown>; dirty: boolean } {
+  const next: Record<string, unknown> = { ...record }
+  let dirty = false
+
+  // v1 → v2: migrate label_size to preset_id, add display_orientation and density
+  if (oldVersion < 2) {
+    if (!('preset_id' in next) || next['preset_id'] == null) {
+      next['preset_id'] = mapLabelSizeToProfileId(next['label_size'] as string | undefined)
+      dirty = true
+    }
+    if (!('display_orientation' in next) || next['display_orientation'] == null) {
+      next['display_orientation'] = 'landscape'
+      dirty = true
+    }
+    if (!('density' in next) || next['density'] == null) {
+      next['density'] = 3
+      dirty = true
+    }
+  }
+
+  // v2 → v3: add corner_style, strip -rect/-rounded suffix from preset_id
+  if (oldVersion < 3) {
+    if (!('corner_style' in next) || next['corner_style'] == null) {
+      next['corner_style'] = 'rect'
+      dirty = true
+    }
+    if (typeof next['preset_id'] === 'string' && /-(rect|rounded)$/.test(next['preset_id'])) {
+      next['preset_id'] = stripCornerSuffix(next['preset_id'])
+      dirty = true
+    }
+  }
+
+  // v3 → v4: rename preset_id to label_profile
+  if (oldVersion < 4) {
+    if ('preset_id' in next) {
+      next['label_profile'] = next['preset_id']
+      delete next['preset_id']
+      dirty = true
+    }
+  }
+
+  // v4 → v5: drafts store created above; no data migration needed
+  // v5 → v6: add neutral gallery metadata without replacing existing fields
+  if (oldVersion < 6) {
+    const category = next['category']
+    if (typeof category !== 'string' || !category.trim()) {
+      next['category'] = 'Outros'
+      dirty = true
+    }
+    if (typeof next['favorite'] !== 'boolean') {
+      next['favorite'] = false
+      dirty = true
+    }
+  }
+
+  return { record: next, dirty }
 }
 
 let dbPromise: Promise<IDBDatabase> | null = null
@@ -125,98 +186,49 @@ function openDb(): Promise<IDBDatabase> {
         const tx = (e.target as IDBOpenDBRequest).transaction
         if (!tx) return
 
-        // v1 → v2: migrate label_size to preset_id, add display_orientation and density
-        if (oldVersion < 2) {
+        // v1 → v6: run all template schema migrations sequentially in a single cursor pass
+        if (oldVersion > 0 && oldVersion < 6) {
           const store = tx.objectStore('templates')
           const cursorReq = store.openCursor()
           cursorReq.onsuccess = (ce) => {
-            const cursor = (ce.target as IDBRequest<IDBCursorWithValue>).result
+            const cursor = (ce.target as IDBRequest<IDBCursorWithValue | null>).result
             if (!cursor) return
-            const record = cursor.value as Record<string, unknown>
-            let dirty = false
-
-            if (!('preset_id' in record) || record['preset_id'] == null) {
-              record["preset_id"] = mapLabelSizeToProfileId(record['label_size'] as string | undefined)
-              dirty = true
-            }
-            if (!('display_orientation' in record) || record['display_orientation'] == null) {
-              record['display_orientation'] = 'landscape'
-              dirty = true
-            }
-            if (!('density' in record) || record['density'] == null) {
-              record['density'] = 3
-              dirty = true
-            }
-
+            const { record, dirty } = migrateTemplateRecord(
+              cursor.value as Record<string, unknown>,
+              oldVersion,
+            )
             if (dirty) cursor.update(record)
             cursor.continue()
           }
         }
 
-        // v2 → v3: add corner_style, strip -rect/-rounded suffix from preset_id
-        if (oldVersion < 3) {
-          const store = tx.objectStore('templates')
-          const cursorReq = store.openCursor()
-          cursorReq.onsuccess = (ce) => {
-            const cursor = (ce.target as IDBRequest<IDBCursorWithValue>).result
-            if (!cursor) return
-            const record = cursor.value as Record<string, unknown>
-            let dirty = false
+        // v9 → v10: sweep orphaned drafts and template versions referencing deleted templates
+        if (oldVersion > 0 && oldVersion < 10) {
+          const templateKeysReq = tx.objectStore('templates').getAllKeys()
+          templateKeysReq.onsuccess = () => {
+            const validTemplateIds = new Set(templateKeysReq.result ?? [])
 
-            if (!('corner_style' in record) || record['corner_style'] == null) {
-              record['corner_style'] = 'rect'
-              dirty = true
-            }
-            if (typeof record['preset_id'] === 'string' && /-(rect|rounded)$/.test(record['preset_id'])) {
-              record['preset_id'] = stripCornerSuffix(record['preset_id'])
-              dirty = true
+            const draftStore = tx.objectStore('drafts')
+            const draftKeysReq = draftStore.getAllKeys()
+            draftKeysReq.onsuccess = () => {
+              for (const draftId of draftKeysReq.result ?? []) {
+                if (!validTemplateIds.has(draftId)) {
+                  draftStore.delete(draftId)
+                }
+              }
             }
 
-            if (dirty) cursor.update(record)
-            cursor.continue()
-          }
-        }
-
-        // v3 → v4: rename preset_id to label_profile
-        if (oldVersion < 4) {
-          const store = tx.objectStore('templates')
-          const cursorReq = store.openCursor()
-          cursorReq.onsuccess = (ce) => {
-            const cursor = (ce.target as IDBRequest<IDBCursorWithValue>).result
-            if (!cursor) return
-            const record = cursor.value as Record<string, unknown>
-            if ('preset_id' in record) {
-              record['label_profile'] = record['preset_id']
-              delete record['preset_id']
-              cursor.update(record)
+            const versionStore = tx.objectStore('template_versions')
+            const versionCursorReq = versionStore.openCursor()
+            versionCursorReq.onsuccess = (ce) => {
+              const cursor = (ce.target as IDBRequest<IDBCursorWithValue | null>).result
+              if (!cursor) return
+              const version = cursor.value as { template_id?: IDBValidKey } | undefined
+              if (!version || version.template_id == null || !validTemplateIds.has(version.template_id)) {
+                cursor.delete()
+              }
+              cursor.continue()
             }
-            cursor.continue()
-          }
-        }
-
-        // v4 → v5: drafts store created above; no data migration needed
-        // v5 → v6: add neutral gallery metadata without replacing existing fields
-        if (oldVersion < 6) {
-          const store = tx.objectStore('templates')
-          const cursorReq = store.openCursor()
-          cursorReq.onsuccess = (ce) => {
-            const cursor = (ce.target as IDBRequest<IDBCursorWithValue>).result
-            if (!cursor) return
-            const record = cursor.value as Record<string, unknown>
-            const category = record['category']
-            let dirty = false
-
-            if (typeof category !== 'string' || !category.trim()) {
-              record['category'] = 'Outros'
-              dirty = true
-            }
-            if (typeof record['favorite'] !== 'boolean') {
-              record['favorite'] = false
-              dirty = true
-            }
-
-            if (dirty) cursor.update(record)
-            cursor.continue()
           }
         }
       }
@@ -278,7 +290,28 @@ export async function updateTemplate(id: string, data: Partial<Template>): Promi
 }
 
 export async function deleteTemplate(id: string): Promise<void> {
-  await tx<undefined>('templates', 'readwrite', (store) => store.delete(id) as IDBRequest<undefined>)
+  const db = await openDb()
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(['templates', 'drafts', 'template_versions'], 'readwrite')
+    const tplStore = transaction.objectStore('templates')
+    const draftStore = transaction.objectStore('drafts')
+    const versionStore = transaction.objectStore('template_versions')
+
+    transaction.oncomplete = () => resolve()
+    transaction.onerror = () => reject(transaction.error ?? new Error('Falha ao excluir o modelo.'))
+    transaction.onabort = () => reject(transaction.error ?? new Error('A exclusão do modelo foi abortada.'))
+
+    tplStore.delete(id)
+    draftStore.delete(id)
+
+    const versionKeysReq = versionStore.index('template_id').getAllKeys(id)
+    versionKeysReq.onsuccess = () => {
+      const keys = versionKeysReq.result ?? []
+      for (const key of keys) {
+        versionStore.delete(key)
+      }
+    }
+  })
 }
 
 function personalIconWrite<T>(start: (
