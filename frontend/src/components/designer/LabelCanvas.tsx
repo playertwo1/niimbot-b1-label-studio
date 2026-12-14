@@ -49,6 +49,7 @@ import {
   cloneNodesForHistory,
   loadImageElement,
 } from '../../lib/editor-render-lifecycle'
+import { createSerialLock } from '../../lib/batch-render'
 import type { Tool } from './ToolSidebar'
 import type { AlignDirection, DistributeDirection } from './AlignPanel'
 import type { AlignDocDirection } from './DocAlignPanel'
@@ -204,6 +205,7 @@ export interface LabelCanvasHandle {
   zoomIn: () => void
   zoomOut: () => void
   resetZoom: () => void
+  renderBitmapForVariables: (vars: Record<string, string>) => Promise<{ bitmap: Uint8Array; w: number; h: number }>
 }
 
 interface LabelCanvasProps {
@@ -478,6 +480,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
     const backgroundLayerRef = useRef<Konva.Layer | null>(null)
     const renderingRef = useRef(false)
     const renderQueuedRef = useRef(false)
+    const stageLockRef = useRef(createSerialLock())
     const transformerRef = useRef<Konva.Transformer | null>(null)
     const nodeRefs = useRef<Map<string, Konva.Node>>(new Map())
     const copiedNodesRef = useRef<NodeConfig[]>([])
@@ -608,154 +611,194 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
       transformer.getLayer()?.batchDraw()
     }, [selectedIds, nodes])
 
+    const renderStageWithVariables = useCallback(
+      async (vars: Record<string, string>): Promise<{ bitmap: Uint8Array; w: number; h: number } | null> => {
+        if (!mountedRef.current) return null
+        const stage = stageRef.current
+        if (!stage) return null
+        const w = dims.w
+        const h = dims.h
+
+        // Temporarily hide transformer and guides for clean render
+        const transformer = transformerRef.current
+        const transformerWasVisible = transformer?.visible() ?? false
+        if (transformer) {
+          transformer.visible(false)
+        }
+        const guideLayer = guideLayerRef.current
+        const guideLayerWasVisible = guideLayer?.visible() ?? false
+        if (guideLayer) {
+          guideLayer.visible(false)
+        }
+        const bgLayer = backgroundLayerRef.current
+        const bgWasVisible = bgLayer?.visible() ?? true
+        if (bgLayer) bgLayer.visible(false)
+        const overlayLayer = overlayLayerRef.current
+        const overlayWasVisible = overlayLayer?.visible() ?? true
+        if (overlayLayer) overlayLayer.visible(false)
+
+        // Temporarily substitute variables in text nodes and restore actual fill color
+        // (preview overrides fill with a green tint for variable-containing nodes)
+        const restores: Array<{ node: Konva.Text; original: string; fill: string }> = []
+        stage.find('Text').forEach((k) => {
+          const t = k as Konva.Text
+          const original = t.text() ?? ''
+          const substituted = applyVariables(original, vars)
+          const currentFill = t.fill() as string
+          const nodeConfig = nodesRef.current.find((n) => n.id === t.id() && n.type === 'text') as Extract<NodeConfig, { type: 'text' }> | undefined
+          const actualFill = nodeConfig?.fill ?? currentFill
+          restores.push({ node: t, original, fill: currentFill })
+          if (substituted !== original) t.text(substituted)
+          if (actualFill !== currentFill) t.fill(actualFill)
+        })
+
+        // Temporarily substitute variables in QR/barcode nodes (mirror text pattern)
+        const imgRestores: Array<{ node: Konva.Image; original: CanvasImageSource | undefined }> = []
+        const qrBarcodeSwaps = nodesRef.current
+          .filter((n): n is Extract<NodeConfig, { type: 'qr' }> | Extract<NodeConfig, { type: 'barcode' }> =>
+            n.type === 'qr' || n.type === 'barcode'
+          )
+          .map(async (n) => {
+            const resolved = applyVariables(n.content ?? '', vars)
+            if (resolved === (n.content ?? '')) return
+            const konvaNode = nodeRefs.current.get(n.id)
+            if (!(konvaNode instanceof Konva.Image)) return
+            const fallbackErrorMessage =
+              n.type === 'qr'
+                ? 'Não foi possível atualizar o QR code para a prévia.'
+                : 'Não foi possível atualizar o código de barras para a prévia.'
+            await applyDynamicImageSwap({
+              loadDataUrl: () =>
+                n.type === 'qr'
+                  ? generateQRDataURL(resolved, n.width, n.errorCorrectionLevel)
+                  : generateBarcodeDataURLAsync(resolved, n.width, n.height),
+              loadImage: (dataUrl) => loadImageElement(dataUrl, undefined, fallbackErrorMessage),
+              applyImage: (img) => {
+                imgRestores.push({ node: konvaNode, original: konvaNode.image() as CanvasImageSource | undefined })
+                konvaNode.image(img)
+              },
+              isMounted: () => mountedRef.current,
+              onError: (message) => onImageImportErrorRef.current(message),
+              fallbackErrorMessage,
+            })
+          })
+        const preparedImageSwaps = nodesRef.current
+          .filter((n): n is Extract<NodeConfig, { type: 'image' }> => n.type === 'image' && !!n.b1Preparation)
+          .map(async (n) => {
+            const konvaNode = nodeRefs.current.get(n.id)
+            if (!(konvaNode instanceof Konva.Image)) return
+            try {
+              const processed = await createB1PreparedImage(n)
+              if (!mountedRef.current) return
+              imgRestores.push({ node: konvaNode, original: konvaNode.image() as CanvasImageSource | undefined })
+              konvaNode.image(processed)
+            } catch (error) {
+              if (mountedRef.current) {
+                onImageImportErrorRef.current(error instanceof Error ? error.message : 'Não foi possível preparar a imagem para a prévia B1.')
+              }
+            }
+          })
+
+        try {
+          await Promise.all([...qrBarcodeSwaps, ...preparedImageSwaps])
+          if (!mountedRef.current) return null
+          stage.batchDraw()
+          const srcCanvas = await konvaStageToCanvas(stage, w, h, STAGE_PAD, STAGE_PAD)
+          if (!mountedRef.current) return null
+
+          // Composite onto a white canvas so transparent areas (e.g. cable label notch) become white, not black
+          const whiteCanvas = document.createElement('canvas')
+          whiteCanvas.width = w
+          whiteCanvas.height = h
+          const whiteCtx = whiteCanvas.getContext('2d')!
+          whiteCtx.fillStyle = 'white'
+          whiteCtx.fillRect(0, 0, w, h)
+          whiteCtx.drawImage(srcCanvas, 0, 0)
+
+          const imageRegions: ImageDitherRegion[] = nodesRef.current
+            .filter((n): n is Extract<NodeConfig, { type: 'image' }> => n.type === 'image' && !n.b1Preparation)
+            .map((n) => ({
+              x: n.x,
+              y: n.y,
+              w: n.width,
+              h: n.height,
+              algorithm: n.ditherAlgorithm ?? 'threshold',
+              threshold: n.ditherThreshold ?? 128,
+            }))
+            .filter((r) => r.algorithm !== 'threshold' || r.threshold !== 128)
+          const { bitmap } = canvasTo1BitBitmap(whiteCanvas, w, h, imageRegions)
+
+          if (!mountedRef.current) return null
+          return { bitmap, w, h }
+        } finally {
+          // Restore
+          restores.forEach(({ node, original, fill }) => { node.text(original); node.fill(fill) })
+          imgRestores.forEach(({ node, original }) => { node.image(original) })
+          if (transformer && transformerWasVisible) {
+            transformer.visible(true)
+          }
+          if (guideLayer && guideLayerWasVisible) {
+            guideLayer.visible(true)
+          }
+          if (overlayLayer) overlayLayer.visible(overlayWasVisible)
+          if (bgLayer) bgLayer.visible(bgWasVisible)
+          if (mountedRef.current) {
+            stage.batchDraw()
+          }
+        }
+      },
+      [dims, labelProfile.id, displayOrientation]
+    )
+
     const renderBitmap = useCallback(async () => {
       if (!mountedRef.current) return
-      const stage = stageRef.current
-      if (!stage) return
+      if (!stageRef.current) return
       if (renderingRef.current) {
         renderQueuedRef.current = true
         return
       }
       renderingRef.current = true
-      const vars = { ...variableValuesRef.current }
-      const w = dims.w
-      const h = dims.h
-
-      // Temporarily hide transformer and guides for clean render
-      const transformer = transformerRef.current
-      const transformerWasVisible = transformer?.visible() ?? false
-      if (transformer) {
-        transformer.visible(false)
-      }
-      const guideLayer = guideLayerRef.current
-      const guideLayerWasVisible = guideLayer?.visible() ?? false
-      if (guideLayer) {
-        guideLayer.visible(false)
-      }
-      const bgLayer = backgroundLayerRef.current
-      const bgWasVisible = bgLayer?.visible() ?? true
-      if (bgLayer) bgLayer.visible(false)
-      const overlayLayer = overlayLayerRef.current
-      const overlayWasVisible = overlayLayer?.visible() ?? true
-      if (overlayLayer) overlayLayer.visible(false)
-
-      // Temporarily substitute variables in text nodes and restore actual fill color
-      // (preview overrides fill with a green tint for variable-containing nodes)
-      const restores: Array<{ node: Konva.Text; original: string; fill: string }> = []
-      stage.find('Text').forEach((k) => {
-        const t = k as Konva.Text
-        const original = t.text() ?? ''
-        const substituted = applyVariables(original, vars)
-        const currentFill = t.fill() as string
-        const nodeConfig = nodesRef.current.find((n) => n.id === t.id() && n.type === 'text') as Extract<NodeConfig, { type: 'text' }> | undefined
-        const actualFill = nodeConfig?.fill ?? currentFill
-        restores.push({ node: t, original, fill: currentFill })
-        if (substituted !== original) t.text(substituted)
-        if (actualFill !== currentFill) t.fill(actualFill)
-      })
-
-      // Temporarily substitute variables in QR/barcode nodes (mirror text pattern)
-      const imgRestores: Array<{ node: Konva.Image; original: CanvasImageSource | undefined }> = []
-      const qrBarcodeSwaps = nodesRef.current
-        .filter((n): n is Extract<NodeConfig, { type: 'qr' }> | Extract<NodeConfig, { type: 'barcode' }> =>
-          n.type === 'qr' || n.type === 'barcode'
-        )
-        .map(async (n) => {
-          const resolved = applyVariables(n.content ?? '', vars)
-          if (resolved === (n.content ?? '')) return
-          const konvaNode = nodeRefs.current.get(n.id)
-          if (!(konvaNode instanceof Konva.Image)) return
-          const fallbackErrorMessage =
-            n.type === 'qr'
-              ? 'Não foi possível atualizar o QR code para a prévia.'
-              : 'Não foi possível atualizar o código de barras para a prévia.'
-          await applyDynamicImageSwap({
-            loadDataUrl: () =>
-              n.type === 'qr'
-                ? generateQRDataURL(resolved, n.width, n.errorCorrectionLevel)
-                : generateBarcodeDataURLAsync(resolved, n.width, n.height),
-            loadImage: (dataUrl) => loadImageElement(dataUrl, undefined, fallbackErrorMessage),
-            applyImage: (img) => {
-              imgRestores.push({ node: konvaNode, original: konvaNode.image() as CanvasImageSource | undefined })
-              konvaNode.image(img)
-            },
-            isMounted: () => mountedRef.current,
-            onError: (message) => onImageImportErrorRef.current(message),
-            fallbackErrorMessage,
-          })
-        })
-      const preparedImageSwaps = nodesRef.current
-        .filter((n): n is Extract<NodeConfig, { type: 'image' }> => n.type === 'image' && !!n.b1Preparation)
-        .map(async (n) => {
-          const konvaNode = nodeRefs.current.get(n.id)
-          if (!(konvaNode instanceof Konva.Image)) return
-          try {
-            const processed = await createB1PreparedImage(n)
-            if (!mountedRef.current) return
-            imgRestores.push({ node: konvaNode, original: konvaNode.image() as CanvasImageSource | undefined })
-            konvaNode.image(processed)
-          } catch (error) {
-            if (mountedRef.current) {
-              onImageImportErrorRef.current(error instanceof Error ? error.message : 'Não foi possível preparar a imagem para a prévia B1.')
-            }
-          }
-        })
-
       try {
-        await Promise.all([...qrBarcodeSwaps, ...preparedImageSwaps])
-        if (!mountedRef.current) return
-        stage.batchDraw()
-        const srcCanvas = await konvaStageToCanvas(stage, w, h, STAGE_PAD, STAGE_PAD)
-        if (!mountedRef.current) return
-
-        // Composite onto a white canvas so transparent areas (e.g. cable label notch) become white, not black
-        const whiteCanvas = document.createElement('canvas')
-        whiteCanvas.width = w
-        whiteCanvas.height = h
-        const whiteCtx = whiteCanvas.getContext('2d')!
-        whiteCtx.fillStyle = 'white'
-        whiteCtx.fillRect(0, 0, w, h)
-        whiteCtx.drawImage(srcCanvas, 0, 0)
-
-        const imageRegions: ImageDitherRegion[] = nodesRef.current
-          .filter((n): n is Extract<NodeConfig, { type: 'image' }> => n.type === 'image' && !n.b1Preparation)
-          .map((n) => ({
-            x: n.x,
-            y: n.y,
-            w: n.width,
-            h: n.height,
-            algorithm: n.ditherAlgorithm ?? 'threshold',
-            threshold: n.ditherThreshold ?? 128,
-          }))
-          .filter((r) => r.algorithm !== 'threshold' || r.threshold !== 128)
-        const { bitmap } = canvasTo1BitBitmap(whiteCanvas, w, h, imageRegions)
-
-        if (!mountedRef.current) return
-        onBitmapUpdateRef.current(bitmap, w, h, { templateId: template.id, variableValues: vars })
+        const result = await stageLockRef.current(async () => {
+          if (!mountedRef.current) return null
+          const vars = { ...variableValuesRef.current }
+          const rendered = await renderStageWithVariables(vars)
+          if (!rendered || !mountedRef.current) return null
+          return { ...rendered, vars }
+        })
+        if (result && mountedRef.current) {
+          onBitmapUpdateRef.current(result.bitmap, result.w, result.h, {
+            templateId: template.id,
+            variableValues: result.vars,
+          })
+        }
       } finally {
-        // Restore
-        restores.forEach(({ node, original, fill }) => { node.text(original); node.fill(fill) })
-        imgRestores.forEach(({ node, original }) => { node.image(original) })
-        if (transformer && transformerWasVisible) {
-          transformer.visible(true)
-        }
-        if (guideLayer && guideLayerWasVisible) {
-          guideLayer.visible(true)
-        }
-        if (overlayLayer) overlayLayer.visible(overlayWasVisible)
-        if (bgLayer) bgLayer.visible(bgWasVisible)
         renderingRef.current = false
-        if (mountedRef.current) {
-          stage.batchDraw()
-          if (renderQueuedRef.current) {
-            renderQueuedRef.current = false
-            void renderBitmap()
-          }
+        if (mountedRef.current && renderQueuedRef.current) {
+          renderQueuedRef.current = false
+          void renderBitmap()
         } else {
           renderQueuedRef.current = false
         }
       }
-    }, [dims, labelProfile.id, displayOrientation, template.id])
+    }, [renderStageWithVariables, template.id])
+
+    const renderBitmapForVariables = useCallback(
+      async (vars: Record<string, string>): Promise<{ bitmap: Uint8Array; w: number; h: number }> => {
+        const requestedVars = { ...vars }
+        return stageLockRef.current(async () => {
+          if (!mountedRef.current) {
+            throw new Error('The label canvas is no longer mounted')
+          }
+          const rendered = await renderStageWithVariables(requestedVars)
+          if (!rendered || !mountedRef.current) {
+            throw new Error('The label canvas could not render the preview')
+          }
+          return rendered
+        })
+      },
+      [renderStageWithVariables]
+    )
 
     const scheduleUpdate = useCallback(() => {
       if (debounceRef.current) clearTimeout(debounceRef.current)
@@ -1489,6 +1532,9 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
       },
       resetZoom() {
         resetZoomInternal()
+      },
+      renderBitmapForVariables(vars: Record<string, string>) {
+        return renderBitmapForVariables(vars)
       },
     }))
 
