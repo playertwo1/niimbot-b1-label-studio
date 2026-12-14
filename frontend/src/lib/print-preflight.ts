@@ -1,5 +1,5 @@
 import { getProfileById, type LabelPrintDirection } from '../types/label'
-import { prepareBitmapForB1 } from './label-renderer'
+import { getB1PrepareWindow, type B1PrepareOptions } from './label-renderer'
 
 const SMALL_TEXT_WARNING = 'Texto abaixo de 16 px pode perder legibilidade; aumente a fonte.'
 const CROP_WARNING = 'Arte fora da janela útil de 384 pontos será cortada; reposicione.'
@@ -13,6 +13,8 @@ interface PrintPreflightOptions {
   bitmapHeight: number
   printDirection: LabelPrintDirection
   profileId: string
+  offsetTransverseDots?: number
+  offsetFeedDots?: number
 }
 
 interface Bounds {
@@ -57,27 +59,26 @@ function hasBlackPixelsInCroppedArea(
   width: number,
   height: number,
   printDirection: LabelPrintDirection,
+  prepareOptions?: B1PrepareOptions,
 ): boolean {
   try {
-    const prepared = prepareBitmapForB1(bitmap, width, height, printDirection)
-    const sourceTransverseSize = printDirection === 'top' ? width : height
-    const preparedTransverseSize = printDirection === 'top' ? prepared.width : prepared.height
-    if (sourceTransverseSize <= preparedTransverseSize) return false
+    const { sourceStartX, sourceStartY, outputWidth, outputHeight } = getB1PrepareWindow(
+      width,
+      height,
+      printDirection,
+      prepareOptions,
+    )
+    const sourceEndX = sourceStartX + outputWidth
+    const sourceEndY = sourceStartY + outputHeight
+    if (sourceStartX <= 0 && sourceEndX >= width && sourceStartY <= 0 && sourceEndY >= height) {
+      return false
+    }
 
-    const cropStart = Math.floor((sourceTransverseSize - preparedTransverseSize) / 2)
-    const cropEnd = cropStart + preparedTransverseSize
-    if (printDirection === 'top') {
-      for (let y = 0; y < height; y++) {
-        for (let x = 0; x < width; x++) {
-          if ((x < cropStart || x >= cropEnd) && bitmap[y * width + x] < 128) return true
-        }
-      }
-    } else {
-      for (let y = 0; y < height; y++) {
-        if (y < cropStart || y >= cropEnd) {
-          for (let x = 0; x < width; x++) {
-            if (bitmap[y * width + x] < 128) return true
-          }
+    for (let y = 0; y < height; y++) {
+      const rowCropped = y < sourceStartY || y >= sourceEndY
+      for (let x = 0; x < width; x++) {
+        if ((rowCropped || x < sourceStartX || x >= sourceEndX) && bitmap[y * width + x] < 128) {
+          return true
         }
       }
     }
@@ -169,6 +170,10 @@ export function getPrintPreflightWarnings(options: PrintPreflightOptions): strin
       options.bitmapWidth,
       options.bitmapHeight,
       options.printDirection,
+      {
+        offsetTransverseDots: options.offsetTransverseDots,
+        offsetFeedDots: options.offsetFeedDots,
+      },
     )
   ) {
     warnings.push(CROP_WARNING)

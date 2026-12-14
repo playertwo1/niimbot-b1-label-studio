@@ -13,7 +13,7 @@ import type { PrinterStatus, PrintOptions } from './lib/printer-client'
 import { bitmapToPngBase64 } from './lib/bitmap-utils'
 import { dispatchReviewedBatch, dispatchReviewedPrint } from './lib/print-confirmation'
 import type { ReviewedLabelBitmap } from './lib/print-confirmation'
-import { prepareBitmapForB1, selectBitmapHalfForB1 } from './lib/label-renderer'
+import { getB1PrepareOptionsFromMaterial, prepareBitmapForB1, selectBitmapHalfForB1 } from './lib/label-renderer'
 import { TemplateDropdown } from './components/projects/TemplateDropdown'
 import { TemplateGallery } from './components/projects/TemplateGallery'
 import { shouldIgnoreGlobalShortcut } from './components/ui/useDialogAccessibility'
@@ -85,7 +85,10 @@ function prepareBitmapForPrintHistory(
   options: PrintOptions
 ): { bitmap: Uint8Array; width: number; height: number } {
   const printDirection = options.printDirection ?? 'top'
-  const prepared = prepareBitmapForB1(bitmap, width, height, printDirection)
+  const prepared = prepareBitmapForB1(bitmap, width, height, printDirection, {
+    offsetTransverseDots: options.offsetTransverseDots,
+    offsetFeedDots: options.offsetFeedDots,
+  })
   if (options.printHalf === 'top' || options.printHalf === 'bottom') {
     return selectBitmapHalfForB1(prepared.bitmap, prepared.width, prepared.height, printDirection, options.printHalf)
   }
@@ -543,6 +546,17 @@ export function App() {
   }, [])
 
   const handleDeleteTemplate = useCallback(async (id: string) => {
+    if (selectedTemplateId === id) {
+      if (saveDebounceRef.current) {
+        clearTimeout(saveDebounceRef.current)
+        saveDebounceRef.current = null
+      }
+      if (varSaveDebounceRef.current) {
+        clearTimeout(varSaveDebounceRef.current)
+        varSaveDebounceRef.current = null
+      }
+      pendingVarData.current = {}
+    }
     await db.deleteTemplate(id)
     setTemplates((prev) => prev.filter((t) => t.id !== id))
     if (selectedTemplateId === id) setSelectedTemplateId(null)
@@ -800,6 +814,10 @@ export function App() {
     if (!selectedTemplate?.material_config_id) return null
     return materialConfigs.find((m) => m.id === selectedTemplate.material_config_id) ?? null
   }, [materialConfigs, selectedTemplate?.material_config_id])
+  const activeMaterialPrepareOptions = useMemo(
+    () => getB1PrepareOptionsFromMaterial(activeMaterialConfig),
+    [activeMaterialConfig]
+  )
   const labelProfile: LabelProfile | null = selectedTemplate ? getProfileById(selectedTemplate.label_profile) : null
   const dims = labelProfile && selectedTemplate
     ? getCanvasDims(labelProfile, selectedTemplate.display_orientation)
@@ -865,6 +883,9 @@ export function App() {
     }
     setModeSwitchNotice(notice)
     setEditorMode(targetMode)
+    setTemplates((prev) =>
+      prev.map((t) => t.id === selectedTemplateId ? { ...t, mode: targetMode } : t)
+    )
     setBitmap(null)
     setIsDirty(true)
     db.saveDraft(selectedTemplateId, { mode: targetMode })
@@ -1129,6 +1150,7 @@ export function App() {
       bitmapHeight: bitmapDims.h || dims.h,
       printDirection: getEffectivePrintDirection(labelProfile, selectedTemplate.display_orientation),
       profileId: labelProfile.id,
+      ...activeMaterialPrepareOptions,
     })
     const item = createBasketItem({
       template: selectedTemplate,
@@ -1138,11 +1160,12 @@ export function App() {
       variableValues,
       density: selectedTemplate.density,
       quantity: 1,
+      ...activeMaterialPrepareOptions,
       preflightWarnings: preflight,
     })
     setBasketItems((prev) => [...prev, item])
     showToast(`"${selectedTemplate.name}" adicionado à cesta`)
-  }, [selectedTemplate, bitmap, labelProfile, basketItems, bitmapDims, dims, variableValues, showToast])
+  }, [selectedTemplate, bitmap, labelProfile, basketItems, bitmapDims, dims, variableValues, activeMaterialPrepareOptions, showToast])
 
   const handlePrintBasketItem = useCallback(async (item: BasketItem) => {
     const options: PrintOptions = {
@@ -1150,6 +1173,8 @@ export function App() {
       quantity: item.quantity,
       printHalf: 'both',
       printDirection: getEffectivePrintDirection(labelProfile!, item.displayOrientation),
+      offsetTransverseDots: item.offsetTransverseDots,
+      offsetFeedDots: item.offsetFeedDots,
     }
     await handlePrint(item.variableValues, options, {
       templateId: item.templateId,
@@ -1430,6 +1455,7 @@ export function App() {
         cornerStyle={selectedTemplate.corner_style}
         printCount={printRows.length > 0 ? printRows.length : 1}
         activePrintRow={activePrintRow}
+        prepareOptions={activeMaterialPrepareOptions}
       />
       {editorMode === 'canvas' && (
         <div className="flex-1 overflow-y-auto">

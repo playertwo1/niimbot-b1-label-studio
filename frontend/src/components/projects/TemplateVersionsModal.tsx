@@ -85,9 +85,20 @@ export function TemplateVersionsModal({ template, onClose, onRestore }: Template
   }
 
   return (
-    <Modal title={`Histórico de Versões — ${template.name}`} onClose={onClose}>
-      <div className="flex flex-col gap-3 text-xs max-w-lg min-w-[340px] sm:min-w-[480px]">
-        <div className="flex items-center justify-between text-gray-400 border-b border-white/10 pb-2">
+    <Modal
+      title={`Histórico de Versões — ${template.name}`}
+      onClose={onClose}
+      size="lg"
+      footer={
+        <div className="flex justify-end">
+          <Button variant="ghost" onClick={onClose} disabled={actionBusy}>
+            Fechar
+          </Button>
+        </div>
+      }
+    >
+      <div className="flex flex-col gap-3 text-xs w-full">
+        <div className="flex flex-wrap items-center justify-between gap-1 text-gray-400 border-b border-white/10 pb-2">
           <span>
             {versions.length} versão(ões) armazenada(s) ({formatByteSize(storageBytes)})
           </span>
@@ -130,9 +141,9 @@ export function TemplateVersionsModal({ template, onClose, onRestore }: Template
                       : 'border-white/10 bg-[#222] hover:border-white/20'
                   }`}
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span className="font-mono font-bold text-white text-sm">
                           v{v.version_number}
                         </span>
@@ -143,7 +154,7 @@ export function TemplateVersionsModal({ template, onClose, onRestore }: Template
                           {new Date(v.created_at).toLocaleString()}
                         </span>
                       </div>
-                      <div className="text-[11px] text-gray-300 flex items-center gap-3">
+                      <div className="text-[11px] text-gray-300 flex flex-wrap items-center gap-x-3 gap-y-1">
                         <span>Perfil: <code className="text-gray-200">{v.label_profile}</code></span>
                         <span>Modo: <code className="text-gray-200">{v.mode}</code></span>
                         {v.variables && v.variables.length > 0 && (
@@ -152,7 +163,7 @@ export function TemplateVersionsModal({ template, onClose, onRestore }: Template
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                       <button
                         type="button"
                         onClick={() => setSelectedVersionForPreview(isSelected ? null : v)}
@@ -206,12 +217,6 @@ export function TemplateVersionsModal({ template, onClose, onRestore }: Template
             })}
           </div>
         )}
-
-        <div className="flex justify-end pt-2 border-t border-white/10">
-          <Button variant="ghost" onClick={onClose} disabled={actionBusy}>
-            Fechar
-          </Button>
-        </div>
       </div>
     </Modal>
   )

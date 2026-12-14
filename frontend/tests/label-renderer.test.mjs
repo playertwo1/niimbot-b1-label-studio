@@ -258,3 +258,56 @@ test('left direction selects each half by columns from the prepared bitmap', asy
     assert.deepEqual(selected, { bitmap: Uint8Array.from([2, 3, 6, 7, 10, 11, 14, 15]), width: 2, height: 4 })
   })
 })
+
+test('getB1PrepareOptionsFromMaterial maps material offsets and defaults missing or non-finite values to 0', () => {
+  assert.deepEqual(renderer.getB1PrepareOptionsFromMaterial(null), {
+    offsetTransverseDots: 0,
+    offsetFeedDots: 0,
+  })
+  assert.deepEqual(renderer.getB1PrepareOptionsFromMaterial(undefined), {
+    offsetTransverseDots: 0,
+    offsetFeedDots: 0,
+  })
+  assert.deepEqual(renderer.getB1PrepareOptionsFromMaterial({ offset_x_dots: 6, offset_y_dots: -10 }), {
+    offsetTransverseDots: 6,
+    offsetFeedDots: -10,
+  })
+  assert.deepEqual(renderer.getB1PrepareOptionsFromMaterial({ offset_x_dots: 2.6, offset_y_dots: -1.4 }), {
+    offsetTransverseDots: 3,
+    offsetFeedDots: -1,
+  })
+  assert.deepEqual(renderer.getB1PrepareOptionsFromMaterial({ offset_x_dots: Number.NaN, offset_y_dots: Number.POSITIVE_INFINITY }), {
+    offsetTransverseDots: 0,
+    offsetFeedDots: 0,
+  })
+})
+
+test('prepareBitmapForB1 sanitizes fractional and non-finite offsets to finite integer dots', () => {
+  const width = 10
+  const height = 10
+  const source = new Uint8Array(width * height).fill(255)
+  source[4 * width + 5] = 0
+
+  // Fractional offsets 1.6 -> 2 (transverse/x) and 1.2 -> 1 (feed/y) in 'top' direction
+  const shiftedTop = renderer.prepareBitmapForB1(source, width, height, 'top', {
+    offsetTransverseDots: 1.6,
+    offsetFeedDots: 1.2,
+  })
+  assert.equal(shiftedTop.bitmap[3 * width + 3], 0)
+  assert.equal(shiftedTop.bitmap.filter((v) => v === 0).length, 1)
+
+  // Fractional offsets in 'left' direction: transverse shifts y (2), feed shifts x (1)
+  const shiftedLeft = renderer.prepareBitmapForB1(source, width, height, 'left', {
+    offsetTransverseDots: 1.6,
+    offsetFeedDots: 1.2,
+  })
+  assert.equal(shiftedLeft.bitmap[2 * width + 4], 0)
+  assert.equal(shiftedLeft.bitmap.filter((v) => v === 0).length, 1)
+
+  // Non-finite offsets fall back to 0 without losing pixels
+  const fallback = renderer.prepareBitmapForB1(source, width, height, 'top', {
+    offsetTransverseDots: Number.NaN,
+    offsetFeedDots: Number.NEGATIVE_INFINITY,
+  })
+  assert.equal(fallback.bitmap[4 * width + 5], 0)
+})

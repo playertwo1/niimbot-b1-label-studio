@@ -163,3 +163,72 @@ test('não avisa falta de calibração para simple-50x30 e mantém os demais per
   assert.deepEqual(getPrintPreflightWarnings(options({ profileId: 'double-30x15' })), [])
   assert.deepEqual(getPrintPreflightWarnings(options({ profileId: 'cable-40x30' })), [])
 })
+
+test('avisa corte quando offset transversal ou de avanço empurra pixels pretos para fora mesmo com largura <= 384', () => {
+  // 384x240 label in 'top' direction: no crop at zero offset
+  const bitmapTop = whiteBitmap(384, 240)
+  bitmapTop[10 * 384 + 2] = 0
+  assert.deepEqual(
+    getPrintPreflightWarnings(options({ bitmap: bitmapTop, bitmapWidth: 384, bitmapHeight: 240, printDirection: 'top' })),
+    [],
+  )
+
+  // Positive transverse offset (+4) shifts window to x in [4, 388), cropping pixel at x=2
+  const transverseCropTop = getPrintPreflightWarnings(options({
+    bitmap: bitmapTop,
+    bitmapWidth: 384,
+    bitmapHeight: 240,
+    printDirection: 'top',
+    offsetTransverseDots: 4,
+  }))
+  assert.ok(transverseCropTop.some((warning) => warning.includes('será cortada')))
+
+  // Positive feed offset (+12) shifts window to y in [12, 252), cropping pixel at y=10
+  const feedCropTop = getPrintPreflightWarnings(options({
+    bitmap: bitmapTop,
+    bitmapWidth: 384,
+    bitmapHeight: 240,
+    printDirection: 'top',
+    offsetFeedDots: 12,
+  }))
+  assert.ok(feedCropTop.some((warning) => warning.includes('será cortada')))
+
+  // Negative feed offset (-2) shifts window to y in [-2, 238), keeping pixel at (2, 10) intact
+  const safeShiftTop = getPrintPreflightWarnings(options({
+    bitmap: bitmapTop,
+    bitmapWidth: 384,
+    bitmapHeight: 240,
+    printDirection: 'top',
+    offsetTransverseDots: -2,
+    offsetFeedDots: -2,
+  }))
+  assert.equal(safeShiftTop.some((warning) => warning.includes('será cortada')), false)
+
+  // 240x384 label in 'left' direction: transverse is Y, feed is X
+  const bitmapLeft = whiteBitmap(240, 384)
+  bitmapLeft[380 * 240 + 236] = 0
+  assert.deepEqual(
+    getPrintPreflightWarnings(options({ bitmap: bitmapLeft, bitmapWidth: 240, bitmapHeight: 384, printDirection: 'left' })),
+    [],
+  )
+
+  // Negative transverse offset (-6) shifts Y window to [-6, 378), cropping y=380
+  const transverseCropLeft = getPrintPreflightWarnings(options({
+    bitmap: bitmapLeft,
+    bitmapWidth: 240,
+    bitmapHeight: 384,
+    printDirection: 'left',
+    offsetTransverseDots: -6,
+  }))
+  assert.ok(transverseCropLeft.some((warning) => warning.includes('será cortada')))
+
+  // Negative feed offset (-6) shifts X window to [-6, 234), cropping x=236
+  const feedCropLeft = getPrintPreflightWarnings(options({
+    bitmap: bitmapLeft,
+    bitmapWidth: 240,
+    bitmapHeight: 384,
+    printDirection: 'left',
+    offsetFeedDots: -6,
+  }))
+  assert.ok(feedCropLeft.some((warning) => warning.includes('será cortada')))
+})
