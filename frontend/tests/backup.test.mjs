@@ -245,3 +245,92 @@ test('rejeita ícone pessoal com PNG inválido', () => {
   assert.equal(res.valid, false)
   assert.match(res.error, /PNG válida em base64/)
 })
+
+test('rejeita modelo com perfil de etiqueta não suportado', () => {
+  const pkg = {
+    format: 'niimbot-b1-backup',
+    version: 1,
+    exportedAt: '2026-10-26T12:00:00Z',
+    templates: [{ id: 'tpl-1', name: 'Etiqueta Inválida', mode: 'canvas', label_profile: 'unsupported-99x99' }],
+    drafts: [],
+    personalIcons: [],
+    templateVersions: [],
+    settings: {},
+  }
+  const res = validateBackupPackage(pkg)
+  assert.equal(res.valid, false)
+  assert.match(res.error, /perfil de etiqueta não suportado/)
+})
+
+test('rejeita ícone pessoal com SVG malicioso', () => {
+  const validPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+  const pkg = {
+    format: 'niimbot-b1-backup',
+    version: 1,
+    exportedAt: '2026-10-26T12:00:00Z',
+    templates: [],
+    drafts: [],
+    personalIcons: [
+      {
+        id: 'ic-svg-bad',
+        name: 'SVG Malicioso',
+        originalPng: validPng,
+        originalSvg: '<svg viewBox="0 0 100 100"><script>alert(1)</script></svg>',
+      },
+    ],
+    templateVersions: [],
+    settings: {},
+  }
+  const res = validateBackupPackage(pkg)
+  assert.equal(res.valid, false)
+  assert.match(res.error, /código SVG incompatível ou inseguro/)
+})
+
+test('rejeita configurações de material fora dos limites suportados', () => {
+  const basePkg = {
+    format: 'niimbot-b1-backup',
+    version: 1,
+    exportedAt: '2026-10-26T12:00:00Z',
+    templates: [],
+    drafts: [],
+    personalIcons: [],
+    templateVersions: [],
+    settings: {},
+  }
+
+  const badDensity = validateBackupPackage({
+    ...basePkg,
+    materialConfigs: [
+      { id: 'm1', name: 'Densidade Alta', profile_id: 'simple-50x30', density: 6, offset_x_dots: 0, offset_y_dots: 0 },
+    ],
+  })
+  assert.equal(badDensity.valid, false)
+  assert.match(badDensity.error, /Configuração de material no índice 0 é inválida/)
+
+  const badOffsetX = validateBackupPackage({
+    ...basePkg,
+    materialConfigs: [
+      { id: 'm2', name: 'Offset X Inválido', profile_id: 'simple-50x30', density: 3, offset_x_dots: 40, offset_y_dots: 0 },
+    ],
+  })
+  assert.equal(badOffsetX.valid, false)
+  assert.match(badOffsetX.error, /Configuração de material no índice 0 é inválida/)
+
+  const badOffsetY = validateBackupPackage({
+    ...basePkg,
+    materialConfigs: [
+      { id: 'm3', name: 'Offset Y Inválido', profile_id: 'simple-50x30', density: 3, offset_x_dots: 0, offset_y_dots: -70 },
+    ],
+  })
+  assert.equal(badOffsetY.valid, false)
+  assert.match(badOffsetY.error, /Configuração de material no índice 0 é inválida/)
+
+  const badProfile = validateBackupPackage({
+    ...basePkg,
+    materialConfigs: [
+      { id: 'm4', name: 'Perfil Inválido', profile_id: 'desconhecido', density: 3, offset_x_dots: 0, offset_y_dots: 0 },
+    ],
+  })
+  assert.equal(badProfile.valid, false)
+  assert.match(badProfile.error, /Configuração de material no índice 0 é inválida/)
+})

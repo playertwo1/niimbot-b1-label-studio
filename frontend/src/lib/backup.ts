@@ -20,6 +20,22 @@ function isValidBackupSvg(svg: string): boolean {
 
 export const BACKUP_FORMAT_ID = 'niimbot-b1-backup' as const
 export const BACKUP_SCHEMA_VERSION = 1 as const
+export const SUPPORTED_BACKUP_PROFILES = ['simple-50x30', 'double-30x15', 'cable-40x30'] as const
+
+function isValidBackupMaterial(mat: Partial<MaterialConfig>): boolean {
+  if (!mat || typeof mat !== 'object') return false
+  if (typeof mat.name !== 'string' || !mat.name.trim() || mat.name.length > 80) return false
+  if (
+    typeof mat.profile_id !== 'string' ||
+    !SUPPORTED_BACKUP_PROFILES.includes(mat.profile_id as (typeof SUPPORTED_BACKUP_PROFILES)[number])
+  ) {
+    return false
+  }
+  if (typeof mat.density !== 'number' || !Number.isInteger(mat.density) || mat.density < 1 || mat.density > 5) return false
+  if (typeof mat.offset_x_dots !== 'number' || mat.offset_x_dots < -32 || mat.offset_x_dots > 32) return false
+  if (typeof mat.offset_y_dots !== 'number' || mat.offset_y_dots < -64 || mat.offset_y_dots > 64) return false
+  return true
+}
 
 export function formatByteSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
@@ -118,7 +134,7 @@ export function calculateBackupSummary(
 export function validateBackupPackage(
   pkg: unknown,
 ): { valid: true; data: BackupPackage } | { valid: false; error: string } {
-  if (!pkg || typeof pkg !== 'object') {
+  if (!pkg || typeof pkg !== 'object' || Array.isArray(pkg)) {
     return { valid: false, error: 'O arquivo de backup deve ser um objeto JSON válido.' }
   }
 
@@ -160,6 +176,16 @@ export function validateBackupPackage(
     if (tpl.mode !== 'canvas' && tpl.mode !== 'html') {
       return { valid: false, error: `Modelo "${tpl.id}" possui modo de edição desconhecido.` }
     }
+    const profile = tpl.label_profile
+    if (
+      typeof profile !== 'string' ||
+      !SUPPORTED_BACKUP_PROFILES.includes(profile as (typeof SUPPORTED_BACKUP_PROFILES)[number])
+    ) {
+      return {
+        valid: false,
+        error: `O modelo "${tpl.name}" utiliza o perfil de etiqueta não suportado "${String(profile)}".`,
+      }
+    }
   }
 
   if (!Array.isArray(record.personalIcons)) {
@@ -178,11 +204,17 @@ export function validateBackupPackage(
       return { valid: false, error: `Ícone "${icon.id}" não possui um nome válido.` }
     }
     if (typeof icon.originalPng !== 'string' || !icon.originalPng.startsWith('data:image/png;base64,')) {
-      return { valid: false, error: `Ícone "${icon.name}" não possui imagem PNG válida em base64.` }
+      return {
+        valid: false,
+        error: `O ícone "${icon.name}" possui dados de imagem PNG corrompidos ou sem imagem PNG válida em base64.`,
+      }
     }
     if (icon.originalSvg !== undefined) {
       if (typeof icon.originalSvg !== 'string' || !isValidBackupSvg(icon.originalSvg)) {
-        return { valid: false, error: `Ícone "${icon.name}" possui dados SVG inválidos ou não suportados.` }
+        return {
+          valid: false,
+          error: `O ícone "${icon.name}" possui código SVG incompatível ou inseguro.`,
+        }
       }
     }
   }
@@ -191,8 +223,8 @@ export function validateBackupPackage(
     return { valid: false, error: 'A coleção de rascunhos ("drafts") deve ser uma lista.' }
   }
 
-  if (!Array.isArray(record.templateVersions)) {
-    return { valid: false, error: 'A coleção de versões ("templateVersions") deve ser uma lista.' }
+  if (record.templateVersions !== undefined && !Array.isArray(record.templateVersions)) {
+    return { valid: false, error: 'A coleção de versões ("templateVersions") deve ser uma lista quando presente.' }
   }
 
   if (record.materialConfigs !== undefined) {
@@ -201,7 +233,7 @@ export function validateBackupPackage(
     }
     for (let i = 0; i < record.materialConfigs.length; i++) {
       const mat = record.materialConfigs[i] as Partial<MaterialConfig>
-      if (!mat || typeof mat !== 'object' || typeof mat.name !== 'string' || !mat.name.trim()) {
+      if (!isValidBackupMaterial(mat)) {
         return { valid: false, error: `Configuração de material no índice ${i} é inválida.` }
       }
     }
@@ -211,8 +243,11 @@ export function validateBackupPackage(
     return { valid: false, error: 'A coleção de histórico ("printHistory") deve ser uma lista quando presente.' }
   }
 
-  if (typeof record.settings !== 'object' || record.settings === null) {
-    return { valid: false, error: 'A seção de configurações ("settings") deve ser um objeto.' }
+  if (
+    record.settings !== undefined &&
+    (typeof record.settings !== 'object' || record.settings === null || Array.isArray(record.settings))
+  ) {
+    return { valid: false, error: 'A seção de configurações ("settings") deve ser um objeto quando presente.' }
   }
 
   return { valid: true, data: record as unknown as BackupPackage }

@@ -8,17 +8,25 @@ import { fileURLToPath } from 'node:url'
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = dirname(__filename)
 
-function loadTsModule(relativePath) {
+function transpileTsToDataUrl(relativePath, replacements = {}) {
   const fullPath = resolve(__dirname, relativePath)
   const source = readFileSync(fullPath, 'utf8')
-  const { outputText } = ts.transpileModule(source, {
+  let { outputText } = ts.transpileModule(source, {
     compilerOptions: {
       module: ts.ModuleKind.ESNext,
       target: ts.ScriptTarget.ES2022,
     },
   })
+  for (const [specifier, targetUrl] of Object.entries(replacements)) {
+    const escaped = specifier.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    outputText = outputText.replace(new RegExp(`from\\s+['"]${escaped}['"]`, 'g'), `from '${targetUrl}'`)
+  }
   const base64 = Buffer.from(outputText).toString('base64')
-  return import(`data:text/javascript;base64,${base64}`)
+  return `data:text/javascript;base64,${base64}`
+}
+
+function loadTsModule(relativePath, replacements = {}) {
+  return import(transpileTsToDataUrl(relativePath, replacements))
 }
 
 const materialMod = await loadTsModule('../src/types/material.ts')
@@ -26,8 +34,9 @@ const svgMod = await loadTsModule('../src/lib/svg-icon.ts')
 const rendererMod = await loadTsModule('../src/lib/label-renderer.ts')
 const basketMod = await loadTsModule('../src/lib/print-basket.ts')
 const versionMod = await loadTsModule('../src/types/template-version.ts')
-const backupMod = await loadTsModule('../src/lib/backup.ts')
-const restoreMod = await loadTsModule('../src/lib/restore.ts')
+const backupUrl = transpileTsToDataUrl('../src/lib/backup.ts')
+const backupMod = await import(backupUrl)
+const restoreMod = await loadTsModule('../src/lib/restore.ts', { './backup': backupUrl })
 const i18nMod = await loadTsModule('../src/i18n/pt-BR.ts')
 
 const { validateMaterialConfig, cloneMaterialConfig, DEFAULT_MATERIAL_CONFIGS, B1_MAX_PRINT_WIDTH_DOTS } = materialMod
