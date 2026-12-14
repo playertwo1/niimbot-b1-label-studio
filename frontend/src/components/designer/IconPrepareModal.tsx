@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
   processIconForB1,
   type IconB1ProcessingOptions,
@@ -173,7 +174,7 @@ export function IconPrepareModal({ node, onApply, onClose }: IconPrepareModalPro
     crop: { ...DEFAULT_PREPARATION.crop },
   })
 
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-3" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
       <section
         ref={dialogRef}
@@ -257,6 +258,7 @@ export function IconPrepareModal({ node, onApply, onClose }: IconPrepareModalPro
           </div>
         </footer>
       </section>
-    </div>
+    </div>,
+    document.body
   )
 }

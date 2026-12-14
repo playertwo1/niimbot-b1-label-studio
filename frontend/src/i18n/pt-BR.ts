@@ -46,6 +46,10 @@ export const ptBR = {
     moreTitle: 'Mais opções',
     materials: 'Materiais',
     materialsTitle: 'Configurações de Materiais e Calibração (E15)',
+    mobilePanelTitle: 'Ajustes e Propriedades',
+    mobilePanelOpen: 'Painel',
+    mobilePanelToggleTitle: 'Alternar painel lateral de propriedades e camadas',
+    mobilePanelToggleLabel: 'Alternar painel lateral de propriedades e camadas',
   },
   tools: {
     select: { label: 'Selecionar', title: 'Selecionar (V)' },

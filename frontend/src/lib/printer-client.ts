@@ -15,6 +15,8 @@ export type PrintOptions = {
   labelType?: number
   printHalf?: 'both' | 'top' | 'bottom'
   printDirection?: 'top' | 'left'
+  offsetTransverseDots?: number
+  offsetFeedDots?: number
 }
 
 
@@ -171,7 +173,10 @@ export class PrinterClient {
     }
 
     const printDirection = options.printDirection ?? 'top'
-    const prepared = prepareBitmapForB1(bitmap, bitmapWidth, bitmapHeight, printDirection)
+    const prepared = prepareBitmapForB1(bitmap, bitmapWidth, bitmapHeight, printDirection, {
+      offsetTransverseDots: options.offsetTransverseDots,
+      offsetFeedDots: options.offsetFeedDots,
+    })
     const selected = options.printHalf === 'top' || options.printHalf === 'bottom'
       ? selectBitmapHalfForB1(prepared.bitmap, prepared.width, prepared.height, printDirection, options.printHalf)
       : prepared

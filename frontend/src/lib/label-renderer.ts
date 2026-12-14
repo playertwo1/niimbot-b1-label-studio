@@ -1,3 +1,5 @@
+import type { MaterialConfig } from '../types/material'
+
 export type DitherAlgorithm = 'threshold' | 'floyd-steinberg' | 'atkinson' | 'ordered'
 
 export interface ImageDitherRegion {
@@ -16,9 +18,62 @@ export interface B1PrepareOptions {
   offsetFeedDots?: number
 }
 
+export interface B1PrepareWindow {
+  sourceStartX: number
+  sourceStartY: number
+  outputWidth: number
+  outputHeight: number
+}
+
+function sanitizeOffsetDots(value: number | undefined): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 0
+  return Math.round(value) || 0
+}
+
+/**
+ * Map calibrated MaterialConfig offsets (offset_x_dots -> transverse, offset_y_dots -> feed)
+ * into B1PrepareOptions, defaulting missing or non-finite values to 0.
+ */
+export function getB1PrepareOptionsFromMaterial(
+  material?: Partial<Pick<MaterialConfig, 'offset_x_dots' | 'offset_y_dots'>> | null
+): Required<B1PrepareOptions> {
+  return {
+    offsetTransverseDots: sanitizeOffsetDots(material?.offset_x_dots),
+    offsetFeedDots: sanitizeOffsetDots(material?.offset_y_dots),
+  }
+}
+
+export function getB1PrepareWindow(
+  width: number,
+  height: number,
+  printDirection: 'top' | 'left',
+  options?: B1PrepareOptions
+): B1PrepareWindow {
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) {
+    throw new RangeError('Bitmap dimensions must be positive integers')
+  }
+
+  const offsetTransverse = sanitizeOffsetDots(options?.offsetTransverseDots)
+  const offsetFeed = sanitizeOffsetDots(options?.offsetFeedDots)
+
+  const transverseSize = printDirection === 'top' ? width : height
+  const baseCropStart = Math.max(0, Math.floor((transverseSize - B1_MAX_PRINT_WIDTH) / 2))
+  const cropStart = baseCropStart + offsetTransverse
+  const cropSize = Math.min(transverseSize, B1_MAX_PRINT_WIDTH)
+  const outputWidth = printDirection === 'top' ? cropSize : width
+  const outputHeight = printDirection === 'left' ? cropSize : height
+
+  return {
+    sourceStartX: printDirection === 'top' ? cropStart : offsetFeed,
+    sourceStartY: printDirection === 'left' ? cropStart : offsetFeed,
+    outputWidth,
+    outputHeight,
+  }
+}
+
 /**
  * Crop the non-feed axis to the B1's 384-dot printhead without scaling.
- * 	op encodes canvas width across the head; left encodes canvas height.
+ * top encodes canvas width across the head; left encodes canvas height.
  * Supports calibrated material offsets (E15 - G10.1).
  */
 export function prepareBitmapForB1(
@@ -35,21 +90,18 @@ export function prepareBitmapForB1(
     throw new RangeError('Bitmap data length must match its dimensions')
   }
 
-  const offsetTransverse = options?.offsetTransverseDots ?? 0
-  const offsetFeed = options?.offsetFeedDots ?? 0
-
-  const transverseSize = printDirection === 'top' ? width : height
-  const baseCropStart = Math.max(0, Math.floor((transverseSize - B1_MAX_PRINT_WIDTH) / 2))
-  const cropStart = baseCropStart + offsetTransverse
-  const cropSize = Math.min(transverseSize, B1_MAX_PRINT_WIDTH)
-  const outputWidth = printDirection === 'top' ? cropSize : width
-  const outputHeight = printDirection === 'left' ? cropSize : height
+  const { sourceStartX, sourceStartY, outputWidth, outputHeight } = getB1PrepareWindow(
+    width,
+    height,
+    printDirection,
+    options
+  )
   const output = new Uint8Array(outputWidth * outputHeight)
 
   for (let y = 0; y < outputHeight; y++) {
-    const rawSourceY = y + (printDirection === 'left' ? cropStart : offsetFeed)
+    const rawSourceY = y + sourceStartY
     for (let x = 0; x < outputWidth; x++) {
-      const rawSourceX = x + (printDirection === 'top' ? cropStart : offsetFeed)
+      const rawSourceX = x + sourceStartX
       if (rawSourceX < 0 || rawSourceX >= width || rawSourceY < 0 || rawSourceY >= height) {
         output[y * outputWidth + x] = 255
       } else {

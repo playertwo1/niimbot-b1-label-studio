@@ -4,7 +4,8 @@ import type { PrinterStatus, PrintOptions } from '../../lib/printer-client'
 import type { LabelProfile } from '../../types/label'
 import type { MaterialConfig } from '../../types/material'
 import { getEffectivePrintDirection } from '../../types/label'
-import { bitmapToImageData, prepareBitmapForB1 } from '../../lib/label-renderer'
+import { bitmapToImageData, getB1PrepareOptionsFromMaterial, prepareBitmapForB1 } from '../../lib/label-renderer'
+import { MAX_HTML_BATCH_CONCURRENCY, prepareBatchRows, resolveBatchRenderConcurrency } from '../../lib/batch-render'
 import { getPrintPreflightWarnings } from '../../lib/print-preflight'
 import { useDialogAccessibility } from '../ui/useDialogAccessibility'
 
@@ -29,6 +30,7 @@ interface PrintDialogProps {
     templateId: string
   ) => Promise<void>
   onRenderRow?: (vars: Record<string, string>) => Promise<{ bitmap: Uint8Array; w: number; h: number }>
+  batchRenderConcurrency?: number
   cancelVariableValues?: Record<string, string>
   bitmapLocked?: boolean
   requestSource?: string
@@ -105,6 +107,7 @@ export function PrintDialog({
   onPrint,
   onBatchPrint,
   onRenderRow,
+  batchRenderConcurrency,
   cancelVariableValues,
   bitmapLocked = false,
   requestSource = 'Editor',
@@ -138,6 +141,10 @@ export function PrintDialog({
   const toggle = useCallback(() => setExpanded((v) => !v), [])
 
   const isBatchMode = printRows !== undefined && printRows.length > 0
+  const prepareOptions = useMemo(
+    () => getB1PrepareOptionsFromMaterial(activeMaterial),
+    [activeMaterial]
+  )
   const printPreflightWarnings = useMemo(() => getPrintPreflightWarnings({
     canvasJson: template.canvas_json,
     bitmap: reviewBitmap,
@@ -145,6 +152,7 @@ export function PrintDialog({
     bitmapHeight: reviewBitmapHeight,
     printDirection: getEffectivePrintDirection(labelProfile, template.display_orientation),
     profileId: labelProfile.id,
+    ...prepareOptions,
   }), [
     template.canvas_json,
     template.display_orientation,
@@ -152,6 +160,7 @@ export function PrintDialog({
     reviewBitmapWidth,
     reviewBitmapHeight,
     labelProfile,
+    prepareOptions,
   ])
 
   // Batch mode state
@@ -217,7 +226,7 @@ export function PrintDialog({
     const sourceHeight = override?.h ?? reviewBitmapHeight
     if (!sourceBitmap || sourceWidth <= 0 || sourceHeight <= 0) return
     const printDirection = getEffectivePrintDirection(labelProfile, template.display_orientation)
-    const prepared = prepareBitmapForB1(sourceBitmap, sourceWidth, sourceHeight, printDirection)
+    const prepared = prepareBitmapForB1(sourceBitmap, sourceWidth, sourceHeight, printDirection, prepareOptions)
     const { bitmap: bmp, width: bw, height: bh } = prepared
     const parentWidth = canvas.parentElement?.clientWidth ?? maxW
     const availableWidth = parentWidth > 0 ? Math.min(maxW, parentWidth) : maxW
@@ -244,14 +253,14 @@ export function PrintDialog({
     window.addEventListener('resize', redraw)
     return () => window.removeEventListener('resize', redraw)
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reviewBitmap, reviewBitmapWidth, reviewBitmapHeight, isBatchMode])
+  }, [reviewBitmap, reviewBitmapWidth, reviewBitmapHeight, isBatchMode, prepareOptions])
 
   useEffect(() => {
     if (!isBatchMode && expanded && modalCanvasRef.current) {
       drawOnCanvas(modalCanvasRef.current, window.innerWidth * 0.85, window.innerHeight * 0.85)
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [expanded, reviewBitmap, reviewBitmapWidth, reviewBitmapHeight, isBatchMode])
+  }, [expanded, reviewBitmap, reviewBitmapWidth, reviewBitmapHeight, isBatchMode, prepareOptions])
 
   // Carousel: fetch bitmap for current index if not cached
   useEffect(() => {
@@ -311,23 +320,21 @@ export function PrintDialog({
       return
     }
 
+    const effectiveConcurrency = batchRenderConcurrency !== undefined
+      ? Math.max(1, Math.min(MAX_HTML_BATCH_CONCURRENCY, Math.floor(batchRenderConcurrency)))
+      : resolveBatchRenderConcurrency(template.mode)
     let cancelled = false
     setBatchPreparing(true)
     setBatchError(null)
     const prepareSelectedRows = async () => {
-      for (const index of missingIndices) {
-        try {
-          const rendered = await onRenderRow({ ...printRows[index] })
-          const bitmap = new Uint8Array(rendered.bitmap)
-          if (rendered.w <= 0 || rendered.h <= 0 || bitmap.length !== rendered.w * rendered.h) {
-            throw new Error(`Row ${index + 1} preview is invalid`)
-          }
-          if (!cancelled) {
-            const entry = {
-              bitmap,
-              w: rendered.w,
-              h: rendered.h,
-            }
+      try {
+        await prepareBatchRows({
+          indices: missingIndices,
+          getRowVars: (index) => printRows[index],
+          renderRow: onRenderRow,
+          concurrency: effectiveConcurrency,
+          isCancelled: () => cancelled,
+          onRowRendered: (index, entry) => {
             setBatchReviewBitmaps((prev) => new Map(prev).set(index, entry))
             setCarouselBitmaps((prev) => {
               const next = new Map(prev)
@@ -338,19 +345,18 @@ export function PrintDialog({
               return next.set(index, entry)
             })
             setCarouselError(null)
-          }
-        } catch (error) {
-          if (!cancelled) {
+          },
+          onError: (error, index) => {
             setBatchError(error instanceof Error ? error.message : `Could not render row ${index + 1}`)
-            break
-          }
-        }
+          },
+        })
+      } finally {
+        if (!cancelled) setBatchPreparing(false)
       }
-      if (!cancelled) setBatchPreparing(false)
     }
     void prepareSelectedRows()
     return () => { cancelled = true }
-  }, [isBatchMode, printRows, selectedRowIndices, onRenderRow])
+  }, [isBatchMode, printRows, selectedRowIndices, onRenderRow, template.mode, batchRenderConcurrency])
 
   // Draw carousel bitmap onto canvas
   useEffect(() => {
@@ -364,7 +370,7 @@ export function PrintDialog({
     window.addEventListener('resize', redraw)
     return () => window.removeEventListener('resize', redraw)
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [carouselBitmaps, carouselIndex, isBatchMode])
+  }, [carouselBitmaps, carouselIndex, isBatchMode, prepareOptions])
 
   // Expanded modal: carousel bitmap
   useEffect(() => {
@@ -373,7 +379,7 @@ export function PrintDialog({
     if (!entry) return
     drawOnCanvas(modalCanvasRef.current, window.innerWidth * 0.85, window.innerHeight * 0.85, entry)
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [expanded, carouselBitmaps, carouselIndex, isBatchMode])
+  }, [expanded, carouselBitmaps, carouselIndex, isBatchMode, prepareOptions])
 
   const selectedRows = (printRows ?? []).map((row, index) => ({ row, index })).filter(({ index }) => selectedRowIndices.has(index))
   const batchPreflightWarnings = useMemo(() => {
@@ -389,10 +395,11 @@ export function PrintDialog({
         bitmapHeight: rendered.h,
         printDirection: getEffectivePrintDirection(labelProfile, template.display_orientation),
         profileId: labelProfile.id,
+        ...prepareOptions,
       }).forEach((warning) => warnings.add(warning))
     }
     return [...warnings]
-  }, [isBatchMode, selectedRows, batchReviewBitmaps, template.canvas_json, template.display_orientation, labelProfile])
+  }, [isBatchMode, selectedRows, batchReviewBitmaps, template.canvas_json, template.display_orientation, labelProfile, prepareOptions])
   const warningsToShow = isBatchMode ? batchPreflightWarnings : printPreflightWarnings
   const singlePreviewMatches = bitmapLocked || !onRenderRow || sameVariableValues(reviewedVariablesRef.current, variableValues)
   const batchRowsReady = selectedRows.length > 0 && selectedRows.every(({ index }) => batchReviewBitmaps.has(index))
@@ -414,6 +421,7 @@ export function PrintDialog({
       labelType: labelProfile.labelType,
       printHalf,
       printDirection: getEffectivePrintDirection(labelProfile, template.display_orientation),
+      ...prepareOptions,
     }
     try {
       if (isBatchMode) {
@@ -441,7 +449,6 @@ export function PrintDialog({
             height: rendered.h,
           })
         }
-        if (onRenderRow) await onRenderRow({ ...(cancelVariableValues ?? initialVariableValues ?? {}) }).catch(() => {})
         setPreparing(false)
         await onBatchPrint(reviewedRows, frozenOptions, template.id)
       } else {
@@ -455,9 +462,6 @@ export function PrintDialog({
           height: reviewBitmapHeight,
         }
         await onPrint(frozenVariables, frozenOptions, reviewedContent)
-        if (onRenderRow && !bitmapLocked) {
-          await onRenderRow({ ...(cancelVariableValues ?? initialVariableValues ?? {}) }).catch(() => {})
-        }
       }
       onClose()
     } catch (e) {

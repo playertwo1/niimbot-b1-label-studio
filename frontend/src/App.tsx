@@ -8,12 +8,14 @@ import type { Template, Variable } from './types/project'
 import { getProfileById, getCanvasDims } from './types/label'
 import type { LabelProfile } from './types/label'
 import { defaultHtmlForProfile } from './lib/defaults'
+import { htmlTo1BitBitmap } from './lib/html-renderer'
+import { createDirectRowRenderer, resolveBatchRenderConcurrency } from './lib/batch-render'
 import { printerClient } from './lib/printer-client'
 import type { PrinterStatus, PrintOptions } from './lib/printer-client'
 import { bitmapToPngBase64 } from './lib/bitmap-utils'
 import { dispatchReviewedBatch, dispatchReviewedPrint } from './lib/print-confirmation'
 import type { ReviewedLabelBitmap } from './lib/print-confirmation'
-import { prepareBitmapForB1, selectBitmapHalfForB1 } from './lib/label-renderer'
+import { getB1PrepareOptionsFromMaterial, prepareBitmapForB1, selectBitmapHalfForB1 } from './lib/label-renderer'
 import { TemplateDropdown } from './components/projects/TemplateDropdown'
 import { TemplateGallery } from './components/projects/TemplateGallery'
 import { shouldIgnoreGlobalShortcut } from './components/ui/useDialogAccessibility'
@@ -46,6 +48,7 @@ import { PropertiesPanel } from './components/designer/PropertiesPanel'
 import { LayerPanel } from './components/designer/LayerPanel'
 import { LabelSettings } from './components/designer/LabelSettings'
 import { Modal } from './components/ui/Modal'
+import { Drawer } from './components/ui/Drawer'
 import { MaterialSettingsModal } from './components/settings/MaterialSettingsModal'
 import type { MaterialConfig } from './types/material'
 import { VariableList } from './components/designer/VariableList'
@@ -75,6 +78,8 @@ import { getEffectivePrintDirection } from './types/label'
 import type { SequenceApplyMode } from './types/sequence'
 import { applySequenceToRows, serializeRowsToCsv } from './lib/sequence-generator'
 
+const MOBILE_DRAWER_ID = 'mobile-properties-drawer'
+
 function prepareBitmapForPrintHistory(
   bitmap: Uint8Array,
   width: number,
@@ -82,7 +87,10 @@ function prepareBitmapForPrintHistory(
   options: PrintOptions
 ): { bitmap: Uint8Array; width: number; height: number } {
   const printDirection = options.printDirection ?? 'top'
-  const prepared = prepareBitmapForB1(bitmap, width, height, printDirection)
+  const prepared = prepareBitmapForB1(bitmap, width, height, printDirection, {
+    offsetTransverseDots: options.offsetTransverseDots,
+    offsetFeedDots: options.offsetFeedDots,
+  })
   if (options.printHalf === 'top' || options.printHalf === 'bottom') {
     return selectBitmapHalfForB1(prepared.bitmap, prepared.width, prepared.height, printDirection, options.printHalf)
   }
@@ -185,6 +193,29 @@ export function App() {
   const [showPrintBasket, setShowPrintBasket] = useState(false)
   const [varSyncNonce, setVarSyncNonce] = useState(0)
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false)
+  const [isDesktopViewport, setIsDesktopViewport] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(min-width: 1024px)').matches
+      : true
+  )
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
+    const mediaQuery = window.matchMedia('(min-width: 1024px)')
+    const handleViewportChange = (event: MediaQueryListEvent | MediaQueryList) => {
+      setIsDesktopViewport(event.matches)
+      if (event.matches) {
+        setMobilePanelOpen(false)
+      }
+    }
+    handleViewportChange(mediaQuery)
+    if (typeof mediaQuery.addEventListener === 'function') {
+      mediaQuery.addEventListener('change', handleViewportChange)
+      return () => mediaQuery.removeEventListener('change', handleViewportChange)
+    }
+    mediaQuery.addListener(handleViewportChange)
+    return () => mediaQuery.removeListener(handleViewportChange)
+  }, [])
 
   const [toast, setToast] = useState<string | null>(null)
   const [isDirty, setIsDirty] = useState(false)
@@ -199,19 +230,13 @@ export function App() {
 
   const selectedTemplateIdRef = useRef(selectedTemplateId)
   selectedTemplateIdRef.current = selectedTemplateId
+  const selectedTemplateRef = useRef<Template | null>(null)
+  const editorModeRef = useRef(editorMode)
+  editorModeRef.current = editorMode
   const variableValuesRef = useRef(variableValues)
   variableValuesRef.current = variableValues
   const activePrintRowRef = useRef(activePrintRow)
   activePrintRowRef.current = activePrintRow
-  const bitmapResolverRef = useRef<{
-    templateId: string
-    variableValues: Record<string, string>
-    epoch: number
-    resolve: (rendered: { bitmap: Uint8Array; w: number; h: number }) => void
-    reject: (error: Error) => void
-    timeout: ReturnType<typeof setTimeout>
-  } | null>(null)
-  const bitmapRenderQueueRef = useRef<Promise<void>>(Promise.resolve())
   const bitmapRenderEpochRef = useRef(0)
   const cancelBitmapRendersRef = useRef<() => void>(() => {})
   const remoteReviewIdRef = useRef(0)
@@ -340,9 +365,6 @@ export function App() {
               setTemplateLoading(true)
               setSelectedTemplateId(event.template_id)
               showToast('Template switched by remote print request; review before printing')
-            } else {
-              setBitmap(null)
-              setVariableValues(review.rows[0] ?? {})
             }
             setRemotePrintReview((current) => current?.id === review.id ? { ...current, ready: true } : current)
           }).catch((e: unknown) => {
@@ -517,6 +539,17 @@ export function App() {
   }, [])
 
   const handleDeleteTemplate = useCallback(async (id: string) => {
+    if (selectedTemplateId === id) {
+      if (saveDebounceRef.current) {
+        clearTimeout(saveDebounceRef.current)
+        saveDebounceRef.current = null
+      }
+      if (varSaveDebounceRef.current) {
+        clearTimeout(varSaveDebounceRef.current)
+        varSaveDebounceRef.current = null
+      }
+      pendingVarData.current = {}
+    }
     await db.deleteTemplate(id)
     setTemplates((prev) => prev.filter((t) => t.id !== id))
     if (selectedTemplateId === id) setSelectedTemplateId(null)
@@ -576,13 +609,6 @@ export function App() {
     if (renderContext && !sameVariableValues(renderContext.variableValues, variableValuesRef.current)) return
     setBitmap(bmp)
     setBitmapDims({ w, h })
-    const waiter = bitmapResolverRef.current
-    if (waiter && waiter.epoch === bitmapRenderEpochRef.current && renderContext?.templateId === waiter.templateId &&
-      sameVariableValues(renderContext.variableValues, waiter.variableValues)) {
-      clearTimeout(waiter.timeout)
-      bitmapResolverRef.current = null
-      waiter.resolve({ bitmap: new Uint8Array(bmp), w, h })
-    }
   }, [])
 
   const handleSelectionChange = useCallback((objs: NodeConfig[]) => {
@@ -600,11 +626,6 @@ export function App() {
 
   cancelBitmapRendersRef.current = () => {
     bitmapRenderEpochRef.current += 1
-    const waiter = bitmapResolverRef.current
-    if (!waiter) return
-    clearTimeout(waiter.timeout)
-    bitmapResolverRef.current = null
-    waiter.reject(new Error('The print preview request was cancelled'))
   }
 
   const flushVarSave = useCallback((id: string) => {
@@ -769,11 +790,16 @@ export function App() {
   }
 
   const selectedTemplate = templates.find((t) => t.id === selectedTemplateId) ?? null
+  selectedTemplateRef.current = selectedTemplate
 
   const activeMaterialConfig = useMemo(() => {
     if (!selectedTemplate?.material_config_id) return null
     return materialConfigs.find((m) => m.id === selectedTemplate.material_config_id) ?? null
   }, [materialConfigs, selectedTemplate?.material_config_id])
+  const activeMaterialPrepareOptions = useMemo(
+    () => getB1PrepareOptionsFromMaterial(activeMaterialConfig),
+    [activeMaterialConfig]
+  )
   const labelProfile: LabelProfile | null = selectedTemplate ? getProfileById(selectedTemplate.label_profile) : null
   const dims = labelProfile && selectedTemplate
     ? getCanvasDims(labelProfile, selectedTemplate.display_orientation)
@@ -839,6 +865,9 @@ export function App() {
     }
     setModeSwitchNotice(notice)
     setEditorMode(targetMode)
+    setTemplates((prev) =>
+      prev.map((t) => t.id === selectedTemplateId ? { ...t, mode: targetMode } : t)
+    )
     setBitmap(null)
     setIsDirty(true)
     db.saveDraft(selectedTemplateId, { mode: targetMode })
@@ -1103,6 +1132,7 @@ export function App() {
       bitmapHeight: bitmapDims.h || dims.h,
       printDirection: getEffectivePrintDirection(labelProfile, selectedTemplate.display_orientation),
       profileId: labelProfile.id,
+      ...activeMaterialPrepareOptions,
     })
     const item = createBasketItem({
       template: selectedTemplate,
@@ -1112,11 +1142,12 @@ export function App() {
       variableValues,
       density: selectedTemplate.density,
       quantity: 1,
+      ...activeMaterialPrepareOptions,
       preflightWarnings: preflight,
     })
     setBasketItems((prev) => [...prev, item])
     showToast(`"${selectedTemplate.name}" adicionado à cesta`)
-  }, [selectedTemplate, bitmap, labelProfile, basketItems, bitmapDims, dims, variableValues, showToast])
+  }, [selectedTemplate, bitmap, labelProfile, basketItems, bitmapDims, dims, variableValues, activeMaterialPrepareOptions, showToast])
 
   const handlePrintBasketItem = useCallback(async (item: BasketItem) => {
     const options: PrintOptions = {
@@ -1124,6 +1155,8 @@ export function App() {
       quantity: item.quantity,
       printHalf: 'both',
       printDirection: getEffectivePrintDirection(labelProfile!, item.displayOrientation),
+      offsetTransverseDots: item.offsetTransverseDots,
+      offsetFeedDots: item.offsetFeedDots,
     }
     await handlePrint(item.variableValues, options, {
       templateId: item.templateId,
@@ -1133,43 +1166,26 @@ export function App() {
     })
   }, [handlePrint, labelProfile])
 
-  const handleRenderRow = useCallback(async (
-    vars: Record<string, string>
-  ): Promise<{ bitmap: Uint8Array; w: number; h: number }> => {
-    const templateId = selectedTemplateIdRef.current
-    if (!templateId) throw new Error('Select a template before rendering a print preview')
-    const requestedValues = { ...vars }
-    const renderEpoch = bitmapRenderEpochRef.current
-    const renderPromise = bitmapRenderQueueRef.current.then(() => new Promise<{ bitmap: Uint8Array; w: number; h: number }>((resolve, reject) => {
-      if (renderEpoch !== bitmapRenderEpochRef.current) {
-        reject(new Error('The print preview request was cancelled'))
-        return
-      }
-      if (selectedTemplateIdRef.current !== templateId) {
-        reject(new Error('The selected template changed before the preview was rendered'))
-        return
-      }
-      const timeout = setTimeout(() => {
-        if (bitmapResolverRef.current?.epoch === renderEpoch && bitmapResolverRef.current.templateId === templateId &&
-          sameVariableValues(bitmapResolverRef.current.variableValues, requestedValues)) {
-          bitmapResolverRef.current = null
-          reject(new Error('The preview did not finish rendering. Review again before printing.'))
-        }
-      }, 5000)
-      bitmapResolverRef.current = {
-        templateId,
-        variableValues: requestedValues,
-        epoch: renderEpoch,
-        resolve,
-        reject,
-        timeout,
-      }
-      setBitmap(null)
-      setVariableValues(requestedValues)
-    }))
-    bitmapRenderQueueRef.current = renderPromise.then(() => undefined, () => undefined)
-    return renderPromise
-  }, [])
+  const handleRenderRow = useMemo(
+    () =>
+      createDirectRowRenderer({
+        getSelectedTemplate: () => selectedTemplateRef.current,
+        getSelectedTemplateId: () => selectedTemplateIdRef.current,
+        getEditorMode: () => editorModeRef.current,
+        getRenderEpoch: () => bitmapRenderEpochRef.current,
+        renderCanvasVariables: async (requestedValues) => {
+          const canvas = canvasRef.current
+          if (!canvas) {
+            throw new Error('The label canvas is not ready to render a print preview')
+          }
+          return canvas.renderBitmapForVariables(requestedValues)
+        },
+        renderHtml: htmlTo1BitBitmap,
+        getDefaultHtml: defaultHtmlForProfile,
+        getCanvasSize: (profileId) => getProfileById(profileId).canvasSize,
+      }),
+    []
+  )
 
   // Intercept 'icon' tool: open modal and revert tool to 'select'
   useEffect(() => {
@@ -1393,6 +1409,51 @@ export function App() {
     },
   ], [selectedTemplate, handleSaveTemplateFile])
 
+  const sidebarContent = selectedTemplate ? (
+    <>
+      <BitmapPreview
+        bitmap={bitmap}
+        width={bitmapDims.w || dims.w}
+        height={bitmapDims.h || dims.h}
+        labelProfile={labelProfile!}
+        displayOrientation={selectedTemplate.display_orientation}
+        cornerStyle={selectedTemplate.corner_style}
+        printCount={printRows.length > 0 ? printRows.length : 1}
+        activePrintRow={activePrintRow}
+        prepareOptions={activeMaterialPrepareOptions}
+      />
+      {editorMode === 'canvas' && (
+        <div className="flex-1 overflow-y-auto">
+          {multiSelected && (
+            <AlignPanel
+              onAlign={(dir) => canvasRef.current?.alignSelected(dir)}
+              onDistribute={(dir) => canvasRef.current?.distributeSelected(dir)}
+            />
+          )}
+          <PropertiesPanel
+            selectedObject={selectedObject}
+            onUpdate={(patch) => canvasRef.current?.updateSelected(patch)}
+            canvasHeight={dims.h}
+          />
+          {hasSelection && (
+            <DocAlignPanel onAlign={(dir: AlignDocDirection) => canvasRef.current?.alignToDocument(dir)} />
+          )}
+          <LayerPanel
+            nodes={canvasNodes}
+            selectedIds={canvasSelectedIds}
+            onSelect={(id) => canvasRef.current?.selectNode(id)}
+            onReorder={(from, to) => canvasRef.current?.reorderNodes(from, to)}
+            onMoveToFront={(id) => canvasRef.current?.moveToFront(id)}
+            onMoveToBack={(id) => canvasRef.current?.moveToBack(id)}
+            onMoveForward={(id) => canvasRef.current?.moveForward(id)}
+            onMoveBackward={(id) => canvasRef.current?.moveBackward(id)}
+          />
+        </div>
+      )}
+      {editorMode === 'html' && <div className="flex-1" />}
+    </>
+  ) : null
+
   return (
     <div className="flex flex-col h-screen bg-[#1a1a1a] text-white overflow-hidden">
       {/* Top bar */}
@@ -1553,15 +1614,17 @@ export function App() {
                     <button
                       type="button"
                       onClick={() => setMobilePanelOpen((v) => !v)}
+                      aria-expanded={mobilePanelOpen}
+                      aria-controls={MOBILE_DRAWER_ID}
                       className={`lg:hidden text-xs px-2.5 py-1 rounded border transition-colors flex items-center gap-1 ${
                         mobilePanelOpen
                           ? 'bg-accent text-white border-accent'
                           : 'bg-[#333] hover:bg-[#444] text-gray-200 border-white/10'
                       }`}
-                      title="Alternar painel lateral no celular (E14)"
-                      aria-label="Alternar painel lateral de propriedades e camadas"
+                      title={ptBR.header.mobilePanelToggleTitle}
+                      aria-label={ptBR.header.mobilePanelToggleLabel}
                     >
-                      <span>{mobilePanelOpen ? '✕ Fechar' : '⚙ Painel'}</span>
+                      <span>{mobilePanelOpen ? `✕ ${ptBR.common.close}` : `⚙ ${ptBR.header.mobilePanelOpen}`}</span>
                     </button>
                     <button
                       type="button"
@@ -1683,70 +1746,21 @@ export function App() {
               </div>
 
               {/* Right sidebar */}
-              {mobilePanelOpen && (
-                <div
-                  className="fixed inset-0 bg-black/60 z-30 lg:hidden"
-                  onClick={() => setMobilePanelOpen(false)}
-                />
-              )}
-              <div
-                className={`${
-                  mobilePanelOpen
-                    ? 'fixed inset-y-0 right-0 z-40 w-[300px] shadow-2xl flex'
-                    : 'hidden'
-                } lg:flex lg:static lg:w-[280px] shrink-0 border-l border-white/10 flex-col overflow-hidden bg-[#2a2a2a]`}
-              >
-                <div className="lg:hidden flex items-center justify-between px-3 py-2 border-b border-white/10 bg-[#222]">
-                  <span className="text-xs font-semibold text-gray-300">Ajustes & Propriedades</span>
-                  <button
-                    onClick={() => setMobilePanelOpen(false)}
-                    className="text-gray-400 hover:text-white text-base leading-none px-2 py-1"
-                  >
-                    ✕
-                  </button>
+              {isDesktopViewport ? (
+                <div className="hidden lg:flex lg:static lg:w-[280px] shrink-0 border-l border-white/10 flex-col overflow-hidden bg-[#2a2a2a]">
+                  {sidebarContent}
                 </div>
-                <BitmapPreview
-                  bitmap={bitmap}
-                  width={bitmapDims.w || dims.w}
-                  height={bitmapDims.h || dims.h}
-                  labelProfile={labelProfile!}
-                  displayOrientation={selectedTemplate.display_orientation}
-                  cornerStyle={selectedTemplate.corner_style}
-                  printCount={printRows.length > 0 ? printRows.length : 1}
-                  activePrintRow={activePrintRow}
-                />
-                {editorMode === 'canvas' && (
-                  <>
-                    <div className="flex-1 overflow-y-auto">
-                      {multiSelected && (
-                        <AlignPanel
-                          onAlign={(dir) => canvasRef.current?.alignSelected(dir)}
-                          onDistribute={(dir) => canvasRef.current?.distributeSelected(dir)}
-                        />
-                      )}
-                      <PropertiesPanel
-                        selectedObject={selectedObject}
-                        onUpdate={(patch) => canvasRef.current?.updateSelected(patch)}
-                        canvasHeight={dims.h}
-                      />
-                      {hasSelection && (
-                        <DocAlignPanel onAlign={(dir: AlignDocDirection) => canvasRef.current?.alignToDocument(dir)} />
-                      )}
-                      <LayerPanel
-                        nodes={canvasNodes}
-                        selectedIds={canvasSelectedIds}
-                        onSelect={(id) => canvasRef.current?.selectNode(id)}
-                        onReorder={(from, to) => canvasRef.current?.reorderNodes(from, to)}
-                        onMoveToFront={(id) => canvasRef.current?.moveToFront(id)}
-                        onMoveToBack={(id) => canvasRef.current?.moveToBack(id)}
-                        onMoveForward={(id) => canvasRef.current?.moveForward(id)}
-                        onMoveBackward={(id) => canvasRef.current?.moveBackward(id)}
-                      />
-                    </div>
-                  </>
-                )}
-                {editorMode === 'html' && <div className="flex-1" />}
-              </div>
+              ) : (
+                mobilePanelOpen && (
+                  <Drawer
+                    id={MOBILE_DRAWER_ID}
+                    title={ptBR.header.mobilePanelTitle}
+                    onClose={() => setMobilePanelOpen(false)}
+                  >
+                    {sidebarContent}
+                  </Drawer>
+                )
+              )}
             </div>
           )}
         </div>
@@ -1769,6 +1783,7 @@ export function App() {
           onPrint={handlePrint}
           onBatchPrint={handleBatchPrint}
           onRenderRow={remotePrintReview?.kind === 'bitmap' ? undefined : handleRenderRow}
+          batchRenderConcurrency={resolveBatchRenderConcurrency(editorMode)}
           initialVariableValues={remotePrintReview?.kind === 'variables'
             ? remotePrintReview.rows[0] ?? {}
             : variableValues}
@@ -1781,27 +1796,36 @@ export function App() {
           onPrintError={setPrintError}
           onCancelReview={(values) => {
             cancelBitmapRendersRef.current()
-            setBitmap(null)
             const returnContext = remoteReviewReturnContextRef.current
             remoteReviewReturnContextRef.current = null
             if (!returnContext) {
-              setVariableValues(values)
+              if (!sameVariableValues(values, variableValuesRef.current)) {
+                setBitmap(null)
+                setVariableValues(values)
+              }
               return
             }
 
             const restoredValues = { ...returnContext.variableValues }
             if (returnContext.templateId === selectedTemplateIdRef.current) {
-              pendingRemoteReviewRestoreRef.current = activePrintRowRef.current === returnContext.activePrintRow
-                ? null
-                : returnContext
-              setActivePrintRow(returnContext.activePrintRow)
-              setVariableValues(restoredValues)
+              const needsRowRestore = activePrintRowRef.current !== returnContext.activePrintRow
+              const needsVarRestore = !sameVariableValues(restoredValues, variableValuesRef.current)
+              pendingRemoteReviewRestoreRef.current = needsRowRestore ? returnContext : null
+              if (needsRowRestore) {
+                setActivePrintRow(returnContext.activePrintRow)
+              }
+              if (needsVarRestore) {
+                setBitmap(null)
+                setVariableValues(restoredValues)
+              }
             } else if (returnContext.templateId) {
               pendingRemoteReviewRestoreRef.current = returnContext
+              setBitmap(null)
               setTemplateLoading(true)
               setSelectedTemplateId(returnContext.templateId)
             } else {
               pendingRemoteReviewRestoreRef.current = null
+              setBitmap(null)
               setSelectedTemplateId(null)
               setPrintRows([])
               setActivePrintRow(0)
