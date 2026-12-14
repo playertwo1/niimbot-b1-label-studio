@@ -46,6 +46,7 @@ import { PropertiesPanel } from './components/designer/PropertiesPanel'
 import { LayerPanel } from './components/designer/LayerPanel'
 import { LabelSettings } from './components/designer/LabelSettings'
 import { Modal } from './components/ui/Modal'
+import { Drawer } from './components/ui/Drawer'
 import { MaterialSettingsModal } from './components/settings/MaterialSettingsModal'
 import type { MaterialConfig } from './types/material'
 import { VariableList } from './components/designer/VariableList'
@@ -74,6 +75,8 @@ import { getPrintPreflightWarnings } from './lib/print-preflight'
 import { getEffectivePrintDirection } from './types/label'
 import type { SequenceApplyMode } from './types/sequence'
 import { applySequenceToRows, serializeRowsToCsv } from './lib/sequence-generator'
+
+const MOBILE_DRAWER_ID = 'mobile-properties-drawer'
 
 function prepareBitmapForPrintHistory(
   bitmap: Uint8Array,
@@ -185,6 +188,29 @@ export function App() {
   const [showPrintBasket, setShowPrintBasket] = useState(false)
   const [varSyncNonce, setVarSyncNonce] = useState(0)
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false)
+  const [isDesktopViewport, setIsDesktopViewport] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(min-width: 1024px)').matches
+      : true
+  )
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
+    const mediaQuery = window.matchMedia('(min-width: 1024px)')
+    const handleViewportChange = (event: MediaQueryListEvent | MediaQueryList) => {
+      setIsDesktopViewport(event.matches)
+      if (event.matches) {
+        setMobilePanelOpen(false)
+      }
+    }
+    handleViewportChange(mediaQuery)
+    if (typeof mediaQuery.addEventListener === 'function') {
+      mediaQuery.addEventListener('change', handleViewportChange)
+      return () => mediaQuery.removeEventListener('change', handleViewportChange)
+    }
+    mediaQuery.addListener(handleViewportChange)
+    return () => mediaQuery.removeListener(handleViewportChange)
+  }, [])
 
   const [toast, setToast] = useState<string | null>(null)
   const [isDirty, setIsDirty] = useState(false)
@@ -1393,6 +1419,50 @@ export function App() {
     },
   ], [selectedTemplate, handleSaveTemplateFile])
 
+  const sidebarContent = selectedTemplate ? (
+    <>
+      <BitmapPreview
+        bitmap={bitmap}
+        width={bitmapDims.w || dims.w}
+        height={bitmapDims.h || dims.h}
+        labelProfile={labelProfile!}
+        displayOrientation={selectedTemplate.display_orientation}
+        cornerStyle={selectedTemplate.corner_style}
+        printCount={printRows.length > 0 ? printRows.length : 1}
+        activePrintRow={activePrintRow}
+      />
+      {editorMode === 'canvas' && (
+        <div className="flex-1 overflow-y-auto">
+          {multiSelected && (
+            <AlignPanel
+              onAlign={(dir) => canvasRef.current?.alignSelected(dir)}
+              onDistribute={(dir) => canvasRef.current?.distributeSelected(dir)}
+            />
+          )}
+          <PropertiesPanel
+            selectedObject={selectedObject}
+            onUpdate={(patch) => canvasRef.current?.updateSelected(patch)}
+            canvasHeight={dims.h}
+          />
+          {hasSelection && (
+            <DocAlignPanel onAlign={(dir: AlignDocDirection) => canvasRef.current?.alignToDocument(dir)} />
+          )}
+          <LayerPanel
+            nodes={canvasNodes}
+            selectedIds={canvasSelectedIds}
+            onSelect={(id) => canvasRef.current?.selectNode(id)}
+            onReorder={(from, to) => canvasRef.current?.reorderNodes(from, to)}
+            onMoveToFront={(id) => canvasRef.current?.moveToFront(id)}
+            onMoveToBack={(id) => canvasRef.current?.moveToBack(id)}
+            onMoveForward={(id) => canvasRef.current?.moveForward(id)}
+            onMoveBackward={(id) => canvasRef.current?.moveBackward(id)}
+          />
+        </div>
+      )}
+      {editorMode === 'html' && <div className="flex-1" />}
+    </>
+  ) : null
+
   return (
     <div className="flex flex-col h-screen bg-[#1a1a1a] text-white overflow-hidden">
       {/* Top bar */}
@@ -1553,15 +1623,17 @@ export function App() {
                     <button
                       type="button"
                       onClick={() => setMobilePanelOpen((v) => !v)}
+                      aria-expanded={mobilePanelOpen}
+                      aria-controls={MOBILE_DRAWER_ID}
                       className={`lg:hidden text-xs px-2.5 py-1 rounded border transition-colors flex items-center gap-1 ${
                         mobilePanelOpen
                           ? 'bg-accent text-white border-accent'
                           : 'bg-[#333] hover:bg-[#444] text-gray-200 border-white/10'
                       }`}
-                      title="Alternar painel lateral no celular (E14)"
-                      aria-label="Alternar painel lateral de propriedades e camadas"
+                      title={ptBR.header.mobilePanelToggleTitle}
+                      aria-label={ptBR.header.mobilePanelToggleLabel}
                     >
-                      <span>{mobilePanelOpen ? '✕ Fechar' : '⚙ Painel'}</span>
+                      <span>{mobilePanelOpen ? `✕ ${ptBR.common.close}` : `⚙ ${ptBR.header.mobilePanelOpen}`}</span>
                     </button>
                     <button
                       type="button"
@@ -1683,70 +1755,21 @@ export function App() {
               </div>
 
               {/* Right sidebar */}
-              {mobilePanelOpen && (
-                <div
-                  className="fixed inset-0 bg-black/60 z-30 lg:hidden"
-                  onClick={() => setMobilePanelOpen(false)}
-                />
-              )}
-              <div
-                className={`${
-                  mobilePanelOpen
-                    ? 'fixed inset-y-0 right-0 z-40 w-[300px] shadow-2xl flex'
-                    : 'hidden'
-                } lg:flex lg:static lg:w-[280px] shrink-0 border-l border-white/10 flex-col overflow-hidden bg-[#2a2a2a]`}
-              >
-                <div className="lg:hidden flex items-center justify-between px-3 py-2 border-b border-white/10 bg-[#222]">
-                  <span className="text-xs font-semibold text-gray-300">Ajustes & Propriedades</span>
-                  <button
-                    onClick={() => setMobilePanelOpen(false)}
-                    className="text-gray-400 hover:text-white text-base leading-none px-2 py-1"
-                  >
-                    ✕
-                  </button>
+              {isDesktopViewport ? (
+                <div className="hidden lg:flex lg:static lg:w-[280px] shrink-0 border-l border-white/10 flex-col overflow-hidden bg-[#2a2a2a]">
+                  {sidebarContent}
                 </div>
-                <BitmapPreview
-                  bitmap={bitmap}
-                  width={bitmapDims.w || dims.w}
-                  height={bitmapDims.h || dims.h}
-                  labelProfile={labelProfile!}
-                  displayOrientation={selectedTemplate.display_orientation}
-                  cornerStyle={selectedTemplate.corner_style}
-                  printCount={printRows.length > 0 ? printRows.length : 1}
-                  activePrintRow={activePrintRow}
-                />
-                {editorMode === 'canvas' && (
-                  <>
-                    <div className="flex-1 overflow-y-auto">
-                      {multiSelected && (
-                        <AlignPanel
-                          onAlign={(dir) => canvasRef.current?.alignSelected(dir)}
-                          onDistribute={(dir) => canvasRef.current?.distributeSelected(dir)}
-                        />
-                      )}
-                      <PropertiesPanel
-                        selectedObject={selectedObject}
-                        onUpdate={(patch) => canvasRef.current?.updateSelected(patch)}
-                        canvasHeight={dims.h}
-                      />
-                      {hasSelection && (
-                        <DocAlignPanel onAlign={(dir: AlignDocDirection) => canvasRef.current?.alignToDocument(dir)} />
-                      )}
-                      <LayerPanel
-                        nodes={canvasNodes}
-                        selectedIds={canvasSelectedIds}
-                        onSelect={(id) => canvasRef.current?.selectNode(id)}
-                        onReorder={(from, to) => canvasRef.current?.reorderNodes(from, to)}
-                        onMoveToFront={(id) => canvasRef.current?.moveToFront(id)}
-                        onMoveToBack={(id) => canvasRef.current?.moveToBack(id)}
-                        onMoveForward={(id) => canvasRef.current?.moveForward(id)}
-                        onMoveBackward={(id) => canvasRef.current?.moveBackward(id)}
-                      />
-                    </div>
-                  </>
-                )}
-                {editorMode === 'html' && <div className="flex-1" />}
-              </div>
+              ) : (
+                mobilePanelOpen && (
+                  <Drawer
+                    id={MOBILE_DRAWER_ID}
+                    title={ptBR.header.mobilePanelTitle}
+                    onClose={() => setMobilePanelOpen(false)}
+                  >
+                    {sidebarContent}
+                  </Drawer>
+                )
+              )}
             </div>
           )}
         </div>

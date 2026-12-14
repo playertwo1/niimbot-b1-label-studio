@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react'
+import { createPortal } from 'react-dom'
 import type {
   QrErrorCorrection,
   QrPayloadMode,
@@ -76,7 +77,7 @@ export function QrWizard({
     onClose()
   }
 
-  return (
+  return createPortal(
     <div
       ref={dialogRef}
       tabIndex={-1}
@@ -421,6 +422,7 @@ export function QrWizard({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }

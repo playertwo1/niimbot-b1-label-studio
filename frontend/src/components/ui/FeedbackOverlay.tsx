@@ -19,7 +19,7 @@ export function FeedbackOverlay({
 
   return (
     <div
-      className="fixed bottom-3 right-3 z-40 pointer-events-none flex flex-col items-end gap-2 max-w-[calc(100vw-24px)] sm:max-w-sm"
+      className="fixed bottom-3 right-3 z-[80] pointer-events-none flex flex-col items-end gap-2 max-w-[calc(100vw-24px)] sm:max-w-sm"
       data-testid="feedback-overlay"
     >
       {error && (
