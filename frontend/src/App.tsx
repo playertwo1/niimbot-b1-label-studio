@@ -839,6 +839,9 @@ export function App() {
     }
     setModeSwitchNotice(notice)
     setEditorMode(targetMode)
+    setTemplates((prev) =>
+      prev.map((t) => t.id === selectedTemplateId ? { ...t, mode: targetMode } : t)
+    )
     setBitmap(null)
     setIsDirty(true)
     db.saveDraft(selectedTemplateId, { mode: targetMode })
