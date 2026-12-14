@@ -27,8 +27,28 @@ test('mode switching is idempotent, accessible, localized, and cleans up timers'
   assert.ok(ptBR.messages.modeSwitchToCanvas.length > 0)
 
   // handleSwitchMode accepts targetMode and returns early when already in targetMode
-  assert.match(appSource, /const handleSwitchMode = useCallback\(\(targetMode:\s*'canvas'\s*\|\s*'html'\)\s*=>\s*\{/)
-  assert.match(appSource, /targetMode === editorMode\)\s*return/)
+  const switchModeMatch = appSource.match(
+    /const handleSwitchMode = useCallback\(\(targetMode:\s*'canvas'\s*\|\s*'html'\)\s*=>\s*\{([\s\S]*?)\n  \}, \[editorMode, selectedTemplateId, selectedTemplate\]\)/
+  )
+  assert.ok(switchModeMatch, 'Expected handleSwitchMode callback in App.tsx')
+  const switchModeBody = switchModeMatch[1]
+  assert.match(switchModeBody, /targetMode === editorMode\)\s*return/)
+
+  // handleSwitchMode updates both editorMode and templates so selectedTemplate.mode stays in sync
+  assert.match(switchModeBody, /setEditorMode\(targetMode\)/)
+  assert.match(
+    switchModeBody,
+    /setTemplates\(\(prev\)\s*=>\s*prev\.map\(\(t\)\s*=>\s*t\.id === selectedTemplateId \? \{ \.\.\.t, mode: targetMode \} : t\)\s*\)/
+  )
+  assert.match(switchModeBody, /db\.saveDraft\(selectedTemplateId,\s*\{\s*mode:\s*targetMode\s*\}\)/)
+
+  // handleSaveTemplate persists selectedTemplate.mode via db.updateTemplate
+  const saveMatch = appSource.match(
+    /const handleSaveTemplate = useCallback\(async \(\) => \{([\s\S]*?)\n  \}, \[selectedTemplateId, selectedTemplate, showToast\]\)/
+  )
+  assert.ok(saveMatch, 'Expected handleSaveTemplate callback in App.tsx')
+  assert.match(saveMatch[1], /mode:\s*selectedTemplate\.mode/)
+  assert.match(saveMatch[1], /db\.updateTemplate\(selectedTemplateId,\s*patch\)/)
 
   // Uses localized ptBR strings rather than untranslated English notices
   assert.match(appSource, /ptBR\.messages\.modeSwitchToHtml/)
