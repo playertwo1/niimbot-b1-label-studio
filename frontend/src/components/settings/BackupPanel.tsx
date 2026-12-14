@@ -165,9 +165,42 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
     }
   }
 
+  const modalFooter = (
+    <div className="flex flex-wrap items-center justify-end gap-2">
+      {!loading && snapshot && activeTab === 'export' && exportSummary ? (
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={busyExport}>
+            Fechar
+          </Button>
+          <Button onClick={() => void handleDownload()} disabled={busyExport}>
+            {busyExport ? 'Gerando backup...' : 'Baixar backup (.json)'}
+          </Button>
+        </>
+      ) : !loading && snapshot && activeTab === 'restore' ? (
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={busyRestore}>
+            Fechar
+          </Button>
+          {restorePackage && (
+            <Button
+              onClick={() => void handleExecuteRestore()}
+              disabled={busyRestore}
+            >
+              {busyRestore ? 'Restaurando dados...' : 'Restaurar Dados Agora'}
+            </Button>
+          )}
+        </>
+      ) : (
+        <Button variant="ghost" onClick={onClose}>
+          Fechar
+        </Button>
+      )}
+    </div>
+  )
+
   return (
-    <Modal title="Backup e Restauração" onClose={onClose}>
-      <div className="flex flex-col gap-3 text-xs max-w-lg min-w-[340px] sm:min-w-[440px]">
+    <Modal title="Backup e Restauração" onClose={onClose} size="lg" footer={modalFooter}>
+      <div className="flex flex-col gap-3 text-xs w-full">
         {/* Navigation Tabs */}
         <div className="flex border-b border-white/10 gap-1 pb-1">
           <button
@@ -271,7 +304,7 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
                   onChange={(e) => setIncludeRelayUrl(e.target.checked)}
                   className="mt-0.5 rounded border-white/20 bg-[#1a1a1a] text-accent focus:ring-0"
                 />
-                <div className="space-y-0.5">
+                <div className="min-w-0 space-y-0.5 break-words">
                   <span className="font-medium text-gray-200">
                     Incluir endereço do relay backend {exportSummary.hasRelayUrl ? `(${exportSummary.relayUrl})` : '(não configurado)'}
                   </span>
@@ -300,20 +333,10 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
               <div className="rounded border border-green-500/30 bg-green-900/20 p-2 text-green-200 space-y-1">
                 <p className="font-semibold">Backup gerado com sucesso!</p>
                 <p className="text-[11px] text-gray-300">
-                  Arquivo: <code className="text-white">{exportSuccessInfo.filename}</code> ({formatByteSize(exportSuccessInfo.bytes)})
+                  Arquivo: <code className="text-white break-all">{exportSuccessInfo.filename}</code> ({formatByteSize(exportSuccessInfo.bytes)})
                 </p>
               </div>
             )}
-
-            {/* Botões de Ação */}
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-white/10">
-              <Button variant="ghost" onClick={onClose} disabled={busyExport}>
-                Fechar
-              </Button>
-              <Button onClick={() => void handleDownload()} disabled={busyExport}>
-                {busyExport ? 'Gerando backup...' : 'Baixar backup (.json)'}
-              </Button>
-            </div>
           </div>
         )}
 
@@ -353,7 +376,7 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
               <div className="space-y-3">
                 {/* Prévia do conteúdo a restaurar */}
                 <div className="rounded border border-white/10 bg-[#222] p-3 space-y-2">
-                  <div className="flex justify-between items-center border-b border-white/10 pb-1">
+                  <div className="flex flex-wrap justify-between items-center gap-1 border-b border-white/10 pb-1">
                     <span className="font-semibold text-gray-200">Prévia do Backup</span>
                     <span className="text-[10px] text-gray-400">
                       Exportado em: {new Date(restorePreview.exportedAt).toLocaleDateString()}
@@ -470,7 +493,7 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
                         onChange={(e) => setRestoreIncludeRelay(e.target.checked)}
                         className="mt-0.5 rounded border-white/20 bg-[#1a1a1a] text-accent focus:ring-0"
                       />
-                      <div className="space-y-0.5">
+                      <div className="min-w-0 space-y-0.5 break-words">
                         <span className="text-gray-200">
                           Restaurar endereço do relay ({restorePreview.relayUrl})
                         </span>
@@ -501,21 +524,6 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
                 </p>
               </div>
             )}
-
-            {/* Botões de Ação do Restaurar */}
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-white/10">
-              <Button variant="ghost" onClick={onClose} disabled={busyRestore}>
-                Fechar
-              </Button>
-              {restorePackage && (
-                <Button
-                  onClick={() => void handleExecuteRestore()}
-                  disabled={busyRestore}
-                >
-                  {busyRestore ? 'Restaurando dados...' : 'Restaurar Dados Agora'}
-                </Button>
-              )}
-            </div>
           </div>
         )}
       </div>
