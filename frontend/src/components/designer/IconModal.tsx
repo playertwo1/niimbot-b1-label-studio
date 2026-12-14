@@ -314,14 +314,14 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
           </button>
         </div>
 
-        <div className="flex gap-1 px-3 pt-2 border-b border-white/10 shrink-0" role="tablist" aria-label="Origem do ícone">
+        <div className="flex gap-1 px-3 pt-2 border-b border-white/10 shrink-0 overflow-x-auto" role="tablist" aria-label="Origem do ícone">
           <button
             type="button"
             role="tab"
             aria-selected={activeTab === 'curated'}
             aria-controls="icon-curated-panel"
             onClick={() => setActiveTab('curated')}
-            className={`px-3 py-2 text-xs rounded-t transition-colors ${activeTab === 'curated' ? 'bg-[#1a1a1a] text-white font-medium' : 'text-gray-400 hover:text-white'}`}
+            className={`px-3 py-2 text-xs rounded-t transition-colors whitespace-nowrap shrink-0 ${activeTab === 'curated' ? 'bg-[#1a1a1a] text-white font-medium' : 'text-gray-400 hover:text-white'}`}
           >
             ★ Ícones Prontos (Lucide/Tabler)
           </button>
@@ -331,7 +331,7 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
             aria-selected={activeTab === 'library'}
             aria-controls="icon-library-panel"
             onClick={() => setActiveTab('library')}
-            className={`px-3 py-2 text-xs rounded-t transition-colors ${activeTab === 'library' ? 'bg-[#1a1a1a] text-white' : 'text-gray-400 hover:text-white'}`}
+            className={`px-3 py-2 text-xs rounded-t transition-colors whitespace-nowrap shrink-0 ${activeTab === 'library' ? 'bg-[#1a1a1a] text-white' : 'text-gray-400 hover:text-white'}`}
           >
             Biblioteca
           </button>
@@ -341,7 +341,7 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
             aria-selected={activeTab === 'chatgpt'}
             aria-controls="icon-chatgpt-panel"
             onClick={() => setActiveTab('chatgpt')}
-            className={`px-3 py-2 text-xs rounded-t transition-colors ${activeTab === 'chatgpt' ? 'bg-[#1a1a1a] text-white' : 'text-gray-400 hover:text-white'}`}
+            className={`px-3 py-2 text-xs rounded-t transition-colors whitespace-nowrap shrink-0 ${activeTab === 'chatgpt' ? 'bg-[#1a1a1a] text-white' : 'text-gray-400 hover:text-white'}`}
           >
             Criar ícone com ChatGPT
           </button>
@@ -351,7 +351,7 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
             aria-selected={activeTab === 'mine'}
             aria-controls="my-icons-panel"
             onClick={() => setActiveTab('mine')}
-            className={`px-3 py-2 text-xs rounded-t transition-colors ${activeTab === 'mine' ? 'bg-[#1a1a1a] text-white' : 'text-gray-400 hover:text-white'}`}
+            className={`px-3 py-2 text-xs rounded-t transition-colors whitespace-nowrap shrink-0 ${activeTab === 'mine' ? 'bg-[#1a1a1a] text-white' : 'text-gray-400 hover:text-white'}`}
           >
             Meus ícones
           </button>
