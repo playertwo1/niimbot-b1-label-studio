@@ -51,7 +51,11 @@ import type { MaterialConfig } from './types/material'
 import { VariableList } from './components/designer/VariableList'
 import { BitmapPreview } from './components/designer/BitmapPreview'
 import { ptBR } from './i18n/pt-BR'
-import { HtmlEditor } from './components/designer/HtmlEditor'
+const HtmlEditor = lazy(() =>
+  import('./components/designer/HtmlEditor').then((module) => ({
+    default: module.HtmlEditor,
+  }))
+)
 import { PrinterPanel } from './components/printer/PrinterPanel'
 import { PrintDialog } from './components/printer/PrintDialog'
 import { PrintHistory } from './components/history/PrintHistory'
@@ -191,6 +195,7 @@ export function App() {
   const varSaveDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const toastTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const printSuccessTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const modeSwitchNoticeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const selectedTemplateIdRef = useRef(selectedTemplateId)
   selectedTemplateIdRef.current = selectedTemplateId
@@ -242,6 +247,7 @@ export function App() {
     return () => {
       if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current)
       if (printSuccessTimeoutRef.current) clearTimeout(printSuccessTimeoutRef.current)
+      if (modeSwitchNoticeTimeoutRef.current) clearTimeout(modeSwitchNoticeTimeoutRef.current)
     }
   }, [])
 
@@ -823,19 +829,24 @@ export function App() {
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Failed to save'))
   }, [selectedTemplateId])
 
-  const handleSwitchMode = useCallback(() => {
-    if (!selectedTemplateId || !selectedTemplate) return
-    const nextMode = editorMode === 'canvas' ? 'html' : 'canvas'
-    const notice = nextMode === 'html'
-      ? 'Switching to HTML mode will not carry over canvas elements.'
-      : 'Switching to Canvas mode will not carry over HTML content.'
+  const handleSwitchMode = useCallback((targetMode: 'canvas' | 'html') => {
+    if (!selectedTemplateId || !selectedTemplate || targetMode === editorMode) return
+    const notice = targetMode === 'html'
+      ? ptBR.messages.modeSwitchToHtml
+      : ptBR.messages.modeSwitchToCanvas
+    if (modeSwitchNoticeTimeoutRef.current) {
+      clearTimeout(modeSwitchNoticeTimeoutRef.current)
+    }
     setModeSwitchNotice(notice)
-    setEditorMode(nextMode)
+    setEditorMode(targetMode)
     setBitmap(null)
     setIsDirty(true)
-    db.saveDraft(selectedTemplateId, { mode: nextMode })
+    db.saveDraft(selectedTemplateId, { mode: targetMode })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Failed to save mode'))
-    setTimeout(() => setModeSwitchNotice(null), 4000)
+    modeSwitchNoticeTimeoutRef.current = setTimeout(() => {
+      setModeSwitchNotice(null)
+      modeSwitchNoticeTimeoutRef.current = null
+    }, 4000)
   }, [editorMode, selectedTemplateId, selectedTemplate])
 
   const handleSaveTemplate = useCallback(async () => {
@@ -859,14 +870,13 @@ export function App() {
         setError(e instanceof Error ? e.message : 'Failed to save')
         return null
       })
-    if (saved) {
-      await db.createTemplateVersion(saved, 'save')
-        .catch(() => { /* non-fatal version snapshot failure */ })
-    }
+    if (!saved) return
+    await db.createTemplateVersion(saved, 'save')
+      .catch(() => { /* non-fatal version snapshot failure */ })
     await db.deleteDraft(selectedTemplateId)
       .catch(() => { /* non-fatal */ })
     setIsDirty(false)
-    showToast('Saved')
+    showToast(ptBR.common.saved)
   }, [selectedTemplateId, selectedTemplate, showToast])
 
   const handleSaveTemplateFile = useCallback(async () => {
@@ -1396,6 +1406,7 @@ export function App() {
           onDelete={handleDeleteTemplate}
           onRename={handleRenameTemplate}
           onImport={handleImportTemplate}
+          onImportError={setError}
           loading={loadingTemplates}
         />
         {!isPreview && !isPrint && (
@@ -1501,7 +1512,9 @@ export function App() {
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-xs text-gray-400">{ptBR.header.mode}</span>
                     <button
-                      onClick={handleSwitchMode}
+                      type="button"
+                      aria-pressed={editorMode === 'canvas'}
+                      onClick={() => handleSwitchMode('canvas')}
                       className={`text-xs px-2.5 py-1 rounded font-mono transition-colors ${
                         editorMode === 'canvas'
                           ? 'bg-blue-600 text-white'
@@ -1511,7 +1524,9 @@ export function App() {
                       Canvas
                     </button>
                     <button
-                      onClick={handleSwitchMode}
+                      type="button"
+                      aria-pressed={editorMode === 'html'}
+                      onClick={() => handleSwitchMode('html')}
                       className={`text-xs px-2.5 py-1 rounded font-mono transition-colors ${
                         editorMode === 'html'
                           ? 'bg-blue-600 text-white'
@@ -1569,7 +1584,13 @@ export function App() {
                 </div>
 
                 {templateLoading ? (
-                  <div className="flex-1" />
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className="flex-1 flex items-center justify-center text-sm text-gray-400"
+                  >
+                    {ptBR.common.loading}
+                  </div>
                 ) : editorMode === 'canvas' ? (
                   <LabelCanvas
                     ref={canvasRef}
@@ -1585,14 +1606,22 @@ export function App() {
                     onImageImportError={showToast}
                   />
                 ) : (
-                  <HtmlEditor
-                    templateId={selectedTemplate.id}
-                    html={selectedTemplate.html ?? defaultHtmlForProfile(selectedTemplate.label_profile)}
-                    profileId={selectedTemplate.label_profile}
-                    variableValues={variableValues}
-                    onChange={handleHtmlChange}
-                    onBitmapUpdate={handleBitmapUpdate}
-                  />
+                  <Suspense
+                    fallback={
+                      <div className="flex-1 flex items-center justify-center bg-[#1e1e1e] text-xs text-gray-400">
+                        Carregando editor HTML…
+                      </div>
+                    }
+                  >
+                    <HtmlEditor
+                      templateId={selectedTemplate.id}
+                      html={selectedTemplate.html ?? defaultHtmlForProfile(selectedTemplate.label_profile)}
+                      profileId={selectedTemplate.label_profile}
+                      variableValues={variableValues}
+                      onChange={handleHtmlChange}
+                      onBitmapUpdate={handleBitmapUpdate}
+                    />
+                  </Suspense>
                 )}
 
                 {/* Variable pane */}

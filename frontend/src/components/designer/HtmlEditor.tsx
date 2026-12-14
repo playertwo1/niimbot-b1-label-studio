@@ -1,7 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
-import type * as MonacoType from 'monaco-editor'
+import { EditorState } from '@codemirror/state'
+import { EditorView } from '@codemirror/view'
+import { basicSetup } from 'codemirror'
+import { html as htmlLang } from '@codemirror/lang-html'
+import { oneDark } from '@codemirror/theme-one-dark'
 import { getProfileById } from '../../types/label'
 import { htmlTo1BitBitmap } from '../../lib/html-renderer'
+import {
+  createHtmlRenderController,
+  type HtmlRenderController,
+} from '../../lib/editor-render-lifecycle'
 
 interface HtmlEditorProps {
   templateId: string
@@ -17,6 +25,17 @@ interface HtmlEditorProps {
   ) => void
 }
 
+const editorLayoutTheme = EditorView.theme({
+  '&': {
+    height: '100%',
+    fontSize: '13px',
+  },
+  '.cm-scroller': {
+    overflow: 'auto',
+    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+  },
+})
+
 export function HtmlEditor({
   templateId,
   html,
@@ -26,84 +45,104 @@ export function HtmlEditor({
   onBitmapUpdate,
 }: HtmlEditorProps) {
   const containerRef = useRef<HTMLDivElement>(null)
-  const editorRef = useRef<MonacoType.editor.IStandaloneCodeEditor | null>(null)
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const viewRef = useRef<EditorView | null>(null)
+  const suppressExternalRef = useRef(false)
   const [rendering, setRendering] = useState(false)
 
-  const triggerRender = (value: string, vars: Record<string, string>) => {
-    if (debounceRef.current) clearTimeout(debounceRef.current)
-    debounceRef.current = setTimeout(async () => {
-      const preset = getProfileById(profileId)
-      const { w, h } = preset.canvasSize
-      setRendering(true)
-      try {
-        const result = await htmlTo1BitBitmap(value, w, h, vars)
-        onBitmapUpdate(result.bitmap, result.width, result.height, { templateId, variableValues: { ...vars } })
-      } catch (e) {
-        console.error('html render error', e)
-      } finally {
-        setRendering(false)
-      }
-    }, 600)
+  const templateIdRef = useRef(templateId)
+  const profileIdRef = useRef(profileId)
+  const variableValuesRef = useRef(variableValues)
+  const onChangeRef = useRef(onChange)
+  const onBitmapUpdateRef = useRef(onBitmapUpdate)
+
+  templateIdRef.current = templateId
+  profileIdRef.current = profileId
+  variableValuesRef.current = variableValues
+  onChangeRef.current = onChange
+  onBitmapUpdateRef.current = onBitmapUpdate
+
+  const renderControllerRef = useRef<HtmlRenderController | null>(null)
+  if (!renderControllerRef.current) {
+    renderControllerRef.current = createHtmlRenderController({
+      debounceMs: 600,
+      getTemplateId: () => templateIdRef.current,
+      getProfileId: () => profileIdRef.current,
+      getVariableValues: () => variableValuesRef.current,
+      getCanvasSize: (id) => getProfileById(id).canvasSize,
+      renderHtml: htmlTo1BitBitmap,
+      onBitmapUpdate: (bitmap, w, h, renderContext) => {
+        onBitmapUpdateRef.current(bitmap, w, h, renderContext)
+      },
+      onRenderingChange: setRendering,
+      onError: (e) => console.error('html render error', e),
+    })
   }
 
-  // Mount Monaco
+  // Mount CodeMirror 6
   useEffect(() => {
     if (!containerRef.current) return
 
-    let disposed = false
+    const controller = renderControllerRef.current!
+    controller.mount()
 
-    import('monaco-editor').then((monaco) => {
-      if (disposed || !containerRef.current) return
-
-      const editor = monaco.editor.create(containerRef.current, {
-        value: html,
-        language: 'html',
-        theme: 'vs-dark',
-        wordWrap: 'on',
-        minimap: { enabled: false },
-        automaticLayout: true,
-        fontSize: 13,
-        lineNumbers: 'on',
-        scrollBeyondLastLine: false,
-      })
-
-      editorRef.current = editor
-
-      editor.onDidChangeModelContent(() => {
-        const value = editor.getValue()
-        onChange(value)
-        triggerRender(value, variableValues)
-      })
-
-      // Initial render
-      triggerRender(html, variableValues)
+    const updateListener = EditorView.updateListener.of((update) => {
+      if (!update.docChanged || suppressExternalRef.current) return
+      const value = update.state.doc.toString()
+      onChangeRef.current(value)
+      controller.triggerRender(value)
     })
 
+    const state = EditorState.create({
+      doc: html,
+      extensions: [
+        basicSetup,
+        htmlLang(),
+        oneDark,
+        EditorView.lineWrapping,
+        editorLayoutTheme,
+        updateListener,
+      ],
+    })
+
+    const view = new EditorView({
+      state,
+      parent: containerRef.current,
+    })
+
+    viewRef.current = view
+
+    // Initial render
+    controller.triggerRender(html)
+
     return () => {
-      disposed = true
-      if (debounceRef.current) clearTimeout(debounceRef.current)
-      editorRef.current?.dispose()
-      editorRef.current = null
+      controller.dispose()
+      view.destroy()
+      viewRef.current = null
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // Re-render when variableValues change
-  useEffect(() => {
-    const value = editorRef.current?.getValue() ?? html
-    triggerRender(value, variableValues)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [variableValues])
-
   // Sync external html prop into editor if it differs (e.g. template switch)
   useEffect(() => {
-    const editor = editorRef.current
-    if (!editor) return
-    if (editor.getValue() !== html) {
-      editor.setValue(html)
+    const view = viewRef.current
+    if (!view) return
+    const current = view.state.doc.toString()
+    if (current !== html) {
+      suppressExternalRef.current = true
+      view.dispatch({
+        changes: { from: 0, to: current.length, insert: html },
+      })
+      suppressExternalRef.current = false
+      renderControllerRef.current?.triggerRender(html)
     }
   }, [html])
+
+  // Re-render when variableValues, profileId, or templateId change
+  useEffect(() => {
+    const value = viewRef.current?.state.doc.toString() ?? html
+    renderControllerRef.current?.triggerRender(value)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [variableValues, profileId, templateId])
 
   return (
     <div className="flex flex-col flex-1 overflow-hidden relative">

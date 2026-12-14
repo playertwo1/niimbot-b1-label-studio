@@ -48,7 +48,7 @@ function makeFakeElement(name, opts = {}) {
     hasAttribute: (attr) => Object.prototype.hasOwnProperty.call(attrs, attr),
     getAttribute: (attr) => (Object.prototype.hasOwnProperty.call(attrs, attr) ? attrs[attr] : null),
     closest: (selector) => {
-      if (opts.insideMonaco && selector === '.monaco-editor') return {}
+      if (opts.insideCodeEditor && selector === '.cm-editor') return {}
       if (opts.insideContentEditable && selector.includes('contenteditable')) return {}
       return null
     },
@@ -132,7 +132,7 @@ test('shouldIgnoreGlobalShortcut blocks when any overlay is active and resumes a
   assert.equal(shouldIgnoreGlobalShortcut(event, canvasDiv), false)
 })
 
-test('shouldIgnoreGlobalShortcut detects editable targets and activeElement including Monaco', () => {
+test('shouldIgnoreGlobalShortcut detects editable targets and activeElement including CodeMirror', () => {
   const neutralDiv = makeFakeElement('canvas', { tagName: 'DIV' })
   const input = makeFakeElement('input', { tagName: 'INPUT' })
   const textarea = makeFakeElement('textarea', { tagName: 'TEXTAREA' })
@@ -140,7 +140,7 @@ test('shouldIgnoreGlobalShortcut detects editable targets and activeElement incl
   const editableTrue = makeFakeElement('editable', { tagName: 'DIV', isContentEditable: true })
   const editableAttr = makeFakeElement('editable-attr', { tagName: 'DIV', attrs: { contenteditable: '' } })
   const editableFalse = makeFakeElement('editable-false', { tagName: 'DIV', attrs: { contenteditable: 'false' } })
-  const monacoChild = makeFakeElement('monaco', { tagName: 'DIV', insideMonaco: true })
+  const codeEditorChild = makeFakeElement('cm-editor', { tagName: 'DIV', insideCodeEditor: true })
 
   // Editable event.target
   assert.equal(shouldIgnoreGlobalShortcut(makeKeyEvent('i', { target: input }), neutralDiv), true)
@@ -148,11 +148,11 @@ test('shouldIgnoreGlobalShortcut detects editable targets and activeElement incl
   assert.equal(shouldIgnoreGlobalShortcut(makeKeyEvent('i', { target: select }), neutralDiv), true)
   assert.equal(shouldIgnoreGlobalShortcut(makeKeyEvent('i', { target: editableTrue }), neutralDiv), true)
   assert.equal(shouldIgnoreGlobalShortcut(makeKeyEvent('i', { target: editableAttr }), neutralDiv), true)
-  assert.equal(shouldIgnoreGlobalShortcut(makeKeyEvent('i', { target: monacoChild }), neutralDiv), true)
+  assert.equal(shouldIgnoreGlobalShortcut(makeKeyEvent('i', { target: codeEditorChild }), neutralDiv), true)
 
   // Editable activeElement even when event.target is neutral
   assert.equal(shouldIgnoreGlobalShortcut(makeKeyEvent('Delete', { target: neutralDiv }), input), true)
-  assert.equal(shouldIgnoreGlobalShortcut(makeKeyEvent('Delete', { target: neutralDiv }), monacoChild), true)
+  assert.equal(shouldIgnoreGlobalShortcut(makeKeyEvent('Delete', { target: neutralDiv }), codeEditorChild), true)
 
   // Non-editable elements and contenteditable="false" do not block global shortcuts
   assert.equal(shouldIgnoreGlobalShortcut(makeKeyEvent('Delete', { target: editableFalse }), editableFalse), false)

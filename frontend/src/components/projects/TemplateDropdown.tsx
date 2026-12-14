@@ -19,6 +19,7 @@ interface TemplateDropdownProps {
   onDelete: (id: string) => Promise<void>
   onRename: (id: string, name: string) => Promise<void>
   onImport: (data: Omit<Template, 'id' | 'created_at' | 'updated_at'>) => Promise<void>
+  onImportError?: (message: string) => void
   loading: boolean
 }
 
@@ -40,6 +41,7 @@ export function TemplateDropdown({
   onDelete,
   onRename,
   onImport,
+  onImportError,
   loading,
 }: TemplateDropdownProps) {
   const [open, setOpen] = useState(false)
@@ -186,6 +188,7 @@ export function TemplateDropdown({
         !('variable_text' in parsed)
       ) {
         console.error('Invalid template file: missing required fields')
+        onImportError?.(ptBR.templateDropdown.importInvalidFile)
         return
       }
 
@@ -210,6 +213,7 @@ export function TemplateDropdown({
       setOpen(false)
     } catch (err) {
       console.error('Failed to import template:', err)
+      onImportError?.(ptBR.templateDropdown.importFailed)
     }
   }
 

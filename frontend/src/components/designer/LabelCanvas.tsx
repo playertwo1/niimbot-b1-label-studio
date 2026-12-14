@@ -36,6 +36,11 @@ import type { LabelCanvasNodeDraft } from '../../lib/label-compose'
 import { shouldIgnoreGlobalShortcut } from '../ui/useDialogAccessibility'
 import { attachIconGenerationMetadata } from '../../lib/icon-prompt'
 import type { IconGenerationMetadata } from '../../lib/icon-prompt'
+import {
+  applyDynamicImageSwap,
+  cloneNodesForHistory,
+  loadImageElement,
+} from '../../lib/editor-render-lifecycle'
 import type { Tool } from './ToolSidebar'
 import type { AlignDirection, DistributeDirection } from './AlignPanel'
 import type { AlignDocDirection } from './DocAlignPanel'
@@ -170,7 +175,7 @@ export interface LabelCanvasHandle {
   moveToBack: (id: string) => void
   moveForward: (id: string) => void
   moveBackward: (id: string) => void
-  reorderNodes: (fromDisplayed: number, toDisplayed: number) => void
+  reorderNodes: (fromIndex: number, toIndex: number) => void
   triggerImageUpload: (manualIconUpload?: ManualIconUploadOptions) => void
   addImage: (src: string, options?: { b1Preparation?: ImageB1Preparation; iconGeneration?: IconGenerationMetadata }) => void
   insertComposedNodes: (nodes: LabelCanvasNodeDraft[]) => Promise<void>
@@ -447,6 +452,8 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
     const activeDragIdRef = useRef<string | null>(null)
 
     const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+    const variableDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+    const mountedRef = useRef(true)
     const historyRef = useRef<NodeConfig[][]>([])
     const historyIndexRef = useRef(-1)
     const isUndoRedoRef = useRef(false)
@@ -474,7 +481,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
         return
       }
       historyRef.current = historyRef.current.slice(0, historyIndexRef.current + 1)
-      historyRef.current.push(JSON.parse(JSON.stringify(nodes)))
+      historyRef.current.push(cloneNodesForHistory(nodes))
       historyIndexRef.current = historyRef.current.length - 1
       if (historyRef.current.length > 50) {
         historyRef.current.shift()
@@ -533,6 +540,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
     }, [selectedIds, nodes])
 
     const renderBitmap = useCallback(async () => {
+      if (!mountedRef.current) return
       const stage = stageRef.current
       if (!stage) return
       if (renderingRef.current) {
@@ -586,18 +594,26 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
         .map(async (n) => {
           const resolved = applyVariables(n.content ?? '', vars)
           if (resolved === (n.content ?? '')) return
-          let dataUrl: string
-          if (n.type === 'qr') {
-            dataUrl = await generateQRDataURL(resolved, n.width, (n as Extract<NodeConfig, { type: 'qr' }>).errorCorrectionLevel)
-          } else {
-            dataUrl = await generateBarcodeDataURLAsync(resolved, n.width, n.height)
-          }
           const konvaNode = nodeRefs.current.get(n.id)
           if (!(konvaNode instanceof Konva.Image)) return
-          const img = new window.Image()
-          await new Promise<void>((resolve) => { img.onload = () => resolve(); img.src = dataUrl })
-          imgRestores.push({ node: konvaNode, original: konvaNode.image() as CanvasImageSource | undefined })
-          konvaNode.image(img)
+          const fallbackErrorMessage =
+            n.type === 'qr'
+              ? 'Não foi possível atualizar o QR code para a prévia.'
+              : 'Não foi possível atualizar o código de barras para a prévia.'
+          await applyDynamicImageSwap({
+            loadDataUrl: () =>
+              n.type === 'qr'
+                ? generateQRDataURL(resolved, n.width, n.errorCorrectionLevel)
+                : generateBarcodeDataURLAsync(resolved, n.width, n.height),
+            loadImage: (dataUrl) => loadImageElement(dataUrl, undefined, fallbackErrorMessage),
+            applyImage: (img) => {
+              imgRestores.push({ node: konvaNode, original: konvaNode.image() as CanvasImageSource | undefined })
+              konvaNode.image(img)
+            },
+            isMounted: () => mountedRef.current,
+            onError: (message) => onImageImportErrorRef.current(message),
+            fallbackErrorMessage,
+          })
         })
       const preparedImageSwaps = nodesRef.current
         .filter((n): n is Extract<NodeConfig, { type: 'image' }> => n.type === 'image' && !!n.b1Preparation)
@@ -606,17 +622,22 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
           if (!(konvaNode instanceof Konva.Image)) return
           try {
             const processed = await createB1PreparedImage(n)
+            if (!mountedRef.current) return
             imgRestores.push({ node: konvaNode, original: konvaNode.image() as CanvasImageSource | undefined })
             konvaNode.image(processed)
           } catch (error) {
-            onImageImportErrorRef.current(error instanceof Error ? error.message : 'Não foi possível preparar a imagem para a prévia B1.')
+            if (mountedRef.current) {
+              onImageImportErrorRef.current(error instanceof Error ? error.message : 'Não foi possível preparar a imagem para a prévia B1.')
+            }
           }
         })
 
       try {
         await Promise.all([...qrBarcodeSwaps, ...preparedImageSwaps])
+        if (!mountedRef.current) return
         stage.batchDraw()
         const srcCanvas = await konvaStageToCanvas(stage, w, h, STAGE_PAD, STAGE_PAD)
+        if (!mountedRef.current) return
 
         // Composite onto a white canvas so transparent areas (e.g. cable label notch) become white, not black
         const whiteCanvas = document.createElement('canvas')
@@ -640,6 +661,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
           .filter((r) => r.algorithm !== 'threshold' || r.threshold !== 128)
         const { bitmap } = canvasTo1BitBitmap(whiteCanvas, w, h, imageRegions)
 
+        if (!mountedRef.current) return
         onBitmapUpdateRef.current(bitmap, w, h, { templateId: template.id, variableValues: vars })
       } finally {
         // Restore
@@ -654,10 +676,14 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
         if (overlayLayer) overlayLayer.visible(overlayWasVisible)
         if (bgLayer) bgLayer.visible(bgWasVisible)
         renderingRef.current = false
-        stage.batchDraw()
-        if (renderQueuedRef.current) {
+        if (mountedRef.current) {
+          stage.batchDraw()
+          if (renderQueuedRef.current) {
+            renderQueuedRef.current = false
+            void renderBitmap()
+          }
+        } else {
           renderQueuedRef.current = false
-          void renderBitmap()
         }
       }
     }, [dims, labelProfile.id, displayOrientation, template.id])
@@ -665,6 +691,8 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
     const scheduleUpdate = useCallback(() => {
       if (debounceRef.current) clearTimeout(debounceRef.current)
       debounceRef.current = setTimeout(async () => {
+        debounceRef.current = null
+        if (!mountedRef.current) return
         const data: CanvasData = {
           version: 1,
           nodes: nodesRef.current,
@@ -680,10 +708,20 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
       scheduleUpdate()
     }, [nodes, scheduleUpdate])
 
-    // Re-render bitmap when variable preview values change
+    // Re-render bitmap when variable preview values change (debounced to avoid keystroke bursts)
     useEffect(() => {
       variableValuesRef.current = variableValues
-      renderBitmap()
+      if (variableDebounceRef.current) clearTimeout(variableDebounceRef.current)
+      variableDebounceRef.current = setTimeout(() => {
+        variableDebounceRef.current = null
+        void renderBitmap()
+      }, 150)
+      return () => {
+        if (variableDebounceRef.current) {
+          clearTimeout(variableDebounceRef.current)
+          variableDebounceRef.current = null
+        }
+      }
     }, [variableValues, renderBitmap])
 
     // Initial bitmap render after mount
@@ -703,8 +741,18 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
 
     // Cleanup on unmount
     useEffect(() => {
+      mountedRef.current = true
       return () => {
-        if (debounceRef.current) clearTimeout(debounceRef.current)
+        mountedRef.current = false
+        renderQueuedRef.current = false
+        if (debounceRef.current) {
+          clearTimeout(debounceRef.current)
+          debounceRef.current = null
+        }
+        if (variableDebounceRef.current) {
+          clearTimeout(variableDebounceRef.current)
+          variableDebounceRef.current = null
+        }
       }
     }, [])
 
@@ -1258,14 +1306,20 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
       moveBackward(id: string) {
         moveBackwardInternal(id)
       },
-      reorderNodes(fromDisplayed: number, toDisplayed: number) {
-        const len = nodesRef.current.length
-        const from = len - 1 - fromDisplayed
-        const to = len - 1 - toDisplayed
+      reorderNodes(fromIndex: number, toIndex: number) {
         setNodes((prev) => {
+          if (
+            fromIndex === toIndex ||
+            fromIndex < 0 ||
+            toIndex < 0 ||
+            fromIndex >= prev.length ||
+            toIndex >= prev.length
+          ) {
+            return prev
+          }
           const next = [...prev]
-          const [item] = next.splice(from, 1)
-          next.splice(to, 0, item)
+          const [item] = next.splice(fromIndex, 1)
+          next.splice(toIndex, 0, item)
           return next
         })
       },
@@ -1362,7 +1416,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
           if (historyIndexRef.current < historyRef.current.length - 1) {
             historyIndexRef.current++
             isUndoRedoRef.current = true
-            setNodes(JSON.parse(JSON.stringify(historyRef.current[historyIndexRef.current])) as NodeConfig[])
+            setNodes(cloneNodesForHistory(historyRef.current[historyIndexRef.current]))
           }
           e.preventDefault()
           return
@@ -1372,7 +1426,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
           if (historyIndexRef.current > 0) {
             historyIndexRef.current--
             isUndoRedoRef.current = true
-            setNodes(JSON.parse(JSON.stringify(historyRef.current[historyIndexRef.current])) as NodeConfig[])
+            setNodes(cloneNodesForHistory(historyRef.current[historyIndexRef.current]))
           }
           e.preventDefault()
           return

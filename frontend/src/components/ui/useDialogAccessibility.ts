@@ -65,7 +65,7 @@ function isEditableElement(element: unknown): boolean {
     return true
   }
   if (typeof candidate.closest === 'function') {
-    if (candidate.closest('.monaco-editor')) return true
+    if (candidate.closest('.cm-editor')) return true
     if (candidate.closest('[contenteditable]:not([contenteditable="false"])')) return true
   }
   return false
