@@ -1226,7 +1226,8 @@ export function App() {
         },
         renderHtml: htmlTo1BitBitmap,
         getDefaultHtml: defaultHtmlForProfile,
-        getCanvasSize: (profileId) => getProfileById(profileId).canvasSize,
+        getCanvasSize: (profileId, displayOrientation) =>
+          getCanvasDims(getProfileById(profileId), displayOrientation),
       }),
     []
   )
@@ -1762,6 +1763,7 @@ export function App() {
                       templateId={selectedTemplate.id}
                       html={selectedTemplate.html ?? defaultHtmlForProfile(selectedTemplate.label_profile)}
                       profileId={selectedTemplate.label_profile}
+                      displayOrientation={selectedTemplate.display_orientation}
                       variableValues={variableValues}
                       onChange={handleHtmlChange}
                       onBitmapUpdate={handleBitmapUpdate}

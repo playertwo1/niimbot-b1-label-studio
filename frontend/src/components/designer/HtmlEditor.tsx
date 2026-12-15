@@ -4,7 +4,8 @@ import { EditorView } from '@codemirror/view'
 import { basicSetup } from 'codemirror'
 import { html as htmlLang } from '@codemirror/lang-html'
 import { oneDark } from '@codemirror/theme-one-dark'
-import { getProfileById } from '../../types/label'
+import { getCanvasDims, getProfileById } from '../../types/label'
+import type { LabelDisplayOrientation } from '../../types/label'
 import { htmlTo1BitBitmap } from '../../lib/html-renderer'
 import {
   createHtmlRenderController,
@@ -15,6 +16,7 @@ interface HtmlEditorProps {
   templateId: string
   html: string
   profileId: string
+  displayOrientation: LabelDisplayOrientation
   variableValues: Record<string, string>
   onChange: (html: string) => void
   onBitmapUpdate: (
@@ -40,6 +42,7 @@ export function HtmlEditor({
   templateId,
   html,
   profileId,
+  displayOrientation,
   variableValues,
   onChange,
   onBitmapUpdate,
@@ -51,12 +54,14 @@ export function HtmlEditor({
 
   const templateIdRef = useRef(templateId)
   const profileIdRef = useRef(profileId)
+  const displayOrientationRef = useRef(displayOrientation)
   const variableValuesRef = useRef(variableValues)
   const onChangeRef = useRef(onChange)
   const onBitmapUpdateRef = useRef(onBitmapUpdate)
 
   templateIdRef.current = templateId
   profileIdRef.current = profileId
+  displayOrientationRef.current = displayOrientation
   variableValuesRef.current = variableValues
   onChangeRef.current = onChange
   onBitmapUpdateRef.current = onBitmapUpdate
@@ -68,7 +73,7 @@ export function HtmlEditor({
       getTemplateId: () => templateIdRef.current,
       getProfileId: () => profileIdRef.current,
       getVariableValues: () => variableValuesRef.current,
-      getCanvasSize: (id) => getProfileById(id).canvasSize,
+      getCanvasSize: (id) => getCanvasDims(getProfileById(id), displayOrientationRef.current),
       renderHtml: htmlTo1BitBitmap,
       onBitmapUpdate: (bitmap, w, h, renderContext) => {
         onBitmapUpdateRef.current(bitmap, w, h, renderContext)
@@ -137,12 +142,12 @@ export function HtmlEditor({
     }
   }, [html])
 
-  // Re-render when variableValues, profileId, or templateId change
+  // Re-render when variableValues, profileId, templateId, or displayOrientation change
   useEffect(() => {
     const value = viewRef.current?.state.doc.toString() ?? html
     renderControllerRef.current?.triggerRender(value)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [variableValues, profileId, templateId])
+  }, [variableValues, profileId, templateId, displayOrientation])
 
   return (
     <div className="flex flex-col flex-1 overflow-hidden relative">

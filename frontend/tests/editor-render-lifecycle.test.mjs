@@ -6,6 +6,7 @@ import {
   createHtmlRenderController,
   loadImageElement,
 } from '../src/lib/editor-render-lifecycle.ts'
+import { getCanvasDims, getProfileById } from '../src/types/label.ts'
 
 function createDeferred() {
   let resolve
@@ -339,4 +340,53 @@ test('createHtmlRenderController drops post-unmount completions and cancels pend
   controller.triggerRender('<div>after unmount</div>')
   await new Promise((r) => setTimeout(r, 20))
   assert.equal(renderCalls.length, 1)
+})
+
+test('createHtmlRenderController uses updated displayOrientation via getCanvasDims across orientation toggles', async () => {
+  let profileId = 'simple-50x30'
+  let displayOrientation = 'landscape'
+  const renderCalls = []
+  const bitmapUpdates = []
+
+  const controller = createHtmlRenderController({
+    debounceMs: 5,
+    getTemplateId: () => 'tpl-orient',
+    getProfileId: () => profileId,
+    getVariableValues: () => ({ label: 'Test' }),
+    getCanvasSize: (id) => getCanvasDims(getProfileById(id), displayOrientation),
+    renderHtml: async (html, w, h, vars) => {
+      renderCalls.push({ html, w, h, vars })
+      return { bitmap: new Uint8Array(w * h), width: w, height: h }
+    },
+    onBitmapUpdate: (bitmap, w, h, ctx) => {
+      bitmapUpdates.push({ length: bitmap.length, w, h, ctx })
+    },
+    onRenderingChange: () => {},
+  })
+
+  const steps = [
+    { nextProfile: 'simple-50x30', nextOrientation: 'landscape', expected: { w: 400, h: 240 } },
+    { nextProfile: 'simple-50x30', nextOrientation: 'portrait', expected: { w: 240, h: 400 } },
+    { nextProfile: 'cable-40x30', nextOrientation: 'portrait', expected: { w: 240, h: 640 } },
+    { nextProfile: 'cable-40x30', nextOrientation: 'landscape', expected: { w: 640, h: 240 } },
+    { nextProfile: 'double-30x15', nextOrientation: 'portrait', expected: { w: 240, h: 240 } },
+  ]
+
+  for (let i = 0; i < steps.length; i++) {
+    const step = steps[i]
+    profileId = step.nextProfile
+    displayOrientation = step.nextOrientation
+    controller.triggerRender(`<div>step-${i}</div>`)
+    await new Promise((r) => setTimeout(r, 25))
+
+    assert.equal(renderCalls.length, i + 1)
+    assert.equal(renderCalls[i].w, step.expected.w)
+    assert.equal(renderCalls[i].h, step.expected.h)
+    assert.equal(bitmapUpdates.length, i + 1)
+    assert.equal(bitmapUpdates[i].w, step.expected.w)
+    assert.equal(bitmapUpdates[i].h, step.expected.h)
+    assert.equal(bitmapUpdates[i].length, step.expected.w * step.expected.h)
+  }
+
+  controller.dispose()
 })
