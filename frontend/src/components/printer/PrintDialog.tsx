@@ -9,6 +9,7 @@ import { MAX_HTML_BATCH_CONCURRENCY, prepareBatchRows, resolveBatchRenderConcurr
 import { createPrintPreflightContext } from '../../lib/print-preflight'
 import { useDialogAccessibility } from '../ui/useDialogAccessibility'
 import { ToggleButtonGroup } from '../ui/ToggleButtonGroup'
+import { PrinterPanel } from './PrinterPanel'
 
 interface PrintDialogProps {
   template: Template
@@ -16,6 +17,11 @@ interface PrintDialogProps {
   bitmapWidth: number
   bitmapHeight: number
   printerStatus: PrinterStatus
+  connecting?: boolean
+  onConnectBLE?: () => Promise<void>
+  onConnectSerial?: () => Promise<void>
+  printerConnectionError?: string | null
+  onDismissPrinterConnectionError?: () => void
   labelProfile: LabelProfile
   activeMaterial?: MaterialConfig | null
   printRows?: Record<string, string>[]
@@ -101,6 +107,11 @@ export function PrintDialog({
   bitmapWidth,
   bitmapHeight,
   printerStatus,
+  connecting = false,
+  onConnectBLE,
+  onConnectSerial,
+  printerConnectionError = null,
+  onDismissPrinterConnectionError,
   labelProfile,
   activeMaterial,
   printRows,
@@ -153,11 +164,13 @@ export function PrintDialog({
     canvasJson: template.canvas_json,
     printDirection: effectivePrintDirection,
     profileId: labelProfile.id,
+    printHalf,
     ...prepareOptions,
   }), [
     template.canvas_json,
     effectivePrintDirection,
     labelProfile.id,
+    printHalf,
     prepareOptions,
   ])
   const printPreflightWarnings = useMemo(() => {
@@ -242,7 +255,7 @@ export function PrintDialog({
       width: sourceWidth,
       height: sourceHeight,
       printDirection: effectivePrintDirection,
-      printHalf: 'both',
+      printHalf,
       calibration: prepareOptions,
     })
     const { bitmap: bmp, width: bw, height: bh } = prepared
@@ -271,14 +284,14 @@ export function PrintDialog({
     window.addEventListener('resize', redraw)
     return () => window.removeEventListener('resize', redraw)
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reviewBitmap, reviewBitmapWidth, reviewBitmapHeight, isBatchMode, prepareOptions])
+  }, [reviewBitmap, reviewBitmapWidth, reviewBitmapHeight, isBatchMode, prepareOptions, printHalf])
 
   useEffect(() => {
     if (!isBatchMode && expanded && modalCanvasRef.current) {
       drawOnCanvas(modalCanvasRef.current, window.innerWidth * 0.85, window.innerHeight * 0.85)
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [expanded, reviewBitmap, reviewBitmapWidth, reviewBitmapHeight, isBatchMode, prepareOptions])
+  }, [expanded, reviewBitmap, reviewBitmapWidth, reviewBitmapHeight, isBatchMode, prepareOptions, printHalf])
 
   // Carousel: fetch bitmap for current index if not cached
   useEffect(() => {
@@ -388,14 +401,14 @@ export function PrintDialog({
     window.addEventListener('resize', redraw)
     return () => window.removeEventListener('resize', redraw)
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeCarouselEntry, isBatchMode, prepareOptions])
+  }, [activeCarouselEntry, isBatchMode, prepareOptions, printHalf])
 
   // Expanded modal: carousel bitmap
   useEffect(() => {
     if (!isBatchMode || !expanded || !modalCanvasRef.current || !activeCarouselEntry) return
     drawOnCanvas(modalCanvasRef.current, window.innerWidth * 0.85, window.innerHeight * 0.85, activeCarouselEntry)
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [expanded, activeCarouselEntry, isBatchMode, prepareOptions])
+  }, [expanded, activeCarouselEntry, isBatchMode, prepareOptions, printHalf])
 
   const selectedRows = useMemo(
     () => (printRows ?? []).map((row, index) => ({ row, index })).filter(({ index }) => selectedRowIndices.has(index)),
@@ -547,13 +560,17 @@ export function PrintDialog({
         )}
 
         <div className="min-w-0 p-4 sm:p-5 flex flex-col gap-5">
-          {/* Printer status */}
-          <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
-            <span className={`w-2 h-2 rounded-full ${printerStatus.connected ? 'bg-green-400' : 'bg-gray-500'}`} />
-            {printerStatus.connected
-              ? <span className="text-green-300">Conectada: {printerStatus.deviceName}</span>
-              : <span className="min-w-0 break-words text-gray-400">Impressora desconectada. Conectar não inicia o envio.</span>}
-          </div>
+          {/* Printer status & inline connection bar */}
+          <PrinterPanel
+            variant="inline"
+            status={printerStatus}
+            connecting={connecting}
+            disabled={printing}
+            onConnectBLE={onConnectBLE ?? (async () => {})}
+            onConnectSerial={onConnectSerial ?? (async () => {})}
+            connectionError={printerConnectionError}
+            onDismissError={onDismissPrinterConnectionError}
+          />
 
           <div aria-label="Resumo da etiqueta revisada" className="grid min-w-0 grid-cols-2 gap-1 rounded border border-white/10 bg-[#1e1e1e] px-3 py-2 text-xs text-gray-300">
             <span className="min-w-0 break-words">Perfil: <strong className="text-white">{labelProfile.name}</strong></span>

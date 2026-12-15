@@ -474,8 +474,8 @@ test('PrintDialog memoiza selectedRows, preflightContext e limita redraws do car
 
   assert.match(
     dialogSource,
-    /const preflightContext = useMemo\(\(\) => createPrintPreflightContext\(\{[\s\S]*?\}\), \[\s*template\.canvas_json,\s*effectivePrintDirection,\s*labelProfile\.id,\s*prepareOptions,?\s*\]\)/,
-    'preflightContext must be memoized on [template.canvas_json, effectivePrintDirection, labelProfile.id, prepareOptions]',
+    /const preflightContext = useMemo\(\(\) => createPrintPreflightContext\(\{[\s\S]*?\}\), \[\s*template\.canvas_json,\s*effectivePrintDirection,\s*labelProfile\.id,\s*printHalf,\s*prepareOptions,?\s*\]\)/,
+    'preflightContext must be memoized on [template.canvas_json, effectivePrintDirection, labelProfile.id, printHalf, prepareOptions]',
   )
 
   assert.match(
@@ -498,13 +498,106 @@ test('PrintDialog memoiza selectedRows, preflightContext e limita redraws do car
 
   assert.match(
     dialogSource,
-    /\/\/ Draw carousel bitmap onto canvas[\s\S]*?\}, \[activeCarouselEntry, isBatchMode, prepareOptions\]\)/,
-    'carousel canvas redraw useEffect must depend on activeCarouselEntry rather than carouselBitmaps/carouselIndex',
+    /\/\/ Draw carousel bitmap onto canvas[\s\S]*?\}, \[activeCarouselEntry, isBatchMode, prepareOptions, printHalf\]\)/,
+    'carousel canvas redraw useEffect must depend on activeCarouselEntry and printHalf rather than carouselBitmaps/carouselIndex',
   )
 
   assert.match(
     dialogSource,
-    /\/\/ Expanded modal: carousel bitmap[\s\S]*?\}, \[expanded, activeCarouselEntry, isBatchMode, prepareOptions\]\)/,
-    'expanded modal carousel redraw useEffect must depend on activeCarouselEntry rather than carouselBitmaps/carouselIndex',
+    /\/\/ Expanded modal: carousel bitmap[\s\S]*?\}, \[expanded, activeCarouselEntry, isBatchMode, prepareOptions, printHalf\]\)/,
+    'expanded modal carousel redraw useEffect must depend on activeCarouselEntry and printHalf rather than carouselBitmaps/carouselIndex',
+  )
+})
+
+test('avalia avisos de corte somente na metade selecionada em printHalf (top e left)', () => {
+  // Direction 'top': 400x240 label; top half is y in [0, 120), bottom half is y in [120, 240)
+  // 384-dot window on X is [8, 392). Place cropped pixel at x=2 in bottom half (y=180) only.
+  const bitmapTop = whiteBitmap(400, 240)
+  bitmapTop[180 * 400 + 2] = 0
+
+  assert.ok(
+    getPrintPreflightWarnings(options({
+      bitmap: bitmapTop,
+      bitmapWidth: 400,
+      bitmapHeight: 240,
+      printDirection: 'top',
+      printHalf: 'both',
+    })).some((w) => w.includes('será cortada')),
+    'both deve avisar corte na metade inferior'
+  )
+  assert.equal(
+    getPrintPreflightWarnings(options({
+      bitmap: bitmapTop,
+      bitmapWidth: 400,
+      bitmapHeight: 240,
+      printDirection: 'top',
+      printHalf: 'top',
+    })).some((w) => w.includes('será cortada')),
+    false,
+    'top não deve avisar corte que ocorre apenas na metade inferior'
+  )
+  assert.ok(
+    getPrintPreflightWarnings(options({
+      bitmap: bitmapTop,
+      bitmapWidth: 400,
+      bitmapHeight: 240,
+      printDirection: 'top',
+      printHalf: 'bottom',
+    })).some((w) => w.includes('será cortada')),
+    'bottom deve avisar corte que ocorre na metade inferior'
+  )
+
+  // Direction 'left': 240x400 label; top half is x in [0, 120), bottom half is x in [120, 240)
+  // 384-dot window on Y is [8, 392). Place cropped pixel at y=2 in top half (x=30) only.
+  const bitmapLeft = whiteBitmap(240, 400)
+  bitmapLeft[2 * 240 + 30] = 0
+
+  assert.ok(
+    getPrintPreflightWarnings(options({
+      bitmap: bitmapLeft,
+      bitmapWidth: 240,
+      bitmapHeight: 400,
+      printDirection: 'left',
+      printHalf: 'top',
+    })).some((w) => w.includes('será cortada')),
+    'top deve avisar corte na metade esquerda/superior em direção left'
+  )
+  assert.equal(
+    getPrintPreflightWarnings(options({
+      bitmap: bitmapLeft,
+      bitmapWidth: 240,
+      bitmapHeight: 400,
+      printDirection: 'left',
+      printHalf: 'bottom',
+    })).some((w) => w.includes('será cortada')),
+    false,
+    'bottom não deve avisar corte que ocorre apenas na outra metade em direção left'
+  )
+
+  // Feed offset (+10) in 'top' direction crops y=4 in top half, but does not crop y=180 in bottom half
+  const offsetBitmap = whiteBitmap(384, 240)
+  offsetBitmap[4 * 384 + 50] = 0
+  assert.ok(
+    getPrintPreflightWarnings(options({
+      bitmap: offsetBitmap,
+      bitmapWidth: 384,
+      bitmapHeight: 240,
+      printDirection: 'top',
+      printHalf: 'top',
+      offsetFeedDots: 10,
+    })).some((w) => w.includes('será cortada')),
+    'top com offsetFeedDots positivo deve avisar corte no topo da metade superior'
+  )
+  assert.equal(
+    getPrintPreflightWarnings(options({
+      bitmap: offsetBitmap,
+      bitmapWidth: 384,
+      bitmapHeight: 240,
+      printDirection: 'top',
+      printHalf: 'bottom',
+      offsetFeedDots: 10,
+    })).some((w) => w.includes('será cortada')),
+    false,
+    'bottom não deve avisar corte ocorrido no topo da metade superior'
   )
 })

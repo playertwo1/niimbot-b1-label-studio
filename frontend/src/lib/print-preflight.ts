@@ -1,5 +1,5 @@
 import { getProfileById, type LabelPrintDirection } from '../types/label'
-import { getB1PrepareWindow, type B1PrepareOptions } from './label-renderer'
+import { getB1PrepareWindow, type B1PrepareOptions, type B1PrintHalf } from './label-renderer'
 
 const SMALL_TEXT_WARNING = 'Texto abaixo de 16 px pode perder legibilidade; aumente a fonte.'
 const CROP_WARNING = 'Arte fora da janela útil de 384 pontos será cortada; reposicione.'
@@ -10,6 +10,7 @@ export interface PrintPreflightContextOptions {
   canvasJson: string | null | undefined
   printDirection: LabelPrintDirection
   profileId: string
+  printHalf?: B1PrintHalf
   offsetTransverseDots?: number
   offsetFeedDots?: number
 }
@@ -63,12 +64,34 @@ function hasValidBitmap(bitmap: Uint8Array | null, width: number, height: number
     && bitmap.length === width * height
 }
 
+function getSelectedHalfBounds(
+  width: number,
+  height: number,
+  printDirection: LabelPrintDirection,
+  printHalf: B1PrintHalf = 'both',
+): { startX: number; endX: number; startY: number; endY: number } {
+  if (printHalf === 'both') {
+    return { startX: 0, endX: width, startY: 0, endY: height }
+  }
+  if (printDirection === 'top') {
+    const halfHeight = Math.floor(height / 2)
+    return printHalf === 'bottom'
+      ? { startX: 0, endX: width, startY: halfHeight, endY: height }
+      : { startX: 0, endX: width, startY: 0, endY: halfHeight }
+  }
+  const halfWidth = Math.floor(width / 2)
+  return printHalf === 'bottom'
+    ? { startX: halfWidth, endX: width, startY: 0, endY: height }
+    : { startX: 0, endX: halfWidth, startY: 0, endY: height }
+}
+
 function hasBlackPixelsInCroppedArea(
   bitmap: Uint8Array,
   width: number,
   height: number,
   printDirection: LabelPrintDirection,
   prepareOptions?: B1PrepareOptions,
+  printHalf: B1PrintHalf = 'both',
 ): boolean {
   try {
     const { sourceStartX, sourceStartY, outputWidth, outputHeight } = getB1PrepareWindow(
@@ -77,16 +100,38 @@ function hasBlackPixelsInCroppedArea(
       printDirection,
       prepareOptions,
     )
-    const sourceEndX = sourceStartX + outputWidth
-    const sourceEndY = sourceStartY + outputHeight
-    if (sourceStartX <= 0 && sourceEndX >= width && sourceStartY <= 0 && sourceEndY >= height) {
+    const evalRegion = getSelectedHalfBounds(width, height, printDirection, printHalf)
+
+    let keepStartX = sourceStartX
+    let keepEndX = sourceStartX + outputWidth
+    let keepStartY = sourceStartY
+    let keepEndY = sourceStartY + outputHeight
+
+    if (printHalf === 'top' || printHalf === 'bottom') {
+      if (printDirection === 'top') {
+        const halfOutputHeight = Math.floor(outputHeight / 2)
+        keepStartY = printHalf === 'bottom' ? sourceStartY + halfOutputHeight : sourceStartY
+        keepEndY = keepStartY + halfOutputHeight
+      } else {
+        const halfOutputWidth = Math.floor(outputWidth / 2)
+        keepStartX = printHalf === 'bottom' ? sourceStartX + halfOutputWidth : sourceStartX
+        keepEndX = keepStartX + halfOutputWidth
+      }
+    }
+
+    if (
+      keepStartX <= evalRegion.startX
+      && keepEndX >= evalRegion.endX
+      && keepStartY <= evalRegion.startY
+      && keepEndY >= evalRegion.endY
+    ) {
       return false
     }
 
-    for (let y = 0; y < height; y++) {
-      const rowCropped = y < sourceStartY || y >= sourceEndY
-      for (let x = 0; x < width; x++) {
-        if ((rowCropped || x < sourceStartX || x >= sourceEndX) && bitmap[y * width + x] < 128) {
+    for (let y = evalRegion.startY; y < evalRegion.endY; y++) {
+      const rowCropped = y < keepStartY || y >= keepEndY
+      for (let x = evalRegion.startX; x < evalRegion.endX; x++) {
+        if ((rowCropped || x < keepStartX || x >= keepEndX) && bitmap[y * width + x] < 128) {
           return true
         }
       }
@@ -190,10 +235,22 @@ function hasFineDetailWarning(
   bitmap: Uint8Array,
   bitmapWidth: number,
   bitmapHeight: number,
+  printDirection: LabelPrintDirection,
+  printHalf: B1PrintHalf = 'both',
 ): boolean {
+  const evalRegion = getSelectedHalfBounds(bitmapWidth, bitmapHeight, printDirection, printHalf)
   return iconCandidateNodes.some((node) => {
     const bounds = getImageBounds(node, bitmapWidth, bitmapHeight)
-    return bounds !== null && hasLikelyOneDotStroke(bitmap, bitmapWidth, bounds)
+    if (bounds === null) return false
+    const clipped: Bounds = {
+      left: Math.max(bounds.left, evalRegion.startX),
+      top: Math.max(bounds.top, evalRegion.startY),
+      right: Math.min(bounds.right, evalRegion.endX - 1),
+      bottom: Math.min(bounds.bottom, evalRegion.endY - 1),
+    }
+    return clipped.left <= clipped.right
+      && clipped.top <= clipped.bottom
+      && hasLikelyOneDotStroke(bitmap, bitmapWidth, clipped)
   })
 }
 
@@ -202,6 +259,7 @@ export function createPrintPreflightContext(options: PrintPreflightContextOption
   const hasSmallText = hasSmallTextNode(nodes)
   const iconCandidateNodes = nodes.filter(isIconCandidateNode)
   const hasCalibration = needsCalibrationWarning(options.profileId)
+  const printHalf = options.printHalf ?? 'both'
   const prepareOptions: B1PrepareOptions = {
     offsetTransverseDots: options.offsetTransverseDots,
     offsetFeedDots: options.offsetFeedDots,
@@ -230,6 +288,7 @@ export function createPrintPreflightContext(options: PrintPreflightContextOption
         bitmapHeight,
         options.printDirection,
         prepareOptions,
+        printHalf,
       )
     ) {
       warnings.push(CROP_WARNING)
@@ -239,7 +298,7 @@ export function createPrintPreflightContext(options: PrintPreflightContextOption
       warnings.push(SMALL_TEXT_WARNING)
     }
 
-    if (hasFineDetailWarning(iconCandidateNodes, bitmap, bitmapWidth, bitmapHeight)) {
+    if (hasFineDetailWarning(iconCandidateNodes, bitmap, bitmapWidth, bitmapHeight, options.printDirection, printHalf)) {
       warnings.push(FINE_DETAIL_WARNING)
     }
 
@@ -259,6 +318,7 @@ export function getPrintPreflightWarnings(options: PrintPreflightOptions): strin
     canvasJson: options.canvasJson,
     printDirection: options.printDirection,
     profileId: options.profileId,
+    printHalf: options.printHalf,
     offsetTransverseDots: options.offsetTransverseDots,
     offsetFeedDots: options.offsetFeedDots,
   }).getWarnings({

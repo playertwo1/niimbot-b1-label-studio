@@ -15,10 +15,16 @@ import { ptBR } from '../../i18n/pt-BR'
 import { useDialogAccessibility } from '../ui/useDialogAccessibility'
 import { IconButton } from '../ui/IconButton'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
+import { PrinterPanel } from './PrinterPanel'
 
 interface PrintBasketModalProps {
   items: BasketItem[]
   printerStatus: PrinterStatus
+  connecting?: boolean
+  onConnectBLE?: () => Promise<void>
+  onConnectSerial?: () => Promise<void>
+  printerConnectionError?: string | null
+  onDismissPrinterConnectionError?: () => void
   onUpdateItems: (items: BasketItem[]) => void
   onPrintItem: (item: BasketItem) => Promise<void>
   onClose: () => void
@@ -77,6 +83,11 @@ function BasketItemPreview({
 export function PrintBasketModal({
   items,
   printerStatus,
+  connecting = false,
+  onConnectBLE,
+  onConnectSerial,
+  printerConnectionError = null,
+  onDismissPrinterConnectionError,
   onUpdateItems,
   onPrintItem,
   onClose,
@@ -184,6 +195,22 @@ export function PrintBasketModal({
             ✕
           </IconButton>
         </div>
+
+        {/* Inline printer connection bar when disconnected or reporting a connection error */}
+        {(!isPrinterReady || Boolean(printerConnectionError)) && (
+          <div className="px-5 pt-4 shrink-0">
+            <PrinterPanel
+              variant="inline"
+              status={printerStatus}
+              connecting={connecting}
+              disabled={isExecuting}
+              onConnectBLE={onConnectBLE ?? (async () => {})}
+              onConnectSerial={onConnectSerial ?? (async () => {})}
+              connectionError={printerConnectionError}
+              onDismissError={onDismissPrinterConnectionError}
+            />
+          </div>
+        )}
 
         {/* Content */}
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
@@ -398,11 +425,6 @@ export function PrintBasketModal({
                   Perfil: {summary.profileId} ({summary.displayOrientation})
                 </span>
               </>
-            )}
-            {!isPrinterReady && (
-              <span className="text-amber-400 text-[11px] flex items-center gap-1">
-                <span>⚠️</span> Impressora não conectada
-              </span>
             )}
           </div>
 

@@ -201,6 +201,8 @@ export function App() {
     type: null,
   })
   const [connecting, setConnecting] = useState(false)
+  const [printerConnectionError, setPrinterConnectionError] = useState<string | null>(null)
+  const connectingRef = useRef(false)
   const [showPrintDialog, setShowPrintDialog] = useState(false)
   const [remotePrintReview, setRemotePrintReview] = useState<RemotePrintReview | null>(null)
   const [printError, setPrintError] = useState<string | null>(null)
@@ -1004,25 +1006,39 @@ export function App() {
 
   // Printer handlers
   const handleConnectBLE = useCallback(async () => {
+    if (connectingRef.current) return
+    connectingRef.current = true
     setConnecting(true)
+    setPrinterConnectionError(null)
     try {
       await printerClient.connectBluetooth()
       setPrinterStatus(printerClient.getStatus())
+      setPrinterConnectionError(null)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'BLE connection failed')
+      const msg = e instanceof Error ? e.message : ptBR.printer.bleConnectionFailed
+      setPrinterConnectionError(msg)
+      setError(msg)
     } finally {
+      connectingRef.current = false
       setConnecting(false)
     }
   }, [])
 
   const handleConnectSerial = useCallback(async () => {
+    if (connectingRef.current) return
+    connectingRef.current = true
     setConnecting(true)
+    setPrinterConnectionError(null)
     try {
       await printerClient.connectSerial()
       setPrinterStatus(printerClient.getStatus())
+      setPrinterConnectionError(null)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Serial connection failed')
+      const msg = e instanceof Error ? e.message : ptBR.printer.serialConnectionFailed
+      setPrinterConnectionError(msg)
+      setError(msg)
     } finally {
+      connectingRef.current = false
       setConnecting(false)
     }
   }, [])
@@ -1030,6 +1046,7 @@ export function App() {
   const handleDisconnect = useCallback(async () => {
     await printerClient.disconnect()
     setPrinterStatus(printerClient.getStatus())
+    setPrinterConnectionError(null)
   }, [])
 
   const handlePrint = useCallback(async (
@@ -1860,6 +1877,11 @@ export function App() {
           bitmapWidth={remotePrintReview?.kind === 'bitmap' ? remotePrintReview.width : (bitmapDims.w || dims.w)}
           bitmapHeight={remotePrintReview?.kind === 'bitmap' ? remotePrintReview.height : (bitmapDims.h || dims.h)}
           printerStatus={printerStatus}
+          connecting={connecting}
+          onConnectBLE={handleConnectBLE}
+          onConnectSerial={handleConnectSerial}
+          printerConnectionError={printerConnectionError}
+          onDismissPrinterConnectionError={() => setPrinterConnectionError(null)}
           labelProfile={labelProfile!}
           activeMaterial={activeMaterialConfig}
           printRows={remotePrintReview?.kind === 'variables'
@@ -1920,6 +1942,7 @@ export function App() {
           onClose={() => {
             setShowPrintDialog(false)
             setPrintError(null)
+            setPrinterConnectionError(null)
             setRemotePrintReview(null)
             remoteReviewReturnContextRef.current = null
           }}
@@ -2084,14 +2107,25 @@ export function App() {
       {showPrintBasket && (
         <LazyModalBoundary
           loadingLabel="Carregando cesta de impressão…"
-          onClose={() => setShowPrintBasket(false)}
+          onClose={() => {
+            setShowPrintBasket(false)
+            setPrinterConnectionError(null)
+          }}
         >
           <PrintBasketModal
             items={basketItems}
             printerStatus={printerStatus}
+            connecting={connecting}
+            onConnectBLE={handleConnectBLE}
+            onConnectSerial={handleConnectSerial}
+            printerConnectionError={printerConnectionError}
+            onDismissPrinterConnectionError={() => setPrinterConnectionError(null)}
             onUpdateItems={setBasketItems}
             onPrintItem={handlePrintBasketItem}
-            onClose={() => setShowPrintBasket(false)}
+            onClose={() => {
+              setShowPrintBasket(false)
+              setPrinterConnectionError(null)
+            }}
           />
         </LazyModalBoundary>
       )}
