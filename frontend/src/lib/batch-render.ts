@@ -1,3 +1,5 @@
+import type { LabelDisplayOrientation } from '../types/label'
+
 export interface RenderedRowBitmap {
   bitmap: Uint8Array
   w: number
@@ -101,6 +103,7 @@ export interface DirectRowRendererTemplate {
   id: string
   html: string | null
   label_profile: string
+  display_orientation?: LabelDisplayOrientation
 }
 
 export interface DirectRowRendererDeps {
@@ -116,7 +119,10 @@ export interface DirectRowRendererDeps {
     vars: Record<string, string>
   ) => Promise<{ bitmap: Uint8Array; width: number; height: number }>
   getDefaultHtml: (profileId: string) => string
-  getCanvasSize: (profileId: string) => { w: number; h: number }
+  getCanvasSize: (
+    profileId: string,
+    displayOrientation: LabelDisplayOrientation
+  ) => { w: number; h: number }
 }
 
 /**
@@ -151,7 +157,10 @@ export function createDirectRowRenderer(
     let rendered: RenderedRowBitmap
     if (mode === 'html') {
       const html = template.html ?? deps.getDefaultHtml(template.label_profile)
-      const { w, h } = deps.getCanvasSize(template.label_profile)
+      const { w, h } = deps.getCanvasSize(
+        template.label_profile,
+        template.display_orientation ?? 'landscape'
+      )
       const result = await deps.renderHtml(html, w, h, requestedValues)
       rendered = {
         bitmap: new Uint8Array(result.bitmap),
