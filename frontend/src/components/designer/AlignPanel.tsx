@@ -10,6 +10,7 @@ import {
   mdiDistributeVerticalCenter,
 } from '@mdi/js'
 import { ptBR } from '../../i18n/pt-BR'
+import { IconButton } from '../ui/IconButton'
 
 export type AlignDirection = 'left' | 'center-h' | 'right' | 'top' | 'middle-v' | 'bottom'
 export type DistributeDirection = 'horizontal' | 'vertical'
@@ -36,32 +37,32 @@ const DISTRIBUTE_ENTRIES = [
 export function AlignPanel({ onAlign, onDistribute }: AlignPanelProps) {
   return (
     <div className="flex flex-col gap-2 px-4 pt-4">
-      <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">{ptBR.align.alignSelection}</p>
+      <p className="text-xs font-semibold text-ink-secondary uppercase tracking-wider">{ptBR.align.alignSelection}</p>
       <div className="grid grid-cols-3 gap-1">
         {ALIGN_ENTRIES.map((e) => (
-          <button
+          <IconButton
             key={e.id}
-            type="button"
+            aria-label={e.title}
             title={e.title}
             onClick={() => onAlign(e.id)}
-            className="px-1.5 py-1.5 rounded border border-white/20 text-xs text-gray-300 hover:border-accent hover:bg-accent/20 hover:text-white transition-colors flex items-center justify-center"
+            className="px-1.5 py-1.5 rounded border border-white/20 text-xs text-ink-secondary hover:border-accent hover:bg-accent/20 hover:text-white"
           >
-            <Icon path={e.icon} size={0.8} />
-          </button>
+            <Icon path={e.icon} size={0.8} aria-hidden="true" />
+          </IconButton>
         ))}
       </div>
-      <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider mt-1">{ptBR.align.distributeSelection}</p>
+      <p className="text-xs font-semibold text-ink-secondary uppercase tracking-wider mt-1">{ptBR.align.distributeSelection}</p>
       <div className="grid grid-cols-2 gap-1">
         {DISTRIBUTE_ENTRIES.map((e) => (
-          <button
+          <IconButton
             key={e.id}
-            type="button"
+            aria-label={e.title}
             title={e.title}
             onClick={() => onDistribute(e.id)}
-            className="px-1.5 py-1.5 rounded border border-white/20 text-xs text-gray-300 hover:border-accent hover:bg-accent/20 hover:text-white transition-colors flex items-center justify-center"
+            className="px-1.5 py-1.5 rounded border border-white/20 text-xs text-ink-secondary hover:border-accent hover:bg-accent/20 hover:text-white"
           >
-            <Icon path={e.icon} size={0.8} />
-          </button>
+            <Icon path={e.icon} size={0.8} aria-hidden="true" />
+          </IconButton>
         ))}
       </div>
     </div>

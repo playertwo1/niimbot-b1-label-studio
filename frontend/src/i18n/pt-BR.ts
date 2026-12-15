@@ -90,6 +90,10 @@ export const ptBR = {
   },
   properties: {
     title: 'Propriedades',
+    emptySelection: 'Selecione um elemento para editar as propriedades',
+    multiSelectionTitle: (count: number) => `Propriedades (${count})`,
+    multiSelectionHint: (count: number) =>
+      `${count} elementos selecionados. Use o painel de alinhamento acima para alinhá-los.`,
     text: {
       title: 'Texto',
       content: 'Conteúdo',

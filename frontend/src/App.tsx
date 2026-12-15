@@ -1764,10 +1764,12 @@ export function App() {
                   <div className="flex items-center justify-between px-3 py-1 bg-[#222]">
                     <button
                       type="button"
+                      aria-expanded={varPaneOpen}
+                      aria-controls="variables-pane"
                       onClick={() => setVarPaneOpen((v) => !v)}
-                      className="flex items-center gap-2 hover:text-gray-300 transition-colors text-xs text-gray-500"
+                      className="flex items-center gap-2 px-2 py-0.5 rounded border border-transparent hover:border-white/20 text-xs font-medium text-ink-secondary hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 transition-colors"
                     >
-                      <span>{varPaneOpen ? '▼' : '▶'}</span>
+                      <span aria-hidden="true">{varPaneOpen ? '▼' : '▶'}</span>
                       <span>{ptBR.variables.title} {printRows.length > 0 ? `(${printRows.length} linhas)` : ''}</span>
                     </button>
                     {!isPreview && !isPrint && (
@@ -1800,19 +1802,21 @@ export function App() {
                     )}
                   </div>
                   {varPaneOpen && (
-                    <VariableList
-                      variables={selectedTemplate.variables}
-                      values={variableValues}
-                      onChange={handleVariablesChange}
-                      onValuesChange={isPreview || isPrint ? () => {} : setVariableValues}
-                      onTextChange={handleVariableTextChange}
-                      initialText={selectedTemplate.variable_text ?? ''}
-                      printRows={printRows}
-                      activePrintRow={activePrintRow}
-                      onPrintRowsChange={isPreview || isPrint ? () => {} : handlePrintRowsChange}
-                      onActivePrintRowChange={setActivePrintRow}
-                      syncKey={`${selectedTemplate.id}:${varSyncNonce}`}
-                    />
+                    <div id="variables-pane">
+                      <VariableList
+                        variables={selectedTemplate.variables}
+                        values={variableValues}
+                        onChange={handleVariablesChange}
+                        onValuesChange={isPreview || isPrint ? () => {} : setVariableValues}
+                        onTextChange={handleVariableTextChange}
+                        initialText={selectedTemplate.variable_text ?? ''}
+                        printRows={printRows}
+                        activePrintRow={activePrintRow}
+                        onPrintRowsChange={isPreview || isPrint ? () => {} : handlePrintRowsChange}
+                        onActivePrintRowChange={setActivePrintRow}
+                        syncKey={`${selectedTemplate.id}:${varSyncNonce}`}
+                      />
+                    </div>
                   )}
                 </div>
               </div>

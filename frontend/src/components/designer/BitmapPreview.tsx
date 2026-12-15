@@ -115,14 +115,14 @@ export function BitmapPreview({
   return (
     <>
       <div className="flex flex-col gap-2 p-4 bg-[#2a2a2a] border-t border-white/10">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Prévia do Bitmap</span>
-          <span className="text-xs text-gray-600">Saída exata enviada à impressora</span>
+        <div className="flex items-start justify-between gap-2">
+          <span className="text-xs font-semibold text-ink-primary uppercase tracking-wider">Prévia do Bitmap</span>
+          <span className="text-[11px] text-ink-secondary text-right leading-tight">Saída exata enviada à impressora</span>
         </div>
 
         {!bitmap ? (
           <div
-            className="flex items-center justify-center bg-[#1a1a1a] border border-white/5 text-gray-600 text-xs mx-auto"
+            className="flex items-center justify-center bg-[#1a1a1a] border border-white/10 text-ink-secondary text-xs mx-auto px-3 text-center"
             style={{ width: displayW, height: displayH, borderRadius: 4 }}
           >
             Renderize uma etiqueta para ver a prévia
@@ -145,7 +145,7 @@ export function BitmapPreview({
           </button>
         )}
 
-        <p className="text-xs text-gray-600">
+        <p className="text-xs text-ink-secondary">
           {previewWidth}×{previewHeight}px · B1 · 203 DPI · {labelProfile.name}
           {printCount > 1 ? ` · ${printCount} etiquetas (linha ${activePrintRow + 1})` : ' · 1 etiqueta'}
         </p>

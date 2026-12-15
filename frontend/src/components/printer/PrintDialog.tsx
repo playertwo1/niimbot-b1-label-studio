@@ -8,6 +8,7 @@ import { bitmapToImageData, getB1PrepareOptionsFromMaterial, prepareB1PrintBitma
 import { MAX_HTML_BATCH_CONCURRENCY, prepareBatchRows, resolveBatchRenderConcurrency } from '../../lib/batch-render'
 import { createPrintPreflightContext } from '../../lib/print-preflight'
 import { useDialogAccessibility } from '../ui/useDialogAccessibility'
+import { ToggleButtonGroup } from '../ui/ToggleButtonGroup'
 
 interface PrintDialogProps {
   template: Template
@@ -787,23 +788,21 @@ export function PrintDialog({
             {(labelProfile.type === 'double' || labelProfile.type === 'cable') && (
               <div className="flex items-center gap-3">
                 <span className="text-xs text-gray-300 w-24 shrink-0">Imprimir</span>
-                <div className="flex gap-1">
-                  {(['both', 'top', 'bottom'] as const).map((opt) => (
-                    <button
-                      key={opt}
-                      type="button"
-                      onClick={() => setPrintHalf(opt)}
-                      disabled={printing}
-                      className={`text-xs px-2.5 py-1 rounded border transition-colors ${
-                        printHalf === opt
-                          ? 'bg-blue-600 text-white border-blue-500'
-                          : 'bg-[#1a1a1a] text-gray-300 border-white/20 hover:bg-[#242424]'
-                      }`}
-                    >
-                      {opt === 'both' ? 'Ambas' : opt === 'top' ? 'Superior' : 'Inferior'}
-                    </button>
-                  ))}
-                </div>
+                <ToggleButtonGroup
+                  ariaLabel="Metade da impressão"
+                  value={printHalf}
+                  disabled={printing}
+                  onChange={(opt) => setPrintHalf(opt)}
+                  className="flex gap-1"
+                  buttonClassName="text-xs px-2.5 py-1 rounded border"
+                  activeClassName="bg-blue-600 text-white border-blue-500"
+                  inactiveClassName="bg-[#1a1a1a] text-ink-secondary border-white/20 hover:bg-[#242424] hover:text-white"
+                  options={[
+                    { value: 'both', label: 'Ambas' },
+                    { value: 'top', label: 'Superior' },
+                    { value: 'bottom', label: 'Inferior' },
+                  ]}
+                />
               </div>
             )}
             {isBatchMode ? (
