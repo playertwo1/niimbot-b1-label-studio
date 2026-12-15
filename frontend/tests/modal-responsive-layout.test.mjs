@@ -55,3 +55,24 @@ test('IconModal tablist supports horizontal scrolling with single-line non-shrin
   const tabMatches = source.match(/role="tab"[\s\S]*?whitespace-nowrap shrink-0/g) ?? []
   assert.equal(tabMatches.length, 4, 'All 4 IconModal tabs must have whitespace-nowrap shrink-0')
 })
+
+test('IconModal wires curated grid size/theme, clips dialog overflow, and adapts library layout on mobile', async () => {
+  const source = await readFile(new URL('../src/components/designer/IconModal.tsx', import.meta.url), 'utf8')
+
+  // Dialog shell clips overflow
+  assert.match(source, /role="dialog"[\s\S]*?className="[^"]*overflow-hidden[^"]*"/)
+
+  // Curated grid binds iconGridSize and iconTheme without altering black SVG output
+  assert.match(source, /CURATED_GRID_CLASSES\[iconGridSize\]/)
+  assert.match(source, /CURATED_PREVIEW_SIZE_CLASSES\[iconGridSize\]/)
+  assert.match(source, /iconTheme === 'paper'[\s\S]*?\[&>svg\]:invert/)
+
+  // Library toolbar wraps with responsive search minimum width
+  assert.match(source, /id="icon-library-panel"[\s\S]*?flex flex-wrap items-center/)
+  assert.match(source, /id="icon-library-panel"[\s\S]*?min-w-full sm:min-w-\[200px\]/)
+
+  // Library body stacks vertically on mobile and uses w-48 sidebar on md+
+  assert.match(source, /flex flex-col md:flex-row flex-1 min-h-0 overflow-hidden/)
+  assert.match(source, /w-full shrink-0 border-b border-white\/10[\s\S]*?overflow-x-auto md:w-48 md:border-b-0 md:border-r/)
+})
+

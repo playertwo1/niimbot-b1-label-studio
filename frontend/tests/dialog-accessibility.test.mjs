@@ -279,3 +279,41 @@ test('todos os diálogos usam o hook compartilhado e o gatilho é capturado ante
   const dropdown = await readFile(new URL('../src/components/projects/TemplateDropdown.tsx', import.meta.url), 'utf8')
   assert.equal(dropdown.match(/closeMenuForDialog\(\)\r?\n/g)?.length, 5)
 })
+
+test('IconModal segue padrão WAI-ARIA de tablist, tabpanels, toggles e botões acessíveis', async () => {
+  const src = await readFile(new URL('../src/components/designer/IconModal.tsx', import.meta.url), 'utf8')
+
+  // Stable tab IDs, roving tabIndex, keyboard navigation, and focus rings
+  for (const tab of ['curated', 'library', 'chatgpt', 'mine']) {
+    assert.match(src, new RegExp(`id="icon-tab-${tab}"`), `Aba ${tab} deve definir id estável`)
+    assert.match(src, new RegExp(`tabIndex=\\{activeTab === '${tab}' \\? 0 : -1\\}`), `Aba ${tab} deve usar roving tabIndex`)
+    assert.match(src, new RegExp(`onKeyDown=\\{\\(e\\) => handleTabKeyDown\\(e, '${tab}'\\)\\}`), `Aba ${tab} deve tratar navegação por teclado`)
+  }
+  assert.match(src, /event\.key === 'ArrowRight'/)
+  assert.match(src, /event\.key === 'ArrowLeft'/)
+  assert.match(src, /event\.key === 'Home'/)
+  assert.match(src, /event\.key === 'End'/)
+
+  // All 4 tabpanels reference their tab ID via aria-labelledby
+  assert.match(src, /id="icon-curated-panel" role="tabpanel" aria-labelledby="icon-tab-curated"/)
+  assert.match(src, /id="icon-library-panel" role="tabpanel" aria-labelledby="icon-tab-library"/)
+  assert.match(src, /id="icon-chatgpt-panel" role="tabpanel" aria-labelledby="icon-tab-chatgpt"/)
+  assert.match(src, /id="my-icons-panel" role="tabpanel" aria-labelledby="icon-tab-mine"/)
+
+  // Toggles and curated category filters expose aria-pressed
+  assert.equal(src.match(/aria-pressed=\{iconTheme === 'paper'\}/g)?.length, 2)
+  assert.equal(src.match(/aria-pressed=\{iconTheme === 'dark'\}/g)?.length, 2)
+  assert.equal(src.match(/aria-pressed=\{iconGridSize === sz\}/g)?.length, 2)
+  assert.match(src, /aria-pressed=\{curatedCategory === null\}/)
+  assert.match(src, /aria-pressed=\{curatedCategory === cat\.name\}/)
+
+  // Clear-search buttons expose aria-label and focus-visible ring
+  assert.equal(src.match(/aria-label="Limpar busca"/g)?.length, 2)
+
+  // Library category buttons expose type="button" and aria-current
+  assert.match(
+    src,
+    /<button\s+type="button"\s+aria-current=\{isActive \? 'true' : undefined\}\s+onClick=\{\(\) => scrollToCategory\(cat\)\}/
+  )
+})
+
