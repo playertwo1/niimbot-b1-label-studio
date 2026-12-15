@@ -50,8 +50,18 @@ import type { IconGenerationMetadata } from '../../lib/icon-prompt'
 import {
   applyDynamicImageSwap,
   cloneNodesForHistory,
+  createCanvasRenderController,
+  createNodeRefRegistry,
   loadImageElement,
+  type CanvasRenderController,
+  type NodeRefRegistry,
 } from '../../lib/editor-render-lifecycle'
+import {
+  createB1PreparedImageCache,
+  DEFAULT_B1_PREPARED_IMAGE_CACHE_LIMIT,
+  renderB1PreparedCanvas,
+  type B1PreparedImageCache,
+} from '../../lib/b1-prepared-image-cache'
 import { createSerialLock } from '../../lib/batch-render'
 import type { Tool } from './ToolSidebar'
 import type { AlignDirection, DistributeDirection } from './AlignPanel'
@@ -67,10 +77,12 @@ import {
 import {
   computeCenteredCamera,
   computeFitCamera,
+  createCameraFrameScheduler,
   panCamera,
   pinchCamera,
   screenToLabel,
   zoomCameraAtPoint,
+  type CameraFrameScheduler,
   type CameraState,
 } from '../../lib/canvas-camera'
 
@@ -244,42 +256,27 @@ function genId(): string {
   return crypto.randomUUID()
 }
 
-async function createB1PreparedImage(node: Extract<NodeConfig, { type: 'image' }>): Promise<HTMLImageElement> {
-  const original = new window.Image()
-  original.crossOrigin = 'anonymous'
-  await new Promise<void>((resolve, reject) => {
-    original.onload = () => resolve()
-    original.onerror = () => reject(new Error('A imagem original não pôde ser carregada para a prévia B1.'))
-    original.src = node.src
+function loadCrossOriginImage(src: string): Promise<HTMLImageElement> {
+  return new Promise<HTMLImageElement>((resolve, reject) => {
+    const original = new window.Image()
+    original.crossOrigin = 'anonymous'
+    original.onload = () => resolve(original)
+    original.onerror = () =>
+      reject(new Error('A imagem original não pôde ser carregada para a prévia B1.'))
+    original.src = src
   })
-  const sourceCanvas = document.createElement('canvas')
-  sourceCanvas.width = original.naturalWidth
-  sourceCanvas.height = original.naturalHeight
-  const sourceContext = sourceCanvas.getContext('2d', { willReadFrequently: true })
-  if (!sourceContext) throw new Error('Não foi possível ler a imagem original para a prévia B1.')
-  sourceContext.drawImage(original, 0, 0)
-  const pixels = sourceContext.getImageData(0, 0, sourceCanvas.width, sourceCanvas.height)
-  const settings = node.b1Preparation!
-  const raster = processIconForB1(pixels.data, sourceCanvas.width, sourceCanvas.height, {
-    crop: settings.crop,
-    objectWidth: Math.max(1, Math.round(node.width)),
-    objectHeight: Math.max(1, Math.round(node.height)),
-    threshold: settings.threshold,
-    thickening: settings.thickening,
+}
+
+function createLabelB1PreparedImageCache(): B1PreparedImageCache<HTMLCanvasElement> {
+  return createB1PreparedImageCache<HTMLCanvasElement>({
+    maxEntries: DEFAULT_B1_PREPARED_IMAGE_CACHE_LIMIT,
+    createCanvas: (node) =>
+      renderB1PreparedCanvas(node, {
+        loadImage: loadCrossOriginImage,
+        createCanvasElement: () => document.createElement('canvas'),
+        processIcon: processIconForB1,
+      }),
   })
-  const outputCanvas = document.createElement('canvas')
-  outputCanvas.width = raster.width
-  outputCanvas.height = raster.height
-  const outputContext = outputCanvas.getContext('2d')
-  if (!outputContext) throw new Error('Não foi possível montar a imagem processada para a prévia B1.')
-  outputContext.putImageData(new ImageData(new Uint8ClampedArray(raster.rgba), raster.width, raster.height), 0, 0)
-  const processed = new window.Image()
-  await new Promise<void>((resolve, reject) => {
-    processed.onload = () => resolve()
-    processed.onerror = () => reject(new Error('A imagem processada não pôde ser exibida na prévia B1.'))
-    processed.src = outputCanvas.toDataURL('image/png')
-  })
-  return processed
 }
 
 interface CanvasData {
@@ -509,12 +506,28 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
     const stageLockRef = useRef(createSerialLock())
     const transformerRef = useRef<Konva.Transformer | null>(null)
     const nodeRefs = useRef<Map<string, Konva.Node>>(new Map())
+    const nodeRefRegistryRef = useRef<NodeRefRegistry<Konva.Node> | null>(null)
+    if (!nodeRefRegistryRef.current) {
+      nodeRefRegistryRef.current = createNodeRefRegistry(nodeRefs.current)
+    }
+    const b1PreparedImageCacheRef = useRef<B1PreparedImageCache<HTMLCanvasElement> | null>(null)
+    if (!b1PreparedImageCacheRef.current) {
+      b1PreparedImageCacheRef.current = createLabelB1PreparedImageCache()
+    }
     const copiedNodesRef = useRef<NodeConfig[]>([])
     const activeDragIdRef = useRef<string | null>(null)
 
-    const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-    const variableDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
     const mountedRef = useRef(true)
+    const prevTemplateIdRef = useRef(template.id)
+    const prevNodesRef = useRef(nodes)
+    const prevVariableValuesRef = useRef(variableValues)
+    const prevLayoutRef = useRef({
+      profileId: labelProfile.id,
+      orientation: displayOrientation,
+    })
+    const renderBitmapRef = useRef<() => Promise<void>>(async () => {})
+    const renderControllerRef = useRef<CanvasRenderController | null>(null)
+    const cameraSchedulerRef = useRef<CameraFrameScheduler | null>(null)
     const historyRef = useRef<NodeConfig[][]>([])
     const historyIndexRef = useRef(-1)
     const isUndoRedoRef = useRef(false)
@@ -562,8 +575,19 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
       }
     }, [syncHistoryFlags])
 
+    if (!cameraSchedulerRef.current) {
+      cameraSchedulerRef.current = createCameraFrameScheduler({
+        getCurrentCamera: () => cameraRef.current,
+        onCommit: (nextCamera) => {
+          cameraRef.current = nextCamera
+          setCamera(nextCamera)
+        },
+      })
+    }
+
     const zoomInInternal = useCallback(() => {
       isAutoFitRef.current = false
+      cameraSchedulerRef.current?.cancel()
       const vp = viewportSizeRef.current
       setCamera((prev) =>
         zoomCameraAtPoint(prev, { x: vp.w / 2, y: vp.h / 2 }, prev.scale * ZOOM_BUTTON_STEP)
@@ -572,6 +596,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
 
     const zoomOutInternal = useCallback(() => {
       isAutoFitRef.current = false
+      cameraSchedulerRef.current?.cancel()
       const vp = viewportSizeRef.current
       setCamera((prev) =>
         zoomCameraAtPoint(prev, { x: vp.w / 2, y: vp.h / 2 }, prev.scale / ZOOM_BUTTON_STEP)
@@ -580,11 +605,13 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
 
     const resetZoomInternal = useCallback(() => {
       isAutoFitRef.current = false
+      cameraSchedulerRef.current?.cancel()
       setCamera(computeCenteredCamera(viewportSizeRef.current, dimsRef.current, 1))
     }, [])
 
     const fitToViewInternal = useCallback(() => {
       isAutoFitRef.current = true
+      cameraSchedulerRef.current?.cancel()
       setCamera(computeFitCamera(viewportSizeRef.current, dimsRef.current))
     }, [])
 
@@ -650,10 +677,16 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
       isSpacePressedRef.current = isSpacePressed
     }, [isSpacePressed])
 
-    // Reload nodes when template id changes (new template loaded)
+    // Reload nodes when template id changes (new template loaded without remount)
     useEffect(() => {
-      setNodes(parseCanvasJson(template.canvas_json))
+      if (prevTemplateIdRef.current === template.id) return
+      prevTemplateIdRef.current = template.id
+      b1PreparedImageCacheRef.current?.clear()
+      const parsed = parseCanvasJson(template.canvas_json)
+      prevNodesRef.current = parsed
+      setNodes(parsed)
       setSelectedIds([])
+      renderControllerRef.current?.scheduleInitial()
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [template.id])
 
@@ -751,12 +784,15 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
             })
           })
         const preparedImageSwaps = nodesRef.current
-          .filter((n): n is Extract<NodeConfig, { type: 'image' }> => n.type === 'image' && !!n.b1Preparation)
+          .filter(
+            (n): n is Extract<NodeConfig, { type: 'image' }> & { b1Preparation: ImageB1Preparation } =>
+              n.type === 'image' && !!n.b1Preparation
+          )
           .map(async (n) => {
             const konvaNode = nodeRefs.current.get(n.id)
             if (!(konvaNode instanceof Konva.Image)) return
             try {
-              const processed = await createB1PreparedImage(n)
+              const processed = await b1PreparedImageCacheRef.current!.getOrCreate(n)
               if (!mountedRef.current) return
               imgRestores.push({ node: konvaNode, original: konvaNode.image() as CanvasImageSource | undefined })
               konvaNode.image(processed)
@@ -868,73 +904,84 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
       [renderStageWithVariables]
     )
 
+    renderBitmapRef.current = renderBitmap
+
+    if (!renderControllerRef.current) {
+      renderControllerRef.current = createCanvasRenderController({
+        nodeDebounceMs: 300,
+        variableDebounceMs: 150,
+        layoutDebounceMs: 50,
+        getFontsReady: () => document.fonts?.ready,
+        onEmitCanvasChange: () => {
+          if (!mountedRef.current) return
+          const data: CanvasData = {
+            version: 1,
+            nodes: nodesRef.current,
+          }
+          onCanvasChangeRef.current(JSON.stringify(data))
+        },
+        renderBitmap: () => renderBitmapRef.current(),
+      })
+    }
+
     const scheduleUpdate = useCallback(() => {
-      if (debounceRef.current) clearTimeout(debounceRef.current)
-      debounceRef.current = setTimeout(async () => {
-        debounceRef.current = null
-        if (!mountedRef.current) return
-        const data: CanvasData = {
-          version: 1,
-          nodes: nodesRef.current,
-        }
-        const json = JSON.stringify(data)
-        onCanvasChangeRef.current(json)
-        await renderBitmap()
-      }, 300)
-    }, [renderBitmap])
+      renderControllerRef.current?.scheduleChange({
+        reason: 'nodes',
+        emitCanvasChange: true,
+      })
+    }, [])
 
-    // Schedule update on any node/settings change
-    useEffect(() => {
-      scheduleUpdate()
-    }, [nodes, scheduleUpdate])
-
-    // Re-render bitmap when variable preview values change (debounced to avoid keystroke bursts)
-    useEffect(() => {
-      variableValuesRef.current = variableValues
-      if (variableDebounceRef.current) clearTimeout(variableDebounceRef.current)
-      variableDebounceRef.current = setTimeout(() => {
-        variableDebounceRef.current = null
-        void renderBitmap()
-      }, 150)
-      return () => {
-        if (variableDebounceRef.current) {
-          clearTimeout(variableDebounceRef.current)
-          variableDebounceRef.current = null
-        }
-      }
-    }, [variableValues, renderBitmap])
-
-    // Initial bitmap render after mount
-    useEffect(() => {
-      const t = setTimeout(() => {
-        renderBitmap()
-      }, 50)
-      return () => clearTimeout(t)
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [template.id])
-
-    // Re-render when orientation or label size changes (canvas dims change)
-    useEffect(() => {
-      renderBitmap()
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [displayOrientation, labelProfile.id])
-
-    // Cleanup on unmount
+    // Unified mount/unmount lifecycle: runs one initial render after fonts settle
     useEffect(() => {
       mountedRef.current = true
+      const controller = renderControllerRef.current!
+      controller.mount()
       return () => {
         mountedRef.current = false
         renderQueuedRef.current = false
-        if (debounceRef.current) {
-          clearTimeout(debounceRef.current)
-          debounceRef.current = null
-        }
-        if (variableDebounceRef.current) {
-          clearTimeout(variableDebounceRef.current)
-          variableDebounceRef.current = null
-        }
+        controller.dispose()
+        cameraSchedulerRef.current?.cancel()
+        b1PreparedImageCacheRef.current?.clear()
+        nodeRefRegistryRef.current?.clear()
       }
     }, [])
+
+    // Coalesce subsequent node edits into a single debounced emit + bitmap render
+    useEffect(() => {
+      if (prevNodesRef.current === nodes) return
+      prevNodesRef.current = nodes
+      renderControllerRef.current?.scheduleChange({
+        reason: 'nodes',
+        emitCanvasChange: true,
+      })
+    }, [nodes])
+
+    // Coalesce subsequent variable preview edits (debounced to avoid keystroke bursts)
+    useEffect(() => {
+      variableValuesRef.current = variableValues
+      if (prevVariableValuesRef.current === variableValues) return
+      prevVariableValuesRef.current = variableValues
+      renderControllerRef.current?.scheduleChange({
+        reason: 'variables',
+      })
+    }, [variableValues])
+
+    // Coalesce subsequent orientation or label profile changes
+    useEffect(() => {
+      if (
+        prevLayoutRef.current.profileId === labelProfile.id &&
+        prevLayoutRef.current.orientation === displayOrientation
+      ) {
+        return
+      }
+      prevLayoutRef.current = {
+        profileId: labelProfile.id,
+        orientation: displayOrientation,
+      }
+      renderControllerRef.current?.scheduleChange({
+        reason: 'layout',
+      })
+    }, [displayOrientation, labelProfile.id])
 
     const updateNode = useCallback((id: string, patch: Partial<NodeConfig>) => {
       setNodes((prev) =>
@@ -1026,11 +1073,12 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
     }, [editingNodeId, camera.scale, camera.x, camera.y])
 
     const registerNodeRef = useCallback((id: string) => {
-      return (n: Konva.Node | null) => {
-        if (n) nodeRefs.current.set(id, n)
-        else nodeRefs.current.delete(id)
-      }
+      return nodeRefRegistryRef.current!.getRefCallback(id)
     }, [])
+
+    useEffect(() => {
+      nodeRefRegistryRef.current?.prune(nodes.map((n) => n.id))
+    }, [nodes])
 
     const addTextAt = useCallback((x: number, y: number) => {
       const id = genId()
@@ -2093,6 +2141,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
         viewportSizeRef.current = nextViewport
         setViewportSize(nextViewport)
         if (isAutoFitRef.current) {
+          cameraSchedulerRef.current?.cancel()
           setCamera(computeFitCamera(nextViewport, dimsRef.current))
         }
       }
@@ -2106,6 +2155,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
         viewportSizeRef.current = nextViewport
         setViewportSize(nextViewport)
         if (isAutoFitRef.current) {
+          cameraSchedulerRef.current?.cancel()
           setCamera(computeFitCamera(nextViewport, dimsRef.current))
         }
       }
@@ -2123,6 +2173,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
     // Auto-fit when template, profile, or orientation changes
     useEffect(() => {
       isAutoFitRef.current = true
+      cameraSchedulerRef.current?.cancel()
       setCamera(computeFitCamera(viewportSizeRef.current, dims))
     }, [template.id, labelProfile.id, displayOrientation, dims])
 
@@ -2156,6 +2207,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
     useEffect(() => {
       const el = containerRef.current
       if (!el) return
+      const scheduler = cameraSchedulerRef.current!
 
       const onWheel = (e: WheelEvent) => {
         e.preventDefault()
@@ -2163,7 +2215,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
         const anchor = { x: e.clientX - rect.left, y: e.clientY - rect.top }
         const factor = e.deltaY < 0 ? 1.1 : 1 / 1.1
         isAutoFitRef.current = false
-        setCamera((prev) => zoomCameraAtPoint(prev, anchor, prev.scale * factor))
+        scheduler.schedule((prev) => zoomCameraAtPoint(prev, anchor, prev.scale * factor))
       }
 
       let activeMousePan: { lastX: number; lastY: number } | null = null
@@ -2185,7 +2237,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
         const dy = e.clientY - activeMousePan.lastY
         activeMousePan = { lastX: e.clientX, lastY: e.clientY }
         isAutoFitRef.current = false
-        setCamera((prev) => panCamera(prev, dx, dy))
+        scheduler.schedule((prev) => panCamera(prev, dx, dy))
       }
 
       const onWindowMouseUp = () => {
@@ -2197,7 +2249,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
       // Multi-touch pinch-to-zoom + two-finger pan, and single-finger pan in pan mode
       let initialDist = 0
       let initialMidpoint = { x: 0, y: 0 }
-      let baseCamera: CameraState = cameraRef.current
+      let baseCamera: CameraState = scheduler.getLatestCamera()
       let singleTouchPan: { lastX: number; lastY: number } | null = null
 
       const getTouchMidpoint = (touches: TouchList) => {
@@ -2218,7 +2270,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
             e.touches[0].clientY - e.touches[1].clientY
           )
           initialMidpoint = getTouchMidpoint(e.touches)
-          baseCamera = cameraRef.current
+          baseCamera = scheduler.getLatestCamera()
           stageRef.current?.stopDrag()
         } else if (e.touches.length === 1 && panModeRef.current) {
           singleTouchPan = {
@@ -2239,7 +2291,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
           const currentMidpoint = getTouchMidpoint(e.touches)
           const scaleRatio = dist / initialDist
           isAutoFitRef.current = false
-          setCamera(pinchCamera(baseCamera, initialMidpoint, currentMidpoint, scaleRatio))
+          scheduler.schedule(pinchCamera(baseCamera, initialMidpoint, currentMidpoint, scaleRatio))
         } else if (e.touches.length === 1 && singleTouchPan && panModeRef.current) {
           e.preventDefault()
           const dx = e.touches[0].clientX - singleTouchPan.lastX
@@ -2249,7 +2301,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
             lastY: e.touches[0].clientY,
           }
           isAutoFitRef.current = false
-          setCamera((prev) => panCamera(prev, dx, dy))
+          scheduler.schedule((prev) => panCamera(prev, dx, dy))
         }
       }
 
@@ -2272,6 +2324,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
       el.addEventListener('touchend', onTouchEnd, { passive: true })
       el.addEventListener('touchcancel', onTouchEnd, { passive: true })
       return () => {
+        scheduler.cancel()
         el.removeEventListener('wheel', onWheel)
         el.removeEventListener('mousedown', onMouseDown)
         window.removeEventListener('mousemove', onWindowMouseMove)
