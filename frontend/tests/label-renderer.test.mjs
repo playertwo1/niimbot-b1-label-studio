@@ -311,3 +311,134 @@ test('prepareBitmapForB1 sanitizes fractional and non-finite offsets to finite i
   })
   assert.equal(fallback.bitmap[4 * width + 5], 0)
 })
+
+test('prepareB1PrintBitmap produces byte-identical calibrated bitmaps across preview, print, history, and half selection', () => {
+  const source = whiteFixture()
+  setPixel(source, 100, 50, 0)
+  setPixel(source, 250, 180, 0)
+
+  const material = { offset_x_dots: 8, offset_y_dots: -4 }
+  const calibration = renderer.getB1PrepareOptionsFromMaterial(material)
+  assert.deepEqual(calibration, { offsetTransverseDots: 8, offsetFeedDots: -4 })
+
+  const full = renderer.prepareB1PrintBitmap({
+    bitmap: source,
+    width: WIDTH,
+    height: HEIGHT,
+    printDirection: 'top',
+    printHalf: 'both',
+    calibration,
+  })
+  const expected = renderer.prepareBitmapForB1(source, WIDTH, HEIGHT, 'top', {
+    offsetTransverseDots: 8,
+    offsetFeedDots: -4,
+  })
+  assert.equal(full.width, 384)
+  assert.equal(full.height, 240)
+  assert.deepEqual(full.bitmap, expected.bitmap)
+  // baseCropStart = 8, + offsetTransverseDots (8) = 16 -> x=100 maps to x=84; y=50 with offsetFeedDots=-4 maps to y=54
+  assert.equal(full.bitmap[54 * 384 + 84], 0)
+  assert.equal(full.bitmap[184 * 384 + 234], 0)
+
+  // Half selection operates on the calibrated bitmap
+  const topHalf = renderer.prepareB1PrintBitmap({
+    bitmap: source,
+    width: WIDTH,
+    height: HEIGHT,
+    printDirection: 'top',
+    printHalf: 'top',
+    calibration,
+  })
+  const bottomHalf = renderer.prepareB1PrintBitmap({
+    bitmap: source,
+    width: WIDTH,
+    height: HEIGHT,
+    printDirection: 'top',
+    printHalf: 'bottom',
+    calibration,
+  })
+  assert.equal(topHalf.height, 120)
+  assert.equal(bottomHalf.height, 120)
+  assert.equal(topHalf.bitmap[54 * 384 + 84], 0)
+  assert.equal(bottomHalf.bitmap[(184 - 120) * 384 + 234], 0)
+
+  // Zero-offset fallback when no material is active preserves centered crop
+  const noMaterial = renderer.prepareB1PrintBitmap({
+    bitmap: source,
+    width: WIDTH,
+    height: HEIGHT,
+    printDirection: 'top',
+    calibration: renderer.getB1PrepareOptionsFromMaterial(null),
+  })
+  const centered = renderer.prepareBitmapForB1(source, WIDTH, HEIGHT, 'top')
+  assert.deepEqual(noMaterial.bitmap, centered.bitmap)
+})
+
+test('TypeScript rejects prepareB1PrintBitmap calls that omit calibration or either offset field', () => {
+  const rendererPath = resolve(here, '../src/lib/label-renderer.ts')
+  const virtualFile = resolve(here, '../src/lib/__calibration-contract-check.ts')
+  const checkSource = `
+    import { prepareB1PrintBitmap } from './label-renderer'
+    const bmp = new Uint8Array(16)
+    // Valid call
+    prepareB1PrintBitmap({ bitmap: bmp, width: 4, height: 4, printDirection: 'top', calibration: { offsetTransverseDots: 0, offsetFeedDots: 0 } })
+    // Missing calibration
+    prepareB1PrintBitmap({ bitmap: bmp, width: 4, height: 4, printDirection: 'top' })
+    // Missing offsetFeedDots
+    prepareB1PrintBitmap({ bitmap: bmp, width: 4, height: 4, printDirection: 'top', calibration: { offsetTransverseDots: 4 } })
+    // Missing offsetTransverseDots
+    prepareB1PrintBitmap({ bitmap: bmp, width: 4, height: 4, printDirection: 'top', calibration: { offsetFeedDots: -2 } })
+  `
+
+  const options = {
+    target: ts.ScriptTarget.ES2022,
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    strict: true,
+    noEmit: true,
+  }
+  const host = ts.createCompilerHost(options)
+  const originalGetSourceFile = host.getSourceFile.bind(host)
+  host.getSourceFile = (fileName, languageVersion) => {
+    if (resolve(fileName) === virtualFile) {
+      return ts.createSourceFile(fileName, checkSource, languageVersion)
+    }
+    return originalGetSourceFile(fileName, languageVersion)
+  }
+  const originalFileExists = host.fileExists.bind(host)
+  host.fileExists = (fileName) => resolve(fileName) === virtualFile || originalFileExists(fileName)
+
+  const program = ts.createProgram([rendererPath, virtualFile], options, host)
+  const diagnostics = ts.getPreEmitDiagnostics(program, program.getSourceFile(virtualFile))
+  const messages = diagnostics.map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n'))
+
+  assert.equal(diagnostics.length, 3, `Expected 3 TypeScript errors, got: ${messages.join(' | ')}`)
+  assert.ok(messages.some((m) => m.includes("Property 'calibration' is missing")))
+  assert.ok(messages.some((m) => m.includes("Property 'offsetFeedDots' is missing")))
+  assert.ok(messages.some((m) => m.includes("Property 'offsetTransverseDots' is missing")))
+})
+
+test('production surfaces route through prepareB1PrintBitmap and handleSaveTemplate persists material_config_id', async () => {
+  const productionFiles = [
+    '../src/App.tsx',
+    '../src/components/designer/BitmapPreview.tsx',
+    '../src/components/printer/PrintDialog.tsx',
+    '../src/components/printer/PrintBasketModal.tsx',
+    '../src/lib/printer-client.ts',
+  ]
+
+  for (const relPath of productionFiles) {
+    const content = await readFile(resolve(here, relPath), 'utf8')
+    assert.ok(content.includes('prepareB1PrintBitmap('), `${relPath} must call prepareB1PrintBitmap`)
+    assert.ok(!content.includes('prepareBitmapForB1('), `${relPath} must not bypass prepareB1PrintBitmap`)
+    assert.ok(!content.includes('selectBitmapHalfForB1('), `${relPath} must not call selectBitmapHalfForB1 directly`)
+  }
+
+  const appSource = await readFile(resolve(here, '../src/App.tsx'), 'utf8')
+  const saveBlockMatch = appSource.match(/const handleSaveTemplate = useCallback\([\s\S]*?db\.updateTemplate\(selectedTemplateId, patch\)/)
+  assert.ok(saveBlockMatch, 'handleSaveTemplate must exist in App.tsx')
+  assert.ok(
+    saveBlockMatch[0].includes('material_config_id: selectedTemplate.material_config_id ?? null'),
+    'handleSaveTemplate must persist material_config_id in template save patch'
+  )
+})

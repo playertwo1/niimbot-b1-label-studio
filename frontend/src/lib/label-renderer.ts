@@ -13,9 +13,25 @@ export interface ImageDitherRegion {
 
 export const B1_MAX_PRINT_WIDTH = 384
 
+export interface B1CalibrationOffsets {
+  offsetTransverseDots: number
+  offsetFeedDots: number
+}
+
 export interface B1PrepareOptions {
   offsetTransverseDots?: number
   offsetFeedDots?: number
+}
+
+export type B1PrintHalf = 'both' | 'top' | 'bottom'
+
+export interface B1PrintPipelineInput {
+  bitmap: Uint8Array
+  width: number
+  height: number
+  printDirection: 'top' | 'left'
+  printHalf?: B1PrintHalf
+  calibration: B1CalibrationOffsets
 }
 
 export interface B1PrepareWindow {
@@ -31,12 +47,25 @@ function sanitizeOffsetDots(value: number | undefined): number {
 }
 
 /**
+ * Normalize optional or partial offset inputs into explicit finite integer dots,
+ * defaulting missing or non-finite values to 0.
+ */
+export function resolveB1CalibrationOffsets(
+  options?: B1PrepareOptions | null
+): B1CalibrationOffsets {
+  return {
+    offsetTransverseDots: sanitizeOffsetDots(options?.offsetTransverseDots),
+    offsetFeedDots: sanitizeOffsetDots(options?.offsetFeedDots),
+  }
+}
+
+/**
  * Map calibrated MaterialConfig offsets (offset_x_dots -> transverse, offset_y_dots -> feed)
- * into B1PrepareOptions, defaulting missing or non-finite values to 0.
+ * into explicit B1CalibrationOffsets, defaulting missing or non-finite values to 0.
  */
 export function getB1PrepareOptionsFromMaterial(
   material?: Partial<Pick<MaterialConfig, 'offset_x_dots' | 'offset_y_dots'>> | null
-): Required<B1PrepareOptions> {
+): B1CalibrationOffsets {
   return {
     offsetTransverseDots: sanitizeOffsetDots(material?.offset_x_dots),
     offsetFeedDots: sanitizeOffsetDots(material?.offset_y_dots),
@@ -148,6 +177,23 @@ export function selectBitmapHalfForB1(
     }
   }
   return { bitmap: output, width: halfWidth, height }
+}
+
+/**
+ * Shared production B1 print-preparation pipeline.
+ * Applies calibrated transverse/feed offsets, crops to the 384-dot head window,
+ * and optionally selects top/bottom half for double/cable labels.
+ * Requires explicit calibration offsets so callers cannot silently omit them.
+ */
+export function prepareB1PrintBitmap(
+  input: B1PrintPipelineInput
+): { bitmap: Uint8Array; width: number; height: number } {
+  const { bitmap, width, height, printDirection, printHalf = 'both', calibration } = input
+  const prepared = prepareBitmapForB1(bitmap, width, height, printDirection, calibration)
+  if (printHalf === 'top' || printHalf === 'bottom') {
+    return selectBitmapHalfForB1(prepared.bitmap, prepared.width, prepared.height, printDirection, printHalf)
+  }
+  return prepared
 }
 
 const BAYER_4X4 = [

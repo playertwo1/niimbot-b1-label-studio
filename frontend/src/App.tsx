@@ -1,5 +1,7 @@
 import { useState, useEffect, useCallback, useRef, useMemo, lazy, Suspense } from 'react'
 import { useParams, useMatch, useSearchParams, useNavigate } from 'react-router-dom'
+import Icon from '@mdi/react'
+import { mdiUndo, mdiRedo } from '@mdi/js'
 import { wsClient } from './lib/ws-client'
 import type { WsEvent, WsStatus } from './lib/ws-client'
 import { fetchLauncherBackendUrl } from './lib/launcher'
@@ -12,10 +14,11 @@ import { htmlTo1BitBitmap } from './lib/html-renderer'
 import { createDirectRowRenderer, resolveBatchRenderConcurrency } from './lib/batch-render'
 import { printerClient } from './lib/printer-client'
 import type { PrinterStatus, PrintOptions } from './lib/printer-client'
+import { createHydrationGuard } from './lib/hydration-guard'
 import { bitmapToPngBase64 } from './lib/bitmap-utils'
 import { dispatchReviewedBatch, dispatchReviewedPrint } from './lib/print-confirmation'
 import type { ReviewedLabelBitmap } from './lib/print-confirmation'
-import { getB1PrepareOptionsFromMaterial, prepareBitmapForB1, selectBitmapHalfForB1 } from './lib/label-renderer'
+import { getB1PrepareOptionsFromMaterial, prepareB1PrintBitmap, resolveB1CalibrationOffsets } from './lib/label-renderer'
 import { TemplateDropdown } from './components/projects/TemplateDropdown'
 import { TemplateGallery } from './components/projects/TemplateGallery'
 import { shouldIgnoreGlobalShortcut } from './components/ui/useDialogAccessibility'
@@ -86,15 +89,14 @@ function prepareBitmapForPrintHistory(
   height: number,
   options: PrintOptions
 ): { bitmap: Uint8Array; width: number; height: number } {
-  const printDirection = options.printDirection ?? 'top'
-  const prepared = prepareBitmapForB1(bitmap, width, height, printDirection, {
-    offsetTransverseDots: options.offsetTransverseDots,
-    offsetFeedDots: options.offsetFeedDots,
+  return prepareB1PrintBitmap({
+    bitmap,
+    width,
+    height,
+    printDirection: options.printDirection ?? 'top',
+    printHalf: options.printHalf ?? 'both',
+    calibration: resolveB1CalibrationOffsets(options),
   })
-  if (options.printHalf === 'top' || options.printHalf === 'bottom') {
-    return selectBitmapHalfForB1(prepared.bitmap, prepared.width, prepared.height, printDirection, options.printHalf)
-  }
-  return prepared
 }
 
 type BitmapRenderContext = { templateId: string; variableValues: Record<string, string> }
@@ -192,6 +194,7 @@ export function App() {
   const [basketItems, setBasketItems] = useState<BasketItem[]>([])
   const [showPrintBasket, setShowPrintBasket] = useState(false)
   const [varSyncNonce, setVarSyncNonce] = useState(0)
+  const [canvasSyncNonce, setCanvasSyncNonce] = useState(0)
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false)
   const [isDesktopViewport, setIsDesktopViewport] = useState(() =>
     typeof window !== 'undefined' && typeof window.matchMedia === 'function'
@@ -220,6 +223,7 @@ export function App() {
   const [toast, setToast] = useState<string | null>(null)
   const [isDirty, setIsDirty] = useState(false)
   const [templateLoading, setTemplateLoading] = useState(false)
+  const [canvasHistory, setCanvasHistory] = useState({ canUndo: false, canRedo: false })
 
   const canvasRef = useRef<LabelCanvasHandle | null>(null)
   const saveDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -244,7 +248,7 @@ export function App() {
   const pendingRemoteReviewRestoreRef = useRef<RemoteReviewReturnContext | null>(null)
   const templateLoadRequestRef = useRef(0)
   const persistCurrentDraftRef = useRef<() => Promise<void>>(async () => {})
-  const hydratingRef = useRef(false)
+  const [hydration] = useState(() => createHydrationGuard())
 
   const showToast = useCallback((msg: string) => {
     if (toastTimeoutRef.current) {
@@ -426,7 +430,7 @@ export function App() {
       return
     }
     const id = selectedTemplateId
-    hydratingRef.current = true
+    hydration.begin()
     setTemplateLoading(true)
     db.getDraft(id).then(async (draft) => {
       const committed = await db.getTemplate(id)
@@ -444,7 +448,7 @@ export function App() {
         }
         setTemplateLoading(false)
         setIsDirty(false)
-        setTimeout(() => { hydratingRef.current = false }, 800)
+        hydration.release()
         return
       }
       const effective = draft ? { ...committed, ...draft.data } : committed
@@ -469,7 +473,7 @@ export function App() {
       setEditorMode(effective.mode ?? 'canvas')
       setIsDirty(draft !== null)
       setTemplateLoading(false)
-      setTimeout(() => { hydratingRef.current = false }, 800)
+      hydration.release()
     }).catch(() => {
       if (templateLoadRequestRef.current !== loadRequestId) return
       // fallback: reset without draft
@@ -496,7 +500,7 @@ export function App() {
       setCanvasSelectedIds([])
       setIsDirty(false)
       setTemplateLoading(false)
-      setTimeout(() => { hydratingRef.current = false }, 800)
+      hydration.release()
     })
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedTemplateId])
@@ -576,7 +580,7 @@ export function App() {
     setCanvasNodes(nodes)
     const ids = canvasRef.current?.getSelectedIds() ?? []
     setCanvasSelectedIds(ids)
-    if (hydratingRef.current) return
+    if (hydration.isActive()) return
     setIsDirty(true)
     if (saveDebounceRef.current) clearTimeout(saveDebounceRef.current)
     saveDebounceRef.current = setTimeout(() => {
@@ -590,7 +594,7 @@ export function App() {
     setTemplates((prev) =>
       prev.map((t) => t.id === selectedTemplateId ? { ...t, html } : t)
     )
-    if (hydratingRef.current) return
+    if (hydration.isActive()) return
     setIsDirty(true)
     if (saveDebounceRef.current) clearTimeout(saveDebounceRef.current)
     saveDebounceRef.current = setTimeout(() => {
@@ -643,7 +647,7 @@ export function App() {
     setTemplates((prev) =>
       prev.map((t) => t.id === selectedTemplateId ? { ...t, variables: vars } : t)
     )
-    if (hydratingRef.current) return
+    if (hydration.isActive()) return
     setIsDirty(true)
     pendingVarData.current.variables = vars
     flushVarSave(selectedTemplateId)
@@ -654,7 +658,7 @@ export function App() {
     setTemplates((prev) =>
       prev.map((t) => t.id === selectedTemplateId ? { ...t, variable_text: text } : t)
     )
-    if (hydratingRef.current) return
+    if (hydration.isActive()) return
     setIsDirty(true)
     pendingVarData.current.variable_text = text
     flushVarSave(selectedTemplateId)
@@ -666,7 +670,7 @@ export function App() {
     setTemplates((prev) =>
       prev.map((t) => t.id === selectedTemplateId ? { ...t, print_rows: rows } : t)
     )
-    if (hydratingRef.current) return
+    if (hydration.isActive()) return
     setIsDirty(true)
     pendingVarData.current.print_rows = rows
     flushVarSave(selectedTemplateId)
@@ -892,6 +896,7 @@ export function App() {
       display_orientation: selectedTemplate.display_orientation,
       density: selectedTemplate.density,
       corner_style: selectedTemplate.corner_style,
+      material_config_id: selectedTemplate.material_config_id ?? null,
       mode: selectedTemplate.mode,
     }
     const saved = await db.updateTemplate(selectedTemplateId, patch)
@@ -945,6 +950,35 @@ export function App() {
     showToast('Download started. The save location is controlled by your browser settings.')
   }, [selectedTemplate, showToast])
 
+  const syncEditorToTemplate = useCallback((template: Template, dirty = false) => {
+    if (saveDebounceRef.current) {
+      clearTimeout(saveDebounceRef.current)
+      saveDebounceRef.current = null
+    }
+    if (varSaveDebounceRef.current) {
+      clearTimeout(varSaveDebounceRef.current)
+      varSaveDebounceRef.current = null
+    }
+    // The canvas/HTML editors remount below and re-emit the same content; that is not a user edit.
+    hydration.begin()
+    hydration.release()
+    pendingVarData.current = {}
+    const rows = template.print_rows ?? []
+    setBitmap(null)
+    setSelectedObject(null)
+    setActiveTool('select')
+    setModeSwitchNotice(null)
+    setCanvasNodes([])
+    setCanvasSelectedIds([])
+    setPrintRows(rows)
+    setActivePrintRow(0)
+    setVariableValues(rows[0] ?? {})
+    setEditorMode(template.mode ?? 'canvas')
+    setIsDirty(dirty)
+    setVarSyncNonce((n) => n + 1)
+    setCanvasSyncNonce((n) => n + 1)
+  }, [])
+
   const handleRevertTemplate = useCallback(async () => {
     if (!selectedTemplateId) return
     if (!window.confirm('Discard unsaved changes and revert to the last saved version?')) return
@@ -955,28 +989,29 @@ export function App() {
     const committed = await db.getTemplate(selectedTemplateId)
     if (!committed) return
     setTemplates((prev) => prev.map((t) => t.id === selectedTemplateId ? committed : t))
-    const rows = committed.print_rows ?? []
-    setBitmap(null)
-    setSelectedObject(null)
-    setActiveTool('select')
-    setModeSwitchNotice(null)
-    setCanvasNodes([])
-    setCanvasSelectedIds([])
-    setPrintRows(rows)
-    setActivePrintRow(0)
-    setVariableValues(rows[0] ?? {})
-    setEditorMode(committed.mode ?? 'canvas')
-    setIsDirty(false)
-  }, [selectedTemplateId])
+    syncEditorToTemplate(committed, false)
+  }, [selectedTemplateId, syncEditorToTemplate])
 
   const handleRestoreSuccess = useCallback(async () => {
-    const loadedTemplates = await db.listTemplates()
+    const [loadedTemplates, loadedMaterials] = await Promise.all([
+      db.listTemplates(),
+      db.listMaterialConfigs().catch(() => [] as MaterialConfig[]),
+    ])
     setTemplates(loadedTemplates)
-    if (loadedTemplates.length > 0 && !loadedTemplates.some((t) => t.id === selectedTemplateId)) {
+    setMaterialConfigs(loadedMaterials)
+    if (loadedTemplates.length === 0) {
+      setSelectedTemplateId(null)
+    } else if (selectedTemplateId && loadedTemplates.some((t) => t.id === selectedTemplateId)) {
+      const restoredSelected = loadedTemplates.find((t) => t.id === selectedTemplateId)!
+      const draft = await db.getDraft(restoredSelected.id).catch(() => null)
+      const effective = draft ? { ...restoredSelected, ...draft.data } : restoredSelected
+      setTemplates((prev) => prev.map((t) => (t.id === effective.id ? effective : t)))
+      syncEditorToTemplate(effective, draft !== null)
+    } else {
       setSelectedTemplateId(loadedTemplates[0].id)
     }
     showToast('Restauração concluída. Modelos e biblioteca atualizados.')
-  }, [selectedTemplateId, showToast])
+  }, [selectedTemplateId, syncEditorToTemplate, showToast])
 
   // Printer handlers
   const handleConnectBLE = useCallback(async () => {
@@ -1150,13 +1185,18 @@ export function App() {
   }, [selectedTemplate, bitmap, labelProfile, basketItems, bitmapDims, dims, variableValues, activeMaterialPrepareOptions, showToast])
 
   const handlePrintBasketItem = useCallback(async (item: BasketItem) => {
+    const itemProfile = getProfileById(item.labelProfile)
+    const calibration = resolveB1CalibrationOffsets({
+      offsetTransverseDots: item.offsetTransverseDots,
+      offsetFeedDots: item.offsetFeedDots,
+    })
     const options: PrintOptions = {
       density: item.density,
       quantity: item.quantity,
+      labelType: itemProfile.labelType,
       printHalf: 'both',
-      printDirection: getEffectivePrintDirection(labelProfile!, item.displayOrientation),
-      offsetTransverseDots: item.offsetTransverseDots,
-      offsetFeedDots: item.offsetFeedDots,
+      printDirection: getEffectivePrintDirection(itemProfile, item.displayOrientation),
+      ...calibration,
     }
     await handlePrint(item.variableValues, options, {
       templateId: item.templateId,
@@ -1164,7 +1204,7 @@ export function App() {
       width: item.bitmapWidth,
       height: item.bitmapHeight,
     })
-  }, [handlePrint, labelProfile])
+  }, [handlePrint])
 
   const handleRenderRow = useMemo(
     () =>
@@ -1570,38 +1610,64 @@ export function App() {
               <div className="flex flex-col flex-1 overflow-hidden">
                 {/* Mode toggle + print toolbar */}
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 px-3 py-1.5 border-b border-white/10 bg-[#252525] shrink-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs text-gray-400">{ptBR.header.mode}</span>
-                    <button
-                      type="button"
-                      aria-pressed={editorMode === 'canvas'}
-                      onClick={() => handleSwitchMode('canvas')}
-                      className={`text-xs px-2.5 py-1 rounded font-mono transition-colors ${
-                        editorMode === 'canvas'
-                          ? 'bg-blue-600 text-white'
-                          : 'bg-[#333] text-gray-300 hover:bg-[#444]'
-                      }`}
-                    >
-                      Canvas
-                    </button>
-                    <button
-                      type="button"
-                      aria-pressed={editorMode === 'html'}
-                      onClick={() => handleSwitchMode('html')}
-                      className={`text-xs px-2.5 py-1 rounded font-mono transition-colors ${
-                        editorMode === 'html'
-                          ? 'bg-blue-600 text-white'
-                          : 'bg-[#333] text-gray-300 hover:bg-[#444]'
-                      }`}
-                    >
-                      HTML
-                    </button>
+                  <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs text-gray-400">{ptBR.header.mode}</span>
+                      <button
+                        type="button"
+                        aria-pressed={editorMode === 'canvas'}
+                        onClick={() => handleSwitchMode('canvas')}
+                        className={`text-xs px-2.5 py-1 rounded font-mono transition-colors ${
+                          editorMode === 'canvas'
+                            ? 'bg-blue-600 text-white'
+                            : 'bg-[#333] text-gray-300 hover:bg-[#444]'
+                        }`}
+                      >
+                        Canvas
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={editorMode === 'html'}
+                        onClick={() => handleSwitchMode('html')}
+                        className={`text-xs px-2.5 py-1 rounded font-mono transition-colors ${
+                          editorMode === 'html'
+                            ? 'bg-blue-600 text-white'
+                            : 'bg-[#333] text-gray-300 hover:bg-[#444]'
+                        }`}
+                      >
+                        HTML
+                      </button>
+                    </div>
+                    {editorMode === 'canvas' && (
+                      <div className="flex sm:hidden items-center gap-1 ml-auto">
+                        <button
+                          type="button"
+                          onClick={() => canvasRef.current?.undo()}
+                          disabled={!canvasHistory.canUndo}
+                          title={ptBR.canvasControls.undoTitle}
+                          aria-label={ptBR.canvasControls.undo}
+                          className="min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center rounded border border-white/10 bg-[#333] text-gray-200 hover:bg-[#444] hover:text-white transition-colors touch-manipulation disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
+                          <Icon path={mdiUndo} size={0.8} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => canvasRef.current?.redo()}
+                          disabled={!canvasHistory.canRedo}
+                          title={ptBR.canvasControls.redoTitle}
+                          aria-label={ptBR.canvasControls.redo}
+                          className="min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center rounded border border-white/10 bg-[#333] text-gray-200 hover:bg-[#444] hover:text-white transition-colors touch-manipulation disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
+                          <Icon path={mdiRedo} size={0.8} />
+                        </button>
+                      </div>
+                    )}
                     {editorMode === 'canvas' && !isPreview && !isPrint && (
                       <button
                         type="button"
                         aria-haspopup="dialog"
                         onClick={() => setShowLabelComposeModal(true)}
-                        className="rounded border border-white/15 bg-[#333] px-2.5 py-1 text-xs text-gray-100 transition-colors hover:bg-[#444]"
+                        className="w-full sm:w-auto text-left sm:text-center rounded border border-white/15 bg-[#333] px-2.5 py-1 text-xs text-gray-100 transition-colors hover:bg-[#444]"
                       >
                         {ptBR.header.composeGpt}
                       </button>
@@ -1656,6 +1722,7 @@ export function App() {
                   </div>
                 ) : editorMode === 'canvas' ? (
                   <LabelCanvas
+                    key={`${selectedTemplate.id}:${canvasSyncNonce}`}
                     ref={canvasRef}
                     template={selectedTemplate}
                     variableValues={variableValues}
@@ -1667,6 +1734,7 @@ export function App() {
                     onSelectionChange={handleSelectionChange}
                     onToolUsed={() => setActiveTool('select')}
                     onImageImportError={showToast}
+                    onHistoryStateChange={setCanvasHistory}
                   />
                 ) : (
                   <Suspense
@@ -1949,8 +2017,7 @@ export function App() {
           onClose={() => setShowVersionsModal(false)}
           onRestore={(restored) => {
             setTemplates((prev) => prev.map((t) => (t.id === restored.id ? restored : t)))
-            setIsDirty(false)
-            setBitmap(null)
+            syncEditorToTemplate(restored, false)
             showToast(`Versão restaurada para "${restored.name}".`)
           }}
         />

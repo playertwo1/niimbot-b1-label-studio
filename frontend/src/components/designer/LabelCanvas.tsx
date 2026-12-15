@@ -16,6 +16,8 @@ import {
   mdiRedo,
   mdiMagnifyMinusOutline,
   mdiMagnifyPlusOutline,
+  mdiHandBackRightOutline,
+  mdiFitToScreenOutline,
 } from '@mdi/js'
 import {
   Stage,
@@ -61,6 +63,15 @@ import {
   getInlineEditorBackground,
   VARIABLE_TEXT_HIGHLIGHT_COLOR,
 } from '../../utils/canvasContrast'
+import {
+  computeCenteredCamera,
+  computeFitCamera,
+  panCamera,
+  pinchCamera,
+  screenToLabel,
+  zoomCameraAtPoint,
+  type CameraState,
+} from '../../lib/canvas-camera'
 
 const GENERAL_IMAGE_ACCEPT = '.png,.jpg,.jpeg,.svg,image/*'
 const PNG_SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10]
@@ -205,6 +216,7 @@ export interface LabelCanvasHandle {
   zoomIn: () => void
   zoomOut: () => void
   resetZoom: () => void
+  fitToView: () => void
   renderBitmapForVariables: (vars: Record<string, string>) => Promise<{ bitmap: Uint8Array; w: number; h: number }>
 }
 
@@ -224,6 +236,7 @@ interface LabelCanvasProps {
   onSelectionChange: (objs: NodeConfig[]) => void
   onToolUsed: () => void
   onImageImportError: (message: string) => void
+  onHistoryStateChange?: (state: { canUndo: boolean; canRedo: boolean }) => void
 }
 
 function genId(): string {
@@ -440,10 +453,10 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
       onSelectionChange,
       onToolUsed,
       onImageImportError,
+      onHistoryStateChange,
     },
     ref
   ) {
-    const STAGE_PAD = 80
     const dims = useMemo(
       () => getCanvasDims(labelProfile, displayOrientation),
       [labelProfile, displayOrientation]
@@ -451,7 +464,18 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
 
     const effectivePrintDir = getEffectivePrintDirection(labelProfile, displayOrientation)
 
-    const [zoom, setZoom] = useState(1)
+    const [viewportSize, setViewportSize] = useState<{ w: number; h: number }>({
+      w: dims.w + 48,
+      h: dims.h + 48,
+    })
+    const [camera, setCamera] = useState<CameraState>(() =>
+      computeFitCamera({ w: dims.w + 48, h: dims.h + 48 }, dims)
+    )
+    const zoom = camera.scale
+    const [panMode, setPanMode] = useState(false)
+    const [isSpacePressed, setIsSpacePressed] = useState(false)
+    const [isPanning, setIsPanning] = useState(false)
+    const isPanActive = panMode || isSpacePressed || isPanning
     const [canUndo, setCanUndo] = useState(false)
     const [canRedo, setCanRedo] = useState(false)
     const [pendingCodePlacement, setPendingCodePlacement] = useState<{
@@ -502,10 +526,20 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
     const onSelectionChangeRef = useRef(onSelectionChange)
     const onToolUsedRef = useRef(onToolUsed)
     const onImageImportErrorRef = useRef(onImageImportError)
+    const onHistoryStateChangeRef = useRef(onHistoryStateChange)
+    const dimsRef = useRef(dims)
+    const viewportSizeRef = useRef(viewportSize)
+    const cameraRef = useRef(camera)
+    const isAutoFitRef = useRef(true)
+    const panModeRef = useRef(panMode)
+    const isSpacePressedRef = useRef(isSpacePressed)
 
     const syncHistoryFlags = useCallback(() => {
-      setCanUndo(historyIndexRef.current > 0)
-      setCanRedo(historyIndexRef.current < historyRef.current.length - 1)
+      const nextCanUndo = historyIndexRef.current > 0
+      const nextCanRedo = historyIndexRef.current < historyRef.current.length - 1
+      setCanUndo(nextCanUndo)
+      setCanRedo(nextCanRedo)
+      onHistoryStateChangeRef.current?.({ canUndo: nextCanUndo, canRedo: nextCanRedo })
     }, [])
 
     const undoInternal = useCallback(() => {
@@ -527,15 +561,29 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
     }, [syncHistoryFlags])
 
     const zoomInInternal = useCallback(() => {
-      setZoom((z) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z * ZOOM_BUTTON_STEP)))
+      isAutoFitRef.current = false
+      const vp = viewportSizeRef.current
+      setCamera((prev) =>
+        zoomCameraAtPoint(prev, { x: vp.w / 2, y: vp.h / 2 }, prev.scale * ZOOM_BUTTON_STEP)
+      )
     }, [])
 
     const zoomOutInternal = useCallback(() => {
-      setZoom((z) => Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, z / ZOOM_BUTTON_STEP)))
+      isAutoFitRef.current = false
+      const vp = viewportSizeRef.current
+      setCamera((prev) =>
+        zoomCameraAtPoint(prev, { x: vp.w / 2, y: vp.h / 2 }, prev.scale / ZOOM_BUTTON_STEP)
+      )
     }, [])
 
     const resetZoomInternal = useCallback(() => {
-      setZoom(1)
+      isAutoFitRef.current = false
+      setCamera(computeCenteredCamera(viewportSizeRef.current, dimsRef.current, 1))
+    }, [])
+
+    const fitToViewInternal = useCallback(() => {
+      isAutoFitRef.current = true
+      setCamera(computeFitCamera(viewportSizeRef.current, dimsRef.current))
     }, [])
 
     useEffect(() => {
@@ -581,6 +629,24 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
     useEffect(() => {
       onImageImportErrorRef.current = onImageImportError
     }, [onImageImportError])
+    useEffect(() => {
+      onHistoryStateChangeRef.current = onHistoryStateChange
+    }, [onHistoryStateChange])
+    useEffect(() => {
+      dimsRef.current = dims
+    }, [dims])
+    useEffect(() => {
+      viewportSizeRef.current = viewportSize
+    }, [viewportSize])
+    useEffect(() => {
+      cameraRef.current = camera
+    }, [camera])
+    useEffect(() => {
+      panModeRef.current = panMode
+    }, [panMode])
+    useEffect(() => {
+      isSpacePressedRef.current = isSpacePressed
+    }, [isSpacePressed])
 
     // Reload nodes when template id changes (new template loaded)
     useEffect(() => {
@@ -703,7 +769,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
           await Promise.all([...qrBarcodeSwaps, ...preparedImageSwaps])
           if (!mountedRef.current) return null
           stage.batchDraw()
-          const srcCanvas = await konvaStageToCanvas(stage, w, h, STAGE_PAD, STAGE_PAD)
+          const srcCanvas = await konvaStageToCanvas(stage, w, h, 0, 0)
           if (!mountedRef.current) return null
 
           // Composite onto a white canvas so transparent areas (e.g. cable label notch) become white, not black
@@ -920,18 +986,18 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
       if (!konvaNode) return
       const stageRect = stage.container().getBoundingClientRect()
       const absPos = konvaNode.getAbsolutePosition()
-      const w = Math.max(konvaNode.width() * zoom, 60)
-      const h = Math.max(konvaNode.height() * zoom, konvaNode.fontSize() * zoom * 1.5)
+      const w = Math.max(konvaNode.width() * camera.scale, 60)
+      const h = Math.max(konvaNode.height() * camera.scale, konvaNode.fontSize() * camera.scale * 1.5)
       const rotation = konvaNode.rotation()
       const rawFill = konvaNode.fill()
       const textFill = typeof rawFill === 'string' && rawFill ? rawFill : '#000000'
       setTextareaStyle({
         position: 'fixed',
-        left: stageRect.left + absPos.x * zoom,
-        top: stageRect.top + absPos.y * zoom,
+        left: stageRect.left + absPos.x,
+        top: stageRect.top + absPos.y,
         width: w,
         minHeight: h,
-        fontSize: konvaNode.fontSize() * zoom,
+        fontSize: konvaNode.fontSize() * camera.scale,
         fontFamily: konvaNode.fontFamily(),
         fontWeight: konvaNode.fontStyle()?.includes('bold') ? 'bold' : 'normal',
         fontStyle: konvaNode.fontStyle()?.includes('italic') ? 'italic' : 'normal',
@@ -955,7 +1021,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
           textareaRef.current.select()
         }
       }, 0)
-    }, [editingNodeId, zoom])
+    }, [editingNodeId, camera.scale, camera.x, camera.y])
 
     const registerNodeRef = useCallback((id: string) => {
       return (n: Konva.Node | null) => {
@@ -1533,6 +1599,9 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
       resetZoom() {
         resetZoomInternal()
       },
+      fitToView() {
+        fitToViewInternal()
+      },
       renderBitmapForVariables(vars: Record<string, string>) {
         return renderBitmapForVariables(vars)
       },
@@ -1630,6 +1699,10 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
 
     // Stage click/mouse-down - deselect or add element by tool
     const handleStageMouseDown = (e: Konva.KonvaEventObject<MouseEvent | TouchEvent>) => {
+      const mouseEvt = e.evt as MouseEvent
+      if (mouseEvt.button === 1 || panModeRef.current || isSpacePressedRef.current) {
+        return
+      }
       const target = e.target
       const stage = target.getStage()
       const isBg = target === stage
@@ -1641,8 +1714,9 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
         setSelectedIds([])
         return
       }
-      const x = pos.x - STAGE_PAD
-      const y = pos.y - STAGE_PAD
+      const labelPos = screenToLabel(pos, cameraRef.current)
+      const x = labelPos.x
+      const y = labelPos.y
 
       if (tool === 'select') {
         setSelectedIds([])
@@ -1774,10 +1848,11 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
     const drawGuide = useCallback((orientation: 'v' | 'h', pos: number) => {
       const gl = guideLayerRef.current
       if (!gl) return
+      const invScale = 1 / Math.max(cameraRef.current.scale, MIN_ZOOM)
       const line = new Konva.Line({
         stroke: '#ff3b30',
-        strokeWidth: 1,
-        dash: [4, 4],
+        strokeWidth: invScale,
+        dash: [4 * invScale, 4 * invScale],
         listening: false,
         points:
           orientation === 'v'
@@ -1787,21 +1862,20 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
       gl.add(line)
     }, [dims.h, dims.w])
 
-    // Returns snap points for a given node using current konva-reported x/y
+    // Returns snap points for a given node in label coordinates
     const getSnapPointsForKonva = (node: Konva.Node): { vertical: number[]; horizontal: number[] } => {
       const x = node.x()
       const y = node.y()
       const cr = node as unknown as { width?: () => number; height?: () => number }
       const w = typeof cr.width === 'function' ? cr.width() : 0
       const h = typeof cr.height === 'function' ? cr.height() : 0
-      // Approximation: use bounding rect where possible
       try {
-        const rect = (node as Konva.Shape).getClientRect({ skipTransform: false })
-        const rx = rect.x - STAGE_PAD
-        const ry = rect.y - STAGE_PAD
+        const rect = (node as Konva.Shape).getClientRect({
+          relativeTo: layerRef.current ?? undefined,
+        })
         return {
-          vertical: [rx, rx + rect.width / 2, rx + rect.width],
-          horizontal: [ry, ry + rect.height / 2, ry + rect.height],
+          vertical: [rect.x, rect.x + rect.width / 2, rect.x + rect.width],
+          horizontal: [rect.y, rect.y + rect.height / 2, rect.y + rect.height],
         }
       } catch {
         return {
@@ -1839,11 +1913,11 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
             const k = id === draggedId ? dragged : nodeRefs.current.get(id)
             if (!k) return
             try {
-              const rect = (k as Konva.Shape).getClientRect({ skipTransform: false })
-              const rx = rect.x - STAGE_PAD
-              const ry = rect.y - STAGE_PAD
-              gMinX = Math.min(gMinX, rx); gMinY = Math.min(gMinY, ry)
-              gMaxX = Math.max(gMaxX, rx + rect.width); gMaxY = Math.max(gMaxY, ry + rect.height)
+              const rect = (k as Konva.Shape).getClientRect({
+                relativeTo: layerRef.current ?? undefined,
+              })
+              gMinX = Math.min(gMinX, rect.x); gMinY = Math.min(gMinY, rect.y)
+              gMaxX = Math.max(gMaxX, rect.x + rect.width); gMaxY = Math.max(gMaxY, rect.y + rect.height)
             } catch { /* skip nodes with no valid rect */ }
           })
           snap = {
@@ -1869,6 +1943,8 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
 
         gl.destroyChildren()
 
+        const snapThreshold = Math.max(2, Math.min(10, SNAP_THRESHOLD / cameraRef.current.scale))
+
         let bestVDelta = 0
         let bestVGuideLine: number | null = null
         let bestVAbs = Infinity
@@ -1876,7 +1952,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
           vSources.forEach((src) => {
             const d = src - pt
             const ad = Math.abs(d)
-            if (ad <= SNAP_THRESHOLD && ad < bestVAbs) {
+            if (ad <= snapThreshold && ad < bestVAbs) {
               bestVAbs = ad; bestVDelta = d; bestVGuideLine = src
             }
           })
@@ -1889,7 +1965,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
           hSources.forEach((src) => {
             const d = src - pt
             const ad = Math.abs(d)
-            if (ad <= SNAP_THRESHOLD && ad < bestHAbs) {
+            if (ad <= snapThreshold && ad < bestHAbs) {
               bestHAbs = ad; bestHDelta = d; bestHGuideLine = src
             }
           })
@@ -1948,23 +2024,27 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
       const wMm = (currentW / 8).toFixed(1)
       const hMm = (currentH / 8).toFixed(1)
 
-      const rect = (n as Konva.Shape).getClientRect({ skipTransform: false })
-      const rx = rect.x - STAGE_PAD
-      const ry = rect.y - STAGE_PAD
+      const rect = (n as Konva.Shape).getClientRect({
+        relativeTo: layerRef.current ?? undefined,
+      })
+      const rx = rect.x
+      const ry = rect.y
+      const invScale = 1 / Math.max(cameraRef.current.scale, MIN_ZOOM)
 
       const texts = [
         `W  ${currentW}px  ${wMm}mm`,
         `H  ${currentH}px  ${hMm}mm`,
       ]
 
-      const lineH = 13
+      const lineH = 13 * invScale
+      const pad = 4 * invScale
       const totalH = texts.length * lineH
-      const yStart = ry + rect.height + 4 + totalH > dims.h ? ry - 4 - totalH : ry + rect.height + 4
+      const yStart = ry + rect.height + pad + totalH > dims.h ? ry - pad - totalH : ry + rect.height + pad
 
       texts.forEach((text, i) => {
         const lbl = new Konva.Text({
           text,
-          fontSize: 10,
+          fontSize: 10 * invScale,
           fontFamily: 'monospace',
           fill: '#facc15',
           listening: false,
@@ -1977,29 +2057,155 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
     }, [dims.h, dims.w])
 
     const containerRef = useRef<HTMLDivElement>(null)
-    const zoomRef = useRef(zoom)
-    useEffect(() => { zoomRef.current = zoom }, [zoom])
+
+    // Measure canvas container dynamically with ResizeObserver and keep auto-fit synced
     useEffect(() => {
       const el = containerRef.current
       if (!el) return
+
+      const updateViewport = (width: number, height: number) => {
+        const nextW = Math.max(1, Math.round(width))
+        const nextH = Math.max(1, Math.round(height))
+        if (nextW === viewportSizeRef.current.w && nextH === viewportSizeRef.current.h) {
+          return
+        }
+        const nextViewport = { w: nextW, h: nextH }
+        viewportSizeRef.current = nextViewport
+        setViewportSize(nextViewport)
+        if (isAutoFitRef.current) {
+          setCamera(computeFitCamera(nextViewport, dimsRef.current))
+        }
+      }
+
+      const initialRect = el.getBoundingClientRect()
+      if (initialRect.width > 0 && initialRect.height > 0) {
+        const nextViewport = {
+          w: Math.max(1, Math.round(initialRect.width)),
+          h: Math.max(1, Math.round(initialRect.height)),
+        }
+        viewportSizeRef.current = nextViewport
+        setViewportSize(nextViewport)
+        if (isAutoFitRef.current) {
+          setCamera(computeFitCamera(nextViewport, dimsRef.current))
+        }
+      }
+
+      if (typeof ResizeObserver === 'undefined') return
+      const observer = new ResizeObserver((entries) => {
+        const entry = entries[0]
+        if (!entry) return
+        updateViewport(entry.contentRect.width, entry.contentRect.height)
+      })
+      observer.observe(el)
+      return () => observer.disconnect()
+    }, [])
+
+    // Auto-fit when template, profile, or orientation changes
+    useEffect(() => {
+      isAutoFitRef.current = true
+      setCamera(computeFitCamera(viewportSizeRef.current, dims))
+    }, [template.id, labelProfile.id, displayOrientation, dims])
+
+    // Spacebar hold to temporarily pan
+    useEffect(() => {
+      const onKeyDown = (e: KeyboardEvent) => {
+        if (e.code !== 'Space' || e.repeat) return
+        if (shouldIgnoreGlobalShortcut(e)) return
+        e.preventDefault()
+        setIsSpacePressed(true)
+      }
+      const onKeyUp = (e: KeyboardEvent) => {
+        if (e.code === 'Space') {
+          setIsSpacePressed(false)
+        }
+      }
+      const onBlur = () => {
+        setIsSpacePressed(false)
+      }
+      window.addEventListener('keydown', onKeyDown)
+      window.addEventListener('keyup', onKeyUp)
+      window.addEventListener('blur', onBlur)
+      return () => {
+        window.removeEventListener('keydown', onKeyDown)
+        window.removeEventListener('keyup', onKeyUp)
+        window.removeEventListener('blur', onBlur)
+      }
+    }, [])
+
+    // Pointer-anchored wheel zoom, mouse pan (Space-drag / middle-mouse / pan mode), and touch pan/pinch
+    useEffect(() => {
+      const el = containerRef.current
+      if (!el) return
+
       const onWheel = (e: WheelEvent) => {
         e.preventDefault()
+        const rect = el.getBoundingClientRect()
+        const anchor = { x: e.clientX - rect.left, y: e.clientY - rect.top }
         const factor = e.deltaY < 0 ? 1.1 : 1 / 1.1
-        setZoom((z) => Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, z * factor)))
+        isAutoFitRef.current = false
+        setCamera((prev) => zoomCameraAtPoint(prev, anchor, prev.scale * factor))
       }
-      el.addEventListener('wheel', onWheel, { passive: false })
 
-      // Multi-touch pinch-to-zoom (E14)
+      let activeMousePan: { lastX: number; lastY: number } | null = null
+
+      const onMouseDown = (e: MouseEvent) => {
+        const target = e.target as HTMLElement | null
+        if (target?.closest('[role="toolbar"]')) return
+        const isMiddle = e.button === 1
+        const isLeftPan = e.button === 0 && (panModeRef.current || isSpacePressedRef.current)
+        if (!isMiddle && !isLeftPan) return
+        e.preventDefault()
+        activeMousePan = { lastX: e.clientX, lastY: e.clientY }
+        setIsPanning(true)
+      }
+
+      const onWindowMouseMove = (e: MouseEvent) => {
+        if (!activeMousePan) return
+        const dx = e.clientX - activeMousePan.lastX
+        const dy = e.clientY - activeMousePan.lastY
+        activeMousePan = { lastX: e.clientX, lastY: e.clientY }
+        isAutoFitRef.current = false
+        setCamera((prev) => panCamera(prev, dx, dy))
+      }
+
+      const onWindowMouseUp = () => {
+        if (!activeMousePan) return
+        activeMousePan = null
+        setIsPanning(false)
+      }
+
+      // Multi-touch pinch-to-zoom + two-finger pan, and single-finger pan in pan mode
       let initialDist = 0
-      let baseZoom = 1
+      let initialMidpoint = { x: 0, y: 0 }
+      let baseCamera: CameraState = cameraRef.current
+      let singleTouchPan: { lastX: number; lastY: number } | null = null
+
+      const getTouchMidpoint = (touches: TouchList) => {
+        const rect = el.getBoundingClientRect()
+        return {
+          x: (touches[0].clientX + touches[1].clientX) / 2 - rect.left,
+          y: (touches[0].clientY + touches[1].clientY) / 2 - rect.top,
+        }
+      }
 
       const onTouchStart = (e: TouchEvent) => {
+        const target = e.target as HTMLElement | null
+        if (target?.closest('[role="toolbar"]')) return
         if (e.touches.length === 2) {
+          singleTouchPan = null
           initialDist = Math.hypot(
             e.touches[0].clientX - e.touches[1].clientX,
             e.touches[0].clientY - e.touches[1].clientY
           )
-          baseZoom = zoomRef.current
+          initialMidpoint = getTouchMidpoint(e.touches)
+          baseCamera = cameraRef.current
+          stageRef.current?.stopDrag()
+        } else if (e.touches.length === 1 && panModeRef.current) {
+          singleTouchPan = {
+            lastX: e.touches[0].clientX,
+            lastY: e.touches[0].clientY,
+          }
+          setIsPanning(true)
         }
       }
 
@@ -2010,8 +2216,20 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
             e.touches[0].clientX - e.touches[1].clientX,
             e.touches[0].clientY - e.touches[1].clientY
           )
-          const scale = dist / initialDist
-          setZoom(Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, baseZoom * scale)))
+          const currentMidpoint = getTouchMidpoint(e.touches)
+          const scaleRatio = dist / initialDist
+          isAutoFitRef.current = false
+          setCamera(pinchCamera(baseCamera, initialMidpoint, currentMidpoint, scaleRatio))
+        } else if (e.touches.length === 1 && singleTouchPan && panModeRef.current) {
+          e.preventDefault()
+          const dx = e.touches[0].clientX - singleTouchPan.lastX
+          const dy = e.touches[0].clientY - singleTouchPan.lastY
+          singleTouchPan = {
+            lastX: e.touches[0].clientX,
+            lastY: e.touches[0].clientY,
+          }
+          isAutoFitRef.current = false
+          setCamera((prev) => panCamera(prev, dx, dy))
         }
       }
 
@@ -2019,14 +2237,25 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
         if (e.touches.length < 2) {
           initialDist = 0
         }
+        if (e.touches.length === 0 && singleTouchPan) {
+          singleTouchPan = null
+          setIsPanning(false)
+        }
       }
 
+      el.addEventListener('wheel', onWheel, { passive: false })
+      el.addEventListener('mousedown', onMouseDown)
+      window.addEventListener('mousemove', onWindowMouseMove)
+      window.addEventListener('mouseup', onWindowMouseUp)
       el.addEventListener('touchstart', onTouchStart, { passive: true })
       el.addEventListener('touchmove', onTouchMove, { passive: false })
       el.addEventListener('touchend', onTouchEnd, { passive: true })
       el.addEventListener('touchcancel', onTouchEnd, { passive: true })
       return () => {
         el.removeEventListener('wheel', onWheel)
+        el.removeEventListener('mousedown', onMouseDown)
+        window.removeEventListener('mousemove', onWindowMouseMove)
+        window.removeEventListener('mouseup', onWindowMouseUp)
         el.removeEventListener('touchstart', onTouchStart)
         el.removeEventListener('touchmove', onTouchMove)
         el.removeEventListener('touchend', onTouchEnd)
@@ -2042,19 +2271,27 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
       const stage = stageRef.current
       if (!stage) return
       const stageRect = stage.container().getBoundingClientRect()
-      const x = Math.max(0, Math.round((e.clientX - stageRect.left) / zoom) - STAGE_PAD)
-      const y = Math.max(0, Math.round((e.clientY - stageRect.top) / zoom) - STAGE_PAD)
+      const labelPos = screenToLabel(
+        { x: e.clientX - stageRect.left, y: e.clientY - stageRect.top },
+        cameraRef.current
+      )
+      const x = Math.round(labelPos.x)
+      const y = Math.round(labelPos.y)
       const reader = new FileReader()
       reader.onload = () => {
         if (typeof reader.result === 'string') void addImageAt(x, y, reader.result)
       }
       reader.readAsDataURL(file)
-    }, [zoom, addImageAt])
+    }, [addImageAt])
+
+    const invOverlayScale = 1 / Math.max(camera.scale, MIN_ZOOM)
 
     return (
       <div
         ref={containerRef}
-        className="relative flex-1 bg-[#1a1a1a] overflow-hidden"
+        className={`relative flex-1 bg-[#1a1a1a] overflow-hidden touch-none select-none ${
+          isPanning ? 'cursor-grabbing' : panMode || isSpacePressed ? 'cursor-grab' : ''
+        }`}
         onDrop={handleDrop}
         onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy' }}
       >
@@ -2066,41 +2303,45 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
           style={{ display: 'none' }}
           onChange={handleImageInputChange}
         />
-        <div className="w-full h-full flex items-center justify-center overflow-auto p-4">
-          <div
-            className="shadow-2xl border border-white/10"
-            style={{ lineHeight: 0, transform: `scale(${zoom})`, transformOrigin: 'center center', transition: 'transform 0.05s ease-out' }}
-          >
-          <Stage
-            width={dims.w + STAGE_PAD * 2}
-            height={dims.h + STAGE_PAD * 2}
-            ref={stageRef}
-            onMouseDown={handleStageMouseDown}
-            onTouchStart={handleStageMouseDown}
-            onDragStart={handleStageDragStart}
-            onDragMove={handleStageDragMove}
-            onDragEnd={handleStageDragEnd}
-          >
-            <Layer ref={backgroundLayerRef} x={STAGE_PAD} y={STAGE_PAD} listening={false}>
+        <Stage
+          width={viewportSize.w}
+          height={viewportSize.h}
+          scaleX={camera.scale}
+          scaleY={camera.scale}
+          x={camera.x}
+          y={camera.y}
+          ref={stageRef}
+          onMouseDown={handleStageMouseDown}
+          onTouchStart={handleStageMouseDown}
+          onDragStart={handleStageDragStart}
+          onDragMove={handleStageDragMove}
+          onDragEnd={handleStageDragEnd}
+        >
+          <Layer ref={backgroundLayerRef} listening={false}>
               {(() => {
                 const isRounded = template.corner_style === 'rounded'
                 const CORNER_RADIUS_PX = 12
+                const shadowProps = {
+                  shadowColor: 'rgba(0,0,0,0.45)',
+                  shadowBlur: 18,
+                  shadowOffsetY: 4,
+                }
                 if (labelProfile.type === 'simple') {
                   const r = isRounded ? CORNER_RADIUS_PX : 0
-                  return <Rect x={0} y={0} width={dims.w} height={dims.h} fill="white" cornerRadius={r} strokeEnabled={false} listening={false} />
+                  return <Rect x={0} y={0} width={dims.w} height={dims.h} fill="white" cornerRadius={r} strokeEnabled={false} listening={false} {...shadowProps} />
                 }
                 if (labelProfile.type === 'double') {
                   if (effectivePrintDir === 'top') {
                     const r = isRounded ? CORNER_RADIUS_PX : 0
                     return (<>
-                      <Rect x={0} y={0} width={dims.w} height={dims.h / 2} fill="white" cornerRadius={r} strokeEnabled={false} listening={false} />
-                      <Rect x={0} y={dims.h / 2} width={dims.w} height={dims.h / 2} fill="white" cornerRadius={r} strokeEnabled={false} listening={false} />
+                      <Rect x={0} y={0} width={dims.w} height={dims.h / 2} fill="white" cornerRadius={r} strokeEnabled={false} listening={false} {...shadowProps} />
+                      <Rect x={0} y={dims.h / 2} width={dims.w} height={dims.h / 2} fill="white" cornerRadius={r} strokeEnabled={false} listening={false} {...shadowProps} />
                     </>)
                   } else {
                     const r = isRounded ? CORNER_RADIUS_PX : 0
                     return (<>
-                      <Rect x={0} y={0} width={dims.w / 2} height={dims.h} fill="white" cornerRadius={r} strokeEnabled={false} listening={false} />
-                      <Rect x={dims.w / 2} y={0} width={dims.w / 2} height={dims.h} fill="white" cornerRadius={r} strokeEnabled={false} listening={false} />
+                      <Rect x={0} y={0} width={dims.w / 2} height={dims.h} fill="white" cornerRadius={r} strokeEnabled={false} listening={false} {...shadowProps} />
+                      <Rect x={dims.w / 2} y={0} width={dims.w / 2} height={dims.h} fill="white" cornerRadius={r} strokeEnabled={false} listening={false} {...shadowProps} />
                     </>)
                   }
                 }
@@ -2110,22 +2351,21 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
                   const tailH = Math.round(dims.h * 8 / 30)
                   const tailY = Math.round(dims.h / 4 - tailH / 2)
                   return (<>
-                    <Rect x={0} y={0} width={dims.w / 2} height={dims.h / 2} fill="white" cornerRadius={r} strokeEnabled={false} listening={false} />
-                    <Rect x={0} y={dims.h / 2} width={dims.w / 2} height={dims.h / 2} fill="white" cornerRadius={r} strokeEnabled={false} listening={false} />
-                    <Rect x={dims.w / 2} y={tailY} width={dims.w / 2} height={tailH} fill="white" cornerRadius={[0, r, r, 0]} strokeEnabled={false} listening={false} />
+                    <Rect x={0} y={0} width={dims.w / 2} height={dims.h / 2} fill="white" cornerRadius={r} strokeEnabled={false} listening={false} {...shadowProps} />
+                    <Rect x={0} y={dims.h / 2} width={dims.w / 2} height={dims.h / 2} fill="white" cornerRadius={r} strokeEnabled={false} listening={false} {...shadowProps} />
+                    <Rect x={dims.w / 2} y={tailY} width={dims.w / 2} height={tailH} fill="white" cornerRadius={[0, r, r, 0]} strokeEnabled={false} listening={false} {...shadowProps} />
                   </>)
                 } else {
                   return (<>
-                    <Rect x={0} y={dims.h / 2} width={dims.w} height={dims.h / 2} fill="white" cornerRadius={[0, 0, r, r]} strokeEnabled={false} listening={false} />
-                    <Rect x={0} y={0} width={dims.w / 2} height={dims.h / 2} fill="white" cornerRadius={[r, 0, 0, r]} strokeEnabled={false} listening={false} />
+                    <Rect x={0} y={dims.h / 2} width={dims.w} height={dims.h / 2} fill="white" cornerRadius={[0, 0, r, r]} strokeEnabled={false} listening={false} {...shadowProps} />
+                    <Rect x={0} y={0} width={dims.w / 2} height={dims.h / 2} fill="white" cornerRadius={[r, 0, 0, r]} strokeEnabled={false} listening={false} {...shadowProps} />
                   </>)
                 }
               })()}
             </Layer>
             <Layer
               ref={layerRef}
-              x={STAGE_PAD}
-              y={STAGE_PAD}
+              listening={!isPanActive}
             >
               {nodes.map((node) => {
                 if (node.type === 'text') {
@@ -2336,7 +2576,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
                 return null
               })}
             </Layer>
-            <Layer x={STAGE_PAD} y={STAGE_PAD}>
+            <Layer listening={!isPanActive}>
               <Transformer
                 ref={transformerRef}
                 rotateEnabled={true}
@@ -2346,43 +2586,41 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
                 }}
               />
             </Layer>
-            <Layer ref={overlayLayerRef} x={STAGE_PAD} y={STAGE_PAD} listening={false}>
+            <Layer ref={overlayLayerRef} listening={false}>
               {/* Double label divider */}
               {labelProfile.type === 'double' && (
                 effectivePrintDir === 'top' ? (
-                  <Line points={[0, dims.h / 2, dims.w, dims.h / 2]} stroke="rgba(59,130,246,0.75)" strokeWidth={1} dash={[4, 4]} />
+                  <Line points={[0, dims.h / 2, dims.w, dims.h / 2]} stroke="rgba(59,130,246,0.75)" strokeWidth={invOverlayScale} dash={[4 * invOverlayScale, 4 * invOverlayScale]} />
                 ) : (
-                  <Line points={[dims.w / 2, 0, dims.w / 2, dims.h]} stroke="rgba(59,130,246,0.75)" strokeWidth={1} dash={[4, 4]} />
+                  <Line points={[dims.w / 2, 0, dims.w / 2, dims.h]} stroke="rgba(59,130,246,0.75)" strokeWidth={invOverlayScale} dash={[4 * invOverlayScale, 4 * invOverlayScale]} />
                 )
               )}
               {/* Cable label dividers */}
               {labelProfile.type === 'cable' && (
                 effectivePrintDir === 'left' ? (<>
                   {(() => { const tailH = Math.round(dims.h * 8 / 30); const tailY = Math.round(dims.h / 4 - tailH / 2); return (<>
-                    <Line points={[0, dims.h / 2, dims.w / 2, dims.h / 2]} stroke="rgba(59,130,246,0.75)" strokeWidth={1} dash={[4, 4]} />
-                    <Line points={[dims.w / 2, tailY, dims.w, tailY]} stroke="rgba(59,130,246,0.75)" strokeWidth={1} dash={[4, 4]} />
-                    <Line points={[dims.w / 2, tailY + tailH, dims.w, tailY + tailH]} stroke="rgba(59,130,246,0.75)" strokeWidth={1} dash={[4, 4]} />
+                    <Line points={[0, dims.h / 2, dims.w / 2, dims.h / 2]} stroke="rgba(59,130,246,0.75)" strokeWidth={invOverlayScale} dash={[4 * invOverlayScale, 4 * invOverlayScale]} />
+                    <Line points={[dims.w / 2, tailY, dims.w, tailY]} stroke="rgba(59,130,246,0.75)" strokeWidth={invOverlayScale} dash={[4 * invOverlayScale, 4 * invOverlayScale]} />
+                    <Line points={[dims.w / 2, tailY + tailH, dims.w, tailY + tailH]} stroke="rgba(59,130,246,0.75)" strokeWidth={invOverlayScale} dash={[4 * invOverlayScale, 4 * invOverlayScale]} />
                   </>) })()}
                 </>) : (<>
-                  <Line points={[dims.w / 2, 0, dims.w / 2, dims.h / 2]} stroke="rgba(59,130,246,0.75)" strokeWidth={1} dash={[4, 4]} />
-                  <Line points={[0, dims.h / 2, dims.w / 2, dims.h / 2]} stroke="rgba(59,130,246,0.75)" strokeWidth={1} dash={[4, 4]} />
+                  <Line points={[dims.w / 2, 0, dims.w / 2, dims.h / 2]} stroke="rgba(59,130,246,0.75)" strokeWidth={invOverlayScale} dash={[4 * invOverlayScale, 4 * invOverlayScale]} />
+                  <Line points={[0, dims.h / 2, dims.w / 2, dims.h / 2]} stroke="rgba(59,130,246,0.75)" strokeWidth={invOverlayScale} dash={[4 * invOverlayScale, 4 * invOverlayScale]} />
                 </>)
               )}
               {/* Print direction indicator */}
               {effectivePrintDir === 'left' ? (
-                <Line points={[0, 0, 0, dims.h]} stroke="rgba(59,130,246,0.9)" strokeWidth={2} dash={[]} />
+                <Line points={[0, 0, 0, dims.h]} stroke="rgba(59,130,246,0.9)" strokeWidth={2 * invOverlayScale} dash={[]} />
               ) : (
-                <Line points={[0, 0, dims.w, 0]} stroke="rgba(59,130,246,0.9)" strokeWidth={2} dash={[]} />
+                <Line points={[0, 0, dims.w, 0]} stroke="rgba(59,130,246,0.9)" strokeWidth={2 * invOverlayScale} dash={[]} />
               )}
             </Layer>
-            <Layer ref={guideLayerRef} x={STAGE_PAD} y={STAGE_PAD} listening={false} />
-          </Stage>
-          </div>
-        </div>
+            <Layer ref={guideLayerRef} listening={false} />
+        </Stage>
         <div
           role="toolbar"
           aria-label={ptBR.canvasControls.toolbarLabel}
-          className="absolute bottom-3 right-3 z-20 flex items-center gap-1 rounded-lg border border-white/15 bg-[#2a2a2a]/95 p-1 shadow-lg backdrop-blur-sm"
+          className="absolute bottom-3 right-3 z-20 flex items-center gap-0.5 sm:gap-1 rounded-full sm:rounded-lg border border-white/15 bg-[#252526]/95 px-1 py-0.5 sm:p-1 shadow-lg backdrop-blur-sm"
         >
           <button
             type="button"
@@ -2390,7 +2628,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
             disabled={!canUndo}
             title={ptBR.canvasControls.undoTitle}
             aria-label={ptBR.canvasControls.undo}
-            className="min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center rounded text-gray-200 hover:bg-white/10 hover:text-white transition-colors touch-manipulation disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+            className="hidden sm:flex min-w-[44px] min-h-[44px] w-11 h-11 items-center justify-center rounded text-gray-200 hover:bg-white/10 hover:text-white transition-colors touch-manipulation disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
           >
             <Icon path={mdiUndo} size={0.85} />
           </button>
@@ -2400,18 +2638,41 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
             disabled={!canRedo}
             title={ptBR.canvasControls.redoTitle}
             aria-label={ptBR.canvasControls.redo}
-            className="min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center rounded text-gray-200 hover:bg-white/10 hover:text-white transition-colors touch-manipulation disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+            className="hidden sm:flex min-w-[44px] min-h-[44px] w-11 h-11 items-center justify-center rounded text-gray-200 hover:bg-white/10 hover:text-white transition-colors touch-manipulation disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
           >
             <Icon path={mdiRedo} size={0.85} />
           </button>
-          <div className="w-px h-6 bg-white/15 mx-0.5" aria-hidden="true" />
+          <div className="hidden sm:block w-px h-6 bg-white/15 mx-0.5" aria-hidden="true" />
+          <button
+            type="button"
+            onClick={() => setPanMode((v) => !v)}
+            aria-pressed={panMode}
+            title={ptBR.canvasControls.panModeTitle}
+            aria-label={ptBR.canvasControls.panMode}
+            className={`min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center rounded-full sm:rounded transition-colors touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
+              panMode
+                ? 'bg-blue-600 text-white'
+                : 'text-gray-200 hover:bg-white/10 hover:text-white'
+            }`}
+          >
+            <Icon path={mdiHandBackRightOutline} size={0.85} />
+          </button>
+          <button
+            type="button"
+            onClick={fitToViewInternal}
+            title={ptBR.canvasControls.fitToViewTitle}
+            aria-label={ptBR.canvasControls.fitToView}
+            className="min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center rounded-full sm:rounded text-gray-200 hover:bg-white/10 hover:text-white transition-colors touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+          >
+            <Icon path={mdiFitToScreenOutline} size={0.85} />
+          </button>
           <button
             type="button"
             onClick={zoomOutInternal}
             disabled={zoom <= MIN_ZOOM + 1e-6}
             title={ptBR.canvasControls.zoomOutTitle}
             aria-label={ptBR.canvasControls.zoomOut}
-            className="min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center rounded text-gray-200 hover:bg-white/10 hover:text-white transition-colors touch-manipulation disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+            className="hidden sm:flex min-w-[44px] min-h-[44px] w-11 h-11 items-center justify-center rounded text-gray-200 hover:bg-white/10 hover:text-white transition-colors touch-manipulation disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
           >
             <Icon path={mdiMagnifyMinusOutline} size={0.85} />
           </button>
@@ -2420,7 +2681,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
             onClick={resetZoomInternal}
             title={ptBR.canvasControls.resetZoomTitle}
             aria-label={ptBR.canvasControls.resetZoom}
-            className="min-w-[44px] min-h-[44px] h-11 px-2 flex items-center justify-center rounded text-xs font-medium tabular-nums text-gray-100 hover:bg-white/10 hover:text-white transition-colors touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+            className="min-w-[44px] min-h-[44px] h-11 px-2 flex items-center justify-center rounded-full sm:rounded text-xs font-medium tabular-nums text-gray-100 hover:bg-white/10 hover:text-white transition-colors touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
           >
             {Math.round(zoom * 100)}%
           </button>
@@ -2430,7 +2691,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
             disabled={zoom >= MAX_ZOOM - 1e-6}
             title={ptBR.canvasControls.zoomInTitle}
             aria-label={ptBR.canvasControls.zoomIn}
-            className="min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center rounded text-gray-200 hover:bg-white/10 hover:text-white transition-colors touch-manipulation disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+            className="hidden sm:flex min-w-[44px] min-h-[44px] w-11 h-11 items-center justify-center rounded text-gray-200 hover:bg-white/10 hover:text-white transition-colors touch-manipulation disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
           >
             <Icon path={mdiMagnifyPlusOutline} size={0.85} />
           </button>

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useCallback, useMemo, type ReactNode } fro
 import { createPortal } from 'react-dom'
 import type { LabelProfile, LabelDisplayOrientation, LabelCornerStyle } from '../../types/label'
 import { getEffectivePrintDirection } from '../../types/label'
-import { bitmapToImageData, prepareBitmapForB1, type B1PrepareOptions } from '../../lib/label-renderer'
+import { bitmapToImageData, prepareB1PrintBitmap, resolveB1CalibrationOffsets, type B1PrepareOptions } from '../../lib/label-renderer'
 import { useDialogAccessibility } from '../ui/useDialogAccessibility'
 
 interface BitmapPreviewProps {
@@ -73,9 +73,16 @@ export function BitmapPreview({
   const printDirection = getEffectivePrintDirection(labelProfile, displayOrientation)
   const printBitmap = useMemo(
     () => bitmap
-      ? prepareBitmapForB1(bitmap, width, height, printDirection, {
-          offsetTransverseDots,
-          offsetFeedDots,
+      ? prepareB1PrintBitmap({
+          bitmap,
+          width,
+          height,
+          printDirection,
+          printHalf: 'both',
+          calibration: resolveB1CalibrationOffsets({
+            offsetTransverseDots,
+            offsetFeedDots,
+          }),
         })
       : null,
     [bitmap, width, height, printDirection, offsetTransverseDots, offsetFeedDots]
