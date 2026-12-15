@@ -120,3 +120,71 @@ export function pinchCamera(
     y: currentMidpoint.y - labelAnchor.y * nextScale,
   }
 }
+
+export type CameraUpdater = CameraState | ((prev: CameraState) => CameraState)
+
+export interface CameraFrameSchedulerOptions {
+  getCurrentCamera: () => CameraState
+  onCommit: (nextCamera: CameraState) => void
+  requestFrame?: (callback: FrameRequestCallback) => number
+  cancelFrame?: (id: number) => void
+}
+
+export interface CameraFrameScheduler {
+  schedule: (updater: CameraUpdater) => CameraState
+  getLatestCamera: () => CameraState
+  hasPendingFrame: () => boolean
+  cancel: () => void
+}
+
+/**
+ * Buffers rapid camera input updates (wheel, mouse pan, touch pan/pinch) and
+ * commits the latest state at most once per animation frame.
+ */
+export function createCameraFrameScheduler(
+  options: CameraFrameSchedulerOptions
+): CameraFrameScheduler {
+  const requestFrame =
+    options.requestFrame ??
+    ((cb: FrameRequestCallback) => globalThis.requestAnimationFrame(cb))
+  const cancelFrame =
+    options.cancelFrame ??
+    ((id: number) => globalThis.cancelAnimationFrame(id))
+
+  let pendingCamera: CameraState | null = null
+  let rafId: number | null = null
+
+  const flush: FrameRequestCallback = () => {
+    rafId = null
+    const next = pendingCamera
+    pendingCamera = null
+    if (next !== null) {
+      options.onCommit(next)
+    }
+  }
+
+  return {
+    schedule(updater: CameraUpdater): CameraState {
+      const base = pendingCamera ?? options.getCurrentCamera()
+      const next = typeof updater === 'function' ? updater(base) : updater
+      pendingCamera = next
+      if (rafId === null) {
+        rafId = requestFrame(flush)
+      }
+      return next
+    },
+    getLatestCamera(): CameraState {
+      return pendingCamera ?? options.getCurrentCamera()
+    },
+    hasPendingFrame(): boolean {
+      return rafId !== null
+    },
+    cancel(): void {
+      if (rafId !== null) {
+        cancelFrame(rafId)
+        rafId = null
+      }
+      pendingCamera = null
+    },
+  }
+}

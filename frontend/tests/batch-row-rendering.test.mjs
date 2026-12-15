@@ -375,7 +375,7 @@ test('interactive typing debounce timers remain 600 ms (HTML) and 150 ms (Canvas
   ])
 
   assert.match(labelCanvasSrc, /renderBitmapForVariables:\s*\(vars:\s*Record<string,\s*string>\)\s*=>\s*Promise</)
-  assert.match(labelCanvasSrc, /variableDebounceRef\.current\s*=\s*setTimeout\([\s\S]*?,\s*150\)/)
+  assert.match(labelCanvasSrc, /variableDebounceMs:\s*150/)
   assert.match(htmlEditorSrc, /debounceMs:\s*600/)
   assert.match(htmlRendererSrc, /finally\s*\{\s*document\.body\.removeChild\(iframe\)/)
 
