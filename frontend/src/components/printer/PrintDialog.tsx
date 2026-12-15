@@ -6,7 +6,7 @@ import type { MaterialConfig } from '../../types/material'
 import { getEffectivePrintDirection } from '../../types/label'
 import { bitmapToImageData, getB1PrepareOptionsFromMaterial, prepareB1PrintBitmap } from '../../lib/label-renderer'
 import { MAX_HTML_BATCH_CONCURRENCY, prepareBatchRows, resolveBatchRenderConcurrency } from '../../lib/batch-render'
-import { getPrintPreflightWarnings } from '../../lib/print-preflight'
+import { createPrintPreflightContext } from '../../lib/print-preflight'
 import { useDialogAccessibility } from '../ui/useDialogAccessibility'
 
 interface PrintDialogProps {
@@ -147,22 +147,31 @@ export function PrintDialog({
     () => getB1PrepareOptionsFromMaterial({ offset_x_dots: activeOffsetX, offset_y_dots: activeOffsetY }),
     [activeOffsetX, activeOffsetY]
   )
-  const printPreflightWarnings = useMemo(() => getPrintPreflightWarnings({
+  const effectivePrintDirection = getEffectivePrintDirection(labelProfile, template.display_orientation)
+  const preflightContext = useMemo(() => createPrintPreflightContext({
     canvasJson: template.canvas_json,
-    bitmap: reviewBitmap,
-    bitmapWidth: reviewBitmapWidth,
-    bitmapHeight: reviewBitmapHeight,
-    printDirection: getEffectivePrintDirection(labelProfile, template.display_orientation),
+    printDirection: effectivePrintDirection,
     profileId: labelProfile.id,
     ...prepareOptions,
   }), [
     template.canvas_json,
-    template.display_orientation,
+    effectivePrintDirection,
+    labelProfile.id,
+    prepareOptions,
+  ])
+  const printPreflightWarnings = useMemo(() => {
+    if (isBatchMode) return []
+    return preflightContext.getWarnings({
+      bitmap: reviewBitmap,
+      bitmapWidth: reviewBitmapWidth,
+      bitmapHeight: reviewBitmapHeight,
+    })
+  }, [
+    isBatchMode,
+    preflightContext,
     reviewBitmap,
     reviewBitmapWidth,
     reviewBitmapHeight,
-    labelProfile,
-    prepareOptions,
   ])
 
   // Batch mode state
@@ -227,12 +236,11 @@ export function PrintDialog({
     const sourceWidth = override?.w ?? reviewBitmapWidth
     const sourceHeight = override?.h ?? reviewBitmapHeight
     if (!sourceBitmap || sourceWidth <= 0 || sourceHeight <= 0) return
-    const printDirection = getEffectivePrintDirection(labelProfile, template.display_orientation)
     const prepared = prepareB1PrintBitmap({
       bitmap: sourceBitmap,
       width: sourceWidth,
       height: sourceHeight,
-      printDirection,
+      printDirection: effectivePrintDirection,
       printHalf: 'both',
       calibration: prepareOptions,
     })
@@ -367,48 +375,45 @@ export function PrintDialog({
     return () => { cancelled = true }
   }, [isBatchMode, printRows, selectedRowIndices, onRenderRow, template.mode, batchRenderConcurrency])
 
+  const activeCarouselEntry = isBatchMode ? carouselBitmaps.get(carouselIndex) : undefined
+
   // Draw carousel bitmap onto canvas
   useEffect(() => {
-    if (!isBatchMode || !carouselCanvasRef.current) return
-    const entry = carouselBitmaps.get(carouselIndex)
-    if (!entry) return
+    if (!isBatchMode || !carouselCanvasRef.current || !activeCarouselEntry) return
     const redraw = () => {
-      if (carouselCanvasRef.current) drawOnCanvas(carouselCanvasRef.current, 440, 280, entry)
+      if (carouselCanvasRef.current) drawOnCanvas(carouselCanvasRef.current, 440, 280, activeCarouselEntry)
     }
     redraw()
     window.addEventListener('resize', redraw)
     return () => window.removeEventListener('resize', redraw)
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [carouselBitmaps, carouselIndex, isBatchMode, prepareOptions])
+  }, [activeCarouselEntry, isBatchMode, prepareOptions])
 
   // Expanded modal: carousel bitmap
   useEffect(() => {
-    if (!isBatchMode || !expanded || !modalCanvasRef.current) return
-    const entry = carouselBitmaps.get(carouselIndex)
-    if (!entry) return
-    drawOnCanvas(modalCanvasRef.current, window.innerWidth * 0.85, window.innerHeight * 0.85, entry)
+    if (!isBatchMode || !expanded || !modalCanvasRef.current || !activeCarouselEntry) return
+    drawOnCanvas(modalCanvasRef.current, window.innerWidth * 0.85, window.innerHeight * 0.85, activeCarouselEntry)
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [expanded, carouselBitmaps, carouselIndex, isBatchMode, prepareOptions])
+  }, [expanded, activeCarouselEntry, isBatchMode, prepareOptions])
 
-  const selectedRows = (printRows ?? []).map((row, index) => ({ row, index })).filter(({ index }) => selectedRowIndices.has(index))
+  const selectedRows = useMemo(
+    () => (printRows ?? []).map((row, index) => ({ row, index })).filter(({ index }) => selectedRowIndices.has(index)),
+    [printRows, selectedRowIndices],
+  )
   const batchPreflightWarnings = useMemo(() => {
     if (!isBatchMode) return []
     const warnings = new Set<string>()
     for (const { index } of selectedRows) {
       const rendered = batchReviewBitmaps.get(index)
       if (!rendered) continue
-      getPrintPreflightWarnings({
-        canvasJson: template.canvas_json,
+      preflightContext.getWarnings({
         bitmap: rendered.bitmap,
         bitmapWidth: rendered.w,
         bitmapHeight: rendered.h,
-        printDirection: getEffectivePrintDirection(labelProfile, template.display_orientation),
-        profileId: labelProfile.id,
-        ...prepareOptions,
       }).forEach((warning) => warnings.add(warning))
     }
     return [...warnings]
-  }, [isBatchMode, selectedRows, batchReviewBitmaps, template.canvas_json, template.display_orientation, labelProfile, prepareOptions])
+  }, [isBatchMode, selectedRows, batchReviewBitmaps, preflightContext])
   const warningsToShow = isBatchMode ? batchPreflightWarnings : printPreflightWarnings
   const singlePreviewMatches = bitmapLocked || !onRenderRow || sameVariableValues(reviewedVariablesRef.current, variableValues)
   const batchRowsReady = selectedRows.length > 0 && selectedRows.every(({ index }) => batchReviewBitmaps.has(index))
@@ -429,7 +434,7 @@ export function PrintDialog({
       quantity: isBatchMode ? 1 : quantity,
       labelType: labelProfile.labelType,
       printHalf,
-      printDirection: getEffectivePrintDirection(labelProfile, template.display_orientation),
+      printDirection: effectivePrintDirection,
       ...prepareOptions,
     }
     try {
@@ -503,7 +508,6 @@ export function PrintDialog({
     }
   }
 
-  const effectivePrintDirection = getEffectivePrintDirection(labelProfile, template.display_orientation)
   const orientationLabel = template.display_orientation === 'portrait' ? 'Retrato' : 'Paisagem'
   const retryPreview = () => {
     setPreviewError(null)

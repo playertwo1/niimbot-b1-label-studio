@@ -6,16 +6,25 @@ const CROP_WARNING = 'Arte fora da janela útil de 384 pontos será cortada; rep
 const FINE_DETAIL_WARNING = 'Possível traço de 1 ponto no ícone (heurística); confira em 1:1 e engrosse.'
 const CALIBRATION_WARNING = 'Perfil 50×30 sem calibração no papel; confira o offset após a grade.'
 
-interface PrintPreflightOptions {
+export interface PrintPreflightContextOptions {
   canvasJson: string | null | undefined
-  bitmap: Uint8Array | null
-  bitmapWidth: number
-  bitmapHeight: number
   printDirection: LabelPrintDirection
   profileId: string
   offsetTransverseDots?: number
   offsetFeedDots?: number
 }
+
+export interface PrintPreflightBitmapInput {
+  bitmap: Uint8Array | null
+  bitmapWidth: number
+  bitmapHeight: number
+}
+
+export interface PrintPreflightContext {
+  getWarnings: (input: PrintPreflightBitmapInput) => string[]
+}
+
+export interface PrintPreflightOptions extends PrintPreflightContextOptions, PrintPreflightBitmapInput {}
 
 interface Bounds {
   left: number
@@ -157,49 +166,104 @@ function hasLikelyOneDotStroke(bitmap: Uint8Array, width: number, bounds: Bounds
   return false
 }
 
-export function getPrintPreflightWarnings(options: PrintPreflightOptions): string[] {
-  const warnings: string[] = []
-  const nodes = parseCanvasNodes(options.canvasJson)
-  const bitmap = options.bitmap
-  const bitmapIsValid = hasValidBitmap(bitmap, options.bitmapWidth, options.bitmapHeight)
-
-  if (
-    bitmapIsValid
-    && hasBlackPixelsInCroppedArea(
-      bitmap,
-      options.bitmapWidth,
-      options.bitmapHeight,
-      options.printDirection,
-      {
-        offsetTransverseDots: options.offsetTransverseDots,
-        offsetFeedDots: options.offsetFeedDots,
-      },
-    )
-  ) {
-    warnings.push(CROP_WARNING)
-  }
-
-  if (nodes.some((node) =>
+function hasSmallTextNode(nodes: JsonRecord[]): boolean {
+  return nodes.some((node) =>
     node.type === 'text'
     && typeof node.fontSize === 'number'
     && Number.isFinite(node.fontSize)
     && node.fontSize < 16,
-  )) {
-    warnings.push(SMALL_TEXT_WARNING)
+  )
+}
+
+function isIconCandidateNode(node: JsonRecord): boolean {
+  return node.type === 'image'
+    && (node.compositionIcon === true || isRecord(node.iconGeneration) || isRecord(node.b1Preparation))
+}
+
+function needsCalibrationWarning(profileId: string): boolean {
+  const profile = getProfileById(profileId)
+  return profileId === 'simple-50x30' && !profile.calibration
+}
+
+function hasFineDetailWarning(
+  iconCandidateNodes: JsonRecord[],
+  bitmap: Uint8Array,
+  bitmapWidth: number,
+  bitmapHeight: number,
+): boolean {
+  return iconCandidateNodes.some((node) => {
+    const bounds = getImageBounds(node, bitmapWidth, bitmapHeight)
+    return bounds !== null && hasLikelyOneDotStroke(bitmap, bitmapWidth, bounds)
+  })
+}
+
+export function createPrintPreflightContext(options: PrintPreflightContextOptions): PrintPreflightContext {
+  const nodes = parseCanvasNodes(options.canvasJson)
+  const hasSmallText = hasSmallTextNode(nodes)
+  const iconCandidateNodes = nodes.filter(isIconCandidateNode)
+  const hasCalibration = needsCalibrationWarning(options.profileId)
+  const prepareOptions: B1PrepareOptions = {
+    offsetTransverseDots: options.offsetTransverseDots,
+    offsetFeedDots: options.offsetFeedDots,
+  }
+  const staticWarnings: string[] = []
+  if (hasSmallText) staticWarnings.push(SMALL_TEXT_WARNING)
+  if (hasCalibration) staticWarnings.push(CALIBRATION_WARNING)
+
+  const bitmapCache = new WeakMap<Uint8Array, { bitmapWidth: number; bitmapHeight: number; warnings: string[] }>()
+
+  const getWarnings = ({ bitmap, bitmapWidth, bitmapHeight }: PrintPreflightBitmapInput): string[] => {
+    if (!hasValidBitmap(bitmap, bitmapWidth, bitmapHeight)) {
+      return [...staticWarnings]
+    }
+
+    const cached = bitmapCache.get(bitmap)
+    if (cached && cached.bitmapWidth === bitmapWidth && cached.bitmapHeight === bitmapHeight) {
+      return [...cached.warnings]
+    }
+
+    const warnings: string[] = []
+    if (
+      hasBlackPixelsInCroppedArea(
+        bitmap,
+        bitmapWidth,
+        bitmapHeight,
+        options.printDirection,
+        prepareOptions,
+      )
+    ) {
+      warnings.push(CROP_WARNING)
+    }
+
+    if (hasSmallText) {
+      warnings.push(SMALL_TEXT_WARNING)
+    }
+
+    if (hasFineDetailWarning(iconCandidateNodes, bitmap, bitmapWidth, bitmapHeight)) {
+      warnings.push(FINE_DETAIL_WARNING)
+    }
+
+    if (hasCalibration) {
+      warnings.push(CALIBRATION_WARNING)
+    }
+
+    bitmapCache.set(bitmap, { bitmapWidth, bitmapHeight, warnings })
+    return [...warnings]
   }
 
-  if (
-    bitmapIsValid
-    && nodes.some((node) => {
-      if (node.type !== 'image' || (node.compositionIcon !== true && !isRecord(node.iconGeneration) && !isRecord(node.b1Preparation))) return false
-      const bounds = getImageBounds(node, options.bitmapWidth, options.bitmapHeight)
-      return bounds !== null && hasLikelyOneDotStroke(bitmap, options.bitmapWidth, bounds)
-    })
-  ) {
-    warnings.push(FINE_DETAIL_WARNING)
-  }
+  return { getWarnings }
+}
 
-  const profile = getProfileById(options.profileId)
-  if (options.profileId === 'simple-50x30' && !profile.calibration) warnings.push(CALIBRATION_WARNING)
-  return warnings
+export function getPrintPreflightWarnings(options: PrintPreflightOptions): string[] {
+  return createPrintPreflightContext({
+    canvasJson: options.canvasJson,
+    printDirection: options.printDirection,
+    profileId: options.profileId,
+    offsetTransverseDots: options.offsetTransverseDots,
+    offsetFeedDots: options.offsetFeedDots,
+  }).getWarnings({
+    bitmap: options.bitmap,
+    bitmapWidth: options.bitmapWidth,
+    bitmapHeight: options.bitmapHeight,
+  })
 }
