@@ -192,6 +192,7 @@ export function App() {
   const [basketItems, setBasketItems] = useState<BasketItem[]>([])
   const [showPrintBasket, setShowPrintBasket] = useState(false)
   const [varSyncNonce, setVarSyncNonce] = useState(0)
+  const [canvasSyncNonce, setCanvasSyncNonce] = useState(0)
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false)
   const [isDesktopViewport, setIsDesktopViewport] = useState(() =>
     typeof window !== 'undefined' && typeof window.matchMedia === 'function'
@@ -892,6 +893,7 @@ export function App() {
       display_orientation: selectedTemplate.display_orientation,
       density: selectedTemplate.density,
       corner_style: selectedTemplate.corner_style,
+      material_config_id: selectedTemplate.material_config_id ?? null,
       mode: selectedTemplate.mode,
     }
     const saved = await db.updateTemplate(selectedTemplateId, patch)
@@ -945,6 +947,32 @@ export function App() {
     showToast('Download started. The save location is controlled by your browser settings.')
   }, [selectedTemplate, showToast])
 
+  const syncEditorToTemplate = useCallback((template: Template, dirty = false) => {
+    if (saveDebounceRef.current) {
+      clearTimeout(saveDebounceRef.current)
+      saveDebounceRef.current = null
+    }
+    if (varSaveDebounceRef.current) {
+      clearTimeout(varSaveDebounceRef.current)
+      varSaveDebounceRef.current = null
+    }
+    pendingVarData.current = {}
+    const rows = template.print_rows ?? []
+    setBitmap(null)
+    setSelectedObject(null)
+    setActiveTool('select')
+    setModeSwitchNotice(null)
+    setCanvasNodes([])
+    setCanvasSelectedIds([])
+    setPrintRows(rows)
+    setActivePrintRow(0)
+    setVariableValues(rows[0] ?? {})
+    setEditorMode(template.mode ?? 'canvas')
+    setIsDirty(dirty)
+    setVarSyncNonce((n) => n + 1)
+    setCanvasSyncNonce((n) => n + 1)
+  }, [])
+
   const handleRevertTemplate = useCallback(async () => {
     if (!selectedTemplateId) return
     if (!window.confirm('Discard unsaved changes and revert to the last saved version?')) return
@@ -955,28 +983,29 @@ export function App() {
     const committed = await db.getTemplate(selectedTemplateId)
     if (!committed) return
     setTemplates((prev) => prev.map((t) => t.id === selectedTemplateId ? committed : t))
-    const rows = committed.print_rows ?? []
-    setBitmap(null)
-    setSelectedObject(null)
-    setActiveTool('select')
-    setModeSwitchNotice(null)
-    setCanvasNodes([])
-    setCanvasSelectedIds([])
-    setPrintRows(rows)
-    setActivePrintRow(0)
-    setVariableValues(rows[0] ?? {})
-    setEditorMode(committed.mode ?? 'canvas')
-    setIsDirty(false)
-  }, [selectedTemplateId])
+    syncEditorToTemplate(committed, false)
+  }, [selectedTemplateId, syncEditorToTemplate])
 
   const handleRestoreSuccess = useCallback(async () => {
-    const loadedTemplates = await db.listTemplates()
+    const [loadedTemplates, loadedMaterials] = await Promise.all([
+      db.listTemplates(),
+      db.listMaterialConfigs().catch(() => [] as MaterialConfig[]),
+    ])
     setTemplates(loadedTemplates)
-    if (loadedTemplates.length > 0 && !loadedTemplates.some((t) => t.id === selectedTemplateId)) {
+    setMaterialConfigs(loadedMaterials)
+    if (loadedTemplates.length === 0) {
+      setSelectedTemplateId(null)
+    } else if (selectedTemplateId && loadedTemplates.some((t) => t.id === selectedTemplateId)) {
+      const restoredSelected = loadedTemplates.find((t) => t.id === selectedTemplateId)!
+      const draft = await db.getDraft(restoredSelected.id).catch(() => null)
+      const effective = draft ? { ...restoredSelected, ...draft.data } : restoredSelected
+      setTemplates((prev) => prev.map((t) => (t.id === effective.id ? effective : t)))
+      syncEditorToTemplate(effective, draft !== null)
+    } else {
       setSelectedTemplateId(loadedTemplates[0].id)
     }
     showToast('Restauração concluída. Modelos e biblioteca atualizados.')
-  }, [selectedTemplateId, showToast])
+  }, [selectedTemplateId, syncEditorToTemplate, showToast])
 
   // Printer handlers
   const handleConnectBLE = useCallback(async () => {
@@ -1150,11 +1179,13 @@ export function App() {
   }, [selectedTemplate, bitmap, labelProfile, basketItems, bitmapDims, dims, variableValues, activeMaterialPrepareOptions, showToast])
 
   const handlePrintBasketItem = useCallback(async (item: BasketItem) => {
+    const itemProfile = getProfileById(item.labelProfile)
     const options: PrintOptions = {
       density: item.density,
       quantity: item.quantity,
+      labelType: itemProfile.labelType,
       printHalf: 'both',
-      printDirection: getEffectivePrintDirection(labelProfile!, item.displayOrientation),
+      printDirection: getEffectivePrintDirection(itemProfile, item.displayOrientation),
       offsetTransverseDots: item.offsetTransverseDots,
       offsetFeedDots: item.offsetFeedDots,
     }
@@ -1164,7 +1195,7 @@ export function App() {
       width: item.bitmapWidth,
       height: item.bitmapHeight,
     })
-  }, [handlePrint, labelProfile])
+  }, [handlePrint])
 
   const handleRenderRow = useMemo(
     () =>
@@ -1656,6 +1687,7 @@ export function App() {
                   </div>
                 ) : editorMode === 'canvas' ? (
                   <LabelCanvas
+                    key={`${selectedTemplate.id}:${canvasSyncNonce}`}
                     ref={canvasRef}
                     template={selectedTemplate}
                     variableValues={variableValues}
@@ -1949,8 +1981,7 @@ export function App() {
           onClose={() => setShowVersionsModal(false)}
           onRestore={(restored) => {
             setTemplates((prev) => prev.map((t) => (t.id === restored.id ? restored : t)))
-            setIsDirty(false)
-            setBitmap(null)
+            syncEditorToTemplate(restored, false)
             showToast(`Versão restaurada para "${restored.name}".`)
           }}
         />
