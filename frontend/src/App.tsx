@@ -14,6 +14,7 @@ import { htmlTo1BitBitmap } from './lib/html-renderer'
 import { createDirectRowRenderer, resolveBatchRenderConcurrency } from './lib/batch-render'
 import { printerClient } from './lib/printer-client'
 import type { PrinterStatus, PrintOptions } from './lib/printer-client'
+import { createHydrationGuard } from './lib/hydration-guard'
 import { bitmapToPngBase64 } from './lib/bitmap-utils'
 import { dispatchReviewedBatch, dispatchReviewedPrint } from './lib/print-confirmation'
 import type { ReviewedLabelBitmap } from './lib/print-confirmation'
@@ -247,7 +248,7 @@ export function App() {
   const pendingRemoteReviewRestoreRef = useRef<RemoteReviewReturnContext | null>(null)
   const templateLoadRequestRef = useRef(0)
   const persistCurrentDraftRef = useRef<() => Promise<void>>(async () => {})
-  const hydratingRef = useRef(false)
+  const [hydration] = useState(() => createHydrationGuard())
 
   const showToast = useCallback((msg: string) => {
     if (toastTimeoutRef.current) {
@@ -429,7 +430,7 @@ export function App() {
       return
     }
     const id = selectedTemplateId
-    hydratingRef.current = true
+    hydration.begin()
     setTemplateLoading(true)
     db.getDraft(id).then(async (draft) => {
       const committed = await db.getTemplate(id)
@@ -447,7 +448,7 @@ export function App() {
         }
         setTemplateLoading(false)
         setIsDirty(false)
-        setTimeout(() => { hydratingRef.current = false }, 800)
+        hydration.release()
         return
       }
       const effective = draft ? { ...committed, ...draft.data } : committed
@@ -472,7 +473,7 @@ export function App() {
       setEditorMode(effective.mode ?? 'canvas')
       setIsDirty(draft !== null)
       setTemplateLoading(false)
-      setTimeout(() => { hydratingRef.current = false }, 800)
+      hydration.release()
     }).catch(() => {
       if (templateLoadRequestRef.current !== loadRequestId) return
       // fallback: reset without draft
@@ -499,7 +500,7 @@ export function App() {
       setCanvasSelectedIds([])
       setIsDirty(false)
       setTemplateLoading(false)
-      setTimeout(() => { hydratingRef.current = false }, 800)
+      hydration.release()
     })
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedTemplateId])
@@ -579,7 +580,7 @@ export function App() {
     setCanvasNodes(nodes)
     const ids = canvasRef.current?.getSelectedIds() ?? []
     setCanvasSelectedIds(ids)
-    if (hydratingRef.current) return
+    if (hydration.isActive()) return
     setIsDirty(true)
     if (saveDebounceRef.current) clearTimeout(saveDebounceRef.current)
     saveDebounceRef.current = setTimeout(() => {
@@ -593,7 +594,7 @@ export function App() {
     setTemplates((prev) =>
       prev.map((t) => t.id === selectedTemplateId ? { ...t, html } : t)
     )
-    if (hydratingRef.current) return
+    if (hydration.isActive()) return
     setIsDirty(true)
     if (saveDebounceRef.current) clearTimeout(saveDebounceRef.current)
     saveDebounceRef.current = setTimeout(() => {
@@ -646,7 +647,7 @@ export function App() {
     setTemplates((prev) =>
       prev.map((t) => t.id === selectedTemplateId ? { ...t, variables: vars } : t)
     )
-    if (hydratingRef.current) return
+    if (hydration.isActive()) return
     setIsDirty(true)
     pendingVarData.current.variables = vars
     flushVarSave(selectedTemplateId)
@@ -657,7 +658,7 @@ export function App() {
     setTemplates((prev) =>
       prev.map((t) => t.id === selectedTemplateId ? { ...t, variable_text: text } : t)
     )
-    if (hydratingRef.current) return
+    if (hydration.isActive()) return
     setIsDirty(true)
     pendingVarData.current.variable_text = text
     flushVarSave(selectedTemplateId)
@@ -669,7 +670,7 @@ export function App() {
     setTemplates((prev) =>
       prev.map((t) => t.id === selectedTemplateId ? { ...t, print_rows: rows } : t)
     )
-    if (hydratingRef.current) return
+    if (hydration.isActive()) return
     setIsDirty(true)
     pendingVarData.current.print_rows = rows
     flushVarSave(selectedTemplateId)
@@ -958,6 +959,9 @@ export function App() {
       clearTimeout(varSaveDebounceRef.current)
       varSaveDebounceRef.current = null
     }
+    // The canvas/HTML editors remount below and re-emit the same content; that is not a user edit.
+    hydration.begin()
+    hydration.release()
     pendingVarData.current = {}
     const rows = template.print_rows ?? []
     setBitmap(null)
