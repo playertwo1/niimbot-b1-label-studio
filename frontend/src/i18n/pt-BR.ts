@@ -173,6 +173,13 @@ export const ptBR = {
     density: 'Densidade',
     paper: 'Papel',
     notConnectedWarning: 'Impressora desconectada. Conecte via Bluetooth ou WebUSB para imprimir.',
+    disconnectedTitle: 'Impressora desconectada',
+    connectedPrefix: 'Conectada:',
+    connectInlineHint: 'Conecte para liberar o envio (não imprime automaticamente).',
+    connectBleTitle: 'Conectar via Bluetooth Low Energy (BLE)',
+    connectUsbTitle: 'Conectar via WebUSB / Serial',
+    bleConnectionFailed: 'Falha na conexão Bluetooth (BLE).',
+    serialConnectionFailed: 'Falha na conexão USB / Serial.',
   },
   printDialog: {
     titleSingle: 'Revisão e Envio de Etiqueta',
