@@ -42,15 +42,18 @@ import {
 } from '../../lib/canvas-utils'
 import { canvasTo1BitBitmap } from '../../lib/label-renderer'
 import type { DitherAlgorithm, ImageDitherRegion } from '../../lib/label-renderer'
-import { processIconForB1 } from '../../lib/icon-b1'
+import { rasterizeIconForB1 } from '../../lib/icon-b1'
 import type { LabelCanvasNodeDraft } from '../../lib/label-compose'
 import { shouldIgnoreGlobalShortcut } from '../ui/useDialogAccessibility'
 import { attachIconGenerationMetadata } from '../../lib/icon-prompt'
 import type { IconGenerationMetadata } from '../../lib/icon-prompt'
 import {
   applyDynamicImageSwap,
+  buildB1PreparedImageCacheKey,
   cloneNodesForHistory,
+  createB1PreparedImageCache,
   loadImageElement,
+  type B1PreparedImageCache,
 } from '../../lib/editor-render-lifecycle'
 import { createSerialLock } from '../../lib/batch-render'
 import type { Tool } from './ToolSidebar'
@@ -245,42 +248,53 @@ function genId(): string {
   return crypto.randomUUID()
 }
 
-async function createB1PreparedImage(node: Extract<NodeConfig, { type: 'image' }>): Promise<HTMLImageElement> {
-  const original = new window.Image()
-  original.crossOrigin = 'anonymous'
-  await new Promise<void>((resolve, reject) => {
-    original.onload = () => resolve()
-    original.onerror = () => reject(new Error('A imagem original não pôde ser carregada para a prévia B1.'))
-    original.src = node.src
-  })
-  const sourceCanvas = document.createElement('canvas')
-  sourceCanvas.width = original.naturalWidth
-  sourceCanvas.height = original.naturalHeight
-  const sourceContext = sourceCanvas.getContext('2d', { willReadFrequently: true })
-  if (!sourceContext) throw new Error('Não foi possível ler a imagem original para a prévia B1.')
-  sourceContext.drawImage(original, 0, 0)
-  const pixels = sourceContext.getImageData(0, 0, sourceCanvas.width, sourceCanvas.height)
+async function createB1PreparedImage(
+  node: Extract<NodeConfig, { type: 'image' }>,
+  cache?: B1PreparedImageCache<HTMLCanvasElement>
+): Promise<HTMLCanvasElement> {
   const settings = node.b1Preparation!
-  const raster = processIconForB1(pixels.data, sourceCanvas.width, sourceCanvas.height, {
+  const objectWidth = Math.max(1, Math.round(node.width))
+  const objectHeight = Math.max(1, Math.round(node.height))
+  const loadCanvas = async (): Promise<HTMLCanvasElement> => {
+    const original = new window.Image()
+    original.crossOrigin = 'anonymous'
+    await new Promise<void>((resolve, reject) => {
+      original.onload = () => resolve()
+      original.onerror = () => reject(new Error('A imagem original não pôde ser carregada para a prévia B1.'))
+      original.src = node.src
+    })
+    const sourceCanvas = document.createElement('canvas')
+    sourceCanvas.width = original.naturalWidth
+    sourceCanvas.height = original.naturalHeight
+    const sourceContext = sourceCanvas.getContext('2d', { willReadFrequently: true })
+    if (!sourceContext) throw new Error('Não foi possível ler a imagem original para a prévia B1.')
+    sourceContext.drawImage(original, 0, 0)
+    const pixels = sourceContext.getImageData(0, 0, sourceCanvas.width, sourceCanvas.height)
+    const raster = rasterizeIconForB1(pixels.data, sourceCanvas.width, sourceCanvas.height, {
+      crop: settings.crop,
+      objectWidth,
+      objectHeight,
+      threshold: settings.threshold,
+      thickening: settings.thickening,
+    })
+    const outputCanvas = document.createElement('canvas')
+    outputCanvas.width = raster.width
+    outputCanvas.height = raster.height
+    const outputContext = outputCanvas.getContext('2d')
+    if (!outputContext) throw new Error('Não foi possível montar a imagem processada para a prévia B1.')
+    outputContext.putImageData(new ImageData(new Uint8ClampedArray(raster.rgba), raster.width, raster.height), 0, 0)
+    return outputCanvas
+  }
+  if (!cache) return loadCanvas()
+  const cacheKey = buildB1PreparedImageCacheKey({
+    src: node.src,
+    objectWidth,
+    objectHeight,
     crop: settings.crop,
-    objectWidth: Math.max(1, Math.round(node.width)),
-    objectHeight: Math.max(1, Math.round(node.height)),
     threshold: settings.threshold,
     thickening: settings.thickening,
   })
-  const outputCanvas = document.createElement('canvas')
-  outputCanvas.width = raster.width
-  outputCanvas.height = raster.height
-  const outputContext = outputCanvas.getContext('2d')
-  if (!outputContext) throw new Error('Não foi possível montar a imagem processada para a prévia B1.')
-  outputContext.putImageData(new ImageData(new Uint8ClampedArray(raster.rgba), raster.width, raster.height), 0, 0)
-  const processed = new window.Image()
-  await new Promise<void>((resolve, reject) => {
-    processed.onload = () => resolve()
-    processed.onerror = () => reject(new Error('A imagem processada não pôde ser exibida na prévia B1.'))
-    processed.src = outputCanvas.toDataURL('image/png')
-  })
-  return processed
+  return cache.getOrLoad(cacheKey, loadCanvas)
 }
 
 interface CanvasData {
@@ -508,6 +522,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
     const renderingRef = useRef(false)
     const renderQueuedRef = useRef(false)
     const stageLockRef = useRef(createSerialLock())
+    const b1PreparedImageCacheRef = useRef(createB1PreparedImageCache<HTMLCanvasElement>())
     const transformerRef = useRef<Konva.Transformer | null>(null)
     const nodeRefs = useRef<Map<string, Konva.Node>>(new Map())
     const copiedNodesRef = useRef<NodeConfig[]>([])
@@ -757,7 +772,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
             const konvaNode = nodeRefs.current.get(n.id)
             if (!(konvaNode instanceof Konva.Image)) return
             try {
-              const processed = await createB1PreparedImage(n)
+              const processed = await createB1PreparedImage(n, b1PreparedImageCacheRef.current)
               if (!mountedRef.current) return
               imgRestores.push({ node: konvaNode, original: konvaNode.image() as CanvasImageSource | undefined })
               konvaNode.image(processed)
@@ -934,6 +949,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
           clearTimeout(variableDebounceRef.current)
           variableDebounceRef.current = null
         }
+        b1PreparedImageCacheRef.current.clear()
       }
     }, [])
 

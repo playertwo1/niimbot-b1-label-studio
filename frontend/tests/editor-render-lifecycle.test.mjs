@@ -2,7 +2,9 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
   applyDynamicImageSwap,
+  buildB1PreparedImageCacheKey,
   cloneNodesForHistory,
+  createB1PreparedImageCache,
   createHtmlRenderController,
   loadImageElement,
 } from '../src/lib/editor-render-lifecycle.ts'
@@ -339,4 +341,130 @@ test('createHtmlRenderController drops post-unmount completions and cancels pend
   controller.triggerRender('<div>after unmount</div>')
   await new Promise((r) => setTimeout(r, 20))
   assert.equal(renderCalls.length, 1)
+})
+
+test('buildB1PreparedImageCacheKey normalizes rounded dimensions and invalidates on any parameter change', () => {
+  const base = {
+    src: 'data:image/png;base64,abc',
+    objectWidth: 40.4,
+    objectHeight: 29.6,
+    crop: { x: 0.1, y: 0.2, width: 0.5, height: 0.6 },
+    threshold: 128,
+    thickening: 1,
+  }
+
+  const baseKey = buildB1PreparedImageCacheKey(base)
+  // Sub-pixel differences that round to the same integer dimensions share the same key
+  assert.equal(
+    buildB1PreparedImageCacheKey({ ...base, objectWidth: 39.6, objectHeight: 30.4 }),
+    baseKey
+  )
+  // Minimum 1px clamping
+  assert.equal(
+    buildB1PreparedImageCacheKey({ ...base, objectWidth: 0, objectHeight: 0.2 }),
+    buildB1PreparedImageCacheKey({ ...base, objectWidth: 1, objectHeight: 1 })
+  )
+
+  // Every parameter change invalidates the key
+  assert.notEqual(buildB1PreparedImageCacheKey({ ...base, src: 'data:image/png;base64,xyz' }), baseKey)
+  assert.notEqual(buildB1PreparedImageCacheKey({ ...base, objectWidth: 41 }), baseKey)
+  assert.notEqual(buildB1PreparedImageCacheKey({ ...base, objectHeight: 31 }), baseKey)
+  assert.notEqual(buildB1PreparedImageCacheKey({ ...base, crop: { ...base.crop, x: 0.15 } }), baseKey)
+  assert.notEqual(buildB1PreparedImageCacheKey({ ...base, crop: { ...base.crop, y: 0.25 } }), baseKey)
+  assert.notEqual(buildB1PreparedImageCacheKey({ ...base, crop: { ...base.crop, width: 0.55 } }), baseKey)
+  assert.notEqual(buildB1PreparedImageCacheKey({ ...base, crop: { ...base.crop, height: 0.65 } }), baseKey)
+  assert.notEqual(buildB1PreparedImageCacheKey({ ...base, threshold: 140 }), baseKey)
+  assert.notEqual(buildB1PreparedImageCacheKey({ ...base, thickening: 2 }), baseKey)
+})
+
+test('createB1PreparedImageCache hits cached values and deduplicates concurrent in-flight loads', async () => {
+  const cache = createB1PreparedImageCache(64)
+  let loadCount = 0
+  const deferred = createDeferred()
+
+  const p1 = cache.getOrLoad('icon-a', () => {
+    loadCount += 1
+    return deferred.promise
+  })
+  const p2 = cache.getOrLoad('icon-a', () => {
+    loadCount += 1
+    return Promise.resolve({ tag: 'should-not-run' })
+  })
+
+  assert.equal(loadCount, 1)
+  assert.strictEqual(p1, p2)
+
+  const canvas = { tag: 'prepared-canvas' }
+  deferred.resolve(canvas)
+
+  const [r1, r2] = await Promise.all([p1, p2])
+  assert.strictEqual(r1, canvas)
+  assert.strictEqual(r2, canvas)
+
+  // Subsequent hit reuses the resolved canvas without calling loader again
+  const r3 = await cache.getOrLoad('icon-a', () => {
+    loadCount += 1
+    return Promise.resolve({ tag: 'reloaded' })
+  })
+  assert.strictEqual(r3, canvas)
+  assert.equal(loadCount, 1)
+  assert.equal(cache.size, 1)
+})
+
+test('createB1PreparedImageCache evicts failed loads on rejection so subsequent renders retry', async () => {
+  const cache = createB1PreparedImageCache(64)
+  let attempts = 0
+
+  await assert.rejects(
+    cache.getOrLoad('flaky-icon', async () => {
+      attempts += 1
+      throw new Error('transient decode failure')
+    }),
+    /transient decode failure/
+  )
+  assert.equal(cache.size, 0)
+
+  const recovered = await cache.getOrLoad('flaky-icon', async () => {
+    attempts += 1
+    return { tag: 'recovered-canvas' }
+  })
+  assert.equal(attempts, 2)
+  assert.deepEqual(recovered, { tag: 'recovered-canvas' })
+  assert.equal(cache.size, 1)
+})
+
+test('createB1PreparedImageCache enforces LRU eviction and refreshes recency on hits', async () => {
+  const cache = createB1PreparedImageCache(2)
+  const loads = []
+
+  const load = (key) =>
+    cache.getOrLoad(key, async () => {
+      loads.push(key)
+      return { key }
+    })
+
+  await load('a')
+  await load('b')
+  assert.equal(cache.size, 2)
+
+  // Access 'a' to refresh its recency, making 'b' the least recently used
+  await load('a')
+  assert.deepEqual(loads, ['a', 'b'])
+
+  // Inserting 'c' should evict 'b' and keep 'a' and 'c'
+  await load('c')
+  assert.equal(cache.size, 2)
+  assert.deepEqual(loads, ['a', 'b', 'c'])
+
+  // 'a' is still cached, 'b' must be reloaded
+  await load('a')
+  assert.deepEqual(loads, ['a', 'b', 'c'])
+  await load('b')
+  assert.deepEqual(loads, ['a', 'b', 'c', 'b'])
+
+  // clear() empties the cache
+  cache.clear()
+  assert.equal(cache.size, 0)
+  await load('b')
+  assert.deepEqual(loads, ['a', 'b', 'c', 'b', 'b'])
 })

@@ -180,3 +180,80 @@ export function createHtmlRenderController(
     },
   }
 }
+
+export interface B1PreparedImageCacheKeyInput {
+  src: string
+  objectWidth: number
+  objectHeight: number
+  crop: { x: number; y: number; width: number; height: number }
+  threshold: number
+  thickening: 0 | 1 | 2
+}
+
+export function buildB1PreparedImageCacheKey(input: B1PreparedImageCacheKeyInput): string {
+  const width = Math.max(1, Math.round(input.objectWidth))
+  const height = Math.max(1, Math.round(input.objectHeight))
+  const { src, crop, threshold, thickening } = input
+  return JSON.stringify([
+    src,
+    width,
+    height,
+    crop.x,
+    crop.y,
+    crop.width,
+    crop.height,
+    threshold,
+    thickening,
+  ])
+}
+
+export interface B1PreparedImageCache<T> {
+  getOrLoad: (key: string, loader: () => Promise<T>) => Promise<T>
+  clear: () => void
+  readonly size: number
+}
+
+export function createB1PreparedImageCache<T>(maxEntries = 64): B1PreparedImageCache<T> {
+  const cap = Math.max(1, Math.floor(maxEntries))
+  const entries = new Map<string, Promise<T>>()
+
+  return {
+    getOrLoad(key: string, loader: () => Promise<T>): Promise<T> {
+      const existing = entries.get(key)
+      if (existing) {
+        entries.delete(key)
+        entries.set(key, existing)
+        return existing
+      }
+
+      let pending: Promise<T>
+      try {
+        pending = Promise.resolve(loader())
+      } catch (error) {
+        return Promise.reject(error)
+      }
+
+      const tracked = pending.catch((error) => {
+        if (entries.get(key) === tracked) {
+          entries.delete(key)
+        }
+        throw error
+      })
+
+      entries.set(key, tracked)
+      while (entries.size > cap) {
+        const oldestKey = entries.keys().next().value
+        if (oldestKey === undefined) break
+        entries.delete(oldestKey)
+      }
+
+      return tracked
+    },
+    clear() {
+      entries.clear()
+    },
+    get size() {
+      return entries.size
+    },
+  }
+}
