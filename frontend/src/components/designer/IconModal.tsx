@@ -13,6 +13,7 @@ import type { IconGenerationMetadata } from '../../lib/icon-prompt'
 import type { PersonalIcon } from '../../types/icon'
 import { MyIconsPanel } from './MyIconsPanel'
 import { useDialogAccessibility } from '../ui/useDialogAccessibility'
+import { normalizeSearch } from '../../lib/search-text'
 
 export interface IconModalProps {
   onSelect: (filename: string) => void
@@ -133,14 +134,14 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
   }, [curatedList])
 
   const curatedFiltered = useMemo(() => {
-    const q = curatedSearch.trim().toLowerCase()
+    const q = normalizeSearch(curatedSearch)
     return curatedList.filter((icon) => {
       if (curatedCategory && icon.category !== curatedCategory) return false
       if (!q) return true
       return (
-        icon.name.toLowerCase().includes(q) ||
-        icon.category.toLowerCase().includes(q) ||
-        icon.keywords.some((k) => k.toLowerCase().includes(q))
+        normalizeSearch(icon.name).includes(q) ||
+        normalizeSearch(icon.category).includes(q) ||
+        icon.keywords.some((k) => normalizeSearch(k).includes(q))
       )
     })
   }, [curatedList, curatedSearch, curatedCategory])

@@ -31,7 +31,7 @@ Tudo roda localmente: modelos, rascunhos, ícones e histórico ficam no IndexedD
 - **Editor de canvas:** texto, QR Code, código de barras, imagens, formas, molduras e ícones vetoriais. Snap, alinhar, distribuir e desfazer/refazer (50 passos).
 - **Modo HTML** com prévia do bitmap ao vivo.
 - **Variáveis e lote:** edite um CSV (`{{nome}}`), escolha as linhas e imprima em lote com carrossel de prévia. Gerador de sequências e datas, e QR guiado.
-- **Biblioteca pronta:** 24 modelos iniciais ([catálogo](docs/CATALOGO_TEMPLATES_E_RECURSOS.md)), 307 ícones vetoriais com busca em português, 26 fontes e 10 molduras térmicas.
+- **Biblioteca pronta:** 60 modelos iniciais ([catálogo](docs/CATALOGO_TEMPLATES_E_RECURSOS.md)), 514 ícones vetoriais com busca em português, 32 molduras, 20 fundos e 26 fontes. Molduras e fundos entram atrás do conteúdo e se ajustam aos três perfis de etiqueta.
 - **Ícones pessoais:** importe imagem ou SVG local e ajuste para 1 bit.
 - **Impressão segura:** Bluetooth (Web Bluetooth) ou USB/Serial (Web Serial). Nada é enviado sem confirmação humana, e a cesta de impressão agrupa as etiquetas antes do envio.
 - **Backup e versões:** exporte e restaure tudo em JSON (`niimbot-b1-backup` v1), com modos "adicionar como cópias" e "substituir tudo". Cada salvamento cria uma versão restaurável.
@@ -46,7 +46,7 @@ Tudo roda localmente: modelos, rascunhos, ícones e histórico ficam no IndexedD
 | 2× 30×15 mm | 2 × 30 × 15 mm | Etiquetas pequenas pareadas |
 | Cabo 40×30 mm | 40 × 30 mm (dobra) | Identificação de cabos |
 
-![Galeria com 24 modelos prontos, filtros por categoria e busca](docs/img/galeria.png)
+![Galeria com 60 modelos prontos, filtros por categoria e busca](docs/img/galeria.png)
 
 ## Início rápido
 

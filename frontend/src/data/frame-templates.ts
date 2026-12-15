@@ -1,18 +1,26 @@
 import type { NodeConfig } from '../components/designer/LabelCanvas'
+import { svgToDataUrl, uid } from './frame-svg.ts'
+
+export { svgToDataUrl, uid }
+
+export type FrameCategory =
+  | 'Básicas'
+  | 'Vintage & Botica'
+  | 'Comércio & Cupom'
+  | 'Industrial & Cabos'
+  | 'Floral & Natureza'
+  | 'Festa & Infantil'
+  | 'Decorativas'
 
 export interface FrameDefinition {
   readonly id: string
   readonly name: string
-  readonly category: 'Básicas' | 'Vintage & Botica' | 'Comércio & Cupom' | 'Industrial & Cabos'
+  readonly category: FrameCategory
   readonly description: string
   readonly createNodes: (canvasWidth: number, canvasHeight: number) => NodeConfig[]
 }
 
-function uid(prefix: string): string {
-  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 6)}`
-}
-
-export const FRAME_TEMPLATES: readonly FrameDefinition[] = Object.freeze([
+const BASE_FRAME_TEMPLATES: readonly FrameDefinition[] = [
   // 1. MOLDURA DUPLA APOTHECARY (Top 1 Pinterest & Etsy)
   {
     id: 'frame-double-apothecary',
@@ -30,7 +38,7 @@ export const FRAME_TEMPLATES: readonly FrameDefinition[] = Object.freeze([
           width: w - pad * 2,
           height: h - 32,
           rotation: 0,
-          fill: '#ffffff',
+          fill: 'transparent',
           stroke: '#000000',
           strokeWidth: 3,
         },
@@ -65,7 +73,7 @@ export const FRAME_TEMPLATES: readonly FrameDefinition[] = Object.freeze([
         width: w - 40,
         height: h - 32,
         rotation: 0,
-        fill: '#ffffff',
+        fill: 'transparent',
         stroke: '#000000',
         strokeWidth: 3,
       },
@@ -78,20 +86,26 @@ export const FRAME_TEMPLATES: readonly FrameDefinition[] = Object.freeze([
     name: 'Moldura Cantos Arredondados',
     category: 'Básicas',
     description: 'Borda suave com cantos arredondados para caixas organizadoras e identificação pessoal.',
-    createNodes: (w, h) => [
-      {
-        id: uid('frame-round'),
-        type: 'rect',
-        x: 20,
-        y: 16,
-        width: w - 40,
-        height: h - 32,
-        rotation: 0,
-        fill: '#ffffff',
-        stroke: '#000000',
-        strokeWidth: 3,
-      },
-    ],
+    createNodes: (w, h) => {
+      const x = 12
+      const y = 8
+      const iw = w - 24
+      const ih = h - 16
+      const r = Math.min(20, Math.round(Math.min(iw, ih) * 0.18))
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${iw}" height="${ih}" viewBox="0 0 ${iw} ${ih}"><rect x="4" y="4" width="${iw - 8}" height="${ih - 8}" rx="${r}" ry="${r}" fill="none" stroke="#000000" stroke-width="3"/></svg>`
+      return [
+        {
+          id: uid('frame-round'),
+          type: 'image',
+          x,
+          y,
+          width: iw,
+          height: ih,
+          rotation: 0,
+          src: svgToDataUrl(svg),
+        },
+      ]
+    },
   },
 
   // 4. MOLDURA INDUSTRIAL / ALERTA (Tarja Superior)
@@ -100,49 +114,63 @@ export const FRAME_TEMPLATES: readonly FrameDefinition[] = Object.freeze([
     name: 'Moldura com Tarja de Alerta',
     category: 'Industrial & Cabos',
     description: 'Tarja superior preta sólida com texto invertido em branco e compartimento inferior com borda.',
-    createNodes: (w, h) => [
-      {
-        id: uid('frame-alert-top'),
-        type: 'rect',
-        x: 20,
-        y: 16,
-        width: w - 40,
-        height: 48,
-        rotation: 0,
-        fill: '#000000',
-        stroke: '#000000',
-        strokeWidth: 0,
-      },
-      {
-        id: uid('frame-alert-txt'),
-        type: 'text',
-        x: 24,
-        y: 22,
-        width: w - 48,
-        height: 36,
-        rotation: 0,
-        text: '⚠ ATENÇÃO / AVISO ⚠',
-        fontSize: 22,
-        fontStyle: 'bold',
-        fontFamily: 'Arial',
-        align: 'center',
-        fill: '#ffffff',
-        heightMode: 'manual',
-        verticalAlign: 'middle',
-      },
-      {
-        id: uid('frame-alert-body'),
-        type: 'rect',
-        x: 20,
-        y: 64,
-        width: w - 40,
-        height: h - 80,
-        rotation: 0,
-        fill: '#ffffff',
-        stroke: '#000000',
-        strokeWidth: 3,
-      },
-    ],
+    createNodes: (w, h) => {
+      const isStandard = w >= 300 && h >= 200
+      const innerH = h - 32
+      const barH = isStandard
+        ? 48
+        : Math.max(26, Math.min(48, Math.round(innerH * 0.28), Math.round(w * 0.3)))
+      const textX = isStandard ? 24 : 22
+      const textW = isStandard ? w - 48 : w - 44
+      const textPadY = isStandard ? 6 : 3
+      const textH = barH - textPadY * 2
+      const fontSize = isStandard
+        ? 22
+        : Math.max(9, Math.min(22, Math.floor(textH * 0.65), Math.floor(textW / 13.5)))
+      return [
+        {
+          id: uid('frame-alert-top'),
+          type: 'rect',
+          x: 20,
+          y: 16,
+          width: w - 40,
+          height: barH,
+          rotation: 0,
+          fill: '#000000',
+          stroke: '#000000',
+          strokeWidth: 0,
+        },
+        {
+          id: uid('frame-alert-txt'),
+          type: 'text',
+          x: textX,
+          y: 16 + textPadY,
+          width: textW,
+          height: textH,
+          rotation: 0,
+          text: '⚠ ATENÇÃO / AVISO ⚠',
+          fontSize,
+          fontStyle: 'bold',
+          fontFamily: 'Arial',
+          align: 'center',
+          fill: '#ffffff',
+          heightMode: 'manual',
+          verticalAlign: 'middle',
+        },
+        {
+          id: uid('frame-alert-body'),
+          type: 'rect',
+          x: 20,
+          y: 16 + barH,
+          width: w - 40,
+          height: h - 32 - barH,
+          rotation: 0,
+          fill: 'transparent',
+          stroke: '#000000',
+          strokeWidth: 3,
+        },
+      ]
+    },
   },
 
   // 5. MOLDURA CANTOS EM L (Corner Ticks / Minimalista)
@@ -213,7 +241,7 @@ export const FRAME_TEMPLATES: readonly FrameDefinition[] = Object.freeze([
     category: 'Comércio & Cupom',
     description: 'Design de ticket retrô com divisória vertical de canhoto e recortes circulares de picote.',
     createNodes: (w, h) => {
-      const splitX = 110
+      const splitX = w >= 300 ? 110 : Math.min(110, Math.round(20 + (w - 40) * 0.34))
       return [
         {
           id: uid('ticket-box'),
@@ -223,7 +251,7 @@ export const FRAME_TEMPLATES: readonly FrameDefinition[] = Object.freeze([
           width: w - 40,
           height: h - 32,
           rotation: 0,
-          fill: '#ffffff',
+          fill: 'transparent',
           stroke: '#000000',
           strokeWidth: 2,
         },
@@ -285,7 +313,7 @@ export const FRAME_TEMPLATES: readonly FrameDefinition[] = Object.freeze([
           width: w - 40,
           height: h - 32,
           rotation: 0,
-          fill: '#ffffff',
+          fill: 'transparent',
           stroke: '#000000',
           strokeWidth: 2,
         },
@@ -310,31 +338,37 @@ export const FRAME_TEMPLATES: readonly FrameDefinition[] = Object.freeze([
     name: 'Moldura com Cabeçalho e Divisória',
     category: 'Básicas',
     description: 'Borda externa retangular com linha horizontal separando a área de título do conteúdo.',
-    createNodes: (w, h) => [
-      {
-        id: uid('split-outer'),
-        type: 'rect',
-        x: 20,
-        y: 16,
-        width: w - 40,
-        height: h - 32,
-        rotation: 0,
-        fill: '#ffffff',
-        stroke: '#000000',
-        strokeWidth: 3,
-      },
-      {
-        id: uid('split-line'),
-        type: 'line',
-        x: 26,
-        y: 68,
-        points: [0, 0, w - 52, 0],
-        stroke: '#000000',
-        strokeWidth: 2,
-        draggable: true,
-        rotation: 0,
-      },
-    ],
+    createNodes: (w, h) => {
+      const isStandard = w >= 300 && h >= 200
+      const headerOffset = isStandard
+        ? 52
+        : Math.max(22, Math.min(52, Math.round((h - 32) * 0.26)))
+      return [
+        {
+          id: uid('split-outer'),
+          type: 'rect',
+          x: 20,
+          y: 16,
+          width: w - 40,
+          height: h - 32,
+          rotation: 0,
+          fill: 'transparent',
+          stroke: '#000000',
+          strokeWidth: 3,
+        },
+        {
+          id: uid('split-line'),
+          type: 'line',
+          x: 26,
+          y: 16 + headerOffset,
+          points: [0, 0, w - 52, 0],
+          stroke: '#000000',
+          strokeWidth: 2,
+          draggable: true,
+          rotation: 0,
+        },
+      ]
+    },
   },
 
   // 9. MOLDURA TRÍPLICE (Cabeçalho + Miolo + Rodapé)
@@ -343,41 +377,54 @@ export const FRAME_TEMPLATES: readonly FrameDefinition[] = Object.freeze([
     name: 'Moldura Tríplice (3 Seções)',
     category: 'Básicas',
     description: 'Compartimentada em cabeçalho, corpo e rodapé para rótulos técnicos e lotes de produção.',
-    createNodes: (w, h) => [
-      {
-        id: uid('tri-outer'),
-        type: 'rect',
-        x: 20,
-        y: 16,
-        width: w - 40,
-        height: h - 32,
-        rotation: 0,
-        fill: '#ffffff',
-        stroke: '#000000',
-        strokeWidth: 3,
-      },
-      {
-        id: uid('tri-line-1'),
-        type: 'line',
-        x: 26,
-        y: 64,
-        points: [0, 0, w - 52, 0],
-        stroke: '#000000',
-        strokeWidth: 2,
-        draggable: true,
-        rotation: 0,
-      },
-      {
-        id: uid('tri-line-2'),
-        type: 'line',
-        x: 26,
-        y: h - 64,
-        points: [0, 0, w - 52, 0],
-        stroke: '#000000',
-        strokeWidth: 2,
-        draggable: true,
-        rotation: 0,
-      },
-    ],
+    createNodes: (w, h) => {
+      const isStandard = w >= 300 && h >= 200
+      const secOffset = isStandard
+        ? 48
+        : Math.max(20, Math.min(48, Math.round((h - 32) * 0.24)))
+      return [
+        {
+          id: uid('tri-outer'),
+          type: 'rect',
+          x: 20,
+          y: 16,
+          width: w - 40,
+          height: h - 32,
+          rotation: 0,
+          fill: 'transparent',
+          stroke: '#000000',
+          strokeWidth: 3,
+        },
+        {
+          id: uid('tri-line-1'),
+          type: 'line',
+          x: 26,
+          y: 16 + secOffset,
+          points: [0, 0, w - 52, 0],
+          stroke: '#000000',
+          strokeWidth: 2,
+          draggable: true,
+          rotation: 0,
+        },
+        {
+          id: uid('tri-line-2'),
+          type: 'line',
+          x: 26,
+          y: h - 16 - secOffset,
+          points: [0, 0, w - 52, 0],
+          stroke: '#000000',
+          strokeWidth: 2,
+          draggable: true,
+          rotation: 0,
+        },
+      ]
+    },
   },
+]
+
+import { EXTRA_FRAME_TEMPLATES } from './frame-templates-extra.ts'
+
+export const FRAME_TEMPLATES: readonly FrameDefinition[] = Object.freeze([
+  ...BASE_FRAME_TEMPLATES,
+  ...EXTRA_FRAME_TEMPLATES,
 ])
