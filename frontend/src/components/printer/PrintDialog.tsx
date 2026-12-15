@@ -4,7 +4,7 @@ import type { PrinterStatus, PrintOptions } from '../../lib/printer-client'
 import type { LabelProfile } from '../../types/label'
 import type { MaterialConfig } from '../../types/material'
 import { getEffectivePrintDirection } from '../../types/label'
-import { bitmapToImageData, getB1PrepareOptionsFromMaterial, prepareBitmapForB1 } from '../../lib/label-renderer'
+import { bitmapToImageData, getB1PrepareOptionsFromMaterial, prepareB1PrintBitmap } from '../../lib/label-renderer'
 import { MAX_HTML_BATCH_CONCURRENCY, prepareBatchRows, resolveBatchRenderConcurrency } from '../../lib/batch-render'
 import { getPrintPreflightWarnings } from '../../lib/print-preflight'
 import { useDialogAccessibility } from '../ui/useDialogAccessibility'
@@ -141,9 +141,11 @@ export function PrintDialog({
   const toggle = useCallback(() => setExpanded((v) => !v), [])
 
   const isBatchMode = printRows !== undefined && printRows.length > 0
+  const activeOffsetX = activeMaterial?.offset_x_dots
+  const activeOffsetY = activeMaterial?.offset_y_dots
   const prepareOptions = useMemo(
-    () => getB1PrepareOptionsFromMaterial(activeMaterial),
-    [activeMaterial]
+    () => getB1PrepareOptionsFromMaterial({ offset_x_dots: activeOffsetX, offset_y_dots: activeOffsetY }),
+    [activeOffsetX, activeOffsetY]
   )
   const printPreflightWarnings = useMemo(() => getPrintPreflightWarnings({
     canvasJson: template.canvas_json,
@@ -226,7 +228,14 @@ export function PrintDialog({
     const sourceHeight = override?.h ?? reviewBitmapHeight
     if (!sourceBitmap || sourceWidth <= 0 || sourceHeight <= 0) return
     const printDirection = getEffectivePrintDirection(labelProfile, template.display_orientation)
-    const prepared = prepareBitmapForB1(sourceBitmap, sourceWidth, sourceHeight, printDirection, prepareOptions)
+    const prepared = prepareB1PrintBitmap({
+      bitmap: sourceBitmap,
+      width: sourceWidth,
+      height: sourceHeight,
+      printDirection,
+      printHalf: 'both',
+      calibration: prepareOptions,
+    })
     const { bitmap: bmp, width: bw, height: bh } = prepared
     const parentWidth = canvas.parentElement?.clientWidth ?? maxW
     const availableWidth = parentWidth > 0 ? Math.min(maxW, parentWidth) : maxW

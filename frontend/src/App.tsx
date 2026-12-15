@@ -15,7 +15,7 @@ import type { PrinterStatus, PrintOptions } from './lib/printer-client'
 import { bitmapToPngBase64 } from './lib/bitmap-utils'
 import { dispatchReviewedBatch, dispatchReviewedPrint } from './lib/print-confirmation'
 import type { ReviewedLabelBitmap } from './lib/print-confirmation'
-import { getB1PrepareOptionsFromMaterial, prepareBitmapForB1, selectBitmapHalfForB1 } from './lib/label-renderer'
+import { getB1PrepareOptionsFromMaterial, prepareB1PrintBitmap, resolveB1CalibrationOffsets } from './lib/label-renderer'
 import { TemplateDropdown } from './components/projects/TemplateDropdown'
 import { TemplateGallery } from './components/projects/TemplateGallery'
 import { shouldIgnoreGlobalShortcut } from './components/ui/useDialogAccessibility'
@@ -86,15 +86,14 @@ function prepareBitmapForPrintHistory(
   height: number,
   options: PrintOptions
 ): { bitmap: Uint8Array; width: number; height: number } {
-  const printDirection = options.printDirection ?? 'top'
-  const prepared = prepareBitmapForB1(bitmap, width, height, printDirection, {
-    offsetTransverseDots: options.offsetTransverseDots,
-    offsetFeedDots: options.offsetFeedDots,
+  return prepareB1PrintBitmap({
+    bitmap,
+    width,
+    height,
+    printDirection: options.printDirection ?? 'top',
+    printHalf: options.printHalf ?? 'both',
+    calibration: resolveB1CalibrationOffsets(options),
   })
-  if (options.printHalf === 'top' || options.printHalf === 'bottom') {
-    return selectBitmapHalfForB1(prepared.bitmap, prepared.width, prepared.height, printDirection, options.printHalf)
-  }
-  return prepared
 }
 
 type BitmapRenderContext = { templateId: string; variableValues: Record<string, string> }
@@ -893,6 +892,7 @@ export function App() {
       density: selectedTemplate.density,
       corner_style: selectedTemplate.corner_style,
       mode: selectedTemplate.mode,
+      material_config_id: selectedTemplate.material_config_id ?? null,
     }
     const saved = await db.updateTemplate(selectedTemplateId, patch)
       .catch((e: unknown) => {
@@ -1150,13 +1150,13 @@ export function App() {
   }, [selectedTemplate, bitmap, labelProfile, basketItems, bitmapDims, dims, variableValues, activeMaterialPrepareOptions, showToast])
 
   const handlePrintBasketItem = useCallback(async (item: BasketItem) => {
+    const itemProfile = getProfileById(item.labelProfile)
     const options: PrintOptions = {
       density: item.density,
       quantity: item.quantity,
       printHalf: 'both',
-      printDirection: getEffectivePrintDirection(labelProfile!, item.displayOrientation),
-      offsetTransverseDots: item.offsetTransverseDots,
-      offsetFeedDots: item.offsetFeedDots,
+      printDirection: getEffectivePrintDirection(itemProfile, item.displayOrientation),
+      ...resolveB1CalibrationOffsets(item),
     }
     await handlePrint(item.variableValues, options, {
       templateId: item.templateId,
@@ -1164,7 +1164,7 @@ export function App() {
       width: item.bitmapWidth,
       height: item.bitmapHeight,
     })
-  }, [handlePrint, labelProfile])
+  }, [handlePrint])
 
   const handleRenderRow = useMemo(
     () =>

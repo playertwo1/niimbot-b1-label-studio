@@ -1,5 +1,5 @@
 import { NiimbotBluetoothClient, NiimbotSerialClient, ImageEncoder } from '@mmote/niimbluelib'
-import { B1_MAX_PRINT_WIDTH, bitmapToCanvas, prepareBitmapForB1, selectBitmapHalfForB1 } from './label-renderer'
+import { B1_MAX_PRINT_WIDTH, bitmapToCanvas, prepareB1PrintBitmap, resolveB1CalibrationOffsets } from './label-renderer'
 
 export type ConnectionType = 'bluetooth' | 'serial'
 
@@ -173,14 +173,14 @@ export class PrinterClient {
     }
 
     const printDirection = options.printDirection ?? 'top'
-    const prepared = prepareBitmapForB1(bitmap, bitmapWidth, bitmapHeight, printDirection, {
-      offsetTransverseDots: options.offsetTransverseDots,
-      offsetFeedDots: options.offsetFeedDots,
+    const { bitmap: workBitmap, width: workWidth, height: workHeight } = prepareB1PrintBitmap({
+      bitmap,
+      width: bitmapWidth,
+      height: bitmapHeight,
+      printDirection,
+      printHalf: options.printHalf ?? 'both',
+      calibration: resolveB1CalibrationOffsets(options),
     })
-    const selected = options.printHalf === 'top' || options.printHalf === 'bottom'
-      ? selectBitmapHalfForB1(prepared.bitmap, prepared.width, prepared.height, printDirection, options.printHalf)
-      : prepared
-    const { bitmap: workBitmap, width: workWidth, height: workHeight } = selected
 
     const canvas = bitmapToCanvas(workBitmap, workWidth, workHeight)
 

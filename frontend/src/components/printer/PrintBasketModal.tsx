@@ -8,7 +8,8 @@ import {
   updateBasketItemDensity,
   executeBasketPrint,
 } from '../../lib/print-basket'
-import { bitmapToImageData } from '../../lib/label-renderer'
+import { bitmapToImageData, prepareB1PrintBitmap, resolveB1CalibrationOffsets } from '../../lib/label-renderer'
+import { getEffectivePrintDirection, getProfileById, type LabelDisplayOrientation } from '../../types/label'
 import type { PrinterStatus } from '../../lib/printer-client'
 import { useDialogAccessibility } from '../ui/useDialogAccessibility'
 
@@ -24,23 +25,40 @@ function BasketItemPreview({
   bitmap,
   width,
   height,
+  labelProfile,
+  displayOrientation,
+  offsetTransverseDots,
+  offsetFeedDots,
 }: {
   bitmap: Uint8Array
   width: number
   height: number
+  labelProfile: string
+  displayOrientation: LabelDisplayOrientation
+  offsetTransverseDots?: number
+  offsetFeedDots?: number
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
     const canvas = canvasRef.current
-    if (!canvas) return
+    if (!canvas || width <= 0 || height <= 0 || bitmap.length !== width * height) return
     const ctx = canvas.getContext('2d')
     if (!ctx) return
-    canvas.width = width
-    canvas.height = height
-    const imgData = bitmapToImageData(bitmap, width, height)
+    const printDirection = getEffectivePrintDirection(getProfileById(labelProfile), displayOrientation)
+    const prepared = prepareB1PrintBitmap({
+      bitmap,
+      width,
+      height,
+      printDirection,
+      printHalf: 'both',
+      calibration: resolveB1CalibrationOffsets({ offsetTransverseDots, offsetFeedDots }),
+    })
+    canvas.width = prepared.width
+    canvas.height = prepared.height
+    const imgData = bitmapToImageData(prepared.bitmap, prepared.width, prepared.height)
     ctx.putImageData(imgData, 0, 0)
-  }, [bitmap, width, height])
+  }, [bitmap, width, height, labelProfile, displayOrientation, offsetTransverseDots, offsetFeedDots])
 
   return (
     <div className="bg-white rounded p-1 shadow-sm flex items-center justify-center shrink-0 border border-white/20">
@@ -225,6 +243,10 @@ export function PrintBasketModal({
                         bitmap={item.bitmap}
                         width={item.bitmapWidth}
                         height={item.bitmapHeight}
+                        labelProfile={item.labelProfile}
+                        displayOrientation={item.displayOrientation}
+                        offsetTransverseDots={item.offsetTransverseDots}
+                        offsetFeedDots={item.offsetFeedDots}
                       />
                       <div className="min-w-0 space-y-1">
                         <div className="flex items-center gap-2">
