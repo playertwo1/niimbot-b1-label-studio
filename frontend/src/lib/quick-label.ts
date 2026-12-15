@@ -1,4 +1,4 @@
-import type { LabelCanvasNodeDraft } from './label-compose'
+import { hasPngSignature, type LabelCanvasNodeDraft } from './label-compose'
 import type { ImageB1Preparation } from '../types/icon'
 import type { IconGenerationMetadata } from './icon-prompt'
 import { canvasTo1BitBitmap } from './label-renderer'
@@ -262,8 +262,7 @@ export async function readQuickLabelIcon(file: File): Promise<{ icon: QuickLabel
   }
   if (file.size > 10 * 1024 * 1024) throw new Error('O PNG do ícone deve ter no máximo 10 MB.')
   const signature = new Uint8Array(await file.slice(0, 8).arrayBuffer())
-  const expected = [137, 80, 78, 71, 13, 10, 26, 10]
-  if (signature.length !== expected.length || !expected.every((value, index) => signature[index] === value)) {
+  if (!hasPngSignature(signature)) {
     throw new Error('O arquivo selecionado não tem uma assinatura PNG válida.')
   }
 

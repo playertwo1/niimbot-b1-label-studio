@@ -1,7 +1,7 @@
+import { hasPngSignature } from './label-compose'
+
 export const MAX_PERSONAL_ICON_FILE_BYTES = 10 * 1024 * 1024
 export const MAX_PERSONAL_ICON_SVG_BYTES = 2 * 1024 * 1024
-
-const PNG_SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10]
 
 export function normalizePersonalIconName(value: string): string {
   if (typeof value !== 'string') throw new TypeError('O nome do ícone precisa ser um texto.')
@@ -38,8 +38,7 @@ export function validatePersonalIconPng(size: number, signature: Uint8Array): vo
   if (!Number.isSafeInteger(size) || size <= 0 || size > MAX_PERSONAL_ICON_FILE_BYTES) {
     throw new Error('O arquivo PNG deve ter entre 1 byte e 10 MB.')
   }
-  if (signature.length < PNG_SIGNATURE.length ||
-    !PNG_SIGNATURE.every((byte, index) => signature[index] === byte)) {
+  if (!hasPngSignature(signature)) {
     throw new Error('O arquivo selecionado não tem uma assinatura PNG válida.')
   }
 }

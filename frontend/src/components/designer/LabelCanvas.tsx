@@ -43,7 +43,7 @@ import {
 import { canvasTo1BitBitmap } from '../../lib/label-renderer'
 import type { DitherAlgorithm, ImageDitherRegion } from '../../lib/label-renderer'
 import { processIconForB1 } from '../../lib/icon-b1'
-import type { LabelCanvasNodeDraft } from '../../lib/label-compose'
+import { hasPngSignature, type LabelCanvasNodeDraft } from '../../lib/label-compose'
 import { shouldIgnoreGlobalShortcut } from '../ui/useDialogAccessibility'
 import { attachIconGenerationMetadata } from '../../lib/icon-prompt'
 import type { IconGenerationMetadata } from '../../lib/icon-prompt'
@@ -75,7 +75,6 @@ import {
 } from '../../lib/canvas-camera'
 
 const GENERAL_IMAGE_ACCEPT = '.png,.jpg,.jpeg,.svg,image/*'
-const PNG_SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10]
 const MIN_ZOOM = 0.25
 const MAX_ZOOM = 8
 const ZOOM_BUTTON_STEP = 1.25
@@ -1838,16 +1837,16 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
       const signatureReader = new FileReader()
       signatureReader.onload = () => {
         const signature = signatureReader.result instanceof ArrayBuffer
-          ? Array.from(new Uint8Array(signatureReader.result))
-          : []
-        if (!PNG_SIGNATURE.every((byte, index) => signature[index] === byte)) {
+          ? new Uint8Array(signatureReader.result)
+          : new Uint8Array()
+        if (!hasPngSignature(signature)) {
           onImageImportError('Selecione um arquivo PNG válido para importar o ícone.')
           return
         }
         readImage()
       }
       signatureReader.onerror = () => onImageImportError('Não foi possível validar o PNG selecionado.')
-      signatureReader.readAsArrayBuffer(file.slice(0, PNG_SIGNATURE.length))
+      signatureReader.readAsArrayBuffer(file.slice(0, 8))
     }
 
     // --- Snap guides ---

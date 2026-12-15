@@ -83,11 +83,11 @@ const MAX_TEXT_LENGTH = 160
 const FONT_STYLES = ['normal', 'bold', 'italic', 'bold italic'] as const
 const TEXT_ALIGNMENTS = ['left', 'center', 'right'] as const
 const PNG_DATA_URL_PREFIX = 'data:image/png;base64,'
+const PNG_SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10] as const
 
 export function hasPngSignature(_bytes: Uint8Array): boolean {
-  const signature = [137, 80, 78, 71, 13, 10, 26, 10]
-  return _bytes.length >= signature.length
-    && signature.every((byte, index) => _bytes[index] === byte)
+  return _bytes.length >= PNG_SIGNATURE.length
+    && PNG_SIGNATURE.every((byte, index) => _bytes[index] === byte)
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
