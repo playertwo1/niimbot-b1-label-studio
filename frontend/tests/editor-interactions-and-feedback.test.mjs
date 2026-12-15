@@ -193,3 +193,81 @@ test('template loading state renders a centered role="status" indicator with loc
   )
   assert.equal(ptBR.common.loading, 'Carregando…')
 })
+
+test('handleSaveTemplate persists material_config_id alongside mode and all template fields', async () => {
+  const appSource = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8')
+  const saveMatch = appSource.match(
+    /const handleSaveTemplate = useCallback\(async \(\) => \{([\s\S]*?)\n  \}, \[selectedTemplateId, selectedTemplate, showToast\]\)/
+  )
+  assert.ok(saveMatch, 'Expected handleSaveTemplate callback in App.tsx')
+  const saveBody = saveMatch[1]
+
+  for (const expectedField of [
+    /canvas_json:\s*selectedTemplate\.canvas_json/,
+    /html:\s*selectedTemplate\.html/,
+    /variables:\s*selectedTemplate\.variables/,
+    /variable_text:\s*selectedTemplate\.variable_text/,
+    /print_rows:\s*selectedTemplate\.print_rows/,
+    /label_profile:\s*selectedTemplate\.label_profile/,
+    /display_orientation:\s*selectedTemplate\.display_orientation/,
+    /density:\s*selectedTemplate\.density/,
+    /corner_style:\s*selectedTemplate\.corner_style/,
+    /material_config_id:\s*selectedTemplate\.material_config_id\s*\?\?\s*null/,
+    /mode:\s*selectedTemplate\.mode/,
+  ]) {
+    assert.match(saveBody, expectedField)
+  }
+})
+
+test('LabelCanvas remounts via canvasSyncNonce and editor state syncs on revert, version restore, and backup restore', async () => {
+  const appSource = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8')
+
+  assert.match(appSource, /const \[canvasSyncNonce,\s*setCanvasSyncNonce\] = useState\(0\)/)
+  assert.match(appSource, /<LabelCanvas[\s\S]*?key=\{\`\$\{selectedTemplate\.id\}:\$\{canvasSyncNonce\}\`\}/)
+
+  const syncHelperMatch = appSource.match(
+    /const syncEditorToTemplate = useCallback\(\(template:\s*Template,\s*dirty = false\)\s*=>\s*\{([\s\S]*?)\n  \}, \[\]\)/
+  )
+  assert.ok(syncHelperMatch, 'Expected syncEditorToTemplate helper in App.tsx')
+  const syncBody = syncHelperMatch[1]
+  assert.match(syncBody, /setPrintRows\(rows\)/)
+  assert.match(syncBody, /setActivePrintRow\(0\)/)
+  assert.match(syncBody, /setVariableValues\(rows\[0\] \?\? \{\}\)/)
+  assert.match(syncBody, /setEditorMode\(template\.mode \?\? 'canvas'\)/)
+  assert.match(syncBody, /setVarSyncNonce\(\(n\) => n \+ 1\)/)
+  assert.match(syncBody, /setCanvasSyncNonce\(\(n\) => n \+ 1\)/)
+
+  const revertMatch = appSource.match(
+    /const handleRevertTemplate = useCallback\(async \(\) => \{([\s\S]*?)\n  \}, \[selectedTemplateId, syncEditorToTemplate\]\)/
+  )
+  assert.ok(revertMatch, 'Expected handleRevertTemplate callback in App.tsx')
+  assert.match(revertMatch[1], /syncEditorToTemplate\(committed,\s*false\)/)
+
+  const restoreBackupMatch = appSource.match(
+    /const handleRestoreSuccess = useCallback\(async \(\) => \{([\s\S]*?)\n  \}, \[selectedTemplateId, syncEditorToTemplate, showToast\]\)/
+  )
+  assert.ok(restoreBackupMatch, 'Expected handleRestoreSuccess callback in App.tsx')
+  assert.match(restoreBackupMatch[1], /syncEditorToTemplate\(effective,\s*draft !== null\)/)
+
+  const versionsModalMatch = appSource.match(
+    /<TemplateVersionsModal[\s\S]*?onRestore=\{\(restored\) => \{([\s\S]*?)\}\}/
+  )
+  assert.ok(versionsModalMatch, 'Expected TemplateVersionsModal onRestore handler in App.tsx')
+  assert.match(versionsModalMatch[1], /syncEditorToTemplate\(restored,\s*false\)/)
+})
+
+test('handlePrintBasketItem resolves item profile via getProfileById without dereferencing editor labelProfile', async () => {
+  const appSource = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8')
+  const basketPrintMatch = appSource.match(
+    /const handlePrintBasketItem = useCallback\(async \(item:\s*BasketItem\) => \{([\s\S]*?)\n  \}, \[handlePrint\]\)/
+  )
+  assert.ok(basketPrintMatch, 'Expected handlePrintBasketItem callback in App.tsx')
+  const body = basketPrintMatch[1]
+
+  assert.match(body, /const itemProfile = getProfileById\(item\.labelProfile\)/)
+  assert.match(body, /labelType:\s*itemProfile\.labelType/)
+  assert.match(body, /printDirection:\s*getEffectivePrintDirection\(itemProfile,\s*item\.displayOrientation\)/)
+  assert.match(body, /offsetTransverseDots:\s*item\.offsetTransverseDots/)
+  assert.match(body, /offsetFeedDots:\s*item\.offsetFeedDots/)
+  assert.doesNotMatch(body, /labelProfile!/)
+})
