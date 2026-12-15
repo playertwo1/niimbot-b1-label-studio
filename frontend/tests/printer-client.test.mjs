@@ -3,22 +3,29 @@ import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
 
+const rendererSource = await readFile(new URL('../src/lib/label-renderer.ts', import.meta.url), 'utf8')
+const rendererJs = transpileModule(rendererSource, {
+  compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 },
+}).outputText
+const rendererUrl = 'data:text/javascript;base64,' + Buffer.from(rendererJs).toString('base64')
+const realRenderer = await import(rendererUrl)
+
 const source = await readFile(new URL('../src/lib/printer-client.ts', import.meta.url), 'utf8')
 const stubbedSource = source
   .replace(
     /import\s+\{[^}]+\}\s+from\s+'@mmote\/niimbluelib'/,
-    'class NiimbotBluetoothClient {}; class NiimbotSerialClient {}; const ImageEncoder = { encodeCanvas: (canvas) => ({ cols: canvas?.width ?? 0, rows: canvas?.height ?? 0 }) };'
+    'export const __encodedCanvases = []; class NiimbotBluetoothClient {}; class NiimbotSerialClient {}; const ImageEncoder = { encodeCanvas: (canvas, printDirection) => { __encodedCanvases.push({ bitmap: canvas?.bitmap, width: canvas?.width ?? 0, height: canvas?.height ?? 0, printDirection }); return { cols: printDirection === "left" ? (canvas?.height ?? 0) : (canvas?.width ?? 0), rows: printDirection === "left" ? (canvas?.width ?? 0) : (canvas?.height ?? 0) }; } };'
   )
   .replace(
     /import\s+\{[^}]+\}\s+from\s+'\.\/label-renderer'/,
-    'export const __prepareCalls = []; const B1_MAX_PRINT_WIDTH = 384; const bitmapToCanvas = (bitmap, width, height) => ({ bitmap, width, height }); const prepareBitmapForB1 = (bitmap, width, height, printDirection, options) => { __prepareCalls.push({ bitmap, width, height, printDirection, options }); return { bitmap, width, height }; }; const selectBitmapHalfForB1 = (bitmap, width, height) => ({ bitmap, width, height });'
+    `import { B1_MAX_PRINT_WIDTH, prepareB1PrintBitmap as __realPrepareB1PrintBitmap, resolveB1CalibrationOffsets } from '${rendererUrl}'; export const __prepareCalls = []; const bitmapToCanvas = (bitmap, width, height) => ({ bitmap, width, height }); const prepareB1PrintBitmap = (input) => { __prepareCalls.push(input); return __realPrepareB1PrintBitmap(input); };`
   )
 
 const compiled = transpileModule(stubbedSource, {
   compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 },
 }).outputText
 
-const { PrinterClient, __prepareCalls } = await import(
+const { PrinterClient, __prepareCalls, __encodedCanvases } = await import(
   'data:text/javascript;base64,' + Buffer.from(compiled).toString('base64')
 )
 
@@ -186,16 +193,50 @@ test('PrinterClient same-transport reconnect ignores late disconnect from displa
   })
 })
 
-test('PrinterClient.print forwards offsetTransverseDots and offsetFeedDots to prepareBitmapForB1', async () => {
+test('PrinterClient.print forwards offsetTransverseDots and offsetFeedDots into prepareB1PrintBitmap and encodes the shifted bitmap', async () => {
   __prepareCalls.length = 0
+  __encodedCanvases.length = 0
   const client = new PrinterClient({
     createBluetoothClient: () => new MockTransportClient('BLE-Print'),
   })
 
   await client.connectBluetooth()
 
-  const bitmap = new Uint8Array(16).fill(255)
-  await client.print(bitmap, 4, 4, {
+  const width = 400
+  const height = 240
+  const bitmap = new Uint8Array(width * height).fill(255)
+  bitmap[50 * width + 100] = 0
+
+  await client.print(bitmap, width, height, {
+    density: 3,
+    quantity: 1,
+    printDirection: 'top',
+    offsetTransverseDots: 8,
+    offsetFeedDots: -4,
+  })
+
+  assert.equal(__prepareCalls.length, 1)
+  assert.equal(__prepareCalls[0].printDirection, 'top')
+  assert.equal(__prepareCalls[0].printHalf, 'both')
+  assert.deepEqual(__prepareCalls[0].calibration, {
+    offsetTransverseDots: 8,
+    offsetFeedDots: -4,
+  })
+
+  const expected = realRenderer.prepareB1PrintBitmap({
+    bitmap,
+    width,
+    height,
+    printDirection: 'top',
+    printHalf: 'both',
+    calibration: { offsetTransverseDots: 8, offsetFeedDots: -4 },
+  })
+  assert.equal(__encodedCanvases.length, 1)
+  assert.equal(__encodedCanvases[0].width, expected.width)
+  assert.equal(__encodedCanvases[0].height, expected.height)
+  assert.deepEqual(__encodedCanvases[0].bitmap, expected.bitmap)
+
+  await client.print(bitmap, width, height, {
     density: 3,
     quantity: 1,
     printDirection: 'left',
@@ -203,22 +244,22 @@ test('PrinterClient.print forwards offsetTransverseDots and offsetFeedDots to pr
     offsetFeedDots: 12,
   })
 
-  assert.equal(__prepareCalls.length, 1)
-  assert.equal(__prepareCalls[0].printDirection, 'left')
-  assert.deepEqual(__prepareCalls[0].options, {
+  assert.equal(__prepareCalls.length, 2)
+  assert.equal(__prepareCalls[1].printDirection, 'left')
+  assert.deepEqual(__prepareCalls[1].calibration, {
     offsetTransverseDots: -6,
     offsetFeedDots: 12,
   })
 
-  await client.print(bitmap, 4, 4, {
+  await client.print(bitmap, width, height, {
     density: 3,
     quantity: 1,
   })
 
-  assert.equal(__prepareCalls.length, 2)
-  assert.equal(__prepareCalls[1].printDirection, 'top')
-  assert.deepEqual(__prepareCalls[1].options, {
-    offsetTransverseDots: undefined,
-    offsetFeedDots: undefined,
+  assert.equal(__prepareCalls.length, 3)
+  assert.equal(__prepareCalls[2].printDirection, 'top')
+  assert.deepEqual(__prepareCalls[2].calibration, {
+    offsetTransverseDots: 0,
+    offsetFeedDots: 0,
   })
 })
