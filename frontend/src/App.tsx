@@ -10,7 +10,6 @@ import type { Template, Variable } from './types/project'
 import { getProfileById, getCanvasDims } from './types/label'
 import type { LabelProfile } from './types/label'
 import { defaultHtmlForProfile } from './lib/defaults'
-import { htmlTo1BitBitmap } from './lib/html-renderer'
 import { createDirectRowRenderer, resolveBatchRenderConcurrency } from './lib/batch-render'
 import { printerClient } from './lib/printer-client'
 import type { PrinterStatus, PrintOptions } from './lib/printer-client'
@@ -20,12 +19,21 @@ import { dispatchReviewedBatch, dispatchReviewedPrint } from './lib/print-confir
 import type { ReviewedLabelBitmap } from './lib/print-confirmation'
 import { getB1PrepareOptionsFromMaterial, prepareB1PrintBitmap, resolveB1CalibrationOffsets } from './lib/label-renderer'
 import { TemplateDropdown } from './components/projects/TemplateDropdown'
-import { TemplateGallery } from './components/projects/TemplateGallery'
+const TemplateGallery = lazy(() =>
+  import('./components/projects/TemplateGallery').then((module) => ({
+    default: module.TemplateGallery,
+  }))
+)
 import { shouldIgnoreGlobalShortcut } from './components/ui/useDialogAccessibility'
+import { LazyModalBoundary } from './components/ui/LazyModalBoundary'
 import { LabelCanvas } from './components/designer/LabelCanvas'
 import type { LabelCanvasHandle, NodeConfig } from './components/designer/LabelCanvas'
 import type { PersonalIcon, ImageB1Preparation } from './types/icon'
-import { QuickLabelModal } from './components/designer/QuickLabelModal'
+const QuickLabelModal = lazy(() =>
+  import('./components/designer/QuickLabelModal').then((module) => ({
+    default: module.QuickLabelModal,
+  }))
+)
 import { ToolSidebar } from './components/designer/ToolSidebar'
 import type { Tool } from './components/designer/ToolSidebar'
 const IconModal = lazy(() =>
@@ -33,10 +41,14 @@ const IconModal = lazy(() =>
     default: module.IconModal,
   }))
 )
-import { FrameModal } from './components/designer/FrameModal'
+const FrameModal = lazy(() =>
+  import('./components/designer/FrameModal').then((module) => ({
+    default: module.FrameModal,
+  }))
+)
 import type { FrameDefinition } from './data/frame-templates'
-import { createBackgroundNode, type BackgroundDefinition } from './data/background-templates'
-import { starterTemplates } from './data/starter-templates'
+import { createBackgroundNode, type BackgroundDefinition } from './data/background-node'
+import { STARTER_TEMPLATES_COUNT } from './data/starter-templates-meta'
 import { getLabelAreas } from './lib/label-areas'
 import { placeInAreas } from './lib/decoration-layers'
 import { LabelComposeModal } from './components/designer/LabelComposeModal'
@@ -56,7 +68,11 @@ import { LayerPanel } from './components/designer/LayerPanel'
 import { LabelSettings } from './components/designer/LabelSettings'
 import { Modal } from './components/ui/Modal'
 import { Drawer } from './components/ui/Drawer'
-import { MaterialSettingsModal } from './components/settings/MaterialSettingsModal'
+const MaterialSettingsModal = lazy(() =>
+  import('./components/settings/MaterialSettingsModal').then((module) => ({
+    default: module.MaterialSettingsModal,
+  }))
+)
 import type { MaterialConfig } from './types/material'
 import { VariableList } from './components/designer/VariableList'
 import { BitmapPreview } from './components/designer/BitmapPreview'
@@ -67,14 +83,26 @@ const HtmlEditor = lazy(() =>
   }))
 )
 import { PrinterPanel } from './components/printer/PrinterPanel'
-import { PrintDialog } from './components/printer/PrintDialog'
+const PrintDialog = lazy(() =>
+  import('./components/printer/PrintDialog').then((module) => ({
+    default: module.PrintDialog,
+  }))
+)
 import { PrintHistory } from './components/history/PrintHistory'
 import { WsStatusDot, SettingsPanel } from './components/settings/SettingsPanel'
-import { BackupPanel } from './components/settings/BackupPanel'
+const BackupPanel = lazy(() =>
+  import('./components/settings/BackupPanel').then((module) => ({
+    default: module.BackupPanel,
+  }))
+)
 import { TemplateVersionsModal } from './components/projects/TemplateVersionsModal'
 import { SequenceModal } from './components/designer/SequenceModal'
 import { DateFieldsModal } from './components/designer/DateFieldsModal'
-import { PrintBasketModal } from './components/printer/PrintBasketModal'
+const PrintBasketModal = lazy(() =>
+  import('./components/printer/PrintBasketModal').then((module) => ({
+    default: module.PrintBasketModal,
+  }))
+)
 import { FeedbackOverlay } from './components/ui/FeedbackOverlay'
 import { HeaderOverflowMenu } from './components/ui/HeaderOverflowMenu'
 import type { HeaderOverflowMenuItem } from './components/ui/HeaderOverflowMenu'
@@ -1224,7 +1252,10 @@ export function App() {
           }
           return canvas.renderBitmapForVariables(requestedValues)
         },
-        renderHtml: htmlTo1BitBitmap,
+        renderHtml: async (html, w, h, vars) => {
+          const { htmlTo1BitBitmap } = await import('./lib/html-renderer')
+          return htmlTo1BitBitmap(html, w, h, vars)
+        },
         getDefaultHtml: defaultHtmlForProfile,
         getCanvasSize: (profileId) => getProfileById(profileId).canvasSize,
       }),
@@ -1530,11 +1561,11 @@ export function App() {
               type="button"
               onClick={() => setShowGallery(true)}
               className="flex items-center gap-1.5 rounded border border-blue-500/40 bg-blue-600/20 px-2.5 py-1.5 text-xs font-semibold text-blue-200 transition-colors hover:bg-blue-600/35 hover:border-blue-400 shadow-sm"
-              title={`Abrir Galeria com ${starterTemplates.length} modelos prontos de etiquetas`}
+              title={`Abrir Galeria com ${STARTER_TEMPLATES_COUNT} modelos prontos de etiquetas`}
             >
               <span>📂</span>
               <span>Modelos Prontos</span>
-              <span className="rounded-full bg-blue-500/50 px-1.5 py-0.2 text-[10px] text-white font-mono">{starterTemplates.length}</span>
+              <span className="rounded-full bg-blue-500/50 px-1.5 py-0.2 text-[10px] text-white font-mono">{STARTER_TEMPLATES_COUNT}</span>
             </button>
             <button
               type="button"
@@ -1850,7 +1881,16 @@ export function App() {
 
       {/* Modals */}
       {showPrintDialog && selectedTemplate && (
-        <PrintDialog
+        <LazyModalBoundary
+          loadingLabel="Carregando impressão…"
+          onClose={() => {
+            setShowPrintDialog(false)
+            setPrintError(null)
+            setRemotePrintReview(null)
+            remoteReviewReturnContextRef.current = null
+          }}
+        >
+          <PrintDialog
           key={remotePrintReview?.id ?? `editor-${selectedTemplate.id}`}
           template={selectedTemplate}
           currentBitmap={remotePrintReview?.kind === 'bitmap' ? remotePrintReview.bitmap : bitmap}
@@ -1921,19 +1961,15 @@ export function App() {
             remoteReviewReturnContextRef.current = null
           }}
         />
+        </LazyModalBoundary>
       )}
 
       {showHistory && <PrintHistory onClose={() => setShowHistory(false)} />}
 
       {showIconModal && (
-        <Suspense
-          fallback={
-            <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50">
-              <div className="bg-[#1a1a1a] border border-white/10 rounded-lg shadow-2xl px-6 py-4 text-xs text-gray-300">
-                Carregando ícones…
-              </div>
-            </div>
-          }
+        <LazyModalBoundary
+          loadingLabel="Carregando ícones…"
+          onClose={() => setShowIconModal(false)}
         >
           <IconModal
             onSelect={handleIconSelect}
@@ -1941,18 +1977,26 @@ export function App() {
             onImportPng={handleIconPngImport}
             onClose={() => setShowIconModal(false)}
           />
-        </Suspense>
+        </LazyModalBoundary>
       )}
 
       {showFrameModal && (
-        <FrameModal
-          onSelect={handleFrameSelect}
-          onSelectBackground={handleBackgroundSelect}
+        <LazyModalBoundary
+          loadingLabel="Carregando molduras e fundos…"
           onClose={() => {
             setShowFrameModal(false)
             setActiveTool('select')
           }}
-        />
+        >
+          <FrameModal
+            onSelect={handleFrameSelect}
+            onSelectBackground={handleBackgroundSelect}
+            onClose={() => {
+              setShowFrameModal(false)
+              setActiveTool('select')
+            }}
+          />
+        </LazyModalBoundary>
       )}
 
       {showLabelComposeModal && selectedTemplate && labelProfile && (
@@ -1966,10 +2010,15 @@ export function App() {
       )}
 
       {showQuickLabelModal && (
-        <QuickLabelModal
-          onCreate={handleQuickLabelCreate}
+        <LazyModalBoundary
+          loadingLabel="Carregando etiqueta rápida…"
           onClose={() => setShowQuickLabelModal(false)}
-        />
+        >
+          <QuickLabelModal
+            onCreate={handleQuickLabelCreate}
+            onClose={() => setShowQuickLabelModal(false)}
+          />
+        </LazyModalBoundary>
       )}
 
       {showLabelSettings && (
@@ -1995,18 +2044,26 @@ export function App() {
 
       {/* Depois de Ajustes: aberto a partir dele, precisa pintar por cima (mesmo z-index). */}
       {showMaterialModal && (
-        <MaterialSettingsModal
-          currentProfileId={labelProfile?.id ?? 'simple-50x30'}
-          selectedMaterialId={selectedTemplate?.material_config_id}
-          onSelectMaterial={(mat) => {
-            void handleProjectSettingsChange({ material_config_id: mat.id, density: mat.density })
-            void db.listMaterialConfigs().then(setMaterialConfigs).catch(() => {})
-          }}
+        <LazyModalBoundary
+          loadingLabel="Carregando materiais…"
           onClose={() => {
             setShowMaterialModal(false)
             void db.listMaterialConfigs().then(setMaterialConfigs).catch(() => {})
           }}
-        />
+        >
+          <MaterialSettingsModal
+            currentProfileId={labelProfile?.id ?? 'simple-50x30'}
+            selectedMaterialId={selectedTemplate?.material_config_id}
+            onSelectMaterial={(mat) => {
+              void handleProjectSettingsChange({ material_config_id: mat.id, density: mat.density })
+              void db.listMaterialConfigs().then(setMaterialConfigs).catch(() => {})
+            }}
+            onClose={() => {
+              setShowMaterialModal(false)
+              void db.listMaterialConfigs().then(setMaterialConfigs).catch(() => {})
+            }}
+          />
+        </LazyModalBoundary>
       )}
 
       {showSettings && (
@@ -2020,10 +2077,15 @@ export function App() {
       )}
 
       {showBackup && (
-        <BackupPanel
+        <LazyModalBoundary
+          loadingLabel="Carregando backup…"
           onClose={() => setShowBackup(false)}
-          onRestoreSuccess={handleRestoreSuccess}
-        />
+        >
+          <BackupPanel
+            onClose={() => setShowBackup(false)}
+            onRestoreSuccess={handleRestoreSuccess}
+          />
+        </LazyModalBoundary>
       )}
 
       {showVersionsModal && selectedTemplate && (
@@ -2057,30 +2119,40 @@ export function App() {
       )}
 
       {showPrintBasket && (
-        <PrintBasketModal
-          items={basketItems}
-          printerStatus={printerStatus}
-          onUpdateItems={setBasketItems}
-          onPrintItem={handlePrintBasketItem}
+        <LazyModalBoundary
+          loadingLabel="Carregando cesta de impressão…"
           onClose={() => setShowPrintBasket(false)}
-        />
+        >
+          <PrintBasketModal
+            items={basketItems}
+            printerStatus={printerStatus}
+            onUpdateItems={setBasketItems}
+            onPrintItem={handlePrintBasketItem}
+            onClose={() => setShowPrintBasket(false)}
+          />
+        </LazyModalBoundary>
       )}
 
       {showGallery && (
-        <TemplateGallery
-          templates={templates}
-          selectedTemplateId={selectedTemplateId}
-          loading={loadingTemplates}
-          onOpenTemplate={(id) => {
-            setSelectedTemplateId(id)
-            setShowGallery(false)
-          }}
-          onCreateCopy={async (data) => {
-            await handleImportTemplate(data)
-            setShowGallery(false)
-          }}
+        <LazyModalBoundary
+          loadingLabel="Carregando galeria de modelos…"
           onClose={() => setShowGallery(false)}
-        />
+        >
+          <TemplateGallery
+            templates={templates}
+            selectedTemplateId={selectedTemplateId}
+            loading={loadingTemplates}
+            onOpenTemplate={(id) => {
+              setSelectedTemplateId(id)
+              setShowGallery(false)
+            }}
+            onCreateCopy={async (data) => {
+              await handleImportTemplate(data)
+              setShowGallery(false)
+            }}
+            onClose={() => setShowGallery(false)}
+          />
+        </LazyModalBoundary>
       )}
     </div>
   )

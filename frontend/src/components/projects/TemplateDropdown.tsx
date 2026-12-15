@@ -1,16 +1,22 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, lazy } from 'react'
 import { createPortal } from 'react-dom'
 import type { Template } from '../../types/project'
 import { LABEL_PROFILES, DEFAULT_PROFILE_ID } from '../../types/label'
 import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
 import { Modal } from '../ui/Modal'
-import { TemplateGallery } from './TemplateGallery'
-import { starterTemplates } from '../../data/starter-templates'
+import { LazyModalBoundary } from '../ui/LazyModalBoundary'
+import { STARTER_TEMPLATES_COUNT } from '../../data/starter-templates-meta'
 import { ptBR } from '../../i18n/pt-BR'
 import { clampDropdownLeft } from '../../lib/viewport'
 import { useMenuFocus } from '../ui/useMenuFocus'
 import { isTopmostOverlay } from '../ui/useDialogAccessibility'
+
+const TemplateGallery = lazy(() =>
+  import('./TemplateGallery').then((module) => ({
+    default: module.TemplateGallery,
+  }))
+)
 
 interface TemplateDropdownProps {
   templates: Template[]
@@ -303,7 +309,7 @@ export function TemplateDropdown({
                     <span>Galeria de Modelos Prontos</span>
                   </span>
                   <span className="text-[10px] bg-blue-500/40 text-blue-100 px-1.5 py-0.5 rounded border border-blue-400/30">
-                    {starterTemplates.length} modelos
+                    {STARTER_TEMPLATES_COUNT} modelos
                   </span>
                 </button>
                 <div className="max-h-72 overflow-y-auto">
@@ -398,7 +404,7 @@ export function TemplateDropdown({
                     }}
                     className="w-full text-left px-3 py-2 text-xs text-blue-300 hover:text-white hover:bg-white/5 transition-colors font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400"
                   >
-                    📂 Abrir galeria de modelos ({starterTemplates.length} prontos)
+                    📂 Abrir galeria de modelos ({STARTER_TEMPLATES_COUNT} prontos)
                   </button>
                   <button
                     type="button"
@@ -525,14 +531,19 @@ export function TemplateDropdown({
       )}
 
       {showGallery && (
-        <TemplateGallery
-          templates={templates}
-          selectedTemplateId={selectedTemplateId}
-          loading={loading}
-          onOpenTemplate={onSelectTemplate}
-          onCreateCopy={onImport}
+        <LazyModalBoundary
+          loadingLabel="Carregando galeria de modelos…"
           onClose={() => setShowGallery(false)}
-        />
+        >
+          <TemplateGallery
+            templates={templates}
+            selectedTemplateId={selectedTemplateId}
+            loading={loading}
+            onOpenTemplate={onSelectTemplate}
+            onCreateCopy={onImport}
+            onClose={() => setShowGallery(false)}
+          />
+        </LazyModalBoundary>
       )}
     </>
   )

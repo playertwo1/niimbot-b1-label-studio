@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { NodeConfig } from './LabelCanvas'
-import { FRAME_TEMPLATES, type FrameDefinition } from '../../data/frame-templates'
-import { BACKGROUND_TEMPLATES, createBackgroundNode, type BackgroundDefinition } from '../../data/background-templates'
+import type { FrameDefinition } from '../../data/frame-templates'
+import { createBackgroundNode, type BackgroundDefinition } from '../../data/background-node'
 import { useDialogAccessibility } from '../ui/useDialogAccessibility'
 import { NodeThumbnail } from './NodeThumbnail'
 import { normalizeSearch } from '../../lib/search-text'
@@ -39,30 +39,96 @@ const TABS: { id: DecorationTab; label: string }[] = [
   { id: 'backgrounds', label: 'Fundos' },
 ]
 
+// Cache dynamically imported decoration catalogs across modal open/close cycles
+let cachedFrameTemplates: readonly FrameDefinition[] | null = null
+let cachedBackgroundTemplates: readonly BackgroundDefinition[] | null = null
+
 export function FrameModal({ onSelect, onSelectBackground, onClose }: FrameModalProps) {
   const { dialogRef, titleId } = useDialogAccessibility<HTMLDivElement>({ onClose })
   const [tab, setTab] = useState<DecorationTab>('frames')
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null)
   const [search, setSearch] = useState('')
+  const [frameTemplates, setFrameTemplates] = useState<readonly FrameDefinition[] | null>(cachedFrameTemplates)
+  const [framesLoading, setFramesLoading] = useState(false)
+  const [framesError, setFramesError] = useState<string | null>(null)
+  const [backgroundTemplates, setBackgroundTemplates] = useState<readonly BackgroundDefinition[] | null>(cachedBackgroundTemplates)
+  const [backgroundsLoading, setBackgroundsLoading] = useState(false)
+  const [backgroundsError, setBackgroundsError] = useState<string | null>(null)
+
+  // Dynamically import frame catalog only when the frames tab is active
+  useEffect(() => {
+    if (tab !== 'frames' || frameTemplates !== null || framesError !== null) return
+    let cancelled = false
+    setFramesLoading(true)
+    import('../../data/frame-templates')
+      .then((mod) => {
+        cachedFrameTemplates = mod.FRAME_TEMPLATES
+        if (!cancelled) {
+          setFrameTemplates(mod.FRAME_TEMPLATES)
+        }
+      })
+      .catch((err) => {
+        console.error('Failed to load frame templates:', err)
+        if (!cancelled) {
+          setFramesError('Não foi possível carregar as molduras. Verifique sua conexão e tente novamente.')
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setFramesLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [tab, frameTemplates, framesError])
+
+  // Dynamically import background catalog only when the backgrounds tab is active
+  useEffect(() => {
+    if (tab !== 'backgrounds' || backgroundTemplates !== null || backgroundsError !== null) return
+    let cancelled = false
+    setBackgroundsLoading(true)
+    import('../../data/background-templates')
+      .then((mod) => {
+        cachedBackgroundTemplates = mod.BACKGROUND_TEMPLATES
+        if (!cancelled) {
+          setBackgroundTemplates(mod.BACKGROUND_TEMPLATES)
+        }
+      })
+      .catch((err) => {
+        console.error('Failed to load background templates:', err)
+        if (!cancelled) {
+          setBackgroundsError('Não foi possível carregar os fundos. Verifique sua conexão e tente novamente.')
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setBackgroundsLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [tab, backgroundTemplates, backgroundsError])
 
   const itemsByTab = useMemo<Record<DecorationTab, DecorationItem[]>>(() => ({
-    frames: FRAME_TEMPLATES.map((frame) => ({
+    frames: (frameTemplates ?? []).map((frame) => ({
       id: frame.id,
       name: frame.name,
       category: frame.category,
       description: frame.description,
       nodes: frame.createNodes(PREVIEW_W, PREVIEW_H),
     })),
-    backgrounds: BACKGROUND_TEMPLATES.map((bg) => ({
+    backgrounds: (backgroundTemplates ?? []).map((bg) => ({
       id: bg.id,
       name: bg.name,
       category: bg.category,
       description: bg.description,
       nodes: [createBackgroundNode(bg, PREVIEW_W, PREVIEW_H)],
     })),
-  }), [])
+  }), [frameTemplates, backgroundTemplates])
 
   const items = itemsByTab[tab]
+  const isLoading =
+    (tab === 'frames' && (framesLoading || (frameTemplates === null && framesError === null))) ||
+    (tab === 'backgrounds' && (backgroundsLoading || (backgroundTemplates === null && backgroundsError === null)))
+  const activeError = tab === 'frames' ? framesError : backgroundsError
 
   const categories = useMemo(() => Array.from(new Set(items.map((item) => item.category))), [items])
 
@@ -83,10 +149,10 @@ export function FrameModal({ onSelect, onSelectBackground, onClose }: FrameModal
 
   const choose = (id: string) => {
     if (tab === 'frames') {
-      const frame = FRAME_TEMPLATES.find((f) => f.id === id)
+      const frame = frameTemplates?.find((f) => f.id === id)
       if (frame) onSelect(frame)
     } else {
-      const bg = BACKGROUND_TEMPLATES.find((b) => b.id === id)
+      const bg = backgroundTemplates?.find((b) => b.id === id)
       if (bg) onSelectBackground(bg)
     }
     onClose()
@@ -194,7 +260,28 @@ export function FrameModal({ onSelect, onSelectBackground, onClose }: FrameModal
 
         {/* Frames Grid */}
         <div className="flex-1 overflow-y-auto p-5">
-          {filtered.length === 0 ? (
+          {isLoading ? (
+            <div className="flex flex-col items-center justify-center py-16 text-gray-400 text-xs">
+              <p>{tab === 'frames' ? 'Carregando molduras…' : 'Carregando fundos…'}</p>
+            </div>
+          ) : activeError ? (
+            <div role="alert" className="flex flex-col items-center justify-center py-16 text-red-300 text-xs text-center gap-3">
+              <p>{activeError}</p>
+              <button
+                type="button"
+                onClick={() => {
+                  if (tab === 'frames') {
+                    setFramesError(null)
+                  } else {
+                    setBackgroundsError(null)
+                  }
+                }}
+                className="px-3 py-1.5 rounded bg-blue-600 hover:bg-blue-500 text-white font-medium transition-colors"
+              >
+                Tentar novamente
+              </button>
+            </div>
+          ) : filtered.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-16 text-gray-400 text-xs">
               <p>{tab === 'frames' ? 'Nenhuma moldura encontrada' : 'Nenhum fundo encontrado'}{search ? <> para "{search}"</> : null}.</p>
               <button
