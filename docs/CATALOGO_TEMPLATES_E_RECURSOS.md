@@ -14,9 +14,12 @@ Para qualquer material encontrado na internet (Canva, Pinterest, Etsy ou vetor l
 
 ---
 
-## 2. Molduras e Bordas Vetoriais (SVG Prontos para Uso)
+## 2. Molduras, Fundos e Bordas Vetoriais
 
-Você pode salvar qualquer um dos blocos abaixo como arquivo `.svg` e importá-lo diretamente no editor através da aba **Meus Ícones** (compatível com o sanitizador de segurança offline de G10).
+> [!NOTE]
+> **Já integrado no App:** o botão **Molduras** da barra lateral abre **32 molduras** e **20 fundos**, com busca e categorias. Eles entram atrás do conteúdo. Nas etiquetas duplas e de cabo, cada metade recebe a sua própria cópia. Escolher outro fundo substitui o atual.
+
+Para usar uma borda própria, você pode salvar qualquer um dos blocos abaixo como arquivo `.svg` e importá-lo diretamente no editor através da aba **Meus Ícones** (compatível com o sanitizador de segurança offline de G10).
 
 ### 2.1 Moldura Simples com Cantos Arredondados (50×30 mm)
 Ideal para etiquetas de identificação geral, potes e caixas.
@@ -121,9 +124,11 @@ Todas as fontes abaixo são gratuitas (Google Fonts / Open Source) e funcionam p
 ## 4. Bibliotecas de Ícones Gratuitas Recomendadas (100% Compatíveis)
 
 > [!NOTE]
-> **Já integrado no App:** O estúdio agora possui mais de **90 ícones curados e otimizados** diretamente na aba **★ Ícones Prontos (Lucide/Tabler)** do modal de ícones, divididos em 9 categorias com busca instantânea e inserção com 1 clique.
+> **Já integrado no App:** O estúdio agora possui **514 ícones curados e otimizados** diretamente na aba **★ Ícones Prontos (Lucide/Tabler)** do modal de ícones, divididos em 15 categorias com busca instantânea e inserção com 1 clique.
 
-Caso queira buscar ícones adicionais na internet, os conjuntos abaixo disponibilizam arquivos `.svg` limpos com licenças abertas (MIT, Apache 2.0 ou CC0):
+Os ícones integrados vêm do **Lucide** (licença ISC) e do **Tabler Icons** (licença MIT).
+
+Caso queira buscar ícones adicionais na internet, os conjuntos abaixo disponibilizam arquivos `.svg` limpos com licenças abertas (ISC, MIT, Apache 2.0 ou CC0):
 
 1. **Lucide Icons** ([lucide.dev](https://lucide.dev)):
    - Mais de 1.450 ícones consistentes.
@@ -144,7 +149,7 @@ Caso queira buscar ícones adicionais na internet, os conjuntos abaixo disponibi
 
 ## 5. Modelos de Etiquetas (Templates) por Categoria
 
-O aplicativo inclui **24 modelos prontos de fábrica** organizados por categoria na galeria inicial:
+O aplicativo inclui **60 modelos prontos de fábrica** organizados por categoria na galeria inicial: 48 para 50×30 mm, 6 para 2× 30×15 mm e 6 para cabo 40×30 mm. Há modelos de cozinha, comércio, eletrônicos, rede, oficina, organização, escola, escritório, festas, pets, beleza, plantas, saúde, limpeza e logística. Alguns exemplos:
 - **Apothecary Pote Luxo (50x30)**: Moldura dupla fina, all-caps serifado, peso e lote (estilo mais vendido do Etsy/Pinterest).
 - **Vela Aromática / Artesanal (50x30)**: Estilo minimalista com linhas divisórias, notas olfativas e tempo de queima.
 - **Cupom / Ticket Retrô (50x30)**: Estilo bilhete antigo com serrilhado, selo promocional e cupom de desconto.

@@ -35,6 +35,10 @@ const IconModal = lazy(() =>
 )
 import { FrameModal } from './components/designer/FrameModal'
 import type { FrameDefinition } from './data/frame-templates'
+import { createBackgroundNode, type BackgroundDefinition } from './data/background-templates'
+import { starterTemplates } from './data/starter-templates'
+import { getLabelAreas } from './lib/label-areas'
+import { placeInAreas } from './lib/decoration-layers'
 import { LabelComposeModal } from './components/designer/LabelComposeModal'
 import type { IconGenerationMetadata } from './lib/icon-prompt'
 import {
@@ -1282,13 +1286,23 @@ export function App() {
   }, [editorMode, selectedTemplate])
 
   const handleFrameSelect = useCallback((frame: FrameDefinition) => {
-    const width = dims?.w ?? 400
-    const height = dims?.h ?? 240
-    const nodes = frame.createNodes(width, height)
-    canvasRef.current?.addNodes(nodes)
+    if (!labelProfile || !selectedTemplate) return
+    const areas = getLabelAreas(labelProfile, selectedTemplate.display_orientation)
+    canvasRef.current?.insertDecoration('frame', placeInAreas(areas, frame.createNodes))
     setShowFrameModal(false)
     setActiveTool('select')
-  }, [dims])
+  }, [labelProfile, selectedTemplate])
+
+  const handleBackgroundSelect = useCallback((background: BackgroundDefinition) => {
+    if (!labelProfile || !selectedTemplate) return
+    const areas = getLabelAreas(labelProfile, selectedTemplate.display_orientation)
+    canvasRef.current?.insertDecoration(
+      'background',
+      placeInAreas(areas, (w, h) => [createBackgroundNode(background, w, h)]),
+    )
+    setShowFrameModal(false)
+    setActiveTool('select')
+  }, [labelProfile, selectedTemplate])
 
   const handleIconSelect = useCallback((filename: string) => {
     const src = filename.startsWith('data:') || filename.startsWith('/') ? filename : '/icons/' + filename
@@ -1516,11 +1530,11 @@ export function App() {
               type="button"
               onClick={() => setShowGallery(true)}
               className="flex items-center gap-1.5 rounded border border-blue-500/40 bg-blue-600/20 px-2.5 py-1.5 text-xs font-semibold text-blue-200 transition-colors hover:bg-blue-600/35 hover:border-blue-400 shadow-sm"
-              title="Abrir Galeria com 24 modelos prontos de etiquetas"
+              title={`Abrir Galeria com ${starterTemplates.length} modelos prontos de etiquetas`}
             >
               <span>📂</span>
               <span>Modelos Prontos</span>
-              <span className="rounded-full bg-blue-500/50 px-1.5 py-0.2 text-[10px] text-white font-mono">24</span>
+              <span className="rounded-full bg-blue-500/50 px-1.5 py-0.2 text-[10px] text-white font-mono">{starterTemplates.length}</span>
             </button>
             <button
               type="button"
@@ -1933,6 +1947,7 @@ export function App() {
       {showFrameModal && (
         <FrameModal
           onSelect={handleFrameSelect}
+          onSelectBackground={handleBackgroundSelect}
           onClose={() => {
             setShowFrameModal(false)
             setActiveTool('select')

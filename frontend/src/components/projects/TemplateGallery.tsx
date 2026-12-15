@@ -3,7 +3,9 @@ import type { NodeConfig } from '../designer/LabelCanvas'
 import type { Template } from '../../types/project'
 import * as db from '../../lib/db'
 import { starterTemplates, type StarterTemplateDefinition } from '../../data/starter-templates'
-import { getProfileById } from '../../types/label'
+import { EXTRA_STARTER_TEMPLATES } from '../../data/starter-templates-extra'
+import { getCanvasDims, getProfileById } from '../../types/label'
+import { NodeThumbnail } from '../designer/NodeThumbnail'
 import { useDialogAccessibility } from '../ui/useDialogAccessibility'
 
 type TemplateData = Omit<Template, 'id' | 'created_at' | 'updated_at'>
@@ -31,12 +33,7 @@ interface GalleryEntry {
   template: TemplateData
 }
 
-const NEW_TEMPLATE_IDS = new Set([
-  'starter-apothecary-luxury',
-  'starter-artisan-candle',
-  'starter-vintage-ticket',
-  'starter-cable-flag-dual',
-])
+const NEW_TEMPLATE_IDS = new Set(EXTRA_STARTER_TEMPLATES.map((starter) => starter.id))
 
 const STARTER_FAVORITES_SETTING = 'starterTemplateFavorites'
 
@@ -116,7 +113,7 @@ function HtmlTemplateThumbnail({ template }: { template: TemplateData }) {
     return <div className="flex h-24 w-full items-center justify-center rounded border border-white/10 bg-[#f5f5f5] px-3 text-center text-xs text-gray-500">Prévia HTML indisponível.</div>
   }
 
-  const { w, h } = getProfileById(template.label_profile).canvasSize
+  const { w, h } = getCanvasDims(getProfileById(template.label_profile), template.display_orientation)
   const scale = Math.min(96 / h, 320 / w)
   const srcDoc = useMemo(() => safeHtmlThumbnailDocument(html, w, h), [html, w, h])
   return (
@@ -137,49 +134,6 @@ function HtmlTemplateThumbnail({ template }: { template: TemplateData }) {
   )
 }
 
-function ThumbnailNode({ node }: { node: NodeConfig }) {
-  if (node.type === 'text') {
-    const lines = node.text.split('\n')
-    const lineHeight = Math.max(10, node.fontSize * 1.15)
-    const anchor = node.align === 'center' ? 'middle' : node.align === 'right' ? 'end' : 'start'
-    const textX = node.align === 'center' ? node.x + node.width / 2 : node.align === 'right' ? node.x + node.width : node.x
-    return (
-      <text
-        x={textX}
-        y={node.y + Math.max(node.fontSize, node.height ?? node.fontSize) / 2}
-        fill={node.fill || '#000'}
-        fontFamily={node.fontFamily || 'Arial, sans-serif'}
-        fontSize={node.fontSize}
-        fontWeight={node.fontStyle.includes('bold') ? 700 : 400}
-        fontStyle={node.fontStyle.includes('italic') ? 'italic' : 'normal'}
-        textAnchor={anchor}
-      >
-        {lines.map((line, index) => <tspan key={`${node.id}-${index}`} x={textX} dy={index === 0 ? 0 : lineHeight}>{line}</tspan>)}
-      </text>
-    )
-  }
-  if (node.type === 'rect') {
-    return <rect x={node.x} y={node.y} width={node.width} height={node.height} fill={node.fill || 'none'} stroke={node.stroke || '#000'} strokeWidth={node.strokeWidth || 1} />
-  }
-  if (node.type === 'circle') {
-    return <ellipse cx={node.x} cy={node.y} rx={node.radiusX} ry={node.radiusY} fill={node.fill || 'none'} stroke={node.stroke || '#000'} strokeWidth={node.strokeWidth || 1} />
-  }
-  if (node.type === 'line') {
-    const pairs: string[] = []
-    for (let index = 0; index + 1 < node.points.length; index += 2) {
-      pairs.push(`${node.x + node.points[index]},${node.y + node.points[index + 1]}`)
-    }
-    return <polyline points={pairs.join(' ')} fill="none" stroke={node.stroke || '#000'} strokeWidth={node.strokeWidth || 1} strokeLinejoin="round" strokeLinecap="round" />
-  }
-  if (node.type === 'image' && node.src.startsWith('data:image/')) {
-    return <image href={node.src} x={node.x} y={node.y} width={node.width} height={node.height} preserveAspectRatio="xMidYMid meet" />
-  }
-  if ((node.type === 'qr' || node.type === 'barcode') && node.src.startsWith('data:image/')) {
-    return <image href={node.src} x={node.x} y={node.y} width={node.width} height={node.height} preserveAspectRatio="none" />
-  }
-  return null
-}
-
 function TemplateThumbnail({ template }: { template: TemplateData }) {
   if (template.mode === 'html') return <HtmlTemplateThumbnail template={template} />
 
@@ -198,6 +152,8 @@ function TemplateThumbnail({ template }: { template: TemplateData }) {
     ((node.type === 'image' || node.type === 'qr' || node.type === 'barcode') && node.src.startsWith('data:image/'))
   )
 
+  const thumbDims = getCanvasDims(getProfileById(template.label_profile), template.display_orientation)
+
   if (!nodes || visibleNodes.length === 0) {
     return (
       <div className="flex h-24 w-full items-center justify-center rounded border border-white/10 bg-[#f5f5f5] px-3 text-center text-xs text-gray-500">
@@ -207,8 +163,8 @@ function TemplateThumbnail({ template }: { template: TemplateData }) {
   }
 
   return (
-    <svg viewBox="0 0 400 240" role="img" aria-label={`Prévia de ${template.name}`} className="h-24 w-full rounded border border-white/10 bg-white">
-      {visibleNodes.map((node) => <ThumbnailNode key={node.id} node={node} />)}
+    <svg viewBox={`0 0 ${thumbDims.w} ${thumbDims.h}`} role="img" aria-label={`Prévia de ${template.name}`} className="h-24 w-full rounded border border-white/10 bg-white">
+      {visibleNodes.map((node) => <NodeThumbnail key={node.id} node={node} />)}
     </svg>
   )
 }
@@ -370,7 +326,7 @@ export function TemplateGallery({
                   : 'border-white/15 text-gray-300 hover:bg-white/5'
               }`}
             >
-              {newOnly ? '✨ Novos Estilos (4)' : '✨ Ver Novos Estilos (4)'}
+              {newOnly ? `✨ Novos modelos (${NEW_TEMPLATE_IDS.size})` : `✨ Ver novos modelos (${NEW_TEMPLATE_IDS.size})`}
             </button>
             <button type="button" disabled={!favoritesLoaded} aria-pressed={favoritesOnly} onClick={() => { setFavoritesOnly((value) => !value); if (!favoritesOnly) setNewOnly(false) }} className={`rounded border px-3 py-2 text-sm ${favoritesOnly ? 'border-yellow-400/40 bg-yellow-400/10 text-yellow-200' : 'border-white/15 text-gray-300 hover:bg-white/5'} disabled:opacity-50`}>
               {favoritesOnly ? '★ Favoritos' : '☆ Mostrar favoritos'}
@@ -463,7 +419,7 @@ export function TemplateGallery({
                               {entry.category}
                             </span>
                           </div>
-                          <p className="mt-0.5 text-xs text-gray-400">{entry.isStarter ? 'Exemplo pronto' : entry.mode.toUpperCase()}</p>
+                          <p className="mt-0.5 text-xs text-gray-400">{entry.isStarter ? 'Exemplo pronto' : entry.mode.toUpperCase()} · {getProfileById(entry.labelProfile).name}</p>
                         </div>
                         <button type="button" disabled={busy || !favoritesLoaded} onClick={() => void toggleFavorite(entry)} aria-label={entry.favorite ? `Remover ${entry.name} dos favoritos` : `Favoritar ${entry.name}`} aria-pressed={entry.favorite} className="shrink-0 rounded px-2 py-1 text-lg leading-none text-yellow-300 hover:bg-white/5 disabled:opacity-50">
                           {entry.favorite ? '★' : '☆'}

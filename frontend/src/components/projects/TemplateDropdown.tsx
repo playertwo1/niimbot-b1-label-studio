@@ -6,6 +6,7 @@ import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
 import { Modal } from '../ui/Modal'
 import { TemplateGallery } from './TemplateGallery'
+import { starterTemplates } from '../../data/starter-templates'
 import { ptBR } from '../../i18n/pt-BR'
 import { clampDropdownLeft } from '../../lib/viewport'
 import { useMenuFocus } from '../ui/useMenuFocus'
@@ -302,7 +303,7 @@ export function TemplateDropdown({
                     <span>Galeria de Modelos Prontos</span>
                   </span>
                   <span className="text-[10px] bg-blue-500/40 text-blue-100 px-1.5 py-0.5 rounded border border-blue-400/30">
-                    24 modelos
+                    {starterTemplates.length} modelos
                   </span>
                 </button>
                 <div className="max-h-72 overflow-y-auto">
@@ -397,7 +398,7 @@ export function TemplateDropdown({
                     }}
                     className="w-full text-left px-3 py-2 text-xs text-blue-300 hover:text-white hover:bg-white/5 transition-colors font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400"
                   >
-                    📂 Abrir galeria de modelos (24 prontos)
+                    📂 Abrir galeria de modelos ({starterTemplates.length} prontos)
                   </button>
                   <button
                     type="button"

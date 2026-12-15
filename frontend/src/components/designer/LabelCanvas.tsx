@@ -32,6 +32,7 @@ import {
 import Konva from 'konva'
 import type { Template } from '../../types/project'
 import { getCanvasDims, getEffectivePrintDirection } from '../../types/label'
+import { insertBackground, insertFrame, isDecorationId } from '../../lib/decoration-layers'
 import type { LabelProfile, LabelDisplayOrientation } from '../../types/label'
 import {
   applyVariables,
@@ -211,6 +212,7 @@ export interface LabelCanvasHandle {
   addImage: (src: string, options?: { b1Preparation?: ImageB1Preparation; iconGeneration?: IconGenerationMetadata }) => void
   insertComposedNodes: (nodes: LabelCanvasNodeDraft[]) => Promise<void>
   addNodes: (newNodes: NodeConfig[]) => void
+  insertDecoration: (kind: 'background' | 'frame', nodes: NodeConfig[]) => void
   undo: () => void
   redo: () => void
   zoomIn: () => void
@@ -392,9 +394,10 @@ interface ImageNodeProps {
   onChange: (patch: Partial<NodeConfig>) => void
   shapeRef: (n: Konva.Node | null) => void
   onTransform?: (e: Konva.KonvaEventObject<Event>) => void
+  locked?: boolean
 }
 
-function ImageNode({ node, onSelect, onChange, shapeRef, onTransform }: ImageNodeProps) {
+function ImageNode({ node, onSelect, onChange, shapeRef, onTransform, locked }: ImageNodeProps) {
   const image = useImage(node.src)
   const localRef = useRef<Konva.Image>(null)
   useEffect(() => {
@@ -411,7 +414,7 @@ function ImageNode({ node, onSelect, onChange, shapeRef, onTransform }: ImageNod
       width={node.width}
       height={node.height}
       rotation={node.rotation}
-      draggable
+      draggable={!locked}
       onClick={onSelect}
       onTap={onSelect}
       onDragEnd={(e) => {
@@ -1559,6 +1562,16 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
         setNodes((prev) => [...prev, ...newNodes])
         setSelectedIds(newNodes.map((n) => n.id))
       },
+      insertDecoration(kind: 'background' | 'frame', newNodes: NodeConfig[]) {
+        if (kind === 'background') {
+          setNodes((prev) => insertBackground(prev, newNodes))
+          setSelectedIds([])
+          return
+        }
+        const framed = insertFrame([], newNodes)
+        setNodes((prev) => insertFrame(prev, newNodes))
+        setSelectedIds(framed.map((n) => n.id))
+      },
       async insertComposedNodes(drafts: LabelCanvasNodeDraft[]) {
         const imageDrafts = drafts.filter((node) => node.type === 'image')
         await Promise.all(imageDrafts.map((node, index) => new Promise<void>((resolve, reject) => {
@@ -1681,9 +1694,14 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
       moveBackwardInternal,
     ])
 
+    // Com outra ferramenta ativa, decorações não arrastam (clique cai no fundo).
+    const decorationLocked = (id: string) => activeTool !== 'select' && isDecorationId(id)
+
     // Selection helpers
     const handleSelectNode = useCallback(
       (id: string, e: Konva.KonvaEventObject<Event>) => {
+        // Com outra ferramenta ativa, a decoração conta como fundo: não seleciona.
+        if (activeToolRef.current !== 'select' && isDecorationId(id)) return
         const evt = e.evt as unknown as { shiftKey?: boolean }
         const shift = !!evt?.shiftKey
         setSelectedIds((prev) => {
@@ -1705,7 +1723,10 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
       }
       const target = e.target
       const stage = target.getStage()
-      const isBg = target === stage
+      // Com outra ferramenta ativa, molduras e fundos contam como o fundo do palco.
+      const isBg =
+        target === stage ||
+        (activeToolRef.current !== 'select' && isDecorationId(target.id()))
       if (!isBg) return
 
       const tool = activeToolRef.current
@@ -2386,7 +2407,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
                       fontFamily={node.fontFamily}
                       align={node.align}
                       fill={Object.keys(variableValues).some(name => node.text.includes('{{' + name + '}}')) ? VARIABLE_TEXT_HIGHLIGHT_COLOR : node.fill}
-                      draggable
+                      draggable={!decorationLocked(node.id)}
                       visible={editingNodeId !== node.id}
                       onClick={(e) => handleSelectNode(node.id, e)}
                       onTap={(e) => handleSelectNode(node.id, e)}
@@ -2439,7 +2460,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
                       fill={node.fill}
                       stroke={node.stroke}
                       strokeWidth={node.strokeWidth}
-                      draggable
+                      draggable={!decorationLocked(node.id)}
                       onClick={(e) => handleSelectNode(node.id, e)}
                       onTap={(e) => handleSelectNode(node.id, e)}
                       onDragEnd={(e) => {
@@ -2480,7 +2501,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
                       stroke={node.stroke}
                       strokeWidth={node.strokeWidth}
                       rotation={node.rotation}
-                      draggable
+                      draggable={!decorationLocked(node.id)}
                       onClick={(e) => handleSelectNode(node.id, e)}
                       onTap={(e) => handleSelectNode(node.id, e)}
                       onDragEnd={(e) => {
@@ -2520,7 +2541,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
                       strokeWidth={node.strokeWidth}
                       rotation={node.rotation}
                       hitStrokeWidth={Math.max(10, node.strokeWidth + 6)}
-                      draggable
+                      draggable={!decorationLocked(node.id)}
                       onClick={(e) => handleSelectNode(node.id, e)}
                       onTap={(e) => handleSelectNode(node.id, e)}
                       onDragEnd={(e) => {
@@ -2558,6 +2579,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
                       onChange={(patch) => updateNode(node.id, patch)}
                       shapeRef={registerNodeRef(node.id)}
                       onTransform={handleNodeTransform}
+                      locked={decorationLocked(node.id)}
                     />
                   )
                 }

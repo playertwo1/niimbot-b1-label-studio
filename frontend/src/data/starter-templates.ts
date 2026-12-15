@@ -1,5 +1,6 @@
-import type { NodeConfig } from '../components/designer/LabelCanvas'
 import type { Template } from '../types/project'
+import { BLACK, WHITE, circleNode, defineStarter, lineNode, rectNode, textNode } from './starter-nodes.ts'
+import { EXTRA_STARTER_TEMPLATES } from './starter-templates-extra.ts'
 
 /**
  * Dados locais de origem para exemplos da galeria de etiquetas.
@@ -12,99 +13,6 @@ export interface StarterTemplateDefinition {
   readonly category: string
   readonly description: string
   readonly content: Omit<Template, 'id' | 'created_at' | 'updated_at'>
-}
-
-const BLACK = '#000000'
-const WHITE = '#FFFFFF'
-const PROFILE = 'simple-50x30'
-
-function textNode(
-  id: string,
-  text: string,
-  x: number,
-  y: number,
-  width: number,
-  fontSize: number,
-  fontStyle: 'normal' | 'bold' = 'normal',
-  align: 'left' | 'center' | 'right' = 'left',
-  fill: string = BLACK,
-  fontFamily: string = 'Arial',
-): NodeConfig {
-  return {
-    id,
-    type: 'text',
-    x,
-    y,
-    width,
-    height: fontSize + 10,
-    rotation: 0,
-    text,
-    fontSize,
-    fontStyle,
-    fontFamily,
-    align,
-    fill,
-    heightMode: 'manual',
-    verticalAlign: 'middle',
-  }
-}
-
-function rectNode(
-  id: string,
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  strokeWidth = 3,
-  fill = WHITE,
-  stroke = BLACK,
-): NodeConfig {
-  return { id, type: 'rect', x, y, width, height, rotation: 0, fill, stroke, strokeWidth }
-}
-
-function lineNode(id: string, x: number, y: number, points: number[], strokeWidth = 3): NodeConfig {
-  return { id, type: 'line', x, y, points, stroke: BLACK, strokeWidth, draggable: true, rotation: 0 }
-}
-
-function circleNode(id: string, x: number, y: number, radiusX: number, radiusY = radiusX): NodeConfig {
-  return {
-    id,
-    type: 'circle',
-    x,
-    y,
-    radiusX,
-    radiusY,
-    fill: WHITE,
-    stroke: BLACK,
-    strokeWidth: 3,
-    draggable: true,
-    rotation: 0,
-  }
-}
-
-function defineStarter(
-  id: string,
-  name: string,
-  category: string,
-  description: string,
-  nodes: NodeConfig[],
-): StarterTemplateDefinition {
-  const canvasNodes = Object.freeze(nodes.map((node) => Object.freeze({ ...node }))) as unknown as NodeConfig[]
-  const content: Omit<Template, 'id' | 'created_at' | 'updated_at'> = Object.freeze({
-    name,
-    mode: 'canvas',
-    canvas_json: JSON.stringify({ version: 1, nodes: canvasNodes }),
-    html: null,
-    variables: Object.freeze([]) as unknown as Template['variables'],
-    label_profile: PROFILE,
-    display_orientation: 'landscape',
-    corner_style: 'rect',
-    density: 3,
-    print_rows: Object.freeze([]) as unknown as Template['print_rows'],
-    variable_text: null,
-  })
-
-  return Object.freeze({ id, name, category, description, content })
 }
 
 /** Catálogo original: consumidores devem criar uma cópia antes de editar ou persistir. */
@@ -512,4 +420,7 @@ export const starterTemplates: readonly StarterTemplateDefinition[] = Object.fre
       textNode('cable-side-b-tag', 'PATCH PANEL A', 210, 152, 160, 16, 'bold', 'center'),
     ],
   ),
+
+  // --- MODELOS ADICIONAIS (50x30, 30x15 duplo e cabo 40x30) ---
+  ...EXTRA_STARTER_TEMPLATES,
 ])
