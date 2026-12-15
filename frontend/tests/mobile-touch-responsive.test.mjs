@@ -19,9 +19,12 @@ test('G9.2 - Separação de gestos: multi-toque para pinch-to-zoom sem alterar g
   assert.match(canvasSource, /onTouchStart/)
   assert.match(canvasSource, /onTouchMove/)
 
-  // Verifica que o zoom altera apenas a escala visual do container (transform: scale), sem alterar dimensões físicas do canvas
-  assert.match(canvasSource, /transform:\s*`scale\(\$\{zoom\}\)`/)
-  assert.match(canvasSource, /dims\.w\s*\+\s*STAGE_PAD\s*\*\s*2/)
+  // Verifica que o zoom e o enquadramento usam câmera nativa do Konva (scaleX/scaleY/x/y + ResizeObserver), sem alterar dimensões físicas da etiqueta
+  assert.match(canvasSource, /scaleX=\{camera\.scale\}/)
+  assert.match(canvasSource, /scaleY=\{camera\.scale\}/)
+  assert.match(canvasSource, /new ResizeObserver\(/)
+  assert.doesNotMatch(canvasSource, /transform:\s*`scale\(\$\{zoom\}\)`/)
+  assert.doesNotMatch(canvasSource, /STAGE_PAD/)
 })
 
 test('G9.2 - Responsividade móvel (360x800): painel lateral recolhível e cabeçalho sem overflow', async () => {

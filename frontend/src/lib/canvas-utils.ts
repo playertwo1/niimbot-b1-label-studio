@@ -22,7 +22,16 @@ export async function konvaStageToCanvas(
   offsetX = 0,
   offsetY = 0
 ): Promise<HTMLCanvasElement> {
-  return stage.toCanvas({ x: offsetX, y: offsetY, width: w, height: h, pixelRatio: 1 }) as HTMLCanvasElement
+  const prevScale = { x: stage.scaleX(), y: stage.scaleY() }
+  const prevPos = { x: stage.x(), y: stage.y() }
+  stage.scale({ x: 1, y: 1 })
+  stage.position({ x: 0, y: 0 })
+  try {
+    return stage.toCanvas({ x: offsetX, y: offsetY, width: w, height: h, pixelRatio: 1 }) as HTMLCanvasElement
+  } finally {
+    stage.scale(prevScale)
+    stage.position(prevPos)
+  }
 }
 
 export async function generateQRDataURL(

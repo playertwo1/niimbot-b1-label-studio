@@ -1,5 +1,7 @@
 import { useState, useEffect, useCallback, useRef, useMemo, lazy, Suspense } from 'react'
 import { useParams, useMatch, useSearchParams, useNavigate } from 'react-router-dom'
+import Icon from '@mdi/react'
+import { mdiUndo, mdiRedo } from '@mdi/js'
 import { wsClient } from './lib/ws-client'
 import type { WsEvent, WsStatus } from './lib/ws-client'
 import { fetchLauncherBackendUrl } from './lib/launcher'
@@ -220,6 +222,7 @@ export function App() {
   const [toast, setToast] = useState<string | null>(null)
   const [isDirty, setIsDirty] = useState(false)
   const [templateLoading, setTemplateLoading] = useState(false)
+  const [canvasHistory, setCanvasHistory] = useState({ canUndo: false, canRedo: false })
 
   const canvasRef = useRef<LabelCanvasHandle | null>(null)
   const saveDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -1570,38 +1573,64 @@ export function App() {
               <div className="flex flex-col flex-1 overflow-hidden">
                 {/* Mode toggle + print toolbar */}
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 px-3 py-1.5 border-b border-white/10 bg-[#252525] shrink-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs text-gray-400">{ptBR.header.mode}</span>
-                    <button
-                      type="button"
-                      aria-pressed={editorMode === 'canvas'}
-                      onClick={() => handleSwitchMode('canvas')}
-                      className={`text-xs px-2.5 py-1 rounded font-mono transition-colors ${
-                        editorMode === 'canvas'
-                          ? 'bg-blue-600 text-white'
-                          : 'bg-[#333] text-gray-300 hover:bg-[#444]'
-                      }`}
-                    >
-                      Canvas
-                    </button>
-                    <button
-                      type="button"
-                      aria-pressed={editorMode === 'html'}
-                      onClick={() => handleSwitchMode('html')}
-                      className={`text-xs px-2.5 py-1 rounded font-mono transition-colors ${
-                        editorMode === 'html'
-                          ? 'bg-blue-600 text-white'
-                          : 'bg-[#333] text-gray-300 hover:bg-[#444]'
-                      }`}
-                    >
-                      HTML
-                    </button>
+                  <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs text-gray-400">{ptBR.header.mode}</span>
+                      <button
+                        type="button"
+                        aria-pressed={editorMode === 'canvas'}
+                        onClick={() => handleSwitchMode('canvas')}
+                        className={`text-xs px-2.5 py-1 rounded font-mono transition-colors ${
+                          editorMode === 'canvas'
+                            ? 'bg-blue-600 text-white'
+                            : 'bg-[#333] text-gray-300 hover:bg-[#444]'
+                        }`}
+                      >
+                        Canvas
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={editorMode === 'html'}
+                        onClick={() => handleSwitchMode('html')}
+                        className={`text-xs px-2.5 py-1 rounded font-mono transition-colors ${
+                          editorMode === 'html'
+                            ? 'bg-blue-600 text-white'
+                            : 'bg-[#333] text-gray-300 hover:bg-[#444]'
+                        }`}
+                      >
+                        HTML
+                      </button>
+                    </div>
+                    {editorMode === 'canvas' && (
+                      <div className="flex sm:hidden items-center gap-1 ml-auto">
+                        <button
+                          type="button"
+                          onClick={() => canvasRef.current?.undo()}
+                          disabled={!canvasHistory.canUndo}
+                          title={ptBR.canvasControls.undoTitle}
+                          aria-label={ptBR.canvasControls.undo}
+                          className="min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center rounded border border-white/10 bg-[#333] text-gray-200 hover:bg-[#444] hover:text-white transition-colors touch-manipulation disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
+                          <Icon path={mdiUndo} size={0.8} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => canvasRef.current?.redo()}
+                          disabled={!canvasHistory.canRedo}
+                          title={ptBR.canvasControls.redoTitle}
+                          aria-label={ptBR.canvasControls.redo}
+                          className="min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center rounded border border-white/10 bg-[#333] text-gray-200 hover:bg-[#444] hover:text-white transition-colors touch-manipulation disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
+                          <Icon path={mdiRedo} size={0.8} />
+                        </button>
+                      </div>
+                    )}
                     {editorMode === 'canvas' && !isPreview && !isPrint && (
                       <button
                         type="button"
                         aria-haspopup="dialog"
                         onClick={() => setShowLabelComposeModal(true)}
-                        className="rounded border border-white/15 bg-[#333] px-2.5 py-1 text-xs text-gray-100 transition-colors hover:bg-[#444]"
+                        className="w-full sm:w-auto text-left sm:text-center rounded border border-white/15 bg-[#333] px-2.5 py-1 text-xs text-gray-100 transition-colors hover:bg-[#444]"
                       >
                         {ptBR.header.composeGpt}
                       </button>
@@ -1667,6 +1696,7 @@ export function App() {
                     onSelectionChange={handleSelectionChange}
                     onToolUsed={() => setActiveTool('select')}
                     onImageImportError={showToast}
+                    onHistoryStateChange={setCanvasHistory}
                   />
                 ) : (
                   <Suspense
