@@ -15,6 +15,7 @@ import { createDirectRowRenderer, resolveBatchRenderConcurrency } from './lib/ba
 import { printerClient } from './lib/printer-client'
 import type { PrinterStatus, PrintOptions } from './lib/printer-client'
 import { createHydrationGuard } from './lib/hydration-guard'
+import { createDraftSaveQueue } from './lib/draft-save-queue'
 import { bitmapToPngBase64 } from './lib/bitmap-utils'
 import { dispatchReviewedBatch, dispatchReviewedPrint } from './lib/print-confirmation'
 import type { ReviewedLabelBitmap } from './lib/print-confirmation'
@@ -230,8 +231,6 @@ export function App() {
   const [canvasHistory, setCanvasHistory] = useState({ canUndo: false, canRedo: false })
 
   const canvasRef = useRef<LabelCanvasHandle | null>(null)
-  const saveDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const varSaveDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const toastTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const printSuccessTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const modeSwitchNoticeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -253,6 +252,12 @@ export function App() {
   const templateLoadRequestRef = useRef(0)
   const persistCurrentDraftRef = useRef<() => Promise<void>>(async () => {})
   const [hydration] = useState(() => createHydrationGuard())
+  const [draftQueue] = useState(() =>
+    createDraftSaveQueue({
+      saveDraft: db.saveDraft,
+      onError: (e: unknown) => setError(e instanceof Error ? e.message : 'Failed to save'),
+    })
+  )
 
   const showToast = useCallback((msg: string) => {
     if (toastTimeoutRef.current) {
@@ -278,10 +283,12 @@ export function App() {
 
   useEffect(() => {
     return () => {
+      void draftQueue.flush()
       if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current)
       if (printSuccessTimeoutRef.current) clearTimeout(printSuccessTimeoutRef.current)
       if (modeSwitchNoticeTimeoutRef.current) clearTimeout(modeSwitchNoticeTimeoutRef.current)
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   // Wire up disconnect callback
@@ -436,7 +443,7 @@ export function App() {
     const id = selectedTemplateId
     hydration.begin()
     setTemplateLoading(true)
-    db.getDraft(id).then(async (draft) => {
+    draftQueue.flush(id).then(() => db.getDraft(id)).then(async (draft) => {
       const committed = await db.getTemplate(id)
       if (templateLoadRequestRef.current !== loadRequestId) return
       if (!committed) {
@@ -506,6 +513,9 @@ export function App() {
       setTemplateLoading(false)
       hydration.release()
     })
+    return () => {
+      void draftQueue.flush(id)
+    }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedTemplateId])
 
@@ -547,17 +557,7 @@ export function App() {
   }, [])
 
   const handleDeleteTemplate = useCallback(async (id: string) => {
-    if (selectedTemplateId === id) {
-      if (saveDebounceRef.current) {
-        clearTimeout(saveDebounceRef.current)
-        saveDebounceRef.current = null
-      }
-      if (varSaveDebounceRef.current) {
-        clearTimeout(varSaveDebounceRef.current)
-        varSaveDebounceRef.current = null
-      }
-      pendingVarData.current = {}
-    }
+    await draftQueue.discard(id)
     await db.deleteTemplate(id)
     setTemplates((prev) => prev.filter((t) => t.id !== id))
     if (selectedTemplateId === id) setSelectedTemplateId(null)
@@ -586,11 +586,7 @@ export function App() {
     setCanvasSelectedIds(ids)
     if (hydration.isActive()) return
     setIsDirty(true)
-    if (saveDebounceRef.current) clearTimeout(saveDebounceRef.current)
-    saveDebounceRef.current = setTimeout(() => {
-      db.saveDraft(selectedTemplateId, { canvas_json: json })
-        .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Failed to save'))
-    }, 500)
+    draftQueue.schedule(selectedTemplateId, { canvas_json: json })
   }, [selectedTemplateId])
 
   const handleHtmlChange = useCallback((html: string) => {
@@ -600,11 +596,7 @@ export function App() {
     )
     if (hydration.isActive()) return
     setIsDirty(true)
-    if (saveDebounceRef.current) clearTimeout(saveDebounceRef.current)
-    saveDebounceRef.current = setTimeout(() => {
-      db.saveDraft(selectedTemplateId, { html })
-        .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Failed to save'))
-    }, 500)
+    draftQueue.schedule(selectedTemplateId, { html })
   }, [selectedTemplateId])
 
   const handleBitmapUpdate = useCallback((
@@ -630,21 +622,9 @@ export function App() {
     setCanvasSelectedIds(objs.map((o) => o.id))
   }, [])
 
-  const pendingVarData = useRef<{ variables?: Variable[]; print_rows?: Record<string, string>[]; variable_text?: string }>({})
-
   cancelBitmapRendersRef.current = () => {
     bitmapRenderEpochRef.current += 1
   }
-
-  const flushVarSave = useCallback((id: string) => {
-    if (varSaveDebounceRef.current) clearTimeout(varSaveDebounceRef.current)
-    varSaveDebounceRef.current = setTimeout(() => {
-      const patch = pendingVarData.current
-      pendingVarData.current = {}
-      db.saveDraft(id, patch)
-        .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Failed to save'))
-    }, 500)
-  }, [])
 
   const handleVariablesChange = useCallback((vars: Variable[]) => {
     if (!selectedTemplateId) return
@@ -653,9 +633,8 @@ export function App() {
     )
     if (hydration.isActive()) return
     setIsDirty(true)
-    pendingVarData.current.variables = vars
-    flushVarSave(selectedTemplateId)
-  }, [selectedTemplateId, flushVarSave])
+    draftQueue.schedule(selectedTemplateId, { variables: vars })
+  }, [selectedTemplateId])
 
   const handleVariableTextChange = useCallback((text: string) => {
     if (!selectedTemplateId) return
@@ -664,9 +643,8 @@ export function App() {
     )
     if (hydration.isActive()) return
     setIsDirty(true)
-    pendingVarData.current.variable_text = text
-    flushVarSave(selectedTemplateId)
-  }, [selectedTemplateId, flushVarSave])
+    draftQueue.schedule(selectedTemplateId, { variable_text: text })
+  }, [selectedTemplateId])
 
   const handlePrintRowsChange = useCallback((rows: Record<string, string>[]) => {
     if (!selectedTemplateId) return
@@ -676,9 +654,8 @@ export function App() {
     )
     if (hydration.isActive()) return
     setIsDirty(true)
-    pendingVarData.current.print_rows = rows
-    flushVarSave(selectedTemplateId)
-  }, [selectedTemplateId, flushVarSave])
+    draftQueue.schedule(selectedTemplateId, { print_rows: rows })
+  }, [selectedTemplateId])
 
   const handleApplySequence = useCallback(
     (
@@ -783,18 +760,7 @@ export function App() {
   persistCurrentDraftRef.current = async () => {
     const currentId = selectedTemplateIdRef.current
     if (!currentId) return
-    if (saveDebounceRef.current) clearTimeout(saveDebounceRef.current)
-    if (varSaveDebounceRef.current) clearTimeout(varSaveDebounceRef.current)
-
-    const current = templates.find((template) => template.id === currentId)
-    const patch: Partial<Template> = { ...pendingVarData.current }
-    if (current?.mode === 'html') {
-      patch.html = current.html
-    } else if (canvasRef.current) {
-      patch.canvas_json = JSON.stringify({ version: 1, nodes: canvasRef.current.getNodes() })
-    }
-    pendingVarData.current = {}
-    if (Object.keys(patch).length > 0) await db.saveDraft(currentId, patch)
+    await draftQueue.flush(currentId)
   }
 
   const selectedTemplate = templates.find((t) => t.id === selectedTemplateId) ?? null
@@ -888,8 +854,7 @@ export function App() {
 
   const handleSaveTemplate = useCallback(async () => {
     if (!selectedTemplateId || !selectedTemplate) return
-    if (saveDebounceRef.current) clearTimeout(saveDebounceRef.current)
-    if (varSaveDebounceRef.current) clearTimeout(varSaveDebounceRef.current)
+    await draftQueue.discard(selectedTemplateId)
     const patch: Partial<Template> = {
       canvas_json: selectedTemplate.canvas_json,
       html: selectedTemplate.html,
@@ -955,18 +920,10 @@ export function App() {
   }, [selectedTemplate, showToast])
 
   const syncEditorToTemplate = useCallback((template: Template, dirty = false) => {
-    if (saveDebounceRef.current) {
-      clearTimeout(saveDebounceRef.current)
-      saveDebounceRef.current = null
-    }
-    if (varSaveDebounceRef.current) {
-      clearTimeout(varSaveDebounceRef.current)
-      varSaveDebounceRef.current = null
-    }
+    void draftQueue.discard(template.id)
     // The canvas/HTML editors remount below and re-emit the same content; that is not a user edit.
     hydration.begin()
     hydration.release()
-    pendingVarData.current = {}
     const rows = template.print_rows ?? []
     setBitmap(null)
     setSelectedObject(null)
@@ -986,8 +943,7 @@ export function App() {
   const handleRevertTemplate = useCallback(async () => {
     if (!selectedTemplateId) return
     if (!window.confirm('Discard unsaved changes and revert to the last saved version?')) return
-    if (saveDebounceRef.current) clearTimeout(saveDebounceRef.current)
-    if (varSaveDebounceRef.current) clearTimeout(varSaveDebounceRef.current)
+    await draftQueue.discard(selectedTemplateId)
     await db.deleteDraft(selectedTemplateId)
       .catch(() => { /* non-fatal */ })
     const committed = await db.getTemplate(selectedTemplateId)
@@ -997,6 +953,7 @@ export function App() {
   }, [selectedTemplateId, syncEditorToTemplate])
 
   const handleRestoreSuccess = useCallback(async () => {
+    await draftQueue.discard()
     const [loadedTemplates, loadedMaterials] = await Promise.all([
       db.listTemplates(),
       db.listMaterialConfigs().catch(() => [] as MaterialConfig[]),
