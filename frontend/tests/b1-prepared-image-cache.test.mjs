@@ -248,10 +248,44 @@ test('20-row batch with a B1-prepared icon calls processIconForB1 once, skips to
     assert.deepEqual(row.entry.bitmap, directRaster.bitmap)
   }
 
-  // Verify LabelCanvas no longer calls toDataURL('image/png') for B1 preparation
+  // Verify LabelCanvas no longer calls toDataURL('image/png') for B1 preparation and uses rasterizeIconForB1
   const labelCanvasSrc = await readFile(
     new URL('../src/components/designer/LabelCanvas.tsx', import.meta.url),
     'utf8'
   )
   assert.doesNotMatch(labelCanvasSrc, /outputCanvas\.toDataURL\(['"]image\/png['"]\)/)
+  assert.match(labelCanvasSrc, /processIcon:\s*rasterizeIconForB1/)
+})
+
+test('createB1PreparedImageCache deduplicates concurrent in-flight builds and clamps sub-1px keys', async () => {
+  assert.equal(
+    buildB1PreparedImageCacheKey(makeNode({ width: 0, height: 0.2 })),
+    buildB1PreparedImageCacheKey(makeNode({ width: 1, height: 1 }))
+  )
+
+  let resolveBuild
+  const deferred = new Promise((resolve) => {
+    resolveBuild = resolve
+  })
+  let buildCalls = 0
+  const cache = createB1PreparedImageCache({
+    maxEntries: 8,
+    createCanvas: () => {
+      buildCalls += 1
+      return deferred
+    },
+  })
+
+  const node = makeNode({ src: 'concurrent-icon' })
+  const p1 = cache.getOrCreate(node)
+  const p2 = cache.getOrCreate(node)
+  assert.equal(buildCalls, 1)
+  assert.strictEqual(p1, p2)
+
+  const canvas = { tag: 'shared-canvas' }
+  resolveBuild(canvas)
+  const [r1, r2] = await Promise.all([p1, p2])
+  assert.strictEqual(r1, canvas)
+  assert.strictEqual(r2, canvas)
+  assert.equal(cache.size(), 1)
 })

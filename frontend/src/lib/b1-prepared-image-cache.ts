@@ -1,4 +1,4 @@
-import type { NormalizedIconCrop, ProcessedIconB1Raster } from './icon-b1'
+import type { NormalizedIconCrop, RasterizedIconB1 } from './icon-b1'
 
 export const DEFAULT_B1_PREPARED_IMAGE_CACHE_LIMIT = 32
 
@@ -130,7 +130,7 @@ export interface B1PreparedCanvasDeps {
       threshold: number
       thickening: 0 | 1 | 2
     }
-  ) => ProcessedIconB1Raster
+  ) => RasterizedIconB1
   createImageData?: (data: Uint8ClampedArray, width: number, height: number) => ImageData
 }
 

@@ -86,6 +86,12 @@ export interface ProcessedIconB1Raster {
   diagnostics: IconB1ProcessingDiagnostics
 }
 
+export interface RasterizedIconB1 {
+  rgba: Uint8ClampedArray
+  width: number
+  height: number
+}
+
 function validateProcessingInput(
   src: Uint8Array | Uint8ClampedArray,
   srcW: number,
@@ -216,15 +222,22 @@ function touchesOutputEdge(bitmap: Uint8Array, width: number, height: number): b
   return false
 }
 
-/** Process the original RGBA source each time; thickening is a square dilation radius in output dots. */
-export function processIconForB1(
+function rasterizeBaseIconForB1(
   src: Uint8Array | Uint8ClampedArray,
   srcW: number,
   srcH: number,
   options: IconB1ProcessingOptions,
-): ProcessedIconB1Raster {
+): {
+  base: Uint8ClampedArray
+  width: number
+  height: number
+  drawX: number
+  drawY: number
+  drawW: number
+  drawH: number
+} {
   validateProcessingInput(src, srcW, srcH, options)
-  const { crop, objectWidth: width, objectHeight: height, threshold, thickening } = options
+  const { crop, objectWidth: width, objectHeight: height, threshold } = options
   const cropX0 = Math.min(srcW - 1, Math.floor(crop.x * srcW))
   const cropY0 = Math.min(srcH - 1, Math.floor(crop.y * srcH))
   const cropX1 = Math.max(cropX0 + 1, Math.min(srcW, Math.ceil((crop.x + crop.width) * srcW)))
@@ -284,6 +297,30 @@ export function processIconForB1(
     }
   }
 
+  return { base, width, height, drawX, drawY, drawW, drawH }
+}
+
+/** Rasterize the original RGBA source for B1 canvas rendering without computing void/edge diagnostics. */
+export function rasterizeIconForB1(
+  src: Uint8Array | Uint8ClampedArray,
+  srcW: number,
+  srcH: number,
+  options: IconB1ProcessingOptions,
+): RasterizedIconB1 {
+  const { base, width, height } = rasterizeBaseIconForB1(src, srcW, srcH, options)
+  const rgba = thickenIcon(base, width, height, options.thickening)
+  return { rgba, width, height }
+}
+
+/** Process the original RGBA source each time; thickening is a square dilation radius in output dots. */
+export function processIconForB1(
+  src: Uint8Array | Uint8ClampedArray,
+  srcW: number,
+  srcH: number,
+  options: IconB1ProcessingOptions,
+): ProcessedIconB1Raster {
+  const { base, width, height, drawX, drawY, drawW, drawH } = rasterizeBaseIconForB1(src, srcW, srcH, options)
+
   const beforeBitmap = bitmapFromRgba(base)
   const beforeVoids = measureEnclosedWhite(beforeBitmap, width, height)
   let hasInk = false
@@ -296,7 +333,7 @@ export function processIconForB1(
     }
   }
 
-  const rgba = thickenIcon(base, width, height, thickening)
+  const rgba = thickenIcon(base, width, height, options.thickening)
   const bitmap = bitmapFromRgba(rgba)
   const afterVoids = measureEnclosedWhite(bitmap, width, height)
   return {

@@ -42,7 +42,7 @@ import {
 } from '../../lib/canvas-utils'
 import { canvasTo1BitBitmap } from '../../lib/label-renderer'
 import type { DitherAlgorithm, ImageDitherRegion } from '../../lib/label-renderer'
-import { processIconForB1 } from '../../lib/icon-b1'
+import { rasterizeIconForB1 } from '../../lib/icon-b1'
 import { hasPngSignature, type LabelCanvasNodeDraft } from '../../lib/label-compose'
 import { shouldIgnoreGlobalShortcut } from '../ui/useDialogAccessibility'
 import { attachIconGenerationMetadata } from '../../lib/icon-prompt'
@@ -274,7 +274,7 @@ function createLabelB1PreparedImageCache(): B1PreparedImageCache<HTMLCanvasEleme
       renderB1PreparedCanvas(node, {
         loadImage: loadCrossOriginImage,
         createCanvasElement: () => document.createElement('canvas'),
-        processIcon: processIconForB1,
+        processIcon: rasterizeIconForB1,
       }),
   })
 }
