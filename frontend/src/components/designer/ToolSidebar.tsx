@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react'
 import Icon from '@mdi/react'
 import {
   mdiCursorDefault,
@@ -14,6 +13,8 @@ import {
   mdiTrashCanOutline,
 } from '@mdi/js'
 import { ptBR } from '../../i18n/pt-BR'
+import { IconButton } from '../ui/IconButton'
+import { ToggleButtonGroup, type ToggleButtonOption } from '../ui/ToggleButtonGroup'
 
 export type Tool = 'select' | 'text' | 'rect' | 'circle' | 'line' | 'frame' | 'qr' | 'barcode' | 'image' | 'icon'
 
@@ -25,65 +26,59 @@ export interface ToolSidebarProps {
   onImageUpload?: () => void
 }
 
-interface ToolEntry {
-  id: Tool
-  label: string
-  title: string
-  icon: ReactNode
-}
-
-const TOOLS: ToolEntry[] = [
-  { id: 'select', label: ptBR.tools.select.label, title: ptBR.tools.select.title, icon: <Icon path={mdiCursorDefault} size={0.85} /> },
-  { id: 'text', label: ptBR.tools.text.label, title: ptBR.tools.text.title, icon: <Icon path={mdiFormatText} size={0.85} /> },
-  { id: 'rect', label: ptBR.tools.rect.label, title: ptBR.tools.rect.title, icon: <Icon path={mdiRectangleOutline} size={0.85} /> },
-  { id: 'circle', label: ptBR.tools.circle.label, title: ptBR.tools.circle.title, icon: <Icon path={mdiCircleOutline} size={0.85} /> },
-  { id: 'line', label: ptBR.tools.line.label, title: ptBR.tools.line.title, icon: <Icon path={mdiVectorLine} size={0.85} /> },
-  { id: 'frame', label: 'Molduras', title: 'Adicionar molduras e fundos prontos', icon: <Icon path={mdiCropSquare} size={0.85} /> },
-  { id: 'qr', label: ptBR.tools.qr.label, title: ptBR.tools.qr.title, icon: <Icon path={mdiQrcode} size={0.85} /> },
-  { id: 'barcode', label: ptBR.tools.barcode.label, title: ptBR.tools.barcode.title, icon: <Icon path={mdiBarcode} size={0.85} /> },
-  { id: 'image', label: ptBR.tools.image.label, title: ptBR.tools.image.title, icon: <Icon path={mdiImageOutline} size={0.85} /> },
-  { id: 'icon', label: ptBR.tools.icon.label, title: ptBR.tools.icon.title, icon: <Icon path={mdiImageMultipleOutline} size={0.85} /> },
+const TOOL_OPTIONS: readonly ToggleButtonOption<Tool>[] = [
+  { value: 'select', ariaLabel: ptBR.tools.select.label, title: ptBR.tools.select.title, label: <Icon path={mdiCursorDefault} size={0.85} aria-hidden="true" /> },
+  { value: 'text', ariaLabel: ptBR.tools.text.label, title: ptBR.tools.text.title, label: <Icon path={mdiFormatText} size={0.85} aria-hidden="true" /> },
+  { value: 'rect', ariaLabel: ptBR.tools.rect.label, title: ptBR.tools.rect.title, label: <Icon path={mdiRectangleOutline} size={0.85} aria-hidden="true" /> },
+  { value: 'circle', ariaLabel: ptBR.tools.circle.label, title: ptBR.tools.circle.title, label: <Icon path={mdiCircleOutline} size={0.85} aria-hidden="true" /> },
+  { value: 'line', ariaLabel: ptBR.tools.line.label, title: ptBR.tools.line.title, label: <Icon path={mdiVectorLine} size={0.85} aria-hidden="true" /> },
+  { value: 'frame', ariaLabel: 'Molduras', title: 'Adicionar molduras e fundos prontos', label: <Icon path={mdiCropSquare} size={0.85} aria-hidden="true" /> },
+  { value: 'qr', ariaLabel: ptBR.tools.qr.label, title: ptBR.tools.qr.title, label: <Icon path={mdiQrcode} size={0.85} aria-hidden="true" /> },
+  { value: 'barcode', ariaLabel: ptBR.tools.barcode.label, title: ptBR.tools.barcode.title, label: <Icon path={mdiBarcode} size={0.85} aria-hidden="true" /> },
+  { value: 'image', ariaLabel: ptBR.tools.image.label, title: ptBR.tools.image.title, label: <Icon path={mdiImageOutline} size={0.85} aria-hidden="true" /> },
+  { value: 'icon', ariaLabel: ptBR.tools.icon.label, title: ptBR.tools.icon.title, label: <Icon path={mdiImageMultipleOutline} size={0.85} aria-hidden="true" /> },
 ]
 
 export function ToolSidebar({ activeTool, onToolChange, hasSelection, onDelete, onImageUpload }: ToolSidebarProps) {
   return (
     <div className="w-14 shrink-0 flex flex-col items-center gap-1.5 py-2 bg-[#2a2a2a] border-r border-white/10 overflow-y-auto">
-      {TOOLS.map((tool) => {
-        const isActive = activeTool === tool.id
-        return (
-          <button
-            key={tool.id}
-            type="button"
-            title={tool.title}
-            aria-label={tool.label}
-            onClick={() => tool.id === 'image' && onImageUpload ? onImageUpload() : onToolChange(tool.id)}
-            className={`min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center rounded border transition-colors touch-manipulation ${
-              isActive
-                ? 'border-accent bg-accent/20 text-white'
-                : 'border-transparent text-gray-300 hover:bg-white/10 hover:text-white'
-            }`}
-          >
-            {tool.icon}
-          </button>
-        )
-      })}
+      <ToggleButtonGroup
+        options={TOOL_OPTIONS}
+        value={activeTool}
+        ariaLabel="Ferramentas de desenho"
+        onChange={(toolId) => (toolId === 'image' && onImageUpload ? onImageUpload() : onToolChange(toolId))}
+        className="flex flex-col items-center gap-1.5 w-full"
+        buttonClassName="relative min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center rounded border touch-manipulation"
+        activeClassName="border-accent bg-accent/25 text-white ring-2 ring-blue-500/80 shadow-inner"
+        inactiveClassName="border-transparent text-ink-secondary hover:bg-white/10 hover:text-white"
+        renderOption={(option, isPressed) => (
+          <>
+            {isPressed && (
+              <span
+                aria-hidden="true"
+                className="absolute -left-1.5 top-2 bottom-2 w-1 bg-blue-500 rounded-r-full"
+              />
+            )}
+            {option.label}
+          </>
+        )}
+      />
 
       <div className="h-px w-8 bg-white/10 my-1" />
 
-      <button
-        type="button"
+      <IconButton
         title={ptBR.tools.delete.title}
         aria-label={ptBR.tools.delete.label}
         disabled={!hasSelection}
         onClick={onDelete}
-        className={`min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center rounded border transition-colors touch-manipulation ${
+        className={`min-w-[44px] min-h-[44px] w-11 h-11 rounded border touch-manipulation ${
           hasSelection
             ? 'border-red-600/60 bg-red-600/20 text-red-300 hover:bg-red-600/40 hover:text-white'
-            : 'border-transparent text-gray-600 cursor-not-allowed'
+            : 'border-transparent text-ink-muted opacity-40'
         }`}
       >
-        <Icon path={mdiTrashCanOutline} size={0.85} />
-      </button>
+        <Icon path={mdiTrashCanOutline} size={0.85} aria-hidden="true" />
+      </IconButton>
     </div>
   )
 }
