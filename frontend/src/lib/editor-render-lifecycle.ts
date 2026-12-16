@@ -251,9 +251,10 @@ export interface CanvasRenderController {
 
 /**
  * Unified lifecycle controller for LabelCanvas bitmap renders.
- * Runs one initial render pass after mount once fonts are ready, and coalesces
- * subsequent node, variable, profile, or orientation updates into a single
- * debounced renderBitmap invocation.
+ * Runs one initial render pass after mount once fonts are ready, emits
+ * canvas JSON changes immediately when requested, and coalesces subsequent
+ * node, variable, profile, or orientation updates into a single debounced
+ * renderBitmap invocation.
  */
 export function createCanvasRenderController(
   options: CanvasRenderControllerOptions
@@ -265,7 +266,6 @@ export function createCanvasRenderController(
   let debounceTimer: ReturnType<typeof setTimeout> | null = null
   let mounted = false
   let generation = 0
-  let pendingCanvasChange = false
 
   const clearPendingTimer = () => {
     if (debounceTimer !== null) {
@@ -282,7 +282,6 @@ export function createCanvasRenderController(
 
   const scheduleInitial = () => {
     clearPendingTimer()
-    pendingCanvasChange = false
     if (!mounted) return
     const renderGen = ++generation
     const fontsReady = options.getFontsReady?.()
@@ -302,25 +301,21 @@ export function createCanvasRenderController(
     dispose() {
       mounted = false
       generation += 1
-      pendingCanvasChange = false
       clearPendingTimer()
     },
     scheduleInitial,
     scheduleChange({ reason, emitCanvasChange }) {
       if (!mounted) return
       clearPendingTimer()
-      if (emitCanvasChange) {
-        pendingCanvasChange = true
-      }
       const renderGen = ++generation
+      if (emitCanvasChange) {
+        options.onEmitCanvasChange?.()
+      }
+      if (!mounted || renderGen !== generation) return
       const delayMs = delayForReason(reason)
       debounceTimer = setTimeout(() => {
         debounceTimer = null
         if (!mounted || renderGen !== generation) return
-        if (pendingCanvasChange) {
-          pendingCanvasChange = false
-          options.onEmitCanvasChange?.()
-        }
         void options.renderBitmap()
       }, delayMs)
     },
