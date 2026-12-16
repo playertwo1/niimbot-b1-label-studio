@@ -17,6 +17,10 @@ const DB_VERSION = 10
 export interface PrintJobRecord {
   id: string
   template_id: string
+  template_name?: string
+  label_profile?: string
+  bitmap_width?: number
+  bitmap_height?: number
   printed_at: string
   variables_used: Record<string, string>
   bitmap_png_b64: string | null
