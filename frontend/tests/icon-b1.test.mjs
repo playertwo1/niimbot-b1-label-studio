@@ -12,7 +12,7 @@ const source = await readFile(resolve(here, '../src/lib/icon-b1.ts'), 'utf8')
 const js = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 }).outputText
-const { iconToB1Bitmap, processIconForB1 } = await import(`data:text/javascript;base64,${Buffer.from(js).toString('base64')}`)
+const { iconToB1Bitmap, processIconForB1, rasterizeIconForB1 } = await import(`data:text/javascript;base64,${Buffer.from(js).toString('base64')}`)
 
 const WIDTH = 400
 const HEIGHT = 240
@@ -359,4 +359,87 @@ test('dimensões do raster e bitmap são exatamente iguais a objectWidth e objec
   assert.equal(result.bitmap.length, 35 * 17)
   assert.equal(result.rgba.length, 35 * 17 * 4)
   assert.ok(result.bitmap.every((v) => v === 0 || v === 255))
+})
+
+test('rasterizeIconForB1 produz os mesmos pixels RGBA que processIconForB1 em crop, limiar e engrossamento', () => {
+  const transparentRing = disc(48)
+  for (let y = 16; y < 32; y++) {
+    for (let x = 16; x < 32; x++) {
+      transparentRing.set([200, 200, 200, 255], (y * 48 + x) * 4)
+    }
+  }
+  const opaqueGradient = new Uint8Array(40 * 30 * 4)
+  for (let y = 0; y < 30; y++) {
+    for (let x = 0; x < 40; x++) {
+      const g = Math.floor(((x + y) / 68) * 255)
+      opaqueGradient.set([g, g, g, 255], (y * 40 + x) * 4)
+    }
+  }
+
+  const cases = [
+    {
+      name: 'transparente com crop completo e thickening 0',
+      src: transparentRing,
+      srcW: 48,
+      srcH: 48,
+      options: { crop: { x: 0, y: 0, width: 1, height: 1 }, objectWidth: 32, objectHeight: 24, threshold: 128, thickening: 0 },
+    },
+    {
+      name: 'transparente com crop parcial e thickening 1',
+      src: transparentRing,
+      srcW: 48,
+      srcH: 48,
+      options: { crop: { x: 0.1, y: 0.15, width: 0.75, height: 0.7 }, objectWidth: 64, objectHeight: 48, threshold: 210, thickening: 1 },
+    },
+    {
+      name: 'opaco com limiar baixo e thickening 2',
+      src: opaqueGradient,
+      srcW: 40,
+      srcH: 30,
+      options: { crop: { x: 0.2, y: 0.1, width: 0.6, height: 0.8 }, objectWidth: 45, objectHeight: 35, threshold: 90, thickening: 2 },
+    },
+    {
+      name: 'opaco com limiar alto e thickening 0',
+      src: opaqueGradient,
+      srcW: 40,
+      srcH: 30,
+      options: { crop: { x: 0, y: 0, width: 1, height: 1 }, objectWidth: 20, objectHeight: 20, threshold: 220, thickening: 0 },
+    },
+  ]
+
+  for (const testCase of cases) {
+    const full = processIconForB1(testCase.src, testCase.srcW, testCase.srcH, testCase.options)
+    const fast = rasterizeIconForB1(testCase.src, testCase.srcW, testCase.srcH, testCase.options)
+    assert.equal(fast.width, full.width, `${testCase.name}: width`)
+    assert.equal(fast.height, full.height, `${testCase.name}: height`)
+    assert.deepEqual(fast.rgba, full.rgba, `${testCase.name}: rgba`)
+    assert.equal('diagnostics' in fast, false, `${testCase.name}: should omit diagnostics`)
+    assert.equal('bitmap' in fast, false, `${testCase.name}: should omit bitmap`)
+  }
+})
+
+test('rasterizeIconForB1 mantém as mesmas validações de entrada de processIconForB1', () => {
+  const rgba = solid(4, 4, 0, 0, 0)
+  assert.throws(
+    () =>
+      rasterizeIconForB1(rgba, 4, 4, {
+        crop: { x: 0.5, y: 0, width: 0.6, height: 1 },
+        objectWidth: 4,
+        objectHeight: 4,
+        threshold: 128,
+        thickening: 0,
+      }),
+    RangeError
+  )
+  assert.throws(
+    () =>
+      rasterizeIconForB1(rgba, 4, 4, {
+        crop: { x: 0, y: 0, width: 1, height: 1 },
+        objectWidth: 0,
+        objectHeight: 4,
+        threshold: 128,
+        thickening: 0,
+      }),
+    RangeError
+  )
 })

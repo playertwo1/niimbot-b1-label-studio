@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { starterTemplates } from '../src/data/starter-templates.ts'
 import { EXTRA_STARTER_TEMPLATES } from '../src/data/starter-templates-extra.ts'
+import { STARTER_TEMPLATES_COUNT } from '../src/data/starter-templates-meta.ts'
 
 const PROFILES = ['simple-50x30', 'double-30x15', 'cable-40x30']
 const ORIGINAL_CATEGORIES = [
@@ -73,6 +74,7 @@ function estimateTextWidth(node) {
 test('starterTemplates: catálogo possui 60 modelos completos e categorias válidas', () => {
   assert.ok(Array.isArray(starterTemplates))
   assert.equal(starterTemplates.length, 60)
+  assert.equal(STARTER_TEMPLATES_COUNT, starterTemplates.length)
   assert.equal(EXTRA_STARTER_TEMPLATES.length, 36)
   assert.equal(originals.length, 24)
 

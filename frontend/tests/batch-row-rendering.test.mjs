@@ -11,6 +11,7 @@ import {
 } from '../src/lib/batch-render.ts'
 import { createHtmlRenderController } from '../src/lib/editor-render-lifecycle.ts'
 import { applyVariables, escapeHtml } from '../src/lib/canvas-utils.ts'
+import { getCanvasDims, getProfileById } from '../src/types/label.ts'
 
 function createDeferred() {
   let resolve
@@ -375,7 +376,7 @@ test('interactive typing debounce timers remain 600 ms (HTML) and 150 ms (Canvas
   ])
 
   assert.match(labelCanvasSrc, /renderBitmapForVariables:\s*\(vars:\s*Record<string,\s*string>\)\s*=>\s*Promise</)
-  assert.match(labelCanvasSrc, /variableDebounceRef\.current\s*=\s*setTimeout\([\s\S]*?,\s*150\)/)
+  assert.match(labelCanvasSrc, /variableDebounceMs:\s*150/)
   assert.match(htmlEditorSrc, /debounceMs:\s*600/)
   assert.match(htmlRendererSrc, /finally\s*\{\s*document\.body\.removeChild\(iframe\)/)
 
@@ -388,4 +389,59 @@ test('interactive typing debounce timers remain 600 ms (HTML) and 150 ms (Canvas
   const handlePrintMatch = printDialogSrc.match(/const handlePrint = async \(\) => \{[\s\S]*?finally \{[\s\S]*?\}\s*\}/)
   assert.ok(handlePrintMatch, 'handlePrint should exist in PrintDialog.tsx')
   assert.doesNotMatch(handlePrintMatch[0], /onRenderRow\(/, 'handlePrint must not call onRenderRow to restore editor state')
+})
+
+test('createDirectRowRenderer threads display_orientation through getCanvasDims for portrait, landscape, square, and omitted orientations', async () => {
+  const cases = [
+    { label_profile: 'simple-50x30', display_orientation: 'landscape', expected: { w: 400, h: 240 }, expectedArg: 'landscape' },
+    { label_profile: 'simple-50x30', display_orientation: 'portrait', expected: { w: 240, h: 400 }, expectedArg: 'portrait' },
+    { label_profile: 'cable-40x30', display_orientation: 'landscape', expected: { w: 640, h: 240 }, expectedArg: 'landscape' },
+    { label_profile: 'cable-40x30', display_orientation: 'portrait', expected: { w: 240, h: 640 }, expectedArg: 'portrait' },
+    { label_profile: 'double-30x15', display_orientation: 'landscape', expected: { w: 240, h: 240 }, expectedArg: 'landscape' },
+    { label_profile: 'double-30x15', display_orientation: 'portrait', expected: { w: 240, h: 240 }, expectedArg: 'portrait' },
+    { label_profile: 'simple-50x30', display_orientation: undefined, expected: { w: 400, h: 240 }, expectedArg: 'landscape' },
+    { label_profile: 'cable-40x30', display_orientation: undefined, expected: { w: 640, h: 240 }, expectedArg: 'landscape' },
+  ]
+
+  for (const tc of cases) {
+    const template = {
+      id: `tpl-${tc.label_profile}-${tc.display_orientation ?? 'omitted'}`,
+      html: '<div>{{CODE}}</div>',
+      label_profile: tc.label_profile,
+      ...(tc.display_orientation !== undefined ? { display_orientation: tc.display_orientation } : {}),
+    }
+    const canvasSizeCalls = []
+    const renderCalls = []
+
+    const directRender = createDirectRowRenderer({
+      getSelectedTemplate: () => template,
+      getSelectedTemplateId: () => template.id,
+      getEditorMode: () => 'html',
+      getRenderEpoch: () => 1,
+      renderCanvasVariables: async () => {
+        throw new Error('Should not call Canvas renderer in HTML mode')
+      },
+      renderHtml: async (html, w, h, vars) => {
+        renderCalls.push({ html, w, h, vars })
+        return { bitmap: new Uint8Array(w * h), width: w, height: h }
+      },
+      getDefaultHtml: () => '<div>default</div>',
+      getCanvasSize: (profileId, displayOrientation) => {
+        canvasSizeCalls.push({ profileId, displayOrientation })
+        return getCanvasDims(getProfileById(profileId), displayOrientation)
+      },
+    })
+
+    const result = await directRender({ CODE: '42' })
+
+    assert.deepEqual(canvasSizeCalls, [
+      { profileId: tc.label_profile, displayOrientation: tc.expectedArg },
+    ])
+    assert.equal(renderCalls.length, 1)
+    assert.equal(renderCalls[0].w, tc.expected.w)
+    assert.equal(renderCalls[0].h, tc.expected.h)
+    assert.equal(result.w, tc.expected.w)
+    assert.equal(result.h, tc.expected.h)
+    assert.equal(result.bitmap.length, tc.expected.w * tc.expected.h)
+  }
 })

@@ -180,3 +180,152 @@ export function createHtmlRenderController(
     },
   }
 }
+
+export interface NodeRefRegistry<TNode> {
+  getRefCallback: (id: string) => (node: TNode | null) => void
+  prune: (activeIds: Iterable<string>) => void
+  clear: () => void
+  getCallbackCount: () => number
+}
+
+/**
+ * Caches per-node ref callbacks so React shapes keep stable ref callback
+ * identities across renders (e.g. pan/zoom frames) and evicts callbacks
+ * when node IDs leave the active node list.
+ */
+export function createNodeRefRegistry<TNode>(
+  nodeMap: Map<string, TNode>
+): NodeRefRegistry<TNode> {
+  const callbacks = new Map<string, (node: TNode | null) => void>()
+
+  return {
+    getRefCallback(id: string) {
+      let callback = callbacks.get(id)
+      if (!callback) {
+        callback = (node: TNode | null) => {
+          if (node) nodeMap.set(id, node)
+          else nodeMap.delete(id)
+        }
+        callbacks.set(id, callback)
+      }
+      return callback
+    },
+    prune(activeIds: Iterable<string>) {
+      const activeSet = activeIds instanceof Set ? activeIds : new Set(activeIds)
+      for (const id of callbacks.keys()) {
+        if (!activeSet.has(id)) {
+          callbacks.delete(id)
+        }
+      }
+    },
+    clear() {
+      callbacks.clear()
+    },
+    getCallbackCount() {
+      return callbacks.size
+    },
+  }
+}
+
+export type CanvasRenderChangeReason = 'nodes' | 'variables' | 'layout'
+
+export interface CanvasRenderControllerOptions {
+  nodeDebounceMs?: number
+  variableDebounceMs?: number
+  layoutDebounceMs?: number
+  getFontsReady?: () => Promise<unknown> | undefined
+  onEmitCanvasChange?: () => void
+  renderBitmap: () => Promise<void> | void
+}
+
+export interface CanvasRenderController {
+  mount: () => void
+  dispose: () => void
+  scheduleInitial: () => void
+  scheduleChange: (options: {
+    reason: CanvasRenderChangeReason
+    emitCanvasChange?: boolean
+  }) => void
+  getGeneration: () => number
+}
+
+/**
+ * Unified lifecycle controller for LabelCanvas bitmap renders.
+ * Runs one initial render pass after mount once fonts are ready, and coalesces
+ * subsequent node, variable, profile, or orientation updates into a single
+ * debounced renderBitmap invocation.
+ */
+export function createCanvasRenderController(
+  options: CanvasRenderControllerOptions
+): CanvasRenderController {
+  const nodeDebounceMs = options.nodeDebounceMs ?? 300
+  const variableDebounceMs = options.variableDebounceMs ?? 150
+  const layoutDebounceMs = options.layoutDebounceMs ?? 50
+
+  let debounceTimer: ReturnType<typeof setTimeout> | null = null
+  let mounted = false
+  let generation = 0
+  let pendingCanvasChange = false
+
+  const clearPendingTimer = () => {
+    if (debounceTimer !== null) {
+      clearTimeout(debounceTimer)
+      debounceTimer = null
+    }
+  }
+
+  const delayForReason = (reason: CanvasRenderChangeReason): number => {
+    if (reason === 'nodes') return nodeDebounceMs
+    if (reason === 'variables') return variableDebounceMs
+    return layoutDebounceMs
+  }
+
+  const scheduleInitial = () => {
+    clearPendingTimer()
+    pendingCanvasChange = false
+    if (!mounted) return
+    const renderGen = ++generation
+    const fontsReady = options.getFontsReady?.()
+    const readyPromise = fontsReady ? Promise.resolve(fontsReady).catch(() => undefined) : Promise.resolve()
+    void readyPromise.then(() => {
+      if (!mounted || renderGen !== generation) return
+      options.onEmitCanvasChange?.()
+      void options.renderBitmap()
+    })
+  }
+
+  return {
+    mount() {
+      mounted = true
+      scheduleInitial()
+    },
+    dispose() {
+      mounted = false
+      generation += 1
+      pendingCanvasChange = false
+      clearPendingTimer()
+    },
+    scheduleInitial,
+    scheduleChange({ reason, emitCanvasChange }) {
+      if (!mounted) return
+      clearPendingTimer()
+      if (emitCanvasChange) {
+        pendingCanvasChange = true
+      }
+      const renderGen = ++generation
+      const delayMs = delayForReason(reason)
+      debounceTimer = setTimeout(() => {
+        debounceTimer = null
+        if (!mounted || renderGen !== generation) return
+        if (pendingCanvasChange) {
+          pendingCanvasChange = false
+          options.onEmitCanvasChange?.()
+        }
+        void options.renderBitmap()
+      }, delayMs)
+    },
+    getGeneration() {
+      return generation
+    },
+  }
+}

@@ -6,6 +6,7 @@ import { suggestCanvasTextFit, formatTextFitPreview } from '../../lib/text-fit-c
 import type { TextFitResult } from '../../lib/text-fit'
 import { ptBR } from '../../i18n/pt-BR'
 import { CURATED_FONTS } from '../../data/font-families'
+import { ToggleButton, ToggleButtonGroup } from '../ui/ToggleButtonGroup'
 
 declare global {
   interface Window {
@@ -332,8 +333,10 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
   // Nothing selected
   if (!selectedObject || (Array.isArray(selectedObject) && selectedObject.length === 0)) {
     return (
-      <div className="flex items-center justify-center py-6 px-4">
-        <p className="text-xs text-gray-500 text-center">Select an element to edit its properties</p>
+      <div className="p-3 border-b border-white/10">
+        <div className="bg-[#1a1a1a] border border-white/10 rounded-md p-3 text-center">
+          <p className="text-xs text-ink-secondary leading-relaxed">{ptBR.properties.emptySelection}</p>
+        </div>
       </div>
     )
   }
@@ -341,12 +344,12 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
   // Multi-selection: show minimal info only
   if (Array.isArray(selectedObject)) {
     return (
-      <div className="flex flex-col gap-4 p-4">
-        <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">
-          Properties ({selectedObject.length})
+      <div className="flex flex-col gap-3 p-4">
+        <p className="text-xs font-semibold text-ink-secondary uppercase tracking-wider">
+          {ptBR.properties.multiSelectionTitle(selectedObject.length)}
         </p>
-        <p className="text-xs text-gray-500">
-          {selectedObject.length} elements selected. Use the align panel above to align them.
+        <p className="text-xs text-ink-secondary leading-relaxed">
+          {ptBR.properties.multiSelectionHint(selectedObject.length)}
         </p>
       </div>
     )
@@ -363,14 +366,14 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
 
   return (
     <div className="flex flex-col gap-4 p-4">
-      <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">{ptBR.properties.title}</p>
+      <p className="text-xs font-semibold text-ink-secondary uppercase tracking-wider">{ptBR.properties.title}</p>
 
       {isText && (
         <section className="flex flex-col gap-3">
-          <p className="text-xs text-gray-500 uppercase tracking-wider">{ptBR.properties.text.title}</p>
+          <p className="text-xs font-medium text-ink-muted uppercase tracking-wider">{ptBR.properties.text.title}</p>
 
           <label className="flex flex-col gap-1">
-            <span className="text-xs text-gray-400">{ptBR.properties.text.content}</span>
+            <span className="text-xs text-ink-secondary">{ptBR.properties.text.content}</span>
             <textarea
               name="text-content"
               className="bg-[#1a1a1a] border border-white/20 rounded px-2 py-1.5 text-xs text-white resize-none focus:outline-none focus:border-accent"
@@ -381,8 +384,8 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
           </label>
 
           <div className="rounded border border-white/10 bg-[#222] p-3">
-            <p className="text-xs font-medium text-gray-200">Ajuste assistido</p>
-            <p className="mt-1 text-[10px] text-gray-500">Mede com a fonte atual e preserva o texto original. A sugestão só é aplicada quando você confirmar.</p>
+            <p className="text-xs font-medium text-ink-primary">Ajuste assistido</p>
+            <p className="mt-1 text-[11px] text-ink-muted">Mede com a fonte atual e preserva o texto original. A sugestão só é aplicada quando você confirmar.</p>
             <button
               type="button"
               onClick={() => void handleSuggestTextFit()}
@@ -487,56 +490,51 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
             </div>
           </label>
 
-          <div className="flex gap-2">
-            <button
-              className={`flex-1 py-1 rounded text-xs border transition-colors ${state.fontWeight === 'bold' ? 'border-accent bg-accent/20 text-white' : 'border-white/20 text-gray-400 hover:border-white/40'}`}
+          <div className="flex gap-2" role="group" aria-label="Estilo do texto">
+            <ToggleButton
+              pressed={state.fontWeight === 'bold'}
+              className="flex-1 py-1 rounded text-xs border"
               onClick={() => apply({ fontWeight: state.fontWeight === 'bold' ? 'normal' : 'bold' })}
             >
               B {ptBR.properties.text.bold}
-            </button>
-            <button
-              className={`flex-1 py-1 rounded text-xs border transition-colors italic ${state.fontStyle === 'italic' ? 'border-accent bg-accent/20 text-white' : 'border-white/20 text-gray-400 hover:border-white/40'}`}
+            </ToggleButton>
+            <ToggleButton
+              pressed={state.fontStyle === 'italic'}
+              className="flex-1 py-1 rounded text-xs border italic"
               onClick={() => apply({ fontStyle: state.fontStyle === 'italic' ? 'normal' : 'italic' })}
             >
               I {ptBR.properties.text.italic}
-            </button>
+            </ToggleButton>
           </div>
 
-          <div className="flex gap-1">
-            {([
-              ['left', ptBR.properties.text.alignLeft],
-              ['center', ptBR.properties.text.alignCenter],
-              ['right', ptBR.properties.text.alignRight],
-            ] as const).map(([a, label]) => (
-              <button
-                key={a}
-                className={`flex-1 py-1 rounded text-xs border transition-colors ${state.textAlign === a ? 'border-accent bg-accent/20 text-white' : 'border-white/20 text-gray-400 hover:border-white/40'}`}
-                onClick={() => apply({ textAlign: a })}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          <ToggleButtonGroup
+            ariaLabel="Alinhamento horizontal do texto"
+            value={state.textAlign as 'left' | 'center' | 'right'}
+            onChange={(a) => apply({ textAlign: a })}
+            options={[
+              { value: 'left', label: ptBR.properties.text.alignLeft },
+              { value: 'center', label: ptBR.properties.text.alignCenter },
+              { value: 'right', label: ptBR.properties.text.alignRight },
+            ]}
+          />
 
           <div className="flex flex-col gap-1">
-            <span className="text-xs text-gray-400">{ptBR.properties.text.heightMode}</span>
-            <div className="flex gap-1">
-              {(['auto', 'manual'] as const).map((mode) => (
-                <button
-                  key={mode}
-                  className={`flex-1 py-1 rounded text-xs border transition-colors ${state.heightMode === mode ? 'border-accent bg-accent/20 text-white' : 'border-white/20 text-gray-400 hover:border-white/40'}`}
-                  onClick={() => apply({ heightMode: mode })}
-                >
-                  {mode === 'auto' ? ptBR.properties.text.heightAuto : ptBR.properties.text.heightManual}
-                </button>
-              ))}
-            </div>
+            <span className="text-xs text-ink-secondary">{ptBR.properties.text.heightMode}</span>
+            <ToggleButtonGroup
+              ariaLabel={ptBR.properties.text.heightMode}
+              value={state.heightMode}
+              onChange={(mode) => apply({ heightMode: mode })}
+              options={[
+                { value: 'auto', label: ptBR.properties.text.heightAuto },
+                { value: 'manual', label: ptBR.properties.text.heightManual },
+              ]}
+            />
           </div>
 
           {state.heightMode === 'manual' && (
             <>
               <label className="flex flex-col gap-1">
-                <span className="text-xs text-gray-400">Altura manual</span>
+                <span className="text-xs text-ink-secondary">Altura manual</span>
                 <input
                   type="number"
                   name="text-height"
@@ -547,21 +545,16 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
                   onChange={(e) => apply({ height: Number(e.target.value) })}
                 />
               </label>
-              <div className="flex gap-1">
-                {([
-                  ['top', ptBR.properties.text.valignTop],
-                  ['middle', ptBR.properties.text.valignMiddle],
-                  ['bottom', ptBR.properties.text.valignBottom],
-                ] as const).map(([a, label]) => (
-                  <button
-                    key={a}
-                    className={`flex-1 py-1 rounded text-xs border transition-colors ${state.verticalAlign === a ? 'border-accent bg-accent/20 text-white' : 'border-white/20 text-gray-400 hover:border-white/40'}`}
-                    onClick={() => apply({ verticalAlign: a })}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+              <ToggleButtonGroup
+                ariaLabel="Alinhamento vertical do texto"
+                value={state.verticalAlign as 'top' | 'middle' | 'bottom'}
+                onChange={(a) => apply({ verticalAlign: a })}
+                options={[
+                  { value: 'top', label: ptBR.properties.text.valignTop },
+                  { value: 'middle', label: ptBR.properties.text.valignMiddle },
+                  { value: 'bottom', label: ptBR.properties.text.valignBottom },
+                ]}
+              />
             </>
           )}
         </section>
@@ -569,11 +562,11 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
 
       {(isQR || isBarcode) && (
         <section className="flex flex-col gap-3">
-          <p className="text-xs text-gray-500 uppercase tracking-wider">
+          <p className="text-xs font-medium text-ink-muted uppercase tracking-wider">
             {isQR ? ptBR.properties.qrBarcode.qrTitle : ptBR.properties.qrBarcode.barcodeTitle}
           </p>
           <label className="flex flex-col gap-1">
-            <span className="text-xs text-gray-400">{ptBR.properties.qrBarcode.content}</span>
+            <span className="text-xs text-ink-secondary">{ptBR.properties.qrBarcode.content}</span>
             <textarea
               name="qr-content"
               className="bg-[#1a1a1a] border border-white/20 rounded px-2 py-1.5 text-xs text-white resize-none focus:outline-none focus:border-accent"
@@ -593,24 +586,20 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
                 <span className="text-[10px] text-blue-300">{ptBR.properties.qrBarcode.wizardTag}</span>
               </button>
               <div className="flex flex-col gap-1">
-                <span className="text-xs text-gray-400">{ptBR.properties.qrBarcode.errorCorrection}</span>
-                <div className="flex gap-1">
-                  {(['L', 'M', 'Q', 'H'] as const).map((lvl) => (
-                    <button
-                      key={lvl}
-                      type="button"
-                      onClick={() => apply({ errorCorrectionLevel: lvl })}
-                      title={{ L: '7%', M: '15%', Q: '25%', H: '30%' }[lvl]}
-                      className={`flex-1 text-xs py-1 rounded border transition-colors ${
-                        state.errorCorrectionLevel === lvl
-                          ? 'bg-blue-600 text-white border-blue-500'
-                          : 'bg-[#1a1a1a] text-gray-300 border-white/20 hover:bg-[#242424]'
-                      }`}
-                    >
-                      {lvl}
-                    </button>
-                  ))}
-                </div>
+                <span className="text-xs text-ink-secondary">{ptBR.properties.qrBarcode.errorCorrection}</span>
+                <ToggleButtonGroup
+                  ariaLabel={ptBR.properties.qrBarcode.errorCorrection}
+                  value={state.errorCorrectionLevel}
+                  onChange={(lvl) => apply({ errorCorrectionLevel: lvl })}
+                  activeClassName="bg-blue-600 text-white border-blue-500"
+                  inactiveClassName="bg-[#1a1a1a] text-ink-secondary border-white/20 hover:bg-[#242424] hover:text-white"
+                  options={[
+                    { value: 'L', label: 'L', title: '7%' },
+                    { value: 'M', label: 'M', title: '15%' },
+                    { value: 'Q', label: 'Q', title: '25%' },
+                    { value: 'H', label: 'H', title: '30%' },
+                  ]}
+                />
               </div>
             </>
           )}
@@ -618,7 +607,7 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
       )}
 
       <section className="flex flex-col gap-3">
-        <p className="text-xs text-gray-500 uppercase tracking-wider">{ptBR.properties.transform.title}</p>
+        <p className="text-xs font-medium text-ink-muted uppercase tracking-wider">{ptBR.properties.transform.title}</p>
         <div className="grid grid-cols-2 gap-2">
           {([['x', 'X'], ['y', 'Y']] as const).map(([key, label]) => (
             <label key={key} className="flex flex-col gap-1">
@@ -716,7 +705,7 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
 
       {(isRectObj || isCircle) && (
         <section className="flex flex-col gap-3">
-          <p className="text-xs text-gray-500 uppercase tracking-wider">{ptBR.properties.style.title}</p>
+          <p className="text-xs font-medium text-ink-muted uppercase tracking-wider">{ptBR.properties.style.title}</p>
           <label className="flex flex-col gap-1">
             <span className="text-xs text-gray-400">{ptBR.properties.style.fill}</span>
             <input
@@ -755,7 +744,7 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
 
       {isImage && (
         <section className="flex flex-col gap-2">
-          <p className="text-xs text-gray-500 uppercase tracking-wider">Preparação NIIMBOT B1</p>
+          <p className="text-xs font-medium text-ink-muted uppercase tracking-wider">Preparação NIIMBOT B1</p>
           <button type="button" onClick={() => setShowIconPrepare(true)} className="rounded border border-blue-500/40 bg-blue-950/30 px-3 py-2 text-left text-xs text-blue-100 hover:bg-blue-900/40">
             {node.b1Preparation ? 'Ajustar preparação B1' : 'Preparar imagem para B1'}
           </button>
@@ -765,40 +754,41 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
 
       {isImage && node.iconGeneration && (
         <section className="flex flex-col gap-1.5 rounded border border-white/10 bg-[#222] p-2.5">
-          <p className="text-xs text-gray-500 uppercase tracking-wider">Metadados ChatGPT</p>
-          <p className="text-[11px] text-gray-300"><strong className="text-white">Descrição:</strong> {node.iconGeneration.description}</p>
-          <p className="text-[10px] text-gray-400">Estilo: <span className="text-gray-300 capitalize">{node.iconGeneration.style}</span> · Simplificação: <span className="text-gray-300 capitalize">{node.iconGeneration.simplification}</span> · Variação: <span className="text-gray-300">{node.iconGeneration.variation}</span></p>
+          <p className="text-xs font-medium text-ink-muted uppercase tracking-wider">Metadados ChatGPT</p>
+          <p className="text-[11px] text-ink-secondary"><strong className="text-white">Descrição:</strong> {node.iconGeneration.description}</p>
+          <p className="text-[10px] text-ink-muted">Estilo: <span className="text-ink-secondary capitalize">{node.iconGeneration.style}</span> · Simplificação: <span className="text-ink-secondary capitalize">{node.iconGeneration.simplification}</span> · Variação: <span className="text-ink-secondary">{node.iconGeneration.variation}</span></p>
           <details className="mt-1">
-            <summary className="cursor-pointer text-[10px] text-blue-400 hover:text-blue-300">Ver prompt utilizado</summary>
-            <p className="mt-1 text-[10px] leading-relaxed text-gray-400 bg-[#161616] p-2 rounded border border-white/5 font-mono select-all">{node.iconGeneration.prompt}</p>
+            <summary className="cursor-pointer text-[10px] text-blue-300 hover:text-blue-200">Ver prompt utilizado</summary>
+            <p className="mt-1 text-[10px] leading-relaxed text-ink-secondary bg-[#161616] p-2 rounded border border-white/5 font-mono select-all">{node.iconGeneration.prompt}</p>
           </details>
         </section>
       )}
 
       {isImage && !node.b1Preparation && (
         <section className="flex flex-col gap-3">
-          <p className="text-xs text-gray-500 uppercase tracking-wider">{ptBR.properties.image.ditherTitle}</p>
+          <p className="text-xs font-medium text-ink-muted uppercase tracking-wider">{ptBR.properties.image.ditherTitle}</p>
           <div className="flex flex-col gap-1">
-            <span className="text-xs text-gray-400">{ptBR.properties.image.algorithm}</span>
-            <div className="grid grid-cols-2 gap-1">
-              {(['threshold', 'floyd-steinberg', 'atkinson', 'ordered'] as const).map((alg) => (
-                <button
-                  key={alg}
-                  type="button"
-                  onClick={() => apply({
-                    ditherAlgorithm: state.ditherAlgorithm === alg ? 'threshold' : alg,
-                    ditherThreshold: state.ditherAlgorithm === alg ? 128 : state.ditherThreshold,
-                  })}
-                  className={`text-xs py-1 px-1 rounded border transition-colors capitalize ${
-                    state.ditherAlgorithm === alg
-                      ? 'bg-blue-600 text-white border-blue-500'
-                      : 'bg-[#1a1a1a] text-gray-300 border-white/20 hover:bg-[#242424]'
-                  }`}
-                >
-                  {alg === 'floyd-steinberg' ? 'Floyd-S.' : alg[0].toUpperCase() + alg.slice(1)}
-                </button>
-              ))}
-            </div>
+            <span className="text-xs text-ink-secondary">{ptBR.properties.image.algorithm}</span>
+            <ToggleButtonGroup
+              ariaLabel={ptBR.properties.image.algorithm}
+              value={state.ditherAlgorithm}
+              onChange={(alg) =>
+                apply({
+                  ditherAlgorithm: state.ditherAlgorithm === alg ? 'threshold' : alg,
+                  ditherThreshold: state.ditherAlgorithm === alg ? 128 : state.ditherThreshold,
+                })
+              }
+              className="grid grid-cols-2 gap-1"
+              buttonClassName="text-xs py-1 px-1 rounded border capitalize"
+              activeClassName="bg-blue-600 text-white border-blue-500"
+              inactiveClassName="bg-[#1a1a1a] text-ink-secondary border-white/20 hover:bg-[#242424] hover:text-white"
+              options={[
+                { value: 'threshold', label: 'Threshold' },
+                { value: 'floyd-steinberg', label: 'Floyd-S.' },
+                { value: 'atkinson', label: 'Atkinson' },
+                { value: 'ordered', label: 'Ordered' },
+              ]}
+            />
           </div>
           <label className="flex flex-col gap-1">
             <span className="text-xs text-gray-400">{ptBR.properties.image.threshold} ({state.ditherThreshold})</span>
@@ -845,7 +835,7 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
 
       {isLine && (
         <section className="flex flex-col gap-3">
-          <p className="text-xs text-gray-500 uppercase tracking-wider">{ptBR.properties.line.title}</p>
+          <p className="text-xs font-medium text-ink-muted uppercase tracking-wider">{ptBR.properties.line.title}</p>
           <div className="grid grid-cols-2 gap-2">
             <label className="flex flex-col gap-1">
               <span className="text-xs text-gray-400">{ptBR.properties.line.length}</span>

@@ -10,22 +10,31 @@ import type { Template, Variable } from './types/project'
 import { getProfileById, getCanvasDims } from './types/label'
 import type { LabelProfile } from './types/label'
 import { defaultHtmlForProfile } from './lib/defaults'
-import { htmlTo1BitBitmap } from './lib/html-renderer'
 import { createDirectRowRenderer, resolveBatchRenderConcurrency } from './lib/batch-render'
 import { printerClient } from './lib/printer-client'
 import type { PrinterStatus, PrintOptions } from './lib/printer-client'
 import { createHydrationGuard } from './lib/hydration-guard'
+import { createDraftSaveQueue } from './lib/draft-save-queue'
 import { bitmapToPngBase64 } from './lib/bitmap-utils'
 import { dispatchReviewedBatch, dispatchReviewedPrint } from './lib/print-confirmation'
 import type { ReviewedLabelBitmap } from './lib/print-confirmation'
 import { getB1PrepareOptionsFromMaterial, prepareB1PrintBitmap, resolveB1CalibrationOffsets } from './lib/label-renderer'
 import { TemplateDropdown } from './components/projects/TemplateDropdown'
-import { TemplateGallery } from './components/projects/TemplateGallery'
+const TemplateGallery = lazy(() =>
+  import('./components/projects/TemplateGallery').then((module) => ({
+    default: module.TemplateGallery,
+  }))
+)
 import { shouldIgnoreGlobalShortcut } from './components/ui/useDialogAccessibility'
+import { LazyModalBoundary } from './components/ui/LazyModalBoundary'
 import { LabelCanvas } from './components/designer/LabelCanvas'
 import type { LabelCanvasHandle, NodeConfig } from './components/designer/LabelCanvas'
 import type { PersonalIcon, ImageB1Preparation } from './types/icon'
-import { QuickLabelModal } from './components/designer/QuickLabelModal'
+const QuickLabelModal = lazy(() =>
+  import('./components/designer/QuickLabelModal').then((module) => ({
+    default: module.QuickLabelModal,
+  }))
+)
 import { ToolSidebar } from './components/designer/ToolSidebar'
 import type { Tool } from './components/designer/ToolSidebar'
 const IconModal = lazy(() =>
@@ -33,10 +42,14 @@ const IconModal = lazy(() =>
     default: module.IconModal,
   }))
 )
-import { FrameModal } from './components/designer/FrameModal'
+const FrameModal = lazy(() =>
+  import('./components/designer/FrameModal').then((module) => ({
+    default: module.FrameModal,
+  }))
+)
 import type { FrameDefinition } from './data/frame-templates'
-import { createBackgroundNode, type BackgroundDefinition } from './data/background-templates'
-import { starterTemplates } from './data/starter-templates'
+import { createBackgroundNode, type BackgroundDefinition } from './data/background-node'
+import { STARTER_TEMPLATES_COUNT } from './data/starter-templates-meta'
 import { getLabelAreas } from './lib/label-areas'
 import { placeInAreas } from './lib/decoration-layers'
 import { LabelComposeModal } from './components/designer/LabelComposeModal'
@@ -56,7 +69,11 @@ import { LayerPanel } from './components/designer/LayerPanel'
 import { LabelSettings } from './components/designer/LabelSettings'
 import { Modal } from './components/ui/Modal'
 import { Drawer } from './components/ui/Drawer'
-import { MaterialSettingsModal } from './components/settings/MaterialSettingsModal'
+const MaterialSettingsModal = lazy(() =>
+  import('./components/settings/MaterialSettingsModal').then((module) => ({
+    default: module.MaterialSettingsModal,
+  }))
+)
 import type { MaterialConfig } from './types/material'
 import { VariableList } from './components/designer/VariableList'
 import { BitmapPreview } from './components/designer/BitmapPreview'
@@ -67,14 +84,26 @@ const HtmlEditor = lazy(() =>
   }))
 )
 import { PrinterPanel } from './components/printer/PrinterPanel'
-import { PrintDialog } from './components/printer/PrintDialog'
+const PrintDialog = lazy(() =>
+  import('./components/printer/PrintDialog').then((module) => ({
+    default: module.PrintDialog,
+  }))
+)
 import { PrintHistory } from './components/history/PrintHistory'
 import { WsStatusDot, SettingsPanel } from './components/settings/SettingsPanel'
-import { BackupPanel } from './components/settings/BackupPanel'
+const BackupPanel = lazy(() =>
+  import('./components/settings/BackupPanel').then((module) => ({
+    default: module.BackupPanel,
+  }))
+)
 import { TemplateVersionsModal } from './components/projects/TemplateVersionsModal'
 import { SequenceModal } from './components/designer/SequenceModal'
 import { DateFieldsModal } from './components/designer/DateFieldsModal'
-import { PrintBasketModal } from './components/printer/PrintBasketModal'
+const PrintBasketModal = lazy(() =>
+  import('./components/printer/PrintBasketModal').then((module) => ({
+    default: module.PrintBasketModal,
+  }))
+)
 import { FeedbackOverlay } from './components/ui/FeedbackOverlay'
 import { HeaderOverflowMenu } from './components/ui/HeaderOverflowMenu'
 import type { HeaderOverflowMenuItem } from './components/ui/HeaderOverflowMenu'
@@ -172,6 +201,8 @@ export function App() {
     type: null,
   })
   const [connecting, setConnecting] = useState(false)
+  const [printerConnectionError, setPrinterConnectionError] = useState<string | null>(null)
+  const connectingRef = useRef(false)
   const [showPrintDialog, setShowPrintDialog] = useState(false)
   const [remotePrintReview, setRemotePrintReview] = useState<RemotePrintReview | null>(null)
   const [printError, setPrintError] = useState<string | null>(null)
@@ -230,8 +261,6 @@ export function App() {
   const [canvasHistory, setCanvasHistory] = useState({ canUndo: false, canRedo: false })
 
   const canvasRef = useRef<LabelCanvasHandle | null>(null)
-  const saveDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const varSaveDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const toastTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const printSuccessTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const modeSwitchNoticeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -253,6 +282,12 @@ export function App() {
   const templateLoadRequestRef = useRef(0)
   const persistCurrentDraftRef = useRef<() => Promise<void>>(async () => {})
   const [hydration] = useState(() => createHydrationGuard())
+  const [draftQueue] = useState(() =>
+    createDraftSaveQueue({
+      saveDraft: db.saveDraft,
+      onError: (e: unknown) => setError(e instanceof Error ? e.message : 'Failed to save'),
+    })
+  )
 
   const showToast = useCallback((msg: string) => {
     if (toastTimeoutRef.current) {
@@ -278,10 +313,12 @@ export function App() {
 
   useEffect(() => {
     return () => {
+      void draftQueue.flush()
       if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current)
       if (printSuccessTimeoutRef.current) clearTimeout(printSuccessTimeoutRef.current)
       if (modeSwitchNoticeTimeoutRef.current) clearTimeout(modeSwitchNoticeTimeoutRef.current)
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   // Wire up disconnect callback
@@ -436,7 +473,7 @@ export function App() {
     const id = selectedTemplateId
     hydration.begin()
     setTemplateLoading(true)
-    db.getDraft(id).then(async (draft) => {
+    draftQueue.flush(id).then(() => db.getDraft(id)).then(async (draft) => {
       const committed = await db.getTemplate(id)
       if (templateLoadRequestRef.current !== loadRequestId) return
       if (!committed) {
@@ -506,6 +543,9 @@ export function App() {
       setTemplateLoading(false)
       hydration.release()
     })
+    return () => {
+      void draftQueue.flush(id)
+    }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedTemplateId])
 
@@ -547,17 +587,7 @@ export function App() {
   }, [])
 
   const handleDeleteTemplate = useCallback(async (id: string) => {
-    if (selectedTemplateId === id) {
-      if (saveDebounceRef.current) {
-        clearTimeout(saveDebounceRef.current)
-        saveDebounceRef.current = null
-      }
-      if (varSaveDebounceRef.current) {
-        clearTimeout(varSaveDebounceRef.current)
-        varSaveDebounceRef.current = null
-      }
-      pendingVarData.current = {}
-    }
+    await draftQueue.discard(id)
     await db.deleteTemplate(id)
     setTemplates((prev) => prev.filter((t) => t.id !== id))
     if (selectedTemplateId === id) setSelectedTemplateId(null)
@@ -586,11 +616,7 @@ export function App() {
     setCanvasSelectedIds(ids)
     if (hydration.isActive()) return
     setIsDirty(true)
-    if (saveDebounceRef.current) clearTimeout(saveDebounceRef.current)
-    saveDebounceRef.current = setTimeout(() => {
-      db.saveDraft(selectedTemplateId, { canvas_json: json })
-        .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Failed to save'))
-    }, 500)
+    draftQueue.schedule(selectedTemplateId, { canvas_json: json })
   }, [selectedTemplateId])
 
   const handleHtmlChange = useCallback((html: string) => {
@@ -600,11 +626,7 @@ export function App() {
     )
     if (hydration.isActive()) return
     setIsDirty(true)
-    if (saveDebounceRef.current) clearTimeout(saveDebounceRef.current)
-    saveDebounceRef.current = setTimeout(() => {
-      db.saveDraft(selectedTemplateId, { html })
-        .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Failed to save'))
-    }, 500)
+    draftQueue.schedule(selectedTemplateId, { html })
   }, [selectedTemplateId])
 
   const handleBitmapUpdate = useCallback((
@@ -630,21 +652,9 @@ export function App() {
     setCanvasSelectedIds(objs.map((o) => o.id))
   }, [])
 
-  const pendingVarData = useRef<{ variables?: Variable[]; print_rows?: Record<string, string>[]; variable_text?: string }>({})
-
   cancelBitmapRendersRef.current = () => {
     bitmapRenderEpochRef.current += 1
   }
-
-  const flushVarSave = useCallback((id: string) => {
-    if (varSaveDebounceRef.current) clearTimeout(varSaveDebounceRef.current)
-    varSaveDebounceRef.current = setTimeout(() => {
-      const patch = pendingVarData.current
-      pendingVarData.current = {}
-      db.saveDraft(id, patch)
-        .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Failed to save'))
-    }, 500)
-  }, [])
 
   const handleVariablesChange = useCallback((vars: Variable[]) => {
     if (!selectedTemplateId) return
@@ -653,9 +663,8 @@ export function App() {
     )
     if (hydration.isActive()) return
     setIsDirty(true)
-    pendingVarData.current.variables = vars
-    flushVarSave(selectedTemplateId)
-  }, [selectedTemplateId, flushVarSave])
+    draftQueue.schedule(selectedTemplateId, { variables: vars })
+  }, [selectedTemplateId])
 
   const handleVariableTextChange = useCallback((text: string) => {
     if (!selectedTemplateId) return
@@ -664,9 +673,8 @@ export function App() {
     )
     if (hydration.isActive()) return
     setIsDirty(true)
-    pendingVarData.current.variable_text = text
-    flushVarSave(selectedTemplateId)
-  }, [selectedTemplateId, flushVarSave])
+    draftQueue.schedule(selectedTemplateId, { variable_text: text })
+  }, [selectedTemplateId])
 
   const handlePrintRowsChange = useCallback((rows: Record<string, string>[]) => {
     if (!selectedTemplateId) return
@@ -676,9 +684,8 @@ export function App() {
     )
     if (hydration.isActive()) return
     setIsDirty(true)
-    pendingVarData.current.print_rows = rows
-    flushVarSave(selectedTemplateId)
-  }, [selectedTemplateId, flushVarSave])
+    draftQueue.schedule(selectedTemplateId, { print_rows: rows })
+  }, [selectedTemplateId])
 
   const handleApplySequence = useCallback(
     (
@@ -783,18 +790,7 @@ export function App() {
   persistCurrentDraftRef.current = async () => {
     const currentId = selectedTemplateIdRef.current
     if (!currentId) return
-    if (saveDebounceRef.current) clearTimeout(saveDebounceRef.current)
-    if (varSaveDebounceRef.current) clearTimeout(varSaveDebounceRef.current)
-
-    const current = templates.find((template) => template.id === currentId)
-    const patch: Partial<Template> = { ...pendingVarData.current }
-    if (current?.mode === 'html') {
-      patch.html = current.html
-    } else if (canvasRef.current) {
-      patch.canvas_json = JSON.stringify({ version: 1, nodes: canvasRef.current.getNodes() })
-    }
-    pendingVarData.current = {}
-    if (Object.keys(patch).length > 0) await db.saveDraft(currentId, patch)
+    await draftQueue.flush(currentId)
   }
 
   const selectedTemplate = templates.find((t) => t.id === selectedTemplateId) ?? null
@@ -888,8 +884,7 @@ export function App() {
 
   const handleSaveTemplate = useCallback(async () => {
     if (!selectedTemplateId || !selectedTemplate) return
-    if (saveDebounceRef.current) clearTimeout(saveDebounceRef.current)
-    if (varSaveDebounceRef.current) clearTimeout(varSaveDebounceRef.current)
+    await draftQueue.discard(selectedTemplateId)
     const patch: Partial<Template> = {
       canvas_json: selectedTemplate.canvas_json,
       html: selectedTemplate.html,
@@ -955,18 +950,10 @@ export function App() {
   }, [selectedTemplate, showToast])
 
   const syncEditorToTemplate = useCallback((template: Template, dirty = false) => {
-    if (saveDebounceRef.current) {
-      clearTimeout(saveDebounceRef.current)
-      saveDebounceRef.current = null
-    }
-    if (varSaveDebounceRef.current) {
-      clearTimeout(varSaveDebounceRef.current)
-      varSaveDebounceRef.current = null
-    }
+    void draftQueue.discard(template.id)
     // The canvas/HTML editors remount below and re-emit the same content; that is not a user edit.
     hydration.begin()
     hydration.release()
-    pendingVarData.current = {}
     const rows = template.print_rows ?? []
     setBitmap(null)
     setSelectedObject(null)
@@ -986,8 +973,7 @@ export function App() {
   const handleRevertTemplate = useCallback(async () => {
     if (!selectedTemplateId) return
     if (!window.confirm('Discard unsaved changes and revert to the last saved version?')) return
-    if (saveDebounceRef.current) clearTimeout(saveDebounceRef.current)
-    if (varSaveDebounceRef.current) clearTimeout(varSaveDebounceRef.current)
+    await draftQueue.discard(selectedTemplateId)
     await db.deleteDraft(selectedTemplateId)
       .catch(() => { /* non-fatal */ })
     const committed = await db.getTemplate(selectedTemplateId)
@@ -997,6 +983,7 @@ export function App() {
   }, [selectedTemplateId, syncEditorToTemplate])
 
   const handleRestoreSuccess = useCallback(async () => {
+    await draftQueue.discard()
     const [loadedTemplates, loadedMaterials] = await Promise.all([
       db.listTemplates(),
       db.listMaterialConfigs().catch(() => [] as MaterialConfig[]),
@@ -1019,25 +1006,39 @@ export function App() {
 
   // Printer handlers
   const handleConnectBLE = useCallback(async () => {
+    if (connectingRef.current) return
+    connectingRef.current = true
     setConnecting(true)
+    setPrinterConnectionError(null)
     try {
       await printerClient.connectBluetooth()
       setPrinterStatus(printerClient.getStatus())
+      setPrinterConnectionError(null)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'BLE connection failed')
+      const msg = e instanceof Error ? e.message : ptBR.printer.bleConnectionFailed
+      setPrinterConnectionError(msg)
+      setError(msg)
     } finally {
+      connectingRef.current = false
       setConnecting(false)
     }
   }, [])
 
   const handleConnectSerial = useCallback(async () => {
+    if (connectingRef.current) return
+    connectingRef.current = true
     setConnecting(true)
+    setPrinterConnectionError(null)
     try {
       await printerClient.connectSerial()
       setPrinterStatus(printerClient.getStatus())
+      setPrinterConnectionError(null)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Serial connection failed')
+      const msg = e instanceof Error ? e.message : ptBR.printer.serialConnectionFailed
+      setPrinterConnectionError(msg)
+      setError(msg)
     } finally {
+      connectingRef.current = false
       setConnecting(false)
     }
   }, [])
@@ -1045,6 +1046,7 @@ export function App() {
   const handleDisconnect = useCallback(async () => {
     await printerClient.disconnect()
     setPrinterStatus(printerClient.getStatus())
+    setPrinterConnectionError(null)
   }, [])
 
   const handlePrint = useCallback(async (
@@ -1224,9 +1226,13 @@ export function App() {
           }
           return canvas.renderBitmapForVariables(requestedValues)
         },
-        renderHtml: htmlTo1BitBitmap,
+        renderHtml: async (html, w, h, vars) => {
+          const { htmlTo1BitBitmap } = await import('./lib/html-renderer')
+          return htmlTo1BitBitmap(html, w, h, vars)
+        },
         getDefaultHtml: defaultHtmlForProfile,
-        getCanvasSize: (profileId) => getProfileById(profileId).canvasSize,
+        getCanvasSize: (profileId, displayOrientation) =>
+          getCanvasDims(getProfileById(profileId), displayOrientation),
       }),
     []
   )
@@ -1530,11 +1536,11 @@ export function App() {
               type="button"
               onClick={() => setShowGallery(true)}
               className="flex items-center gap-1.5 rounded border border-blue-500/40 bg-blue-600/20 px-2.5 py-1.5 text-xs font-semibold text-blue-200 transition-colors hover:bg-blue-600/35 hover:border-blue-400 shadow-sm"
-              title={`Abrir Galeria com ${starterTemplates.length} modelos prontos de etiquetas`}
+              title={`Abrir Galeria com ${STARTER_TEMPLATES_COUNT} modelos prontos de etiquetas`}
             >
               <span>📂</span>
               <span>Modelos Prontos</span>
-              <span className="rounded-full bg-blue-500/50 px-1.5 py-0.2 text-[10px] text-white font-mono">{starterTemplates.length}</span>
+              <span className="rounded-full bg-blue-500/50 px-1.5 py-0.2 text-[10px] text-white font-mono">{STARTER_TEMPLATES_COUNT}</span>
             </button>
             <button
               type="button"
@@ -1762,6 +1768,7 @@ export function App() {
                       templateId={selectedTemplate.id}
                       html={selectedTemplate.html ?? defaultHtmlForProfile(selectedTemplate.label_profile)}
                       profileId={selectedTemplate.label_profile}
+                      displayOrientation={selectedTemplate.display_orientation}
                       variableValues={variableValues}
                       onChange={handleHtmlChange}
                       onBitmapUpdate={handleBitmapUpdate}
@@ -1774,10 +1781,12 @@ export function App() {
                   <div className="flex items-center justify-between px-3 py-1 bg-[#222]">
                     <button
                       type="button"
+                      aria-expanded={varPaneOpen}
+                      aria-controls="variables-pane"
                       onClick={() => setVarPaneOpen((v) => !v)}
-                      className="flex items-center gap-2 hover:text-gray-300 transition-colors text-xs text-gray-500"
+                      className="flex items-center gap-2 px-2 py-0.5 rounded border border-transparent hover:border-white/20 text-xs font-medium text-ink-secondary hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 transition-colors"
                     >
-                      <span>{varPaneOpen ? '▼' : '▶'}</span>
+                      <span aria-hidden="true">{varPaneOpen ? '▼' : '▶'}</span>
                       <span>{ptBR.variables.title} {printRows.length > 0 ? `(${printRows.length} linhas)` : ''}</span>
                     </button>
                     {!isPreview && !isPrint && (
@@ -1810,19 +1819,21 @@ export function App() {
                     )}
                   </div>
                   {varPaneOpen && (
-                    <VariableList
-                      variables={selectedTemplate.variables}
-                      values={variableValues}
-                      onChange={handleVariablesChange}
-                      onValuesChange={isPreview || isPrint ? () => {} : setVariableValues}
-                      onTextChange={handleVariableTextChange}
-                      initialText={selectedTemplate.variable_text ?? ''}
-                      printRows={printRows}
-                      activePrintRow={activePrintRow}
-                      onPrintRowsChange={isPreview || isPrint ? () => {} : handlePrintRowsChange}
-                      onActivePrintRowChange={setActivePrintRow}
-                      syncKey={`${selectedTemplate.id}:${varSyncNonce}`}
-                    />
+                    <div id="variables-pane">
+                      <VariableList
+                        variables={selectedTemplate.variables}
+                        values={variableValues}
+                        onChange={handleVariablesChange}
+                        onValuesChange={isPreview || isPrint ? () => {} : setVariableValues}
+                        onTextChange={handleVariableTextChange}
+                        initialText={selectedTemplate.variable_text ?? ''}
+                        printRows={printRows}
+                        activePrintRow={activePrintRow}
+                        onPrintRowsChange={isPreview || isPrint ? () => {} : handlePrintRowsChange}
+                        onActivePrintRowChange={setActivePrintRow}
+                        syncKey={`${selectedTemplate.id}:${varSyncNonce}`}
+                      />
+                    </div>
                   )}
                 </div>
               </div>
@@ -1850,13 +1861,27 @@ export function App() {
 
       {/* Modals */}
       {showPrintDialog && selectedTemplate && (
-        <PrintDialog
+        <LazyModalBoundary
+          loadingLabel="Carregando impressão…"
+          onClose={() => {
+            setShowPrintDialog(false)
+            setPrintError(null)
+            setRemotePrintReview(null)
+            remoteReviewReturnContextRef.current = null
+          }}
+        >
+          <PrintDialog
           key={remotePrintReview?.id ?? `editor-${selectedTemplate.id}`}
           template={selectedTemplate}
           currentBitmap={remotePrintReview?.kind === 'bitmap' ? remotePrintReview.bitmap : bitmap}
           bitmapWidth={remotePrintReview?.kind === 'bitmap' ? remotePrintReview.width : (bitmapDims.w || dims.w)}
           bitmapHeight={remotePrintReview?.kind === 'bitmap' ? remotePrintReview.height : (bitmapDims.h || dims.h)}
           printerStatus={printerStatus}
+          connecting={connecting}
+          onConnectBLE={handleConnectBLE}
+          onConnectSerial={handleConnectSerial}
+          printerConnectionError={printerConnectionError}
+          onDismissPrinterConnectionError={() => setPrinterConnectionError(null)}
           labelProfile={labelProfile!}
           activeMaterial={activeMaterialConfig}
           printRows={remotePrintReview?.kind === 'variables'
@@ -1917,23 +1942,20 @@ export function App() {
           onClose={() => {
             setShowPrintDialog(false)
             setPrintError(null)
+            setPrinterConnectionError(null)
             setRemotePrintReview(null)
             remoteReviewReturnContextRef.current = null
           }}
         />
+        </LazyModalBoundary>
       )}
 
       {showHistory && <PrintHistory onClose={() => setShowHistory(false)} />}
 
       {showIconModal && (
-        <Suspense
-          fallback={
-            <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50">
-              <div className="bg-[#1a1a1a] border border-white/10 rounded-lg shadow-2xl px-6 py-4 text-xs text-gray-300">
-                Carregando ícones…
-              </div>
-            </div>
-          }
+        <LazyModalBoundary
+          loadingLabel="Carregando ícones…"
+          onClose={() => setShowIconModal(false)}
         >
           <IconModal
             onSelect={handleIconSelect}
@@ -1941,18 +1963,26 @@ export function App() {
             onImportPng={handleIconPngImport}
             onClose={() => setShowIconModal(false)}
           />
-        </Suspense>
+        </LazyModalBoundary>
       )}
 
       {showFrameModal && (
-        <FrameModal
-          onSelect={handleFrameSelect}
-          onSelectBackground={handleBackgroundSelect}
+        <LazyModalBoundary
+          loadingLabel="Carregando molduras e fundos…"
           onClose={() => {
             setShowFrameModal(false)
             setActiveTool('select')
           }}
-        />
+        >
+          <FrameModal
+            onSelect={handleFrameSelect}
+            onSelectBackground={handleBackgroundSelect}
+            onClose={() => {
+              setShowFrameModal(false)
+              setActiveTool('select')
+            }}
+          />
+        </LazyModalBoundary>
       )}
 
       {showLabelComposeModal && selectedTemplate && labelProfile && (
@@ -1966,10 +1996,15 @@ export function App() {
       )}
 
       {showQuickLabelModal && (
-        <QuickLabelModal
-          onCreate={handleQuickLabelCreate}
+        <LazyModalBoundary
+          loadingLabel="Carregando etiqueta rápida…"
           onClose={() => setShowQuickLabelModal(false)}
-        />
+        >
+          <QuickLabelModal
+            onCreate={handleQuickLabelCreate}
+            onClose={() => setShowQuickLabelModal(false)}
+          />
+        </LazyModalBoundary>
       )}
 
       {showLabelSettings && (
@@ -1995,18 +2030,26 @@ export function App() {
 
       {/* Depois de Ajustes: aberto a partir dele, precisa pintar por cima (mesmo z-index). */}
       {showMaterialModal && (
-        <MaterialSettingsModal
-          currentProfileId={labelProfile?.id ?? 'simple-50x30'}
-          selectedMaterialId={selectedTemplate?.material_config_id}
-          onSelectMaterial={(mat) => {
-            void handleProjectSettingsChange({ material_config_id: mat.id, density: mat.density })
-            void db.listMaterialConfigs().then(setMaterialConfigs).catch(() => {})
-          }}
+        <LazyModalBoundary
+          loadingLabel="Carregando materiais…"
           onClose={() => {
             setShowMaterialModal(false)
             void db.listMaterialConfigs().then(setMaterialConfigs).catch(() => {})
           }}
-        />
+        >
+          <MaterialSettingsModal
+            currentProfileId={labelProfile?.id ?? 'simple-50x30'}
+            selectedMaterialId={selectedTemplate?.material_config_id}
+            onSelectMaterial={(mat) => {
+              void handleProjectSettingsChange({ material_config_id: mat.id, density: mat.density })
+              void db.listMaterialConfigs().then(setMaterialConfigs).catch(() => {})
+            }}
+            onClose={() => {
+              setShowMaterialModal(false)
+              void db.listMaterialConfigs().then(setMaterialConfigs).catch(() => {})
+            }}
+          />
+        </LazyModalBoundary>
       )}
 
       {showSettings && (
@@ -2020,10 +2063,15 @@ export function App() {
       )}
 
       {showBackup && (
-        <BackupPanel
+        <LazyModalBoundary
+          loadingLabel="Carregando backup…"
           onClose={() => setShowBackup(false)}
-          onRestoreSuccess={handleRestoreSuccess}
-        />
+        >
+          <BackupPanel
+            onClose={() => setShowBackup(false)}
+            onRestoreSuccess={handleRestoreSuccess}
+          />
+        </LazyModalBoundary>
       )}
 
       {showVersionsModal && selectedTemplate && (
@@ -2057,30 +2105,51 @@ export function App() {
       )}
 
       {showPrintBasket && (
-        <PrintBasketModal
-          items={basketItems}
-          printerStatus={printerStatus}
-          onUpdateItems={setBasketItems}
-          onPrintItem={handlePrintBasketItem}
-          onClose={() => setShowPrintBasket(false)}
-        />
+        <LazyModalBoundary
+          loadingLabel="Carregando cesta de impressão…"
+          onClose={() => {
+            setShowPrintBasket(false)
+            setPrinterConnectionError(null)
+          }}
+        >
+          <PrintBasketModal
+            items={basketItems}
+            printerStatus={printerStatus}
+            connecting={connecting}
+            onConnectBLE={handleConnectBLE}
+            onConnectSerial={handleConnectSerial}
+            printerConnectionError={printerConnectionError}
+            onDismissPrinterConnectionError={() => setPrinterConnectionError(null)}
+            onUpdateItems={setBasketItems}
+            onPrintItem={handlePrintBasketItem}
+            onClose={() => {
+              setShowPrintBasket(false)
+              setPrinterConnectionError(null)
+            }}
+          />
+        </LazyModalBoundary>
       )}
 
       {showGallery && (
-        <TemplateGallery
-          templates={templates}
-          selectedTemplateId={selectedTemplateId}
-          loading={loadingTemplates}
-          onOpenTemplate={(id) => {
-            setSelectedTemplateId(id)
-            setShowGallery(false)
-          }}
-          onCreateCopy={async (data) => {
-            await handleImportTemplate(data)
-            setShowGallery(false)
-          }}
+        <LazyModalBoundary
+          loadingLabel="Carregando galeria de modelos…"
           onClose={() => setShowGallery(false)}
-        />
+        >
+          <TemplateGallery
+            templates={templates}
+            selectedTemplateId={selectedTemplateId}
+            loading={loadingTemplates}
+            onOpenTemplate={(id) => {
+              setSelectedTemplateId(id)
+              setShowGallery(false)
+            }}
+            onCreateCopy={async (data) => {
+              await handleImportTemplate(data)
+              setShowGallery(false)
+            }}
+            onClose={() => setShowGallery(false)}
+          />
+        </LazyModalBoundary>
       )}
     </div>
   )

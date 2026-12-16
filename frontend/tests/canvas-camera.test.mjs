@@ -123,3 +123,88 @@ test('LabelCanvas source enforces relativeTo: layerRef.current for snap rects, n
   assert.match(utilsSource, /stage\.position\(\{\s*x:\s*0,\s*y:\s*0\s*\}\)/)
   assert.match(utilsSource, /finally\s*\{[\s\S]*stage\.scale\(prevScale\)[\s\S]*stage\.position\(prevPos\)/)
 })
+
+test('createCameraFrameScheduler coalesces rapid wheel, pan, and pinch bursts into one commit per frame and cancels on unmount', async () => {
+  const { createCameraFrameScheduler, panCamera, pinchCamera, zoomCameraAtPoint } =
+    await loadTsModule('../src/lib/canvas-camera.ts')
+
+  let committedCamera = { scale: 1, x: 50, y: 40 }
+  const commits = []
+  let nextFrameId = 1
+  const scheduledFrames = new Map()
+  const cancelledIds = []
+
+  const scheduler = createCameraFrameScheduler({
+    getCurrentCamera: () => committedCamera,
+    onCommit: (next) => {
+      committedCamera = next
+      commits.push(next)
+    },
+    requestFrame: (cb) => {
+      const id = nextFrameId++
+      scheduledFrames.set(id, cb)
+      return id
+    },
+    cancelFrame: (id) => {
+      cancelledIds.push(id)
+      scheduledFrames.delete(id)
+    },
+  })
+
+  const flushNextFrame = () => {
+    const first = scheduledFrames.entries().next()
+    assert.equal(first.done, false, 'expected a scheduled animation frame')
+    const [id, cb] = first.value
+    scheduledFrames.delete(id)
+    cb(16)
+  }
+
+  // Burst 1: 5 wheel zoom events within a single frame -> 1 rAF, 1 commit
+  const anchor = { x: 200, y: 120 }
+  let expected = committedCamera
+  for (let i = 0; i < 5; i++) {
+    expected = zoomCameraAtPoint(expected, anchor, expected.scale * 1.1)
+    scheduler.schedule((prev) => zoomCameraAtPoint(prev, anchor, prev.scale * 1.1))
+  }
+  assert.equal(scheduledFrames.size, 1, 'rapid wheel burst must schedule only one rAF')
+  assert.equal(commits.length, 0, 'wheel burst must not commit synchronously')
+  assert.deepEqual(scheduler.getLatestCamera(), expected)
+
+  flushNextFrame()
+  assert.equal(commits.length, 1)
+  assert.deepEqual(committedCamera, expected)
+
+  // Burst 2: 8 mousemove pan events within a single frame -> 1 rAF, 1 commit
+  for (let i = 0; i < 8; i++) {
+    expected = panCamera(expected, 5, -3)
+    scheduler.schedule((prev) => panCamera(prev, 5, -3))
+  }
+  assert.equal(scheduledFrames.size, 1, 'rapid mousemove burst must schedule only one rAF')
+  assert.equal(commits.length, 1)
+  flushNextFrame()
+  assert.equal(commits.length, 2)
+  assert.deepEqual(committedCamera, expected)
+
+  // Burst 3: multi-touch pinch burst within a single frame -> 1 rAF, 1 commit
+  const baseCamera = scheduler.getLatestCamera()
+  const startMid = { x: 140, y: 160 }
+  let lastPinch = baseCamera
+  for (let i = 1; i <= 4; i++) {
+    lastPinch = pinchCamera(baseCamera, startMid, { x: 140 + i * 6, y: 160 - i * 4 }, 1 + i * 0.1)
+    scheduler.schedule(lastPinch)
+  }
+  assert.equal(scheduledFrames.size, 1, 'rapid pinch burst must schedule only one rAF')
+  flushNextFrame()
+  assert.equal(commits.length, 3)
+  assert.deepEqual(committedCamera, lastPinch)
+
+  // Burst 4: pending frame cancelled on unmount -> cancelAnimationFrame called, no commit
+  scheduler.schedule((prev) => panCamera(prev, 100, 100))
+  assert.equal(scheduler.hasPendingFrame(), true)
+  const pendingId = scheduledFrames.keys().next().value
+  scheduler.cancel()
+  assert.equal(scheduler.hasPendingFrame(), false)
+  assert.deepEqual(cancelledIds, [pendingId])
+  assert.equal(scheduledFrames.size, 0)
+  assert.equal(commits.length, 3, 'cancelled frame must never invoke onCommit')
+})

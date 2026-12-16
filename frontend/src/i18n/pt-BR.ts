@@ -90,6 +90,10 @@ export const ptBR = {
   },
   properties: {
     title: 'Propriedades',
+    emptySelection: 'Selecione um elemento para editar as propriedades',
+    multiSelectionTitle: (count: number) => `Propriedades (${count})`,
+    multiSelectionHint: (count: number) =>
+      `${count} elementos selecionados. Use o painel de alinhamento acima para alinhá-los.`,
     text: {
       title: 'Texto',
       content: 'Conteúdo',
@@ -173,6 +177,13 @@ export const ptBR = {
     density: 'Densidade',
     paper: 'Papel',
     notConnectedWarning: 'Impressora desconectada. Conecte via Bluetooth ou WebUSB para imprimir.',
+    disconnectedTitle: 'Impressora desconectada',
+    connectedPrefix: 'Conectada:',
+    connectInlineHint: 'Conecte para liberar o envio (não imprime automaticamente).',
+    connectBleTitle: 'Conectar via Bluetooth Low Energy (BLE)',
+    connectUsbTitle: 'Conectar via WebUSB / Serial',
+    bleConnectionFailed: 'Falha na conexão Bluetooth (BLE).',
+    serialConnectionFailed: 'Falha na conexão USB / Serial.',
   },
   printDialog: {
     titleSingle: 'Revisão e Envio de Etiqueta',

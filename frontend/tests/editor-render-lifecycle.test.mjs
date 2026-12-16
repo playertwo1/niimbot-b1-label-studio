@@ -3,9 +3,12 @@ import { test } from 'node:test'
 import {
   applyDynamicImageSwap,
   cloneNodesForHistory,
+  createCanvasRenderController,
   createHtmlRenderController,
+  createNodeRefRegistry,
   loadImageElement,
 } from '../src/lib/editor-render-lifecycle.ts'
+import { getCanvasDims, getProfileById } from '../src/types/label.ts'
 
 function createDeferred() {
   let resolve
@@ -339,4 +342,161 @@ test('createHtmlRenderController drops post-unmount completions and cancels pend
   controller.triggerRender('<div>after unmount</div>')
   await new Promise((r) => setTimeout(r, 20))
   assert.equal(renderCalls.length, 1)
+})
+
+test('createNodeRefRegistry keeps stable callback identity across renders and evicts removed node IDs', () => {
+  const nodeMap = new Map()
+  const registry = createNodeRefRegistry(nodeMap)
+
+  const cbA1 = registry.getRefCallback('node-a')
+  const cbB1 = registry.getRefCallback('node-b')
+
+  // Simulate attaching Konva nodes (including ImageNode useEffect([shapeRef]))
+  const konvaA = { id: 'node-a' }
+  const konvaB = { id: 'node-b' }
+  cbA1(konvaA)
+  cbB1(konvaB)
+  assert.strictEqual(nodeMap.get('node-a'), konvaA)
+  assert.strictEqual(nodeMap.get('node-b'), konvaB)
+
+  // Consecutive pan/zoom renders request callbacks for unchanged node IDs
+  const cbA2 = registry.getRefCallback('node-a')
+  const cbB2 = registry.getRefCallback('node-b')
+  assert.strictEqual(cbA1, cbA2, 'unchanged node ID must keep identical ref callback across renders')
+  assert.strictEqual(cbB1, cbB2, 'ImageNode shapeRef must stay stable so ref effect does not re-run')
+  assert.equal(registry.getCallbackCount(), 2)
+
+  // Remove node-b from active nodes -> React detaches ref with null, then prune evicts cached callback
+  cbB2(null)
+  assert.equal(nodeMap.has('node-b'), false)
+  registry.prune(['node-a'])
+  assert.equal(registry.getCallbackCount(), 1)
+
+  // node-a callback is still the exact same function; re-adding node-b gets a fresh callback
+  assert.strictEqual(registry.getRefCallback('node-a'), cbA1)
+  const cbB3 = registry.getRefCallback('node-b')
+  assert.notStrictEqual(cbB3, cbB1, 'evicted node ID should not retain stale callback')
+
+  // clear() empties all cached callbacks on unmount
+  registry.clear()
+  assert.equal(registry.getCallbackCount(), 0)
+})
+
+test('createCanvasRenderController runs one initial render after fonts.ready and coalesces subsequent changes', async () => {
+  const fontsDeferred = createDeferred()
+  let renderCount = 0
+  let canvasChangeCount = 0
+
+  const controller = createCanvasRenderController({
+    nodeDebounceMs: 25,
+    variableDebounceMs: 15,
+    layoutDebounceMs: 10,
+    getFontsReady: () => fontsDeferred.promise,
+    onEmitCanvasChange: () => {
+      canvasChangeCount += 1
+    },
+    renderBitmap: () => {
+      renderCount += 1
+    },
+  })
+
+  // Mounting waits for fonts.ready before executing the single initial render pass
+  controller.mount()
+  await new Promise((r) => setTimeout(r, 15))
+  assert.equal(renderCount, 0, 'initial render must wait for document.fonts.ready to settle')
+
+  fontsDeferred.resolve()
+  await Promise.resolve()
+  await Promise.resolve()
+  assert.equal(renderCount, 1, 'mount must execute exactly one initial renderBitmap pass')
+  assert.equal(canvasChangeCount, 1, 'mount emits initial canvas snapshot once for LayerPanel sync')
+
+  // Burst of node + variable + layout changes coalesces into ONE renderBitmap call while preserving onEmitCanvasChange
+  controller.scheduleChange({ reason: 'nodes', emitCanvasChange: true })
+  controller.scheduleChange({ reason: 'variables' })
+  controller.scheduleChange({ reason: 'layout' })
+  await new Promise((r) => setTimeout(r, 40))
+  assert.equal(renderCount, 2, 'coalesced node/variable/layout burst must trigger one renderBitmap call')
+  assert.equal(canvasChangeCount, 2, 'pending canvas change must be preserved across coalesced burst')
+
+  // Variable-only change does not emit onCanvasChange
+  controller.scheduleChange({ reason: 'variables' })
+  await new Promise((r) => setTimeout(r, 30))
+  assert.equal(renderCount, 3)
+  assert.equal(canvasChangeCount, 2)
+
+  // Dispose cancels pending timers and ignores subsequent changes
+  controller.scheduleChange({ reason: 'nodes', emitCanvasChange: true })
+  controller.dispose()
+  await new Promise((r) => setTimeout(r, 40))
+  assert.equal(renderCount, 3, 'disposed controller must cancel pending render')
+  assert.equal(canvasChangeCount, 2)
+})
+
+test('createCanvasRenderController cancels initial mount render if disposed before fonts.ready settles', async () => {
+  const fontsDeferred = createDeferred()
+  let renderCount = 0
+
+  const controller = createCanvasRenderController({
+    getFontsReady: () => fontsDeferred.promise,
+    renderBitmap: () => {
+      renderCount += 1
+    },
+  })
+
+  controller.mount()
+  controller.dispose()
+  fontsDeferred.resolve()
+  await Promise.resolve()
+  await Promise.resolve()
+  assert.equal(renderCount, 0, 'post-dispose fonts.ready resolution must not trigger renderBitmap')
+})
+
+test('createHtmlRenderController uses updated displayOrientation via getCanvasDims across orientation toggles', async () => {
+  let profileId = 'simple-50x30'
+  let displayOrientation = 'landscape'
+  const renderCalls = []
+  const bitmapUpdates = []
+
+  const controller = createHtmlRenderController({
+    debounceMs: 5,
+    getTemplateId: () => 'tpl-orient',
+    getProfileId: () => profileId,
+    getVariableValues: () => ({ label: 'Test' }),
+    getCanvasSize: (id) => getCanvasDims(getProfileById(id), displayOrientation),
+    renderHtml: async (html, w, h, vars) => {
+      renderCalls.push({ html, w, h, vars })
+      return { bitmap: new Uint8Array(w * h), width: w, height: h }
+    },
+    onBitmapUpdate: (bitmap, w, h, ctx) => {
+      bitmapUpdates.push({ length: bitmap.length, w, h, ctx })
+    },
+    onRenderingChange: () => {},
+  })
+
+  const steps = [
+    { nextProfile: 'simple-50x30', nextOrientation: 'landscape', expected: { w: 400, h: 240 } },
+    { nextProfile: 'simple-50x30', nextOrientation: 'portrait', expected: { w: 240, h: 400 } },
+    { nextProfile: 'cable-40x30', nextOrientation: 'portrait', expected: { w: 240, h: 640 } },
+    { nextProfile: 'cable-40x30', nextOrientation: 'landscape', expected: { w: 640, h: 240 } },
+    { nextProfile: 'double-30x15', nextOrientation: 'portrait', expected: { w: 240, h: 240 } },
+  ]
+
+  for (let i = 0; i < steps.length; i++) {
+    const step = steps[i]
+    profileId = step.nextProfile
+    displayOrientation = step.nextOrientation
+    controller.triggerRender(`<div>step-${i}</div>`)
+    await new Promise((r) => setTimeout(r, 25))
+
+    assert.equal(renderCalls.length, i + 1)
+    assert.equal(renderCalls[i].w, step.expected.w)
+    assert.equal(renderCalls[i].h, step.expected.h)
+    assert.equal(bitmapUpdates.length, i + 1)
+    assert.equal(bitmapUpdates[i].w, step.expected.w)
+    assert.equal(bitmapUpdates[i].h, step.expected.h)
+    assert.equal(bitmapUpdates[i].length, step.expected.w * step.expected.h)
+  }
+
+  controller.dispose()
 })

@@ -3,10 +3,17 @@ import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
 
+const labelComposeSource = await readFile(new URL('../src/lib/label-compose.ts', import.meta.url), 'utf8')
+const labelComposeJs = transpileModule(labelComposeSource, {
+  compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 },
+}).outputText
+const labelComposeUrl = `data:text/javascript;base64,${Buffer.from(labelComposeJs).toString('base64')}`
+
 const source = await readFile(new URL('../src/lib/personal-icons.ts', import.meta.url), 'utf8')
 const compiled = transpileModule(source, {
   compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 },
 }).outputText
+  .replace("from './label-compose'", `from '${labelComposeUrl}'`)
 const {
   MAX_PERSONAL_ICON_FILE_BYTES,
   assertUniquePersonalIconName,
@@ -44,6 +51,7 @@ test('valida assinatura PNG e limites de tamanho inclusivos', () => {
   assert.throws(() => validatePersonalIconPng(0, pngSignature), /1 byte e 10 MB/)
   assert.throws(() => validatePersonalIconPng(MAX_PERSONAL_ICON_FILE_BYTES + 1, pngSignature), /1 byte e 10 MB/)
   assert.throws(() => validatePersonalIconPng(8, new Uint8Array(8)), /assinatura PNG/)
+  assert.throws(() => validatePersonalIconPng(8, new Uint8Array()), /assinatura PNG/)
   assert.throws(() => validatePersonalIconPng(8, new Uint8Array([137, 80])), /assinatura PNG/)
 })
 
