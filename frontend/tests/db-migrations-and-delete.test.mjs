@@ -63,12 +63,36 @@ function createFakeIndexedDB({ initialVersion = 0, stores = {} } = {}) {
     }
   }
 
+  const writeQueues = new Map()
+
   function createTransaction(names, mode) {
     const storeList = Array.isArray(names) ? names : [names]
     metrics.transactions.push({ stores: [...storeList], mode })
 
     let pending = 0
     let finished = false
+    let started = mode !== 'readwrite'
+    const queued = []
+    let releaseLock = () => {}
+
+    const ready =
+      mode === 'readwrite'
+        ? (() => {
+            const predecessors = storeList
+              .map((storeName) => writeQueues.get(storeName))
+              .filter(Boolean)
+            let resolveLock
+            const lockPromise = new Promise((resolve) => {
+              resolveLock = resolve
+            })
+            releaseLock = resolveLock
+            for (const storeName of storeList) {
+              writeQueues.set(storeName, lockPromise)
+            }
+            return predecessors.length > 0 ? Promise.all(predecessors) : Promise.resolve()
+          })()
+        : Promise.resolve()
+
     const tx = {
       error: null,
       oncomplete: null,
@@ -77,6 +101,7 @@ function createFakeIndexedDB({ initialVersion = 0, stores = {} } = {}) {
       abort() {
         if (finished) return
         finished = true
+        releaseLock()
         queueMicrotask(() => tx.onabort?.())
       },
       objectStore(name) {
@@ -88,13 +113,13 @@ function createFakeIndexedDB({ initialVersion = 0, stores = {} } = {}) {
     }
 
     function maybeComplete() {
-      if (finished || pending > 0) return
+      if (!started || finished || pending > 0) return
       finished = true
+      releaseLock()
       queueMicrotask(() => tx.oncomplete?.())
     }
 
-    function schedule(fn) {
-      pending += 1
+    function runScheduled(fn) {
       queueMicrotask(() => {
         try {
           if (!finished) fn()
@@ -102,6 +127,7 @@ function createFakeIndexedDB({ initialVersion = 0, stores = {} } = {}) {
           tx.error = err
           if (!finished) {
             finished = true
+            releaseLock()
             tx.onerror?.()
           }
         } finally {
@@ -111,8 +137,27 @@ function createFakeIndexedDB({ initialVersion = 0, stores = {} } = {}) {
       })
     }
 
-    // Ensure transaction completes even if no requests are queued synchronously
-    queueMicrotask(() => maybeComplete())
+    function schedule(fn) {
+      pending += 1
+      if (!started) {
+        queued.push(fn)
+        return
+      }
+      runScheduled(fn)
+    }
+
+    if (mode === 'readwrite') {
+      ready.then(() => {
+        started = true
+        while (queued.length > 0) {
+          runScheduled(queued.shift())
+        }
+        maybeComplete()
+      })
+    } else {
+      // Ensure transaction completes even if no requests are queued synchronously
+      queueMicrotask(() => maybeComplete())
+    }
     return tx
   }
 
@@ -694,6 +739,95 @@ test('deleteTemplate trata ausência de rascunho e zero versões como no-op sem 
       await dbMod.deleteTemplate('tpl-bare')
       const remaining = await dbMod.listTemplates()
       assert.equal(remaining.length, 0)
+    },
+  )
+})
+
+test('saveDraft abre uma única transação readwrite e preserva ambos os campos em chamadas concorrentes', async () => {
+  await withFakeIndexedDB(
+    {
+      initialVersion: 10,
+      stores: {
+        templates: {
+          keyPath: 'id',
+          rows: [{ id: 'tpl-1', name: 'Etiqueta', label_profile: 'simple-50x30', mode: 'canvas', density: 3 }],
+        },
+        drafts: { keyPath: 'id', rows: [] },
+        template_versions: { keyPath: 'id', indexes: { template_id: 'template_id', created_at: 'created_at' }, rows: [] },
+        print_history: { keyPath: 'id', indexes: { printed_at: 'printed_at' }, rows: [] },
+        settings: { keyPath: 'key', rows: [] },
+        personal_icons: { keyPath: 'id', rows: [] },
+        material_configs: { keyPath: 'id', indexes: { profile_id: 'profile_id', updated_at: 'updated_at' }, rows: [] },
+      },
+    },
+    async (dbMod, env) => {
+      await dbMod.saveDraft('tpl-1', { label_profile: 'double-30x15' })
+
+      assert.deepEqual(env.metrics.transactions, [{ stores: ['drafts'], mode: 'readwrite' }])
+
+      env.metrics.transactions.length = 0
+      await Promise.all([
+        dbMod.saveDraft('tpl-1', { density: 5 }),
+        dbMod.saveDraft('tpl-1', { mode: 'html', canvas_json: '{"version":1,"nodes":[]}' }),
+      ])
+
+      assert.deepEqual(env.metrics.transactions, [
+        { stores: ['drafts'], mode: 'readwrite' },
+        { stores: ['drafts'], mode: 'readwrite' },
+      ])
+
+      const draft = await dbMod.getDraft('tpl-1')
+      assert.ok(draft)
+      assert.equal(draft.data.label_profile, 'double-30x15')
+      assert.equal(draft.data.density, 5)
+      assert.equal(draft.data.mode, 'html')
+      assert.equal(draft.data.canvas_json, '{"version":1,"nodes":[]}')
+    },
+  )
+})
+
+test('updateTemplate abre uma única transação readwrite e aborta rejeitando quando o modelo não existe', async () => {
+  await withFakeIndexedDB(
+    {
+      initialVersion: 10,
+      stores: {
+        templates: {
+          keyPath: 'id',
+          rows: [
+            {
+              id: 'tpl-1',
+              name: 'Original',
+              label_profile: 'simple-50x30',
+              density: 3,
+              mode: 'canvas',
+              created_at: '2026-10-26T10:00:00Z',
+              updated_at: '2026-10-26T10:00:00Z',
+            },
+          ],
+        },
+        drafts: { keyPath: 'id', rows: [] },
+        template_versions: { keyPath: 'id', indexes: { template_id: 'template_id', created_at: 'created_at' }, rows: [] },
+        print_history: { keyPath: 'id', indexes: { printed_at: 'printed_at' }, rows: [] },
+        settings: { keyPath: 'key', rows: [] },
+        personal_icons: { keyPath: 'id', rows: [] },
+        material_configs: { keyPath: 'id', indexes: { profile_id: 'profile_id', updated_at: 'updated_at' }, rows: [] },
+      },
+    },
+    async (dbMod, env) => {
+      const updated = await dbMod.updateTemplate('tpl-1', { name: 'Atualizado', density: 5 })
+
+      assert.deepEqual(env.metrics.transactions, [{ stores: ['templates'], mode: 'readwrite' }])
+      assert.equal(updated.id, 'tpl-1')
+      assert.equal(updated.name, 'Atualizado')
+      assert.equal(updated.density, 5)
+      assert.equal(updated.label_profile, 'simple-50x30')
+
+      env.metrics.transactions.length = 0
+      await assert.rejects(
+        () => dbMod.updateTemplate('tpl-missing', { name: 'Inexistente' }),
+        /Template tpl-missing not found/,
+      )
+      assert.deepEqual(env.metrics.transactions, [{ stores: ['templates'], mode: 'readwrite' }])
     },
   )
 })

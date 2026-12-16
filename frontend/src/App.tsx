@@ -843,8 +843,8 @@ export function App() {
       prev.map((t) => t.id === selectedTemplateId ? { ...t, label_profile: presetId } : t)
     )
     setIsDirty(true)
-    await db.saveDraft(selectedTemplateId, { label_profile: presetId })
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Failed to save'))
+    draftQueue.schedule(selectedTemplateId, { label_profile: presetId })
+    await draftQueue.flush(selectedTemplateId)
   }, [selectedTemplateId])
 
   const handleProjectSettingsChange = useCallback(async (
@@ -855,8 +855,8 @@ export function App() {
       prev.map((t) => t.id === selectedTemplateId ? { ...t, ...patch } : t)
     )
     setIsDirty(true)
-    await db.saveDraft(selectedTemplateId, patch)
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Failed to save'))
+    draftQueue.schedule(selectedTemplateId, patch)
+    await draftQueue.flush(selectedTemplateId)
   }, [selectedTemplateId])
 
   const handleSwitchMode = useCallback((targetMode: 'canvas' | 'html') => {
@@ -874,8 +874,8 @@ export function App() {
     )
     setBitmap(null)
     setIsDirty(true)
-    db.saveDraft(selectedTemplateId, { mode: targetMode })
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Failed to save mode'))
+    draftQueue.schedule(selectedTemplateId, { mode: targetMode })
+    void draftQueue.flush(selectedTemplateId)
     modeSwitchNoticeTimeoutRef.current = setTimeout(() => {
       setModeSwitchNotice(null)
       modeSwitchNoticeTimeoutRef.current = null
