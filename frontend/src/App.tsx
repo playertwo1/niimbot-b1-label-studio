@@ -7,7 +7,7 @@ import type { WsEvent, WsStatus } from './lib/ws-client'
 import { fetchLauncherBackendUrl } from './lib/launcher'
 import * as db from './lib/db'
 import type { Template, Variable } from './types/project'
-import { getProfileById, getCanvasDims } from './types/label'
+import { getProfileById, getCanvasDims, DEFAULT_PROFILE_ID } from './types/label'
 import type { LabelProfile } from './types/label'
 import { defaultHtmlForProfile } from './lib/defaults'
 import { createDirectRowRenderer, resolveBatchRenderConcurrency } from './lib/batch-render'
@@ -20,6 +20,8 @@ import { dispatchReviewedBatch, dispatchReviewedPrint } from './lib/print-confir
 import type { ReviewedLabelBitmap } from './lib/print-confirmation'
 import { getB1PrepareOptionsFromMaterial, prepareB1PrintBitmap, resolveB1CalibrationOffsets } from './lib/label-renderer'
 import { TemplateDropdown } from './components/projects/TemplateDropdown'
+import { EmptyWorkspace } from './components/projects/EmptyWorkspace'
+import { resolveNextSelectedTemplateId, runStartupTemplateLoad } from './lib/workspace-state'
 const TemplateGallery = lazy(() =>
   import('./components/projects/TemplateGallery').then((module) => ({
     default: module.TemplateGallery,
@@ -265,6 +267,8 @@ export function App() {
   const printSuccessTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const modeSwitchNoticeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
+  const templatesRef = useRef(templates)
+  templatesRef.current = templates
   const selectedTemplateIdRef = useRef(selectedTemplateId)
   selectedTemplateIdRef.current = selectedTemplateId
   const selectedTemplateRef = useRef<Template | null>(null)
@@ -342,30 +346,40 @@ export function App() {
 
   // Init: load templates + settings, connect WS if URL configured
   useEffect(() => {
-    async function init() {
-      const [tpls, lastId, storedUrl] = await Promise.all([
-        db.listTemplates(),
-        db.getSetting('lastTemplateId'),
-        db.getSetting('backendUrl'),
-      ])
-      setTemplates(tpls)
-      if (templateId && tpls.some((t) => t.id === templateId)) {
-        setSelectedTemplateId(templateId)
-      } else if (lastId && tpls.some((t) => t.id === lastId)) {
-        setSelectedTemplateId(lastId)
-      }
+    let cancelled = false
+    runStartupTemplateLoad({
+      loadLocalState: async () => {
+        const [tpls, lastTemplateId, storedBackendUrl] = await Promise.all([
+          db.listTemplates(),
+          db.getSetting('lastTemplateId'),
+          db.getSetting('backendUrl'),
+        ])
+        return { templates: tpls, lastTemplateId, storedBackendUrl }
+      },
+      routeTemplateId: templateId,
+      onLoaded: (tpls, initialSelectedId) => {
+        setTemplates(tpls)
+        if (initialSelectedId) {
+          setSelectedTemplateId(initialSelectedId)
+        }
+      },
+      onLoadingChange: setLoadingTemplates,
       // Never configured: use the daemon bundled with the Windows launcher, if there is one.
-      const effectiveUrl = storedUrl ?? (await fetchLauncherBackendUrl())
-      if (effectiveUrl) {
+      resolveBackendUrl: async (storedUrl) => storedUrl ?? (await fetchLauncherBackendUrl()),
+      onBackendUrl: (effectiveUrl) => {
         setBackendUrl(effectiveUrl)
         connectWs(effectiveUrl)
+      },
+      isCancelled: () => cancelled,
+    }).catch((e: unknown) => {
+      if (!cancelled) {
+        setError(e instanceof Error ? e.message : 'Failed to load')
       }
-      setLoadingTemplates(false)
+    })
+    return () => {
+      cancelled = true
+      wsClient.disconnect()
     }
-    init().catch((e: unknown) =>
-      setError(e instanceof Error ? e.message : 'Failed to load')
-    )
-    return () => wsClient.disconnect()
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -589,9 +603,16 @@ export function App() {
   const handleDeleteTemplate = useCallback(async (id: string) => {
     await draftQueue.discard(id)
     await db.deleteTemplate(id)
+    const nextSelectedId = resolveNextSelectedTemplateId(
+      templatesRef.current,
+      id,
+      selectedTemplateIdRef.current
+    )
     setTemplates((prev) => prev.filter((t) => t.id !== id))
-    if (selectedTemplateId === id) setSelectedTemplateId(null)
-  }, [selectedTemplateId])
+    if (selectedTemplateIdRef.current === id) {
+      setSelectedTemplateId(nextSelectedId)
+    }
+  }, [draftQueue])
 
   const handleRenameTemplate = useCallback(async (id: string, name: string) => {
     setTemplates((prev) => prev.map((t) => t.id === id ? { ...t, name } : t))
@@ -1612,10 +1633,31 @@ export function App() {
 
       <div className="flex flex-1 overflow-hidden">
         <div className="flex-1 flex overflow-hidden">
-          {!selectedTemplate ? (
-            <div className="flex-1 flex items-center justify-center text-gray-500">
-              <p className="text-sm">{ptBR.header.emptyWorkspace}</p>
+          {loadingTemplates ? (
+            <div
+              role="status"
+              aria-live="polite"
+              className="flex-1 flex items-center justify-center text-sm text-ink-muted"
+            >
+              {ptBR.emptyWorkspace.loading}
             </div>
+          ) : !selectedTemplate ? (
+            <EmptyWorkspace
+              templates={templates}
+              onSelectTemplate={setSelectedTemplateId}
+              onOpenGallery={() => setShowGallery(true)}
+              onOpenQuickLabel={() => setShowQuickLabelModal(true)}
+              onCreateBlankTemplate={() =>
+                handleCreateTemplate(
+                  ptBR.emptyWorkspace.blankTemplateDefaultName,
+                  DEFAULT_PROFILE_ID,
+                  'canvas'
+                )
+              }
+              onOpenBackup={() => setShowBackup(true)}
+              readOnly={isPreview || isPrint}
+              onError={setError}
+            />
           ) : (
             <div className="flex flex-1 overflow-hidden">
               {editorMode === 'canvas' && (
