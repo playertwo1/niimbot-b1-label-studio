@@ -249,11 +249,90 @@ test('clean templates stay clean on flush, empty patches are ignored, and errors
   assert.deepEqual(saved, [{ templateId: 'tpl-a', patch: { html: '<p>ok</p>' } }])
 })
 
-test('App.tsx wires draftQueue for template switches, cleanup, save, delete, revert, and sync', async () => {
+test('settings and mode patches merge with pending content patches and are tracked by flush and discard', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const saved = []
+  const errors = []
+
+  // Merging a pending content patch with a settings patch on immediate flush
+  const queue = createDraftSaveQueue({
+    saveDraft: async (templateId, patch) => {
+      saved.push({ templateId, patch })
+    },
+    onError: (err) => errors.push(err),
+  })
+
+  queue.schedule('tpl-a', { canvas_json: '{"version":1,"nodes":[{"id":"n1"}]}' })
+  queue.schedule('tpl-a', {
+    label_profile: 'double-30x15',
+    display_orientation: 'portrait',
+    density: 4,
+    corner_style: 'rounded',
+    material_config_id: 'mat-1',
+    mode: 'html',
+  })
+  await queue.flush('tpl-a')
+
+  assert.equal(errors.length, 0)
+  assert.deepEqual(saved, [
+    {
+      templateId: 'tpl-a',
+      patch: {
+        canvas_json: '{"version":1,"nodes":[{"id":"n1"}]}',
+        label_profile: 'double-30x15',
+        display_orientation: 'portrait',
+        density: 4,
+        corner_style: 'rounded',
+        material_config_id: 'mat-1',
+        mode: 'html',
+      },
+    },
+  ])
+
+  // flush() and discard() both wait for in-flight settings/mode writes
+  const inFlightMode = createDeferred()
+  const events = []
+  const trackedQueue = createDraftSaveQueue({
+    saveDraft: async (templateId, patch) => {
+      events.push(`start:${templateId}:${patch.mode ?? patch.label_profile}`)
+      await inFlightMode.promise
+      events.push(`end:${templateId}:${patch.mode ?? patch.label_profile}`)
+    },
+  })
+
+  trackedQueue.schedule('tpl-a', { mode: 'html' })
+  void trackedQueue.flush('tpl-a')
+
+  const waitFlush = trackedQueue.flush('tpl-a').then(() => events.push('after-flush'))
+  const waitDiscard = trackedQueue.discard('tpl-a').then(() => events.push('after-discard'))
+
+  await Promise.resolve()
+  assert.deepEqual(events, ['start:tpl-a:html'])
+
+  inFlightMode.resolve()
+  await Promise.all([waitFlush, waitDiscard])
+  assert.deepEqual(events, ['start:tpl-a:html', 'end:tpl-a:html', 'after-flush', 'after-discard'])
+})
+
+test('App.tsx wires draftQueue for template switches, settings, mode, cleanup, save, delete, revert, and sync', async () => {
   const app = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8')
   assert.doesNotMatch(app, /\b(saveDebounceRef|varSaveDebounceRef|pendingVarData)\b/)
+  assert.doesNotMatch(app, /\bdb\.saveDraft\s*\(/)
+  assert.match(app, /saveDraft:\s*db\.saveDraft\b/)
   assert.match(app, /draftQueue\.flush\(id\)\.then\(\(\) => db\.getDraft\(id\)\)/)
   assert.match(app, /return \(\) => \{\s*void draftQueue\.flush\(id\)\s*\}/)
+  assert.match(
+    app,
+    /const handleProfileChange = useCallback\(async \(presetId: string\) => \{[\s\S]*?draftQueue\.schedule\(selectedTemplateId, \{ label_profile: presetId \}\)[\s\S]*?await draftQueue\.flush\(selectedTemplateId\)/
+  )
+  assert.match(
+    app,
+    /const handleProjectSettingsChange = useCallback\(async \([\s\S]*?draftQueue\.schedule\(selectedTemplateId, patch\)[\s\S]*?await draftQueue\.flush\(selectedTemplateId\)/
+  )
+  assert.match(
+    app,
+    /const handleSwitchMode = useCallback\(\(targetMode: 'canvas' \| 'html'\) => \{[\s\S]*?draftQueue\.schedule\(selectedTemplateId, \{ mode: targetMode \}\)[\s\S]*?void draftQueue\.flush\(selectedTemplateId\)/
+  )
   assert.match(app, /const handleSaveTemplate = useCallback\(async \(\) => \{[\s\S]*?await draftQueue\.discard\(selectedTemplateId\)/)
   assert.match(app, /const handleDeleteTemplate = useCallback\(async \(id: string\) => \{[\s\S]*?await draftQueue\.discard\(id\)/)
   assert.match(app, /const handleRevertTemplate = useCallback\(async \(\) => \{[\s\S]*?await draftQueue\.discard\(selectedTemplateId\)/)

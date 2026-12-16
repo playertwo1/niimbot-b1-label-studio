@@ -3,7 +3,20 @@ import type { Template } from '../types/project'
 export const DRAFT_SAVE_DEBOUNCE_MS = 500
 
 export type DraftPatch = Partial<
-  Pick<Template, 'canvas_json' | 'html' | 'variables' | 'variable_text' | 'print_rows'>
+  Pick<
+    Template,
+    | 'canvas_json'
+    | 'html'
+    | 'variables'
+    | 'variable_text'
+    | 'print_rows'
+    | 'label_profile'
+    | 'display_orientation'
+    | 'density'
+    | 'corner_style'
+    | 'material_config_id'
+    | 'mode'
+  >
 >
 
 export interface DraftSaveQueueOptions {
