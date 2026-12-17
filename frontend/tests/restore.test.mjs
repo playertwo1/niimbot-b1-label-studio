@@ -14,6 +14,10 @@ const compiledBackup = transpileModule(backupSource, {
   compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 },
 }).outputText.replace(/from\s+['"]\.\/json-file-save['"]/g, `from '${jsonFileSaveModuleUrl}'`)
 const backupModuleUrl = `data:text/javascript;base64,${Buffer.from(compiledBackup).toString('base64')}`
+const {
+  LEGACY_STARTER_FAVORITES_SETTING_KEY,
+  STARTER_FAVORITES_SETTING_KEY,
+} = await import(backupModuleUrl)
 
 const source = await readFile(new URL('../src/lib/restore.ts', import.meta.url), 'utf8')
 const compiled = transpileModule(source, {
@@ -250,7 +254,7 @@ test('modo add-copies gera novos IDs e remapeia referências de rascunhos e hist
         updatedAt: '',
       },
     ],
-    settings: [{ key: 'starter_favorite_template_keys', value: JSON.stringify(['cabo']) }],
+    settings: [{ key: STARTER_FAVORITES_SETTING_KEY, value: JSON.stringify(['cabo']) }],
     printHistory: [],
   }
 
@@ -282,7 +286,7 @@ test('modo add-copies gera novos IDs e remapeia referências de rascunhos e hist
   assert.notEqual(payload.printHistory[0].id, 'job-1')
 
   // Favoritos starter foram mesclados (cabo + caixa)
-  const favSetting = payload.settingsToSet.find((s) => s.key === 'starter_favorite_template_keys')
+  const favSetting = payload.settingsToSet.find((s) => s.key === STARTER_FAVORITES_SETTING_KEY)
   assert.ok(favSetting)
   const mergedFavs = JSON.parse(favSetting.value)
   assert.deepEqual(mergedFavs.sort(), ['cabo', 'caixa'].sort())
@@ -323,4 +327,63 @@ test('modo replace cria cópia de recuperação dos dados atuais', () => {
   assert.equal(payload.recoveryBackup.templates[0].id, 'tpl-old-current')
   assert.equal(payload.templates.length, 1)
   assert.equal(payload.templates[0].id, 'tpl-1')
+
+  const favSetting = payload.settingsToSet.find((s) => s.key === STARTER_FAVORITES_SETTING_KEY)
+  assert.ok(favSetting)
+  assert.deepEqual(JSON.parse(favSetting.value), ['caixa'])
+  assert.equal(
+    payload.settingsToSet.find((s) => s.key === LEGACY_STARTER_FAVORITES_SETTING_KEY),
+    undefined,
+  )
+})
+
+test('modo add-copies faz fallback para chave legada de favoritos e grava na chave canônica', () => {
+  const pkg = makeValidPackage()
+  const snapshot = {
+    templates: [],
+    drafts: [],
+    personalIcons: [],
+    settings: [
+      { key: LEGACY_STARTER_FAVORITES_SETTING_KEY, value: JSON.stringify(['legado-cabo']) },
+    ],
+    printHistory: [],
+  }
+
+  const payload = prepareRestorePayload(pkg, snapshot, {
+    mode: 'add-copies',
+    includePrintHistory: false,
+    includeRelayUrl: false,
+  })
+
+  const favSetting = payload.settingsToSet.find((s) => s.key === STARTER_FAVORITES_SETTING_KEY)
+  assert.ok(favSetting)
+  assert.deepEqual(JSON.parse(favSetting.value).sort(), ['caixa', 'legado-cabo'].sort())
+  assert.equal(
+    payload.settingsToSet.find((s) => s.key === LEGACY_STARTER_FAVORITES_SETTING_KEY),
+    undefined,
+  )
+})
+
+test('modo add-copies prioriza chave canônica (mesmo vazia) quando chave canônica e legada coexistem', () => {
+  const pkg = makeValidPackage()
+  const snapshot = {
+    templates: [],
+    drafts: [],
+    personalIcons: [],
+    settings: [
+      { key: LEGACY_STARTER_FAVORITES_SETTING_KEY, value: JSON.stringify(['legado-removido']) },
+      { key: STARTER_FAVORITES_SETTING_KEY, value: JSON.stringify([]) },
+    ],
+    printHistory: [],
+  }
+
+  const payload = prepareRestorePayload(pkg, snapshot, {
+    mode: 'add-copies',
+    includePrintHistory: false,
+    includeRelayUrl: false,
+  })
+
+  const favSetting = payload.settingsToSet.find((s) => s.key === STARTER_FAVORITES_SETTING_KEY)
+  assert.ok(favSetting)
+  assert.deepEqual(JSON.parse(favSetting.value), ['caixa'])
 })
