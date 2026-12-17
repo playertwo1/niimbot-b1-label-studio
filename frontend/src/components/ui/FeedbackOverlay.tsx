@@ -1,4 +1,5 @@
 import { ptBR } from '../../i18n/pt-BR'
+import { formatErrorMessage } from '../../i18n/error-messages'
 
 interface FeedbackOverlayProps {
   error: string | null
@@ -30,7 +31,9 @@ export function FeedbackOverlay({
           className="pointer-events-auto flex items-start gap-2.5 bg-[#93000a]/95 border border-red-400/50 text-[#ffdad6] rounded-lg px-3 py-2 shadow-lg text-xs max-w-full"
         >
           <span aria-hidden="true" className="text-red-300 shrink-0 leading-4 mt-0.5">⚠</span>
-          <span className="leading-snug break-words flex-1 min-w-0">{error}</span>
+          <span className="leading-snug break-words flex-1 min-w-0">
+            {formatErrorMessage(error, ptBR.errors.unexpected)}
+          </span>
           <button
             type="button"
             onClick={onDismissError}
