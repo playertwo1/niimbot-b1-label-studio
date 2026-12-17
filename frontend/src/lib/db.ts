@@ -420,17 +420,15 @@ export async function saveDraft(id: string, patch: Partial<Template>): Promise<v
   const db = await openDb()
   return new Promise<void>((resolve, reject) => {
     const transaction = db.transaction('drafts', 'readwrite')
+    const store = transaction.objectStore('drafts')
 
     transaction.oncomplete = () => resolve()
-    transaction.onerror = () =>
-      reject(transaction.error ?? new Error(`Failed to save draft ${id}`))
-    transaction.onabort = () =>
-      reject(transaction.error ?? new Error(`Draft save aborted for ${id}`))
+    transaction.onerror = () => reject(transaction.error ?? new Error('Falha ao salvar o rascunho.'))
+    transaction.onabort = () => reject(transaction.error ?? new Error('O salvamento do rascunho foi abortado.'))
 
-    const store = transaction.objectStore('drafts')
-    const getReq = store.get(id)
-    getReq.onsuccess = () => {
-      const existing = getReq.result as DraftRecord | undefined
+    const request = store.get(id)
+    request.onsuccess = () => {
+      const existing = request.result as DraftRecord | undefined
       const merged: DraftRecord = {
         id,
         data: { ...(existing?.data ?? {}), ...patch },
@@ -699,13 +697,6 @@ export async function listMaterialConfigs(): Promise<MaterialConfig[]> {
     }
     req.onerror = () => reject(req.error)
   })
-}
-
-export async function getMaterialConfig(id: string): Promise<MaterialConfig | null> {
-  const item = await tx<MaterialConfig | undefined>('material_configs', 'readonly', (store) =>
-    store.get(id) as IDBRequest<MaterialConfig | undefined>
-  )
-  return item ?? null
 }
 
 export async function saveMaterialConfig(config: MaterialConfig): Promise<void> {

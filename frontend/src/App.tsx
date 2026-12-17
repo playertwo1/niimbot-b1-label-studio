@@ -17,6 +17,7 @@ import { createHydrationGuard } from './lib/hydration-guard'
 import { createDraftSaveQueue } from './lib/draft-save-queue'
 import { bitmapToPngBase64, pngBase64To1BitBitmap } from './lib/bitmap-utils'
 import { buildFallbackTemplateForPrintJob } from './lib/print-history'
+import { saveJsonFile } from './lib/json-file-save'
 import { dispatchReviewedBatch, dispatchReviewedPrint } from './lib/print-confirmation'
 import type { ReviewedLabelBitmap } from './lib/print-confirmation'
 import { getB1PrepareOptionsFromMaterial, prepareB1PrintBitmap, resolveB1CalibrationOffsets } from './lib/label-renderer'
@@ -142,12 +143,6 @@ type RemoteReviewReturnContext = {
   templateId: string | null
   variableValues: Record<string, string>
   activePrintRow: number
-}
-type SaveFilePickerWindow = Window & {
-  showSaveFilePicker?: (options: {
-    suggestedName: string
-    types: Array<{ description: string; accept: Record<string, string[]> }>
-  }) => Promise<FileSystemFileHandle>
 }
 type RemotePrintReview =
   | {
@@ -963,38 +958,23 @@ export function App() {
   const handleSaveTemplateFile = useCallback(async () => {
     if (!selectedTemplate) return
 
-    const json = JSON.stringify(selectedTemplate, null, 2)
     const safeName = selectedTemplate.name.replace(/[\\/:*?"<>|]/g, '_').trim() || 'template'
     const filename = `${safeName}.json`
-    const picker = (window as SaveFilePickerWindow).showSaveFilePicker
 
-    if (typeof picker === 'function') {
-      try {
-        const fileHandle = await picker.call(window, {
-          suggestedName: filename,
-          types: [{ description: 'JSON file', accept: { 'application/json': ['.json'] } }],
-        })
-        const writable = await fileHandle.createWritable()
-        await writable.write(json)
-        await writable.close()
-        showToast('Template file saved')
-      } catch (e) {
-        if (e instanceof DOMException && e.name === 'AbortError') return
-        setError(e instanceof Error ? e.message : 'Failed to save template file')
-      }
-      return
+    try {
+      const { method } = await saveJsonFile(selectedTemplate, {
+        filename,
+        description: 'JSON file',
+      })
+      showToast(
+        method === 'picker'
+          ? 'Template file saved'
+          : 'Download started. The save location is controlled by your browser settings.'
+      )
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') return
+      setError(e instanceof Error ? e.message : 'Failed to save template file')
     }
-
-    const blob = new Blob([json], { type: 'application/json' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = filename
-    document.body.append(link)
-    link.click()
-    link.remove()
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-    showToast('Download started. The save location is controlled by your browser settings.')
   }, [selectedTemplate, showToast])
 
   const syncEditorToTemplate = useCallback((template: Template, dirty = false) => {

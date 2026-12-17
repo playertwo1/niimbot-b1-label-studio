@@ -9,6 +9,7 @@ import { LazyModalBoundary } from '../ui/LazyModalBoundary'
 import { STARTER_TEMPLATES_COUNT } from '../../data/starter-templates-meta'
 import { ptBR } from '../../i18n/pt-BR'
 import { clampDropdownLeft } from '../../lib/viewport'
+import { downloadJsonFile } from '../../lib/json-file-save'
 import { useMenuFocus } from '../ui/useMenuFocus'
 import { isTopmostOverlay } from '../ui/useDialogAccessibility'
 
@@ -161,14 +162,7 @@ export function TemplateDropdown({
 
   const handleExport = (template: Template, e: React.MouseEvent) => {
     e.stopPropagation()
-    const json = JSON.stringify(template, null, 2)
-    const blob = new Blob([json], { type: 'application/json' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `${template.name}.json`
-    a.click()
-    URL.revokeObjectURL(url)
+    downloadJsonFile(template, `${template.name}.json`)
     setOpen(false)
   }
 
