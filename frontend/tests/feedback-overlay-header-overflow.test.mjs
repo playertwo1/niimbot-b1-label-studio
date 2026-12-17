@@ -63,13 +63,20 @@ test('FeedbackOverlay uses ARIA live regions and accessible dismiss button', asy
 
 test('HeaderOverflowMenu closes on outside click, Escape, and action selection', async () => {
   const source = await readFile(new URL('../src/components/ui/HeaderOverflowMenu.tsx', import.meta.url), 'utf8')
+  const hookSource = await readFile(new URL('../src/components/ui/usePortaledMenu.ts', import.meta.url), 'utf8')
 
   assert.match(source, /role="menu"/)
   assert.match(source, /role="menuitem"/)
   assert.match(source, /aria-haspopup="menu"/)
-  assert.match(source, /e\.key === 'Escape'/)
-  assert.match(source, /document\.addEventListener\('mousedown'/)
+  assert.match(source, /usePortaledMenu\(\{\s*align:\s*'right',\s*defaultWidth:\s*224,\s*arrows:\s*true\s*\}\)/)
   assert.match(source, /max-w-\[calc\(100vw-16px\)\]/)
+  assert.doesNotMatch(source, /addEventListener\('(resize|scroll|mousedown|keydown)'/)
+
+  assert.match(hookSource, /clampRightAlignedDropdownLeft/)
+  assert.match(hookSource, /e\.key === 'Escape'/)
+  assert.match(hookSource, /document\.addEventListener\('mousedown'/)
+  assert.match(hookSource, /window\.addEventListener\('resize'/)
+  assert.match(hookSource, /window\.addEventListener\('scroll',\s*handleScrollOrResize,\s*true\)/)
 })
 
 test('App.tsx renders FeedbackOverlay outside header, groups actions in Mais menu, clears timers, and keeps secondary toolbar compact', async () => {
@@ -120,9 +127,12 @@ test('hasTemplateVariablesContent returns false for empty templates and true whe
 
 test('TemplateDropdown clamps horizontal position, constrains width, and places ID copy inside dropdown menu', async () => {
   const source = await readFile(new URL('../src/components/projects/TemplateDropdown.tsx', import.meta.url), 'utf8')
+  const hookSource = await readFile(new URL('../src/components/ui/usePortaledMenu.ts', import.meta.url), 'utf8')
 
-  assert.match(source, /clampDropdownLeft/)
+  assert.match(source, /usePortaledMenu\(\{\s*align:\s*'left',\s*defaultWidth:\s*360\s*\}\)/)
   assert.match(source, /max-w-\[calc\(100vw-16px\)\]/)
+  assert.doesNotMatch(source, /addEventListener\('(resize|scroll|mousedown|keydown)'/)
+  assert.match(hookSource, /clampDropdownLeft/)
 
   // Template ID copy button appears after `{open && createPortal(` (inside dropdown menu), not inline next to trigger
   const openIdx = source.indexOf('{open && createPortal(')
@@ -137,7 +147,8 @@ test('PrintHistory drawer includes max-w-full for narrow mobile viewports', asyn
 
 test('menus em portal gerenciam o foco e o aviso fica fora da barra de impressão', async () => {
   const read = (path) => readFile(new URL(`../src/components/${path}`, import.meta.url), 'utf8')
-  assert.match(await read('projects/TemplateDropdown.tsx'), /useMenuFocus\(open, menuRef, buttonRef/)
-  assert.match(await read('ui/HeaderOverflowMenu.tsx'), /useMenuFocus\(open, menuRef, buttonRef/)
+  assert.match(await read('ui/usePortaledMenu.ts'), /useMenuFocus\(open, menuRef, buttonRef/)
+  assert.match(await read('projects/TemplateDropdown.tsx'), /usePortaledMenu\(/)
+  assert.match(await read('ui/HeaderOverflowMenu.tsx'), /usePortaledMenu\(/)
   assert.match(await read('ui/FeedbackOverlay.tsx'), /fixed bottom-3 right-3/)
 })

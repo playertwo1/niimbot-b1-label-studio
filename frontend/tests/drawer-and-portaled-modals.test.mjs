@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { readdir, readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
 
@@ -246,11 +246,32 @@ test('App.tsx wires mobile toggle ARIA attributes, matchMedia desktop reset, and
   const appSrc = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8')
   const ptBrSrc = await readFile(new URL('../src/i18n/pt-BR.ts', import.meta.url), 'utf8')
 
-  // Toggle button ARIA attributes and no internal (E14) tag
+  // Toggle button ARIA attributes and no internal (E\d+) roadmap tags across App.tsx, pt-BR.ts, and components
   assert.match(appSrc, /aria-expanded=\{mobilePanelOpen\}/)
   assert.match(appSrc, /aria-controls=\{MOBILE_DRAWER_ID\}/)
-  assert.doesNotMatch(appSrc, /\(E14\)/)
-  assert.doesNotMatch(ptBrSrc, /\(E14\)/)
+  assert.doesNotMatch(appSrc, /\(E\d+\)/)
+  assert.doesNotMatch(ptBrSrc, /\(E\d+\)/)
+
+  async function collectComponentSources(dirUrl) {
+    const entries = await readdir(dirUrl, { withFileTypes: true })
+    const files = []
+    for (const entry of entries) {
+      const nextUrl = new URL(entry.name + (entry.isDirectory() ? '/' : ''), dirUrl)
+      if (entry.isDirectory()) {
+        files.push(...(await collectComponentSources(nextUrl)))
+      } else if (entry.name.endsWith('.ts') || entry.name.endsWith('.tsx')) {
+        files.push(nextUrl)
+      }
+    }
+    return files
+  }
+
+  const componentFiles = await collectComponentSources(new URL('../src/components/', import.meta.url))
+  for (const fileUrl of componentFiles) {
+    const src = await readFile(fileUrl, 'utf8')
+    const stripped = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '')
+    assert.doesNotMatch(stripped, /\(E\d+\)/, `Unexpected roadmap tag in ${fileUrl.pathname}`)
+  }
 
   // Desktop viewport media query resets mobilePanelOpen
   assert.match(appSrc, /window\.matchMedia\('\(min-width: 1024px\)'\)/)

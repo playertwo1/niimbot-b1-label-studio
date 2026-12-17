@@ -7,6 +7,9 @@ import { getEffectivePrintDirection } from '../../types/label'
 import { bitmapToImageData, getB1PrepareOptionsFromMaterial, prepareB1PrintBitmap } from '../../lib/label-renderer'
 import { MAX_HTML_BATCH_CONCURRENCY, prepareBatchRows, resolveBatchRenderConcurrency } from '../../lib/batch-render'
 import { createPrintPreflightContext } from '../../lib/print-preflight'
+import { ptBR } from '../../i18n/pt-BR'
+import { formatDisplayOrientation } from '../../i18n/formatters'
+import { formatErrorMessage, formatUiError } from '../../i18n/error-messages'
 import { useDialogAccessibility } from '../ui/useDialogAccessibility'
 import { ToggleButtonGroup } from '../ui/ToggleButtonGroup'
 import { PrinterPanel } from './PrinterPanel'
@@ -233,7 +236,7 @@ export function PrintDialog({
         setPreviewLoading(false)
       }).catch((error: unknown) => {
         if (singleRenderRequestRef.current !== requestId) return
-        setPreviewError(error instanceof Error ? error.message : 'Could not render this preview')
+        setPreviewError(formatUiError(error, ptBR.printDialog.previewRenderFailed))
         setPreviewLoading(false)
       })
     }, 120)
@@ -330,7 +333,7 @@ export function PrintDialog({
       setCarouselLoading(false)
     }).catch((error: unknown) => {
       if (carouselRenderRequestRef.current !== requestId) return
-      setCarouselError(error instanceof Error ? error.message : 'Could not render this row')
+      setCarouselError(formatUiError(error, ptBR.printDialog.rowRenderFailed))
       setCarouselLoading(false)
     })
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -347,7 +350,7 @@ export function PrintDialog({
     }
     if (!onRenderRow) {
       setBatchPreparing(false)
-      setBatchError('Selected rows need a rendered preview before they can be printed')
+      setBatchError(ptBR.printDialog.batchPreviewRequired)
       return
     }
 
@@ -378,7 +381,7 @@ export function PrintDialog({
             setCarouselError(null)
           },
           onError: (error, index) => {
-            setBatchError(error instanceof Error ? error.message : `Could not render row ${index + 1}`)
+            setBatchError(formatUiError(error, ptBR.printDialog.batchRowRenderFailed(index + 1)))
           },
         })
       } finally {
@@ -453,7 +456,7 @@ export function PrintDialog({
     }
     try {
       if (isBatchMode) {
-        if (!onBatchPrint) throw new Error('Batch printing is unavailable for this review')
+        if (!onBatchPrint) throw new Error(ptBR.printDialog.batchPrintUnavailable)
         setPreparing(true)
         const reviewedRows: Array<{
           templateId: string
@@ -464,10 +467,10 @@ export function PrintDialog({
         }> = []
         for (const { row, index } of selectedRows) {
           const rendered = batchReviewBitmaps.get(index)
-          if (!rendered) throw new Error(`Row ${index + 1} has no reviewed bitmap; no labels were sent`)
+          if (!rendered) throw new Error(ptBR.printDialog.batchRowMissingBitmap(index + 1))
           const rowBitmap = new Uint8Array(rendered.bitmap)
           if (rendered.w <= 0 || rendered.h <= 0 || rowBitmap.length !== rendered.w * rendered.h) {
-            throw new Error(`Row ${index + 1} preview is invalid; no labels were sent`)
+            throw new Error(ptBR.printDialog.batchRowInvalidBitmap(index + 1))
           }
           reviewedRows.push({
             templateId: template.id,
@@ -481,7 +484,7 @@ export function PrintDialog({
         await onBatchPrint(reviewedRows, frozenOptions, template.id)
       } else {
         if (!reviewBitmap || !singlePreviewMatches) {
-          throw new Error('Aguarde a prévia exata da etiqueta antes de confirmar o envio')
+          throw new Error(ptBR.printDialog.previewNotReady)
         }
         const reviewedContent = {
           templateId: template.id,
@@ -493,7 +496,7 @@ export function PrintDialog({
       }
       onClose()
     } catch (e) {
-      const msg = e instanceof Error ? e.message : 'Falha na impressão'
+      const msg = formatUiError(e, ptBR.printDialog.printFailed)
       setInternalPrintError(msg)
       onPrintError?.(msg)
     } finally {
@@ -522,7 +525,7 @@ export function PrintDialog({
     }
   }
 
-  const orientationLabel = template.display_orientation === 'portrait' ? 'Retrato' : 'Paisagem'
+  const orientationLabel = formatDisplayOrientation(template.display_orientation)
   const retryPreview = () => {
     setPreviewError(null)
     setPreviewLoading(true)
@@ -555,7 +558,7 @@ export function PrintDialog({
 
         {(externalPrintError ?? internalPrintError) && (
           <div className="mx-4 mt-3 min-w-0 break-words px-3 py-2 rounded bg-red-900/60 border border-red-500/50 text-red-300 text-sm">
-            {externalPrintError ?? internalPrintError}
+            {formatErrorMessage(externalPrintError ?? internalPrintError, ptBR.printDialog.printFailed)}
           </div>
         )}
 

@@ -22,6 +22,8 @@ function isValidBackupSvg(svg: string): boolean {
 export const BACKUP_FORMAT_ID = 'niimbot-b1-backup' as const
 export const BACKUP_SCHEMA_VERSION = 1 as const
 export const SUPPORTED_BACKUP_PROFILES = ['simple-50x30', 'double-30x15', 'cable-40x30'] as const
+export const STARTER_FAVORITES_SETTING_KEY = 'starterTemplateFavorites' as const
+export const LEGACY_STARTER_FAVORITES_SETTING_KEY = 'starter_favorite_template_keys' as const
 
 function isValidBackupMaterial(mat: Partial<MaterialConfig>): boolean {
   if (!mat || typeof mat !== 'object') return false
@@ -62,7 +64,9 @@ export function createBackupPackage(
   const settingsList = raw.settings ?? []
   const settingsObj: BackupSettings = {}
 
-  const favStarter = settingsList.find((s) => s.key === 'starter_favorite_template_keys')
+  const favStarter =
+    settingsList.find((s) => s.key === STARTER_FAVORITES_SETTING_KEY) ??
+    settingsList.find((s) => s.key === LEGACY_STARTER_FAVORITES_SETTING_KEY)
   if (favStarter && typeof favStarter.value === 'string') {
     try {
       const parsed = JSON.parse(favStarter.value)
