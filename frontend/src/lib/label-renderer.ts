@@ -269,28 +269,74 @@ function applyOrdered(gray: Float32Array, canvasW: number, region: ImageDitherRe
   }
 }
 
+let scratchDoc: Document | undefined
+let scratchCanvas: HTMLCanvasElement | null = null
+let scratchCtx: CanvasRenderingContext2D | null = null
+
+function getScratchContext(w: number, h: number): CanvasRenderingContext2D {
+  if (!scratchCanvas || !scratchCtx || scratchDoc !== document) {
+    scratchDoc = document
+    scratchCanvas = document.createElement('canvas')
+    scratchCanvas.width = w
+    scratchCanvas.height = h
+    scratchCtx = scratchCanvas.getContext('2d', { willReadFrequently: true })!
+  } else if (scratchCanvas.width !== w || scratchCanvas.height !== h) {
+    scratchCanvas.width = w
+    scratchCanvas.height = h
+  }
+  return scratchCtx
+}
+
 export function canvasTo1BitBitmap(
   canvas: HTMLCanvasElement,
   w: number,
   h: number,
   imageRegions: ImageDitherRegion[] = []
 ): { bitmap: Uint8Array; width: number; height: number } {
-  const tmp = document.createElement('canvas')
-  tmp.width = w
-  tmp.height = h
-  const ctx = tmp.getContext('2d')!
-  ctx.drawImage(canvas, 0, 0, w, h)
-  const { data } = ctx.getImageData(0, 0, w, h)
+  let data: Uint8ClampedArray
+  const directCtx =
+    canvas.width === w && canvas.height === h
+      ? canvas.getContext('2d', { willReadFrequently: true })
+      : null
 
-  const gray = new Float32Array(w * h)
-  for (let i = 0; i < w * h; i++) {
-    const alpha = data[i * 4 + 3] / 255
-    const luminance = 0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2]
+  if (directCtx) {
+    data = directCtx.getImageData(0, 0, w, h).data
+  } else {
+    const ctx = getScratchContext(w, h)
+    ctx.clearRect?.(0, 0, w, h)
+    ctx.drawImage(canvas, 0, 0, w, h)
+    data = ctx.getImageData(0, 0, w, h).data
+  }
+
+  const pixelCount = w * h
+  if (imageRegions.length === 0) {
+    const bitmap = new Uint8Array(pixelCount)
+    for (let i = 0; i < pixelCount; i++) {
+      const offset = i * 4
+      const alpha = data[offset + 3] / 255
+      const luminance = 0.299 * data[offset] + 0.587 * data[offset + 1] + 0.114 * data[offset + 2]
+      const composited = luminance * alpha + 255 * (1 - alpha)
+      bitmap[i] = composited < 128 ? 0 : 255
+    }
+    return { bitmap, width: w, height: h }
+  }
+
+  const gray = new Float32Array(pixelCount)
+  for (let i = 0; i < pixelCount; i++) {
+    const offset = i * 4
+    const alpha = data[offset + 3] / 255
+    const luminance = 0.299 * data[offset] + 0.587 * data[offset + 1] + 0.114 * data[offset + 2]
     gray[i] = luminance * alpha + 255 * (1 - alpha)
   }
 
+  let hasThresholdRegion = false
+
   // Per-region dithering (clamp region to canvas bounds)
   for (const region of imageRegions) {
+    if (region.algorithm === 'threshold') {
+      hasThresholdRegion = true
+      continue
+    }
     const rx = Math.max(0, Math.round(region.x))
     const ry = Math.max(0, Math.round(region.y))
     const rw = Math.min(w - rx, Math.round(region.w))
@@ -300,24 +346,29 @@ export function canvasTo1BitBitmap(
     if (region.algorithm === 'floyd-steinberg') applyFloydSteinberg(gray, w, clamped)
     else if (region.algorithm === 'atkinson') applyAtkinson(gray, w, clamped)
     else if (region.algorithm === 'ordered') applyOrdered(gray, w, clamped)
-    // 'threshold' is handled in the global pass below using per-region threshold
   }
 
-  // Build threshold map (default 128, overridden by threshold regions)
-  const thresholdMap = new Float32Array(w * h).fill(128)
-  for (const region of imageRegions.filter((r) => r.algorithm === 'threshold')) {
-    const rx = Math.max(0, Math.round(region.x))
-    const ry = Math.max(0, Math.round(region.y))
-    const rw = Math.min(w - rx, Math.round(region.w))
-    const rh = Math.min(h - ry, Math.round(region.h))
-    for (let row = 0; row < rh; row++)
-      for (let col = 0; col < rw; col++)
-        thresholdMap[(ry + row) * w + (rx + col)] = region.threshold
+  const bitmap = new Uint8Array(pixelCount)
+  if (hasThresholdRegion) {
+    // Build threshold map (default 128, overridden by threshold regions)
+    const thresholdMap = new Float32Array(pixelCount).fill(128)
+    for (const region of imageRegions) {
+      if (region.algorithm !== 'threshold') continue
+      const rx = Math.max(0, Math.round(region.x))
+      const ry = Math.max(0, Math.round(region.y))
+      const rw = Math.min(w - rx, Math.round(region.w))
+      const rh = Math.min(h - ry, Math.round(region.h))
+      if (rw <= 0 || rh <= 0) continue
+      for (let row = 0; row < rh; row++)
+        for (let col = 0; col < rw; col++)
+          thresholdMap[(ry + row) * w + (rx + col)] = region.threshold
+    }
+    for (let i = 0; i < pixelCount; i++)
+      bitmap[i] = gray[i] < thresholdMap[i] ? 0 : 255
+  } else {
+    for (let i = 0; i < pixelCount; i++)
+      bitmap[i] = gray[i] < 128 ? 0 : 255
   }
-
-  const bitmap = new Uint8Array(w * h)
-  for (let i = 0; i < w * h; i++)
-    bitmap[i] = gray[i] < thresholdMap[i] ? 0 : 255
 
   return { bitmap, width: w, height: h }
 }

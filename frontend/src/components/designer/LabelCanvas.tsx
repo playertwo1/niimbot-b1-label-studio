@@ -810,15 +810,6 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
           const srcCanvas = await konvaStageToCanvas(stage, w, h, 0, 0)
           if (!mountedRef.current) return null
 
-          // Composite onto a white canvas so transparent areas (e.g. cable label notch) become white, not black
-          const whiteCanvas = document.createElement('canvas')
-          whiteCanvas.width = w
-          whiteCanvas.height = h
-          const whiteCtx = whiteCanvas.getContext('2d')!
-          whiteCtx.fillStyle = 'white'
-          whiteCtx.fillRect(0, 0, w, h)
-          whiteCtx.drawImage(srcCanvas, 0, 0)
-
           const imageRegions: ImageDitherRegion[] = nodesRef.current
             .filter((n): n is Extract<NodeConfig, { type: 'image' }> => n.type === 'image' && !n.b1Preparation)
             .map((n) => ({
@@ -830,7 +821,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
               threshold: n.ditherThreshold ?? 128,
             }))
             .filter((r) => r.algorithm !== 'threshold' || r.threshold !== 128)
-          const { bitmap } = canvasTo1BitBitmap(whiteCanvas, w, h, imageRegions)
+          const { bitmap } = canvasTo1BitBitmap(srcCanvas, w, h, imageRegions)
 
           if (!mountedRef.current) return null
           return { bitmap, w, h }
