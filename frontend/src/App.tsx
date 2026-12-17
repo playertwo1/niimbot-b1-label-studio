@@ -80,6 +80,7 @@ const MaterialSettingsModal = lazy(() =>
 )
 import type { MaterialConfig } from './types/material'
 import { VariableList } from './components/designer/VariableList'
+import { hasTemplateVariablesContent } from './lib/variable-csv'
 import { BitmapPreview } from './components/designer/BitmapPreview'
 import { ptBR } from './i18n/pt-BR'
 const HtmlEditor = lazy(() =>
@@ -205,7 +206,7 @@ export function App() {
   const [modeSwitchNotice, setModeSwitchNotice] = useState<string | null>(null)
   const [canvasNodes, setCanvasNodes] = useState<NodeConfig[]>([])
   const [canvasSelectedIds, setCanvasSelectedIds] = useState<string[]>([])
-  const [varPaneOpen, setVarPaneOpen] = useState(true)
+  const [varPaneOpen, setVarPaneOpen] = useState(false)
 
   useEffect(() => {
     void db.listMaterialConfigs().then(setMaterialConfigs).catch(() => {})
@@ -255,6 +256,11 @@ export function App() {
       ? window.matchMedia('(min-width: 1024px)').matches
       : true
   )
+  const [isNarrowViewport, setIsNarrowViewport] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(max-width: 639px)').matches
+      : false
+  )
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
@@ -272,6 +278,21 @@ export function App() {
     }
     mediaQuery.addListener(handleViewportChange)
     return () => mediaQuery.removeListener(handleViewportChange)
+  }, [])
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
+    const mediaQuery = window.matchMedia('(max-width: 639px)')
+    const handleNarrowChange = (event: MediaQueryListEvent | MediaQueryList) => {
+      setIsNarrowViewport(event.matches)
+    }
+    handleNarrowChange(mediaQuery)
+    if (typeof mediaQuery.addEventListener === 'function') {
+      mediaQuery.addEventListener('change', handleNarrowChange)
+      return () => mediaQuery.removeEventListener('change', handleNarrowChange)
+    }
+    mediaQuery.addListener(handleNarrowChange)
+    return () => mediaQuery.removeListener(handleNarrowChange)
   }, [])
 
   const [toast, setToast] = useState<string | null>(null)
@@ -497,6 +518,7 @@ export function App() {
   useEffect(() => {
     const loadRequestId = ++templateLoadRequestRef.current
     if (!selectedTemplateId) {
+      setVarPaneOpen(false)
       setIsDirty(false)
       setTemplateLoading(false)
       return
@@ -543,6 +565,7 @@ export function App() {
         setVariableValues(rows[0] ?? {})
       }
       setEditorMode(effective.mode ?? 'canvas')
+      setVarPaneOpen(hasTemplateVariablesContent(effective))
       setIsDirty(draft !== null)
       setTemplateLoading(false)
       hydration.release()
@@ -563,6 +586,9 @@ export function App() {
           setVariableValues(rows[0] ?? {})
         }
         setEditorMode(base.mode ?? 'canvas')
+        setVarPaneOpen(hasTemplateVariablesContent(base))
+      } else {
+        setVarPaneOpen(false)
       }
       setBitmap(null)
       setSelectedObject(null)
@@ -1542,45 +1568,65 @@ export function App() {
   }, [showToast])
 
 
-  const overflowMenuItems = useMemo<HeaderOverflowMenuItem[]>(() => [
-    {
-      id: 'save-file',
-      label: ptBR.header.saveFile,
-      title: ptBR.header.saveFileTitle,
-      disabled: !selectedTemplate,
-      onSelect: handleSaveTemplateFile,
-    },
-    {
-      id: 'versions',
-      label: ptBR.header.versions,
-      title: ptBR.header.versionsTitle,
-      disabled: !selectedTemplate,
-      onSelect: () => setShowVersionsModal(true),
-    },
-    {
-      id: 'label-settings',
-      label: ptBR.header.labelSettings,
-      disabled: !selectedTemplate,
-      onSelect: () => setShowLabelSettings(true),
-    },
-    {
-      id: 'materials',
-      label: ptBR.header.materials,
-      title: ptBR.header.materialsTitle,
-      disabled: !selectedTemplate,
-      onSelect: () => setShowMaterialModal(true),
-    },
-    {
-      id: 'history',
-      label: ptBR.header.history,
-      onSelect: () => setShowHistory(true),
-    },
-    {
-      id: 'backup',
-      label: ptBR.header.backup,
-      onSelect: () => setShowBackup(true),
-    },
-  ], [selectedTemplate, handleSaveTemplateFile])
+  const overflowMenuItems = useMemo<HeaderOverflowMenuItem[]>(() => {
+    const mobileHeaderItems: HeaderOverflowMenuItem[] =
+      isNarrowViewport && !isPreview && !isPrint
+        ? [
+            {
+              id: 'gallery',
+              label: ptBR.header.galleryMenuItem(STARTER_TEMPLATES_COUNT),
+              title: `Abrir Galeria com ${STARTER_TEMPLATES_COUNT} modelos prontos de etiquetas`,
+              onSelect: () => setShowGallery(true),
+            },
+            {
+              id: 'quick-label',
+              label: ptBR.emptyWorkspace.quickLabel,
+              onSelect: () => setShowQuickLabelModal(true),
+            },
+          ]
+        : []
+
+    return [
+      ...mobileHeaderItems,
+      {
+        id: 'save-file',
+        label: ptBR.header.saveFile,
+        title: ptBR.header.saveFileTitle,
+        disabled: !selectedTemplate,
+        onSelect: handleSaveTemplateFile,
+      },
+      {
+        id: 'versions',
+        label: ptBR.header.versions,
+        title: ptBR.header.versionsTitle,
+        disabled: !selectedTemplate,
+        onSelect: () => setShowVersionsModal(true),
+      },
+      {
+        id: 'label-settings',
+        label: ptBR.header.labelSettings,
+        disabled: !selectedTemplate,
+        onSelect: () => setShowLabelSettings(true),
+      },
+      {
+        id: 'materials',
+        label: ptBR.header.materials,
+        title: ptBR.header.materialsTitle,
+        disabled: !selectedTemplate,
+        onSelect: () => setShowMaterialModal(true),
+      },
+      {
+        id: 'history',
+        label: ptBR.header.history,
+        onSelect: () => setShowHistory(true),
+      },
+      {
+        id: 'backup',
+        label: ptBR.header.backup,
+        onSelect: () => setShowBackup(true),
+      },
+    ]
+  }, [isNarrowViewport, isPreview, isPrint, selectedTemplate, handleSaveTemplateFile])
 
   const sidebarContent = selectedTemplate ? (
     <>
@@ -1628,27 +1674,29 @@ export function App() {
   ) : null
 
   return (
-    <div className="flex flex-col h-screen bg-[#1a1a1a] text-white overflow-hidden">
+    <div className="flex flex-col h-dvh bg-[#1a1a1a] text-white overflow-hidden">
       {/* Top bar */}
-      <header className="relative z-30 flex items-center gap-1.5 px-3 py-2 border-b border-white/10 bg-[#2a2a2a] shrink-0 overflow-x-auto scrollbar-none whitespace-nowrap">
-        <h1 className="text-sm font-semibold tracking-wide">Niimbot Label Designer</h1>
-        <TemplateDropdown
-          templates={templates}
-          selectedTemplateId={selectedTemplateId}
-          onSelectTemplate={setSelectedTemplateId}
-          onCreate={handleCreateTemplate}
-          onDelete={handleDeleteTemplate}
-          onRename={handleRenameTemplate}
-          onImport={handleImportTemplate}
-          onImportError={setError}
-          loading={loadingTemplates}
-        />
+      <header className="relative z-30 flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-2 border-b border-white/10 bg-[#2a2a2a] shrink-0 min-w-0 whitespace-nowrap">
+        <h1 className="sr-only sm:not-sr-only text-sm font-semibold tracking-wide shrink-0">{ptBR.header.title}</h1>
+        <div className="min-w-0 max-w-[140px] sm:max-w-none [&>div]:max-w-full [&_button]:max-w-full">
+          <TemplateDropdown
+            templates={templates}
+            selectedTemplateId={selectedTemplateId}
+            onSelectTemplate={setSelectedTemplateId}
+            onCreate={handleCreateTemplate}
+            onDelete={handleDeleteTemplate}
+            onRename={handleRenameTemplate}
+            onImport={handleImportTemplate}
+            onImportError={setError}
+            loading={loadingTemplates}
+          />
+        </div>
         {!isPreview && !isPrint && (
           <>
             <button
               type="button"
               onClick={() => setShowGallery(true)}
-              className="flex items-center gap-1.5 rounded border border-blue-500/40 bg-blue-600/20 px-2.5 py-1.5 text-xs font-semibold text-blue-200 transition-colors hover:bg-blue-600/35 hover:border-blue-400 shadow-sm"
+              className="hidden sm:flex items-center gap-1.5 rounded border border-blue-500/40 bg-blue-600/20 px-2.5 py-1.5 text-xs font-semibold text-blue-200 transition-colors hover:bg-blue-600/35 hover:border-blue-400 shadow-sm shrink-0"
               title={`Abrir Galeria com ${STARTER_TEMPLATES_COUNT} modelos prontos de etiquetas`}
             >
               <span>📂</span>
@@ -1658,17 +1706,17 @@ export function App() {
             <button
               type="button"
               onClick={() => setShowQuickLabelModal(true)}
-              className="rounded border border-white/10 bg-[#333] px-2.5 py-1.5 text-xs text-gray-200 transition-colors hover:bg-[#444]"
+              className="hidden sm:inline-flex rounded border border-white/10 bg-[#333] px-2.5 py-1.5 text-xs text-gray-200 transition-colors hover:bg-[#444] shrink-0"
             >
               Criar etiqueta rápida
             </button>
           </>
         )}
         {selectedTemplate && (
-          <div className="flex items-center gap-1.5">
+          <div className={`items-center gap-1 sm:gap-1.5 shrink-0 ${isDirty ? 'flex' : 'hidden sm:flex'}`}>
             <button
               onClick={handleSaveTemplate}
-              className={`flex items-center gap-1 text-xs px-2.5 py-1.5 rounded border border-white/10 transition-colors ${
+              className={`flex items-center gap-1 text-xs px-2 sm:px-2.5 py-1.5 rounded border border-white/10 transition-colors ${
                 isDirty
                   ? 'bg-accent hover:bg-accent/80 text-white'
                   : 'bg-[#333] hover:bg-[#444] text-gray-300'
@@ -1680,14 +1728,14 @@ export function App() {
             {isDirty && (
               <button
                 onClick={handleRevertTemplate}
-                className="text-xs px-2.5 py-1.5 bg-[#333] hover:bg-[#444] text-gray-400 hover:text-gray-200 rounded border border-white/10 transition-colors"
+                className="hidden sm:inline-block text-xs px-2.5 py-1.5 bg-[#333] hover:bg-[#444] text-gray-400 hover:text-gray-200 rounded border border-white/10 transition-colors"
               >
                 {ptBR.common.revert}
               </button>
             )}
           </div>
         )}
-        <div className="flex-1" />
+        <div className="flex-1 min-w-0" />
         <WsStatusDot status={wsStatus} onClick={() => setShowSettings(true)} />
         <PrinterPanel
           status={printerStatus}
@@ -1699,14 +1747,16 @@ export function App() {
         <button
           type="button"
           onClick={() => setShowPrintBasket(true)}
-          className={`text-xs px-2.5 py-1.5 rounded transition-colors border flex items-center gap-1.5 ${
+          className={`text-xs px-2 sm:px-2.5 py-1.5 rounded transition-colors border flex items-center gap-1 sm:gap-1.5 shrink-0 ${
             basketItems.length > 0
               ? 'bg-blue-900/40 hover:bg-blue-800/40 border-blue-500/50 text-blue-200'
               : 'bg-[#333] hover:bg-[#444] border-white/10 text-gray-300'
           }`}
           title="Cesta de impressão com múltiplos modelos (E13)"
+          aria-label={ptBR.header.basket}
         >
-          <span>🧺 Cesta</span>
+          <span aria-hidden="true">🧺</span>
+          <span className="hidden sm:inline">{ptBR.header.basket}</span>
           {basketItems.length > 0 && (
             <span className="px-1.5 py-0.2 text-[10px] rounded-full bg-blue-600 text-white font-bold">
               {basketItems.reduce((acc, it) => acc + it.quantity, 0)}
@@ -1763,15 +1813,15 @@ export function App() {
               )}
               <div className="flex flex-col flex-1 overflow-hidden">
                 {/* Mode toggle + print toolbar */}
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 px-3 py-1.5 border-b border-white/10 bg-[#252525] shrink-0">
-                  <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs text-gray-400">{ptBR.header.mode}</span>
+                <div className="flex flex-nowrap sm:flex-wrap items-center gap-0.5 sm:gap-x-2 sm:gap-y-1.5 px-1 sm:px-3 py-1 sm:py-1.5 border-b border-white/10 bg-[#252525] shrink-0 overflow-x-auto scrollbar-none sm:overflow-visible">
+                  <div className="flex items-center gap-0.5 sm:gap-2 shrink-0">
+                    <div className="flex items-center gap-0.5 sm:gap-2">
+                      <span className="hidden sm:inline text-xs text-gray-400">{ptBR.header.mode}</span>
                       <button
                         type="button"
                         aria-pressed={editorMode === 'canvas'}
                         onClick={() => handleSwitchMode('canvas')}
-                        className={`text-xs px-2.5 py-1 rounded font-mono transition-colors ${
+                        className={`text-[11px] sm:text-xs px-1.5 sm:px-2.5 py-1 min-h-[32px] sm:min-h-0 rounded font-mono transition-colors touch-manipulation ${
                           editorMode === 'canvas'
                             ? 'bg-blue-600 text-white'
                             : 'bg-[#333] text-gray-300 hover:bg-[#444]'
@@ -1783,7 +1833,7 @@ export function App() {
                         type="button"
                         aria-pressed={editorMode === 'html'}
                         onClick={() => handleSwitchMode('html')}
-                        className={`text-xs px-2.5 py-1 rounded font-mono transition-colors ${
+                        className={`text-[11px] sm:text-xs px-1.5 sm:px-2.5 py-1 min-h-[32px] sm:min-h-0 rounded font-mono transition-colors touch-manipulation ${
                           editorMode === 'html'
                             ? 'bg-blue-600 text-white'
                             : 'bg-[#333] text-gray-300 hover:bg-[#444]'
@@ -1793,16 +1843,16 @@ export function App() {
                       </button>
                     </div>
                     {editorMode === 'canvas' && (
-                      <div className="flex sm:hidden items-center gap-1 ml-auto">
+                      <div className="flex sm:hidden items-center gap-0.5 shrink-0">
                         <button
                           type="button"
                           onClick={() => canvasRef.current?.undo()}
                           disabled={!canvasHistory.canUndo}
                           title={ptBR.canvasControls.undoTitle}
                           aria-label={ptBR.canvasControls.undo}
-                          className="min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center rounded border border-white/10 bg-[#333] text-gray-200 hover:bg-[#444] hover:text-white transition-colors touch-manipulation disabled:opacity-40 disabled:cursor-not-allowed"
+                          className="min-w-[28px] min-h-[32px] w-7 h-8 flex items-center justify-center rounded border border-white/10 bg-[#333] text-gray-200 hover:bg-[#444] hover:text-white transition-colors touch-manipulation disabled:opacity-40 disabled:cursor-not-allowed"
                         >
-                          <Icon path={mdiUndo} size={0.8} />
+                          <Icon path={mdiUndo} size={0.7} />
                         </button>
                         <button
                           type="button"
@@ -1810,9 +1860,9 @@ export function App() {
                           disabled={!canvasHistory.canRedo}
                           title={ptBR.canvasControls.redoTitle}
                           aria-label={ptBR.canvasControls.redo}
-                          className="min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center rounded border border-white/10 bg-[#333] text-gray-200 hover:bg-[#444] hover:text-white transition-colors touch-manipulation disabled:opacity-40 disabled:cursor-not-allowed"
+                          className="min-w-[28px] min-h-[32px] w-7 h-8 flex items-center justify-center rounded border border-white/10 bg-[#333] text-gray-200 hover:bg-[#444] hover:text-white transition-colors touch-manipulation disabled:opacity-40 disabled:cursor-not-allowed"
                         >
-                          <Icon path={mdiRedo} size={0.8} />
+                          <Icon path={mdiRedo} size={0.7} />
                         </button>
                       </div>
                     )}
@@ -1821,22 +1871,25 @@ export function App() {
                         type="button"
                         aria-haspopup="dialog"
                         onClick={() => setShowLabelComposeModal(true)}
-                        className="w-full sm:w-auto text-left sm:text-center rounded border border-white/15 bg-[#333] px-2.5 py-1 text-xs text-gray-100 transition-colors hover:bg-[#444]"
+                        title={ptBR.header.composeGpt}
+                        aria-label={ptBR.header.composeGpt}
+                        className="shrink-0 text-center rounded border border-white/15 bg-[#333] px-1.5 sm:px-2.5 py-1 min-h-[32px] sm:min-h-0 text-[11px] sm:text-xs text-gray-100 transition-colors hover:bg-[#444] touch-manipulation"
                       >
-                        {ptBR.header.composeGpt}
+                        <span className="sm:hidden" aria-hidden="true">{ptBR.header.composeGptShort}</span>
+                        <span className="hidden sm:inline">{ptBR.header.composeGpt}</span>
                       </button>
                     )}
                     {modeSwitchNotice && (
-                      <span className="text-xs text-yellow-400/80">{modeSwitchNotice}</span>
+                      <span className="text-xs text-yellow-400/80 whitespace-nowrap">{modeSwitchNotice}</span>
                     )}
                   </div>
-                  <div className="flex flex-wrap items-center gap-2 ml-auto">
+                  <div className="flex items-center gap-0.5 sm:gap-2 ml-auto shrink-0">
                     <button
                       type="button"
                       onClick={() => setMobilePanelOpen((v) => !v)}
                       aria-expanded={mobilePanelOpen}
                       aria-controls={MOBILE_DRAWER_ID}
-                      className={`lg:hidden text-xs px-2.5 py-1 rounded border transition-colors flex items-center gap-1 ${
+                      className={`lg:hidden text-[11px] sm:text-xs px-1.5 sm:px-2.5 py-1 min-h-[32px] sm:min-h-0 rounded border transition-colors flex items-center gap-1 touch-manipulation ${
                         mobilePanelOpen
                           ? 'bg-accent text-white border-accent'
                           : 'bg-[#333] hover:bg-[#444] text-gray-200 border-white/10'
@@ -1844,22 +1897,24 @@ export function App() {
                       title={ptBR.header.mobilePanelToggleTitle}
                       aria-label={ptBR.header.mobilePanelToggleLabel}
                     >
-                      <span>{mobilePanelOpen ? `✕ ${ptBR.common.close}` : `⚙ ${ptBR.header.mobilePanelOpen}`}</span>
+                      <span aria-hidden="true">{mobilePanelOpen ? '✕' : '⚙'}</span>
+                      <span className="hidden sm:inline">{mobilePanelOpen ? ptBR.common.close : ptBR.header.mobilePanelOpen}</span>
                     </button>
                     <button
                       type="button"
                       onClick={handleAddToBasket}
                       disabled={!bitmap}
-                      className="text-xs px-2.5 py-1 bg-[#333] hover:bg-[#444] text-blue-200 hover:text-white disabled:opacity-40 rounded border border-white/10 transition-colors flex items-center gap-1 font-medium"
+                      className="text-[11px] sm:text-xs px-1.5 sm:px-2.5 py-1 min-h-[32px] sm:min-h-0 bg-[#333] hover:bg-[#444] text-blue-200 hover:text-white disabled:opacity-40 rounded border border-white/10 transition-colors flex items-center gap-1 font-medium touch-manipulation"
                       title="Adicionar snapshot deste modelo à cesta de impressão (E13)"
+                      aria-label="Adicionar à cesta"
                     >
-                      <span>🧺</span>
-                      <span>+ Cesta</span>
+                      <span aria-hidden="true">🧺</span>
+                      <span className="hidden sm:inline">+ Cesta</span>
                     </button>
                     <button
                       onClick={() => setShowPrintDialog(true)}
                       disabled={!bitmap}
-                      className="text-xs px-3 py-1 bg-green-700 hover:bg-green-600 disabled:opacity-40 disabled:cursor-not-allowed rounded transition-colors font-medium"
+                      className="text-[11px] sm:text-xs px-1.5 sm:px-3 py-1 min-h-[32px] sm:min-h-0 bg-green-700 hover:bg-green-600 disabled:opacity-40 disabled:cursor-not-allowed rounded transition-colors font-medium touch-manipulation"
                     >
                       {ptBR.header.print}
                     </button>
@@ -1912,19 +1967,29 @@ export function App() {
 
                 {/* Variable pane */}
                 <div className="border-t border-white/10 shrink-0">
-                  <div className="flex items-center justify-between px-3 py-1 bg-[#222]">
+                  <div className="flex items-center justify-between gap-1.5 px-2 sm:px-3 py-1 bg-[#222] min-w-0">
                     <button
                       type="button"
                       aria-expanded={varPaneOpen}
                       aria-controls="variables-pane"
                       onClick={() => setVarPaneOpen((v) => !v)}
-                      className="flex items-center gap-2 px-2 py-0.5 rounded border border-transparent hover:border-white/20 text-xs font-medium text-ink-secondary hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 transition-colors"
+                      className="flex items-center gap-1.5 sm:gap-2 px-1.5 sm:px-2 py-0.5 rounded border border-transparent hover:border-white/20 text-xs font-medium text-ink-secondary hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 transition-colors min-w-0"
                     >
-                      <span aria-hidden="true">{varPaneOpen ? '▼' : '▶'}</span>
-                      <span>{ptBR.variables.title} {printRows.length > 0 ? `(${printRows.length} linhas)` : ''}</span>
+                      <span aria-hidden="true" className="shrink-0">{varPaneOpen ? '▼' : '▶'}</span>
+                      <span className="whitespace-nowrap">{ptBR.variables.title}</span>
+                      <span
+                        data-testid="variables-count-badge"
+                        className={`rounded-full px-1.5 py-0.2 text-[10px] font-mono whitespace-nowrap truncate max-w-[92px] sm:max-w-none ${
+                          selectedTemplate.variables.length > 0 || printRows.length > 0
+                            ? 'bg-blue-500/25 text-blue-200 border border-blue-400/30'
+                            : 'bg-white/10 text-ink-muted'
+                        }`}
+                      >
+                        {ptBR.variables.countSummary(selectedTemplate.variables.length, printRows.length)}
+                      </span>
                     </button>
                     {!isPreview && !isPrint && (
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
                         <button
                           type="button"
                           onClick={() => {
@@ -1932,10 +1997,11 @@ export function App() {
                             setShowSequenceModal(true)
                           }}
                           title="Gerar numeração sequencial para o lote"
-                          className="text-[11px] px-2 py-0.5 bg-[#333] hover:bg-[#444] text-blue-300 hover:text-white rounded border border-white/10 transition-colors flex items-center gap-1"
+                          className="text-[11px] px-1.5 sm:px-2 py-0.5 bg-[#333] hover:bg-[#444] text-blue-300 hover:text-white rounded border border-white/10 transition-colors flex items-center gap-1 whitespace-nowrap"
                         >
-                          <span>🔢</span>
-                          <span>+ Sequência</span>
+                          <span aria-hidden="true">🔢</span>
+                          <span className="sm:hidden">Seq.</span>
+                          <span className="hidden sm:inline">+ Sequência</span>
                         </button>
                         <button
                           type="button"
@@ -1944,10 +2010,11 @@ export function App() {
                             setShowDateFieldsModal(true)
                           }}
                           title="Calcular datas de fabricação e validade"
-                          className="text-[11px] px-2 py-0.5 bg-[#333] hover:bg-[#444] text-emerald-300 hover:text-white rounded border border-white/10 transition-colors flex items-center gap-1"
+                          className="text-[11px] px-1.5 sm:px-2 py-0.5 bg-[#333] hover:bg-[#444] text-emerald-300 hover:text-white rounded border border-white/10 transition-colors flex items-center gap-1 whitespace-nowrap"
                         >
-                          <span>📅</span>
-                          <span>+ Datas</span>
+                          <span aria-hidden="true">📅</span>
+                          <span className="sm:hidden">Datas</span>
+                          <span className="hidden sm:inline">+ Datas</span>
                         </button>
                       </div>
                     )}

@@ -27,8 +27,14 @@ test('G9.2 - Separação de gestos: multi-toque para pinch-to-zoom sem alterar g
   assert.doesNotMatch(canvasSource, /STAGE_PAD/)
 })
 
-test('G9.2 - Responsividade móvel (360x800): painel lateral recolhível e cabeçalho sem overflow', async () => {
+test('G9.2 - Responsividade móvel (360x800): painel lateral recolhível, h-dvh e cabeçalho responsivo sem corte', async () => {
   const appSource = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8')
+  const printerPanelSource = await readFile(new URL('../src/components/printer/PrinterPanel.tsx', import.meta.url), 'utf8')
+  const variableListSource = await readFile(new URL('../src/components/designer/VariableList.tsx', import.meta.url), 'utf8')
+
+  // Verifica uso de h-dvh no container raiz para evitar corte por barras móveis do navegador
+  assert.match(appSource, /flex flex-col h-dvh bg-\[#1a1a1a\]/)
+  assert.doesNotMatch(appSource, /flex flex-col h-screen bg-\[#1a1a1a\]/)
 
   // Verifica controle de painel recolhível para viewport móvel (mobilePanelOpen)
   assert.match(appSource, /mobilePanelOpen/)
@@ -37,6 +43,27 @@ test('G9.2 - Responsividade móvel (360x800): painel lateral recolhível e cabe�
   // Verifica botão de alternância do painel móvel
   assert.match(appSource, /setMobilePanelOpen/)
 
-  // Verifica cabeçalho responsivo com rolagem horizontal contida
-  assert.match(appSource, /overflow-x-auto\s+scrollbar-none/)
+  // Verifica cabeçalho responsivo que recolhe ações secundárias para HeaderOverflowMenu abaixo de sm (640px)
+  assert.match(appSource, /matchMedia\('\(max-width: 639px\)'\)/)
+  assert.match(appSource, /id:\s*'gallery'/)
+  assert.match(appSource, /id:\s*'quick-label'/)
+  assert.match(appSource, /<header[^>]*min-w-0\s+whitespace-nowrap/)
+
+  // Verifica PrinterPanel compacto (apenas ponto de status abaixo de sm)
+  assert.match(printerPanelSource, /data-testid="header-printer-panel"/)
+  assert.match(printerPanelSource, /hidden sm:inline text-xs/)
+
+  // Verifica barra secundária em faixa única horizontal abaixo de sm (sem w-full no botão ChatGPT)
+  assert.match(appSource, /flex flex-nowrap sm:flex-wrap items-center gap-0\.5 sm:gap-x-2 sm:gap-y-1\.5/)
+  assert.doesNotMatch(appSource, /w-full sm:w-auto text-left sm:text-center/)
+
+  // Verifica painel de variáveis recolhido por padrão e aberto apenas quando há conteúdo de variáveis
+  assert.match(appSource, /useState\(false\)/)
+  assert.match(appSource, /setVarPaneOpen\(hasTemplateVariablesContent\(/)
+  assert.match(appSource, /data-testid="variables-count-badge"/)
+
+  // Verifica VariableList com placeholder CSV e destaque da linha ativa (activePrintRow)
+  assert.match(variableListSource, /activePrintRow,/)
+  assert.match(variableListSource, /placeholder=\{ptBR\.variables\.csvPlaceholder\}/)
+  assert.match(variableListSource, /data-testid="active-csv-row-highlight"/)
 })

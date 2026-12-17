@@ -72,11 +72,11 @@ test('HeaderOverflowMenu closes on outside click, Escape, and action selection',
   assert.match(source, /max-w-\[calc\(100vw-16px\)\]/)
 })
 
-test('App.tsx renders FeedbackOverlay outside header, groups 6 actions in Mais menu, clears timers, and wraps secondary toolbar', async () => {
+test('App.tsx renders FeedbackOverlay outside header, groups actions in Mais menu, clears timers, and keeps secondary toolbar compact', async () => {
   const source = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8')
 
-  // Header keeps overflow-x-auto scrollbar-none and removes M4 badge
-  assert.match(source, /overflow-x-auto\s+scrollbar-none/)
+  // Header uses responsive layout without scrollbar-none clipping and removes M4 badge
+  assert.match(source, /<header[^>]*min-w-0\s+whitespace-nowrap/)
   assert.doesNotMatch(source, />M4<\/span>/)
 
   // FeedbackOverlay rendered outside </header>
@@ -90,13 +90,32 @@ test('App.tsx renders FeedbackOverlay outside header, groups 6 actions in Mais m
   assert.match(source, /clearTimeout\(toastTimeoutRef\.current\)/)
   assert.match(source, /clearTimeout\(printSuccessTimeoutRef\.current\)/)
 
-  // All six utility actions grouped in overflowMenuItems
-  for (const id of ['save-file', 'versions', 'label-settings', 'materials', 'history', 'backup']) {
+  // All six utility actions plus mobile gallery/quick-label actions grouped in overflowMenuItems
+  for (const id of ['gallery', 'quick-label', 'save-file', 'versions', 'label-settings', 'materials', 'history', 'backup']) {
     assert.match(source, new RegExp(`id:\\s*'${id}'`))
   }
 
-  // Secondary toolbar wraps cleanly
-  assert.match(source, /flex flex-wrap items-center gap-x-2 gap-y-1\.5/)
+  // Secondary toolbar stays single-row below sm and wraps cleanly on sm+
+  assert.match(source, /flex flex-nowrap sm:flex-wrap items-center gap-0\.5 sm:gap-x-2 sm:gap-y-1\.5/)
+})
+
+test('hasTemplateVariablesContent returns false for empty templates and true when variables, rows, or CSV text exist', async () => {
+  const source = await readFile(new URL('../src/lib/variable-csv.ts', import.meta.url), 'utf8')
+  const transpiled = ts.transpileModule(source, {
+    compilerOptions: {
+      module: ts.ModuleKind.ES2022,
+      target: ts.ScriptTarget.ES2022,
+    },
+  }).outputText
+  const { hasTemplateVariablesContent } = await import(
+    `data:text/javascript;base64,${Buffer.from(transpiled).toString('base64')}`
+  )
+
+  assert.equal(hasTemplateVariablesContent({ variables: [], print_rows: [], variable_text: null }), false)
+  assert.equal(hasTemplateVariablesContent({ variables: [], print_rows: [], variable_text: '   \n  ' }), false)
+  assert.equal(hasTemplateVariablesContent({ variables: [{ name: 'nome', type: 'text', default: '' }], print_rows: [], variable_text: '' }), true)
+  assert.equal(hasTemplateVariablesContent({ variables: [], print_rows: [{ nome: 'A' }], variable_text: '' }), true)
+  assert.equal(hasTemplateVariablesContent({ variables: [], print_rows: [], variable_text: 'nome,codigo\nA,001' }), true)
 })
 
 test('TemplateDropdown clamps horizontal position, constrains width, and places ID copy inside dropdown menu', async () => {

@@ -1,12 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
-import type { ChangeEvent, SyntheticEvent } from 'react'
+import type { ChangeEvent, SyntheticEvent, UIEvent } from 'react'
 import type { Variable } from '../../types/project'
+import { ptBR } from '../../i18n/pt-BR'
 import {
   getActivePrintRowFromSelection,
   migrateTsvToCsv,
   parseCSV,
   serialize,
 } from '../../lib/variable-csv'
+
+const CSV_LINE_HEIGHT_PX = 18
+const CSV_PADDING_TOP_PX = 4
 
 interface VariableListProps {
   variables: Variable[]
@@ -29,6 +33,7 @@ export function VariableList({
   onValuesChange,
   onTextChange,
   printRows,
+  activePrintRow,
   onPrintRowsChange,
   onActivePrintRowChange,
   initialText,
@@ -37,6 +42,8 @@ export function VariableList({
   const [text, setText] = useState(() =>
     migrateTsvToCsv(initialText || serialize(variables, printRows))
   )
+  const [scrollTop, setScrollTop] = useState(0)
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   const prevSyncKeyRef = useRef(syncKey)
   const dataRef = useRef({ variables, values, printRows })
   dataRef.current = { variables, values, printRows }
@@ -54,8 +61,10 @@ export function VariableList({
   useEffect(() => { onPrintRowsChangeRef.current = onPrintRowsChange }, [onPrintRowsChange])
   useEffect(() => { onActivePrintRowChangeRef.current = onActivePrintRowChange }, [onActivePrintRowChange])
 
-  // Parse initial CSV once on mount
+  // Parse initial CSV once on mount (skip no-op sync when toggling open an empty pane)
   useEffect(() => {
+    const { variables: latestVars, printRows: latestRows } = dataRef.current
+    if (!text.trim() && latestVars.length === 0 && latestRows.length === 0) return
     const parsed = parseCSV(text)
     onChangeRef.current(parsed.variables)
     onValuesChangeRef.current(parsed.values)
@@ -69,6 +78,7 @@ export function VariableList({
     prevSyncKeyRef.current = syncKey
     const { variables: latestVars, printRows: latestRows } = dataRef.current
     setText(serialize(latestVars, latestRows))
+    setScrollTop(textareaRef.current?.scrollTop ?? 0)
   }, [syncKey])
 
   const updateActiveRowFromTarget = (el: HTMLTextAreaElement) => {
@@ -91,22 +101,48 @@ export function VariableList({
     updateActiveRowFromTarget(e.currentTarget)
   }
 
+  const handleScroll = (e: UIEvent<HTMLTextAreaElement>) => {
+    setScrollTop(e.currentTarget.scrollTop)
+  }
+
+  const clampedActiveRow = printRows.length > 0
+    ? Math.max(0, Math.min(activePrintRow, printRows.length - 1))
+    : -1
+  // Line 0 is the CSV header; lines 1+ correspond to printRows[0], printRows[1], ...
+  const activeHighlightTop =
+    CSV_PADDING_TOP_PX + (clampedActiveRow + 1) * CSV_LINE_HEIGHT_PX - scrollTop
+
   return (
-    <div className="shrink-0 bg-[#1e1e1e]" style={{ height: 110 }}>
+    <div className="relative shrink-0 bg-[#1e1e1e] overflow-hidden" style={{ height: 110 }}>
+      {printRows.length > 0 && (
+        <div
+          aria-hidden="true"
+          data-testid="active-csv-row-highlight"
+          data-active-row={clampedActiveRow}
+          className="pointer-events-none absolute inset-x-0 bg-blue-500/15 border-l-2 border-blue-400 transition-[top] duration-75"
+          style={{
+            top: `${activeHighlightTop}px`,
+            height: `${CSV_LINE_HEIGHT_PX}px`,
+          }}
+        />
+      )}
       <textarea
+        ref={textareaRef}
         value={text}
         onChange={handleChange}
         onClick={handleCursorMove}
         onKeyUp={handleCursorMove}
         onSelect={handleCursorMove}
         onFocus={handleCursorMove}
+        onScroll={handleScroll}
+        placeholder={ptBR.variables.csvPlaceholder}
         wrap="off"
         spellCheck={false}
         autoComplete="off"
         autoCorrect="off"
         autoCapitalize="off"
         aria-label="Variáveis CSV"
-        className="w-full h-full resize-none bg-[#1e1e1e] text-[#d4d4d4] font-mono text-[12px] leading-[18px] px-2.5 py-1 border-0 outline-none focus:ring-1 focus:ring-inset focus:ring-blue-500/40 whitespace-pre overflow-x-auto overflow-y-auto"
+        className="relative z-10 w-full h-full resize-none bg-transparent text-[#d4d4d4] placeholder:text-ink-muted font-mono text-[12px] leading-[18px] px-2.5 py-1 border-0 outline-none focus:ring-1 focus:ring-inset focus:ring-blue-500/40 whitespace-pre overflow-x-auto overflow-y-auto"
       />
     </div>
   )

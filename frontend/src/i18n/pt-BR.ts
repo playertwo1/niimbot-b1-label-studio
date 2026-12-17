@@ -42,6 +42,8 @@ export const ptBR = {
     versionsTitle: 'Histórico de versões deste modelo',
     mode: 'Modo:',
     composeGpt: 'Compor etiqueta com ChatGPT',
+    composeGptShort: 'IA',
+    galleryMenuItem: (count: number) => `📂 Modelos Prontos (${count})`,
     more: 'Mais',
     moreTitle: 'Mais opções',
     materials: 'Materiais',
@@ -165,6 +167,14 @@ export const ptBR = {
     importCsv: 'Importar CSV',
     addVariable: 'Nova Variável',
     noVariables: 'Nenhuma variável declarada neste modelo.',
+    csvPlaceholder: 'nome,codigo\nProduto A,001',
+    countSummary: (varCount: number, rowCount: number) => {
+      if (varCount === 0 && rowCount === 0) return '0'
+      const parts: string[] = []
+      if (varCount > 0) parts.push(varCount === 1 ? '1 var' : `${varCount} vars`)
+      if (rowCount > 0) parts.push(rowCount === 1 ? '1 linha' : `${rowCount} linhas`)
+      return parts.join(' · ')
+    },
   },
   printer: {
     title: 'Impressora NIIMBOT B1',
