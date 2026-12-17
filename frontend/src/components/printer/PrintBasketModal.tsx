@@ -12,6 +12,8 @@ import { bitmapToImageData, prepareB1PrintBitmap, resolveB1CalibrationOffsets } 
 import { getEffectivePrintDirection, getProfileById, type LabelDisplayOrientation } from '../../types/label'
 import type { PrinterStatus } from '../../lib/printer-client'
 import { ptBR } from '../../i18n/pt-BR'
+import { formatLabelProfileName, formatProfileSummary } from '../../i18n/formatters'
+import { formatErrorMessage, formatUiError } from '../../i18n/error-messages'
 import { useDialogAccessibility } from '../ui/useDialogAccessibility'
 import { IconButton } from '../ui/IconButton'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
@@ -151,12 +153,11 @@ export function PrintBasketModal({
       })
 
       if (result.stopped && result.failedItem) {
-        setExecutionError(
-          `Envio interrompido na etiqueta "${result.failedItem.templateName}": ${result.failedItem.errorMessage}. As etiquetas seguintes não foram enviadas.`
-        )
+        const reason = formatErrorMessage(result.failedItem.errorMessage, ptBR.printDialog.printFailed)
+        setExecutionError(ptBR.printBasket.interruptedError(result.failedItem.templateName, reason))
       }
     } catch (err) {
-      setExecutionError(err instanceof Error ? err.message : String(err))
+      setExecutionError(formatUiError(err, ptBR.printDialog.printFailed))
     } finally {
       setIsExecuting(false)
     }
@@ -178,10 +179,10 @@ export function PrintBasketModal({
             <span className="text-xl">🧺</span>
             <div>
               <h2 id="basket-modal-title" className="text-sm font-semibold text-white">
-                Cesta com Vários Modelos (E13)
+                {ptBR.printBasket.title}
               </h2>
               <p className="text-[11px] text-ink-muted">
-                Agrupe e imprima diferentes etiquetas no mesmo rolo com aprovação explícita.
+                {ptBR.printBasket.subtitle}
               </p>
             </div>
           </div>
@@ -270,7 +271,7 @@ export function PrintBasketModal({
                             {item.templateName}
                           </span>
                           <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/10 text-gray-300 font-mono">
-                            {item.labelProfile}
+                            {formatLabelProfileName(item.labelProfile)}
                           </span>
                           {/* Status Badge */}
                           {item.status === 'completed' && (
@@ -306,7 +307,7 @@ export function PrintBasketModal({
 
                         {item.errorMessage && (
                           <p className="text-[10px] text-red-300 font-mono">
-                            {item.errorMessage}
+                            {formatErrorMessage(item.errorMessage, ptBR.printDialog.printFailed)}
                           </p>
                         )}
 
@@ -422,7 +423,7 @@ export function PrintBasketModal({
               <>
                 <span>·</span>
                 <span className="font-mono text-gray-300">
-                  Perfil: {summary.profileId} ({summary.displayOrientation})
+                  {ptBR.printBasket.profileLabel}: {formatProfileSummary(summary.profileId, summary.displayOrientation)}
                 </span>
               </>
             )}
@@ -487,7 +488,9 @@ export function PrintBasketModal({
             </p>
             <p className="text-[11px] text-ink-muted">
               Certifique-se de que o rolo carregado corresponde ao perfil{' '}
-              <strong className="text-white">{summary.profileId}</strong>. Falhas de comunicação
+              <strong className="text-white">
+                {summary.profileId ? formatLabelProfileName(summary.profileId) : ''}
+              </strong>. Falhas de comunicação
               interrompem o lote sem reenvio automático.
             </p>
           </ConfirmDialog>

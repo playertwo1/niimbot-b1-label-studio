@@ -13,6 +13,7 @@ import {
 import { Modal } from '../ui/Modal'
 import { TabList } from '../ui/TabList'
 import { ToggleButton } from '../ui/ToggleButtonGroup'
+import { ptBR } from '../../i18n/pt-BR'
 
 interface QrWizardProps {
   initialPayload?: string
@@ -120,7 +121,7 @@ export function QrWizard({
   return (
     <Modal
       portal
-      title="📱 Assistente de QR Code Guiado (E12)"
+      title={`📱 ${ptBR.qrWizard.title}`}
       onClose={onClose}
       size="lg"
       dialogClassName="bg-[#222] border border-white/10 text-gray-200"

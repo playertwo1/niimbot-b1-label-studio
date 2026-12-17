@@ -236,9 +236,11 @@ test('Modal compartilhado e diálogos customizados expõem role=dialog, aria-mod
 
 test('TemplateDropdown e LayerPanel usam controles semânticos acessíveis por teclado e toque', async () => {
   const dropdownSrc = await readFile(new URL('../src/components/projects/TemplateDropdown.tsx', import.meta.url), 'utf8')
+  const portaledMenuSrc = await readFile(new URL('../src/components/ui/usePortaledMenu.ts', import.meta.url), 'utf8')
   assert.match(dropdownSrc, /aria-expanded=\{open\}/)
   assert.match(dropdownSrc, /aria-haspopup="true"/)
-  assert.match(dropdownSrc, /e\.key === 'Escape'/)
+  assert.match(dropdownSrc, /usePortaledMenu\(/)
+  assert.match(portaledMenuSrc, /e\.key === 'Escape'/)
   assert.match(dropdownSrc, /group-focus-within:opacity-100/)
   assert.match(dropdownSrc, /aria-label=\{`\$\{ptBR\.templateDropdown\.export\}: \$\{template\.name\}`\}/)
   assert.match(dropdownSrc, /aria-label=\{`\$\{ptBR\.templateDropdown\.rename\}: \$\{template\.name\}`\}/)

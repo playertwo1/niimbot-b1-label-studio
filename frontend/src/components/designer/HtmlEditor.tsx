@@ -11,6 +11,7 @@ import {
   createHtmlRenderController,
   type HtmlRenderController,
 } from '../../lib/editor-render-lifecycle'
+import { ptBR } from '../../i18n/pt-BR'
 
 interface HtmlEditorProps {
   templateId: string
@@ -153,7 +154,7 @@ export function HtmlEditor({
     <div className="flex flex-col flex-1 overflow-hidden relative">
       {rendering && (
         <div className="absolute top-2 right-3 z-10 text-xs text-gray-400 bg-[#1e1e1e]/80 px-2 py-0.5 rounded pointer-events-none">
-          Rendering...
+          {ptBR.htmlEditor.rendering}
         </div>
       )}
       <div ref={containerRef} className="flex-1 overflow-hidden" />
