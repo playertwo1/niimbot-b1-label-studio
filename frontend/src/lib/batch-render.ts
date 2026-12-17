@@ -10,6 +10,22 @@ export const MAX_HTML_BATCH_CONCURRENCY = 3
 
 export type BatchEditorMode = 'canvas' | 'html'
 
+export function canPrintBatchReview(options: {
+  printerConnected: boolean
+  batchRowsReady: boolean
+  batchPreparing: boolean
+  batchError: string | null
+  printing: boolean
+}): boolean {
+  return (
+    options.printerConnected &&
+    options.batchRowsReady &&
+    !options.batchPreparing &&
+    !options.batchError &&
+    !options.printing
+  )
+}
+
 export function resolveBatchRenderConcurrency(
   mode: BatchEditorMode,
   requestedConcurrency?: number

@@ -5,7 +5,7 @@ import type { LabelProfile } from '../../types/label'
 import type { MaterialConfig } from '../../types/material'
 import { getEffectivePrintDirection } from '../../types/label'
 import { bitmapToImageData, getB1PrepareOptionsFromMaterial, prepareB1PrintBitmap } from '../../lib/label-renderer'
-import { MAX_HTML_BATCH_CONCURRENCY, prepareBatchRows, resolveBatchRenderConcurrency } from '../../lib/batch-render'
+import { MAX_HTML_BATCH_CONCURRENCY, canPrintBatchReview, prepareBatchRows, resolveBatchRenderConcurrency } from '../../lib/batch-render'
 import { createPrintPreflightContext } from '../../lib/print-preflight'
 import { useDialogAccessibility } from '../ui/useDialogAccessibility'
 import { ToggleButtonGroup } from '../ui/ToggleButtonGroup'
@@ -201,6 +201,7 @@ export function PrintDialog({
   const [batchPreparing, setBatchPreparing] = useState(false)
   const [batchError, setBatchError] = useState<string | null>(null)
   const [carouselError, setCarouselError] = useState<string | null>(null)
+  const [carouselRetryNonce, setCarouselRetryNonce] = useState(0)
   const carouselCanvasRef = useRef<HTMLCanvasElement>(null)
 
   const dismiss = useCallback(() => {
@@ -296,9 +297,15 @@ export function PrintDialog({
   // Carousel: fetch bitmap for current index if not cached
   useEffect(() => {
     if (!isBatchMode || !onRenderRow || !printRows) return
-    if (carouselBitmaps.has(carouselIndex)) return
+    if (carouselBitmaps.has(carouselIndex)) {
+      carouselRenderRequestRef.current += 1
+      setCarouselError(null)
+      setCarouselLoading(false)
+      return
+    }
     const reviewedEntry = batchReviewBitmaps.get(carouselIndex)
     if (reviewedEntry) {
+      carouselRenderRequestRef.current += 1
       setCarouselBitmaps((prev) => {
         const next = new Map(prev)
         if (next.size >= CAROUSEL_MAX && !next.has(carouselIndex)) {
@@ -311,7 +318,12 @@ export function PrintDialog({
       setCarouselLoading(false)
       return
     }
-    if (selectedRowIndices.has(carouselIndex)) return
+    if (selectedRowIndices.has(carouselIndex)) {
+      carouselRenderRequestRef.current += 1
+      setCarouselError(null)
+      setCarouselLoading(false)
+      return
+    }
     const requestId = ++carouselRenderRequestRef.current
     setCarouselLoading(true)
     setCarouselError(null)
@@ -330,11 +342,11 @@ export function PrintDialog({
       setCarouselLoading(false)
     }).catch((error: unknown) => {
       if (carouselRenderRequestRef.current !== requestId) return
-      setCarouselError(error instanceof Error ? error.message : 'Could not render this row')
+      setCarouselError(error instanceof Error ? error.message : 'Não foi possível renderizar esta linha')
       setCarouselLoading(false)
     })
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [carouselIndex, isBatchMode, selectedRowIndices, batchReviewBitmaps])
+  }, [carouselIndex, isBatchMode, selectedRowIndices, batchReviewBitmaps, carouselRetryNonce])
 
   useEffect(() => {
     if (!isBatchMode || !printRows) return
@@ -431,9 +443,15 @@ export function PrintDialog({
   const warningsToShow = isBatchMode ? batchPreflightWarnings : printPreflightWarnings
   const singlePreviewMatches = bitmapLocked || !onRenderRow || sameVariableValues(reviewedVariablesRef.current, variableValues)
   const batchRowsReady = selectedRows.length > 0 && selectedRows.every(({ index }) => batchReviewBitmaps.has(index))
-  const canPrint = printerStatus.connected && (isBatchMode
-    ? batchRowsReady && !batchPreparing && !batchError && !carouselLoading && carouselBitmaps.has(carouselIndex) && !carouselError
-    : reviewBitmap !== null && singlePreviewMatches && !previewLoading) && !printing
+  const canPrint = isBatchMode
+    ? canPrintBatchReview({
+      printerConnected: printerStatus.connected,
+      batchRowsReady,
+      batchPreparing,
+      batchError,
+      printing,
+    })
+    : printerStatus.connected && reviewBitmap !== null && singlePreviewMatches && !previewLoading && !printing
 
   const handlePrint = async () => {
     if (!canPrint || printingRef.current) return
@@ -529,6 +547,10 @@ export function PrintDialog({
     setReviewBitmap(null)
     setVariableValues((previous) => ({ ...previous }))
   }
+  const retryCarouselPreview = () => {
+    setCarouselError(null)
+    setCarouselRetryNonce((previous) => previous + 1)
+  }
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/60 p-2 sm:p-4">
@@ -599,6 +621,12 @@ export function PrintDialog({
             <div role="alert" className="rounded border border-red-500/40 bg-red-950/40 px-3 py-2 text-xs text-red-200">
               Não foi possível revisar todas as linhas: {batchError}
               <button type="button" onClick={() => setSelectedRowIndices((previous) => new Set(previous))} className="ml-2 underline">Tentar novamente</button>
+            </div>
+          )}
+          {carouselError && isBatchMode && (
+            <div role="alert" className="rounded border border-red-500/40 bg-red-950/40 px-3 py-2 text-xs text-red-200">
+              Não foi possível carregar a prévia da linha {carouselIndex + 1}: {carouselError}
+              <button type="button" onClick={retryCarouselPreview} className="ml-2 underline">Tentar novamente</button>
             </div>
           )}
 
