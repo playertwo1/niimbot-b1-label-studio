@@ -17,6 +17,10 @@ const DB_VERSION = 10
 export interface PrintJobRecord {
   id: string
   template_id: string
+  template_name?: string
+  label_profile?: string
+  bitmap_width?: number
+  bitmap_height?: number
   printed_at: string
   variables_used: Record<string, string>
   bitmap_png_b64: string | null
@@ -414,7 +418,7 @@ export async function deletePersonalIcon(id: string): Promise<void> {
 // Drafts
 export async function saveDraft(id: string, patch: Partial<Template>): Promise<void> {
   const db = await openDb()
-  return new Promise((resolve, reject) => {
+  return new Promise<void>((resolve, reject) => {
     const transaction = db.transaction('drafts', 'readwrite')
     const store = transaction.objectStore('drafts')
 

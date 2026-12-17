@@ -411,13 +411,15 @@ test('createCanvasRenderController runs one initial render after fonts.ready and
   assert.equal(renderCount, 1, 'mount must execute exactly one initial renderBitmap pass')
   assert.equal(canvasChangeCount, 1, 'mount emits initial canvas snapshot once for LayerPanel sync')
 
-  // Burst of node + variable + layout changes coalesces into ONE renderBitmap call while preserving onEmitCanvasChange
+  // Burst of node + variable + layout changes emits onEmitCanvasChange immediately and coalesces into ONE renderBitmap call
   controller.scheduleChange({ reason: 'nodes', emitCanvasChange: true })
+  assert.equal(canvasChangeCount, 2, 'node change must emit onEmitCanvasChange synchronously before debounce')
+  assert.equal(renderCount, 1, 'renderBitmap must remain debounced until timer fires')
   controller.scheduleChange({ reason: 'variables' })
   controller.scheduleChange({ reason: 'layout' })
   await new Promise((r) => setTimeout(r, 40))
   assert.equal(renderCount, 2, 'coalesced node/variable/layout burst must trigger one renderBitmap call')
-  assert.equal(canvasChangeCount, 2, 'pending canvas change must be preserved across coalesced burst')
+  assert.equal(canvasChangeCount, 2, 'onEmitCanvasChange must not fire again when debounced renderBitmap runs')
 
   // Variable-only change does not emit onCanvasChange
   controller.scheduleChange({ reason: 'variables' })
@@ -425,20 +427,31 @@ test('createCanvasRenderController runs one initial render after fonts.ready and
   assert.equal(renderCount, 3)
   assert.equal(canvasChangeCount, 2)
 
-  // Dispose cancels pending timers and ignores subsequent changes
+  // Dispose immediately after node change cancels pending renderBitmap without re-emitting onEmitCanvasChange
   controller.scheduleChange({ reason: 'nodes', emitCanvasChange: true })
+  assert.equal(canvasChangeCount, 3, 'mounted node change must emit immediately before dispose')
   controller.dispose()
   await new Promise((r) => setTimeout(r, 40))
   assert.equal(renderCount, 3, 'disposed controller must cancel pending render')
-  assert.equal(canvasChangeCount, 2)
+  assert.equal(canvasChangeCount, 3, 'dispose must not re-emit onEmitCanvasChange')
+
+  // Subsequent changes after dispose are ignored
+  controller.scheduleChange({ reason: 'nodes', emitCanvasChange: true })
+  await new Promise((r) => setTimeout(r, 40))
+  assert.equal(renderCount, 3, 'post-dispose scheduleChange must not trigger renderBitmap')
+  assert.equal(canvasChangeCount, 3, 'post-dispose scheduleChange must not trigger onEmitCanvasChange')
 })
 
 test('createCanvasRenderController cancels initial mount render if disposed before fonts.ready settles', async () => {
   const fontsDeferred = createDeferred()
   let renderCount = 0
+  let canvasChangeCount = 0
 
   const controller = createCanvasRenderController({
     getFontsReady: () => fontsDeferred.promise,
+    onEmitCanvasChange: () => {
+      canvasChangeCount += 1
+    },
     renderBitmap: () => {
       renderCount += 1
     },
@@ -450,6 +463,36 @@ test('createCanvasRenderController cancels initial mount render if disposed befo
   await Promise.resolve()
   await Promise.resolve()
   assert.equal(renderCount, 0, 'post-dispose fonts.ready resolution must not trigger renderBitmap')
+  assert.equal(canvasChangeCount, 0, 'post-dispose fonts.ready resolution must not trigger onEmitCanvasChange')
+})
+
+test('createCanvasRenderController does not schedule renderBitmap if onEmitCanvasChange disposes controller', async () => {
+  let renderCount = 0
+  let canvasChangeCount = 0
+
+  const controller = createCanvasRenderController({
+    nodeDebounceMs: 10,
+    onEmitCanvasChange: () => {
+      canvasChangeCount += 1
+      if (canvasChangeCount === 2) {
+        controller.dispose()
+      }
+    },
+    renderBitmap: () => {
+      renderCount += 1
+    },
+  })
+
+  controller.mount()
+  await Promise.resolve()
+  await Promise.resolve()
+  assert.equal(canvasChangeCount, 1)
+  assert.equal(renderCount, 1)
+
+  controller.scheduleChange({ reason: 'nodes', emitCanvasChange: true })
+  assert.equal(canvasChangeCount, 2)
+  await new Promise((r) => setTimeout(r, 25))
+  assert.equal(renderCount, 1, 're-entrant dispose inside onEmitCanvasChange must prevent pending renderBitmap')
 })
 
 test('createHtmlRenderController uses updated displayOrientation via getCanvasDims across orientation toggles', async () => {

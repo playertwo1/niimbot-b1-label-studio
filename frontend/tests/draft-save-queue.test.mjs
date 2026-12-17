@@ -341,7 +341,8 @@ test('profile, settings, and mode patches merge with pending edits, await discar
 test('App.tsx wires draftQueue for template switches, cleanup, save, delete, revert, sync, settings, and mode with no direct db.saveDraft calls', async () => {
   const app = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8')
   assert.doesNotMatch(app, /\b(saveDebounceRef|varSaveDebounceRef|pendingVarData)\b/)
-  assert.doesNotMatch(app, /\bdb\.saveDraft\(/)
+  assert.doesNotMatch(app, /\bdb\.saveDraft\s*\(/)
+  assert.match(app, /saveDraft:\s*db\.saveDraft\b/)
   assert.match(app, /draftQueue\.flush\(id\)\.then\(\(\) => db\.getDraft\(id\)\)/)
   assert.match(app, /return \(\) => \{\s*void draftQueue\.flush\(id\)\s*\}/)
   assert.match(app, /const handleProfileChange = useCallback\(async \(presetId: string\) => \{[\s\S]*?draftQueue\.schedule\(selectedTemplateId,\s*\{\s*label_profile:\s*presetId\s*\}\)[\s\S]*?await draftQueue\.flush\(selectedTemplateId\)/)
