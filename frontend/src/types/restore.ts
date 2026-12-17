@@ -51,5 +51,6 @@ export interface PreparedRestoreData {
   idRemapping: {
     templates: Record<string, string>
     personalIcons: Record<string, string>
+    materialConfigs: Record<string, string>
   }
 }

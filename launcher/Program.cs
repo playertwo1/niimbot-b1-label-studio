@@ -96,9 +96,9 @@ namespace NiimbotLabelStudioLauncher
             try
             {
                 using TcpClient client = new();
-                IAsyncResult attempt = client.BeginConnect("127.0.0.1", port, null, null);
-                bool connected = attempt.AsyncWaitHandle.WaitOne(300) && client.Connected;
-                return connected;
+                using CancellationTokenSource cts = new(TimeSpan.FromMilliseconds(300));
+                client.ConnectAsync("127.0.0.1", port, cts.Token).AsTask().GetAwaiter().GetResult();
+                return client.Connected;
             }
             catch
             {

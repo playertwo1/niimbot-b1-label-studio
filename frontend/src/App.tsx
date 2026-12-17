@@ -15,7 +15,9 @@ import { printerClient } from './lib/printer-client'
 import type { PrinterStatus, PrintOptions } from './lib/printer-client'
 import { createHydrationGuard } from './lib/hydration-guard'
 import { createDraftSaveQueue } from './lib/draft-save-queue'
-import { bitmapToPngBase64 } from './lib/bitmap-utils'
+import { bitmapToPngBase64, pngBase64To1BitBitmap } from './lib/bitmap-utils'
+import { buildFallbackTemplateForPrintJob } from './lib/print-history'
+import { saveJsonFile } from './lib/json-file-save'
 import { dispatchReviewedBatch, dispatchReviewedPrint } from './lib/print-confirmation'
 import type { ReviewedLabelBitmap } from './lib/print-confirmation'
 import { getB1PrepareOptionsFromMaterial, prepareB1PrintBitmap, resolveB1CalibrationOffsets } from './lib/label-renderer'
@@ -142,15 +144,28 @@ type RemoteReviewReturnContext = {
   variableValues: Record<string, string>
   activePrintRow: number
 }
-type SaveFilePickerWindow = Window & {
-  showSaveFilePicker?: (options: {
-    suggestedName: string
-    types: Array<{ description: string; accept: Record<string, string[]> }>
-  }) => Promise<FileSystemFileHandle>
-}
 type RemotePrintReview =
-  | { id: number; kind: 'variables'; templateId: string; rows: Record<string, string>[]; ready: boolean }
-  | { id: number; kind: 'bitmap'; templateId: string; bitmap: Uint8Array; width: number; height: number; ready: boolean }
+  | {
+      id: number
+      kind: 'variables'
+      templateId: string
+      rows: Record<string, string>[]
+      ready: boolean
+      singleMode?: boolean
+      source?: string
+    }
+  | {
+      id: number
+      kind: 'bitmap'
+      templateId: string
+      bitmap: Uint8Array
+      width: number
+      height: number
+      ready: boolean
+      source?: string
+      fallbackTemplate?: Template
+      fallbackLabelProfile?: LabelProfile
+    }
 
 function sameVariableValues(left: Record<string, string>, right: Record<string, string>): boolean {
   const leftKeys = Object.keys(left).sort()
@@ -207,6 +222,8 @@ export function App() {
   const connectingRef = useRef(false)
   const [showPrintDialog, setShowPrintDialog] = useState(false)
   const [remotePrintReview, setRemotePrintReview] = useState<RemotePrintReview | null>(null)
+  const remotePrintReviewRef = useRef<RemotePrintReview | null>(null)
+  remotePrintReviewRef.current = remotePrintReview
   const [printError, setPrintError] = useState<string | null>(null)
   const routeInitDoneRef = useRef(false)
   const [showHistory, setShowHistory] = useState(false)
@@ -849,7 +866,12 @@ export function App() {
   }, [selectedTemplate, selectedTemplateId, isPreview, isPrint, urlVars, templateLoading])
 
   useEffect(() => {
-    if (!remotePrintReview?.ready || !selectedTemplate || templateLoading) return
+    if (!remotePrintReview?.ready) return
+    if (remotePrintReview.kind === 'bitmap' && remotePrintReview.fallbackTemplate) {
+      setShowPrintDialog(true)
+      return
+    }
+    if (!selectedTemplate || templateLoading) return
     if (selectedTemplate.id !== remotePrintReview.templateId) return
     if (remotePrintReview.kind === 'variables') {
       setBitmap(null)
@@ -864,8 +886,8 @@ export function App() {
       prev.map((t) => t.id === selectedTemplateId ? { ...t, label_profile: presetId } : t)
     )
     setIsDirty(true)
-    await db.saveDraft(selectedTemplateId, { label_profile: presetId })
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Failed to save'))
+    draftQueue.schedule(selectedTemplateId, { label_profile: presetId })
+    await draftQueue.flush(selectedTemplateId)
   }, [selectedTemplateId])
 
   const handleProjectSettingsChange = useCallback(async (
@@ -876,8 +898,8 @@ export function App() {
       prev.map((t) => t.id === selectedTemplateId ? { ...t, ...patch } : t)
     )
     setIsDirty(true)
-    await db.saveDraft(selectedTemplateId, patch)
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Failed to save'))
+    draftQueue.schedule(selectedTemplateId, patch)
+    await draftQueue.flush(selectedTemplateId)
   }, [selectedTemplateId])
 
   const handleSwitchMode = useCallback((targetMode: 'canvas' | 'html') => {
@@ -895,8 +917,8 @@ export function App() {
     )
     setBitmap(null)
     setIsDirty(true)
-    db.saveDraft(selectedTemplateId, { mode: targetMode })
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Failed to save mode'))
+    draftQueue.schedule(selectedTemplateId, { mode: targetMode })
+    void draftQueue.flush(selectedTemplateId)
     modeSwitchNoticeTimeoutRef.current = setTimeout(() => {
       setModeSwitchNotice(null)
       modeSwitchNoticeTimeoutRef.current = null
@@ -936,38 +958,23 @@ export function App() {
   const handleSaveTemplateFile = useCallback(async () => {
     if (!selectedTemplate) return
 
-    const json = JSON.stringify(selectedTemplate, null, 2)
     const safeName = selectedTemplate.name.replace(/[\\/:*?"<>|]/g, '_').trim() || 'template'
     const filename = `${safeName}.json`
-    const picker = (window as SaveFilePickerWindow).showSaveFilePicker
 
-    if (typeof picker === 'function') {
-      try {
-        const fileHandle = await picker.call(window, {
-          suggestedName: filename,
-          types: [{ description: 'JSON file', accept: { 'application/json': ['.json'] } }],
-        })
-        const writable = await fileHandle.createWritable()
-        await writable.write(json)
-        await writable.close()
-        showToast('Template file saved')
-      } catch (e) {
-        if (e instanceof DOMException && e.name === 'AbortError') return
-        setError(e instanceof Error ? e.message : 'Failed to save template file')
-      }
-      return
+    try {
+      const { method } = await saveJsonFile(selectedTemplate, {
+        filename,
+        description: 'JSON file',
+      })
+      showToast(
+        method === 'picker'
+          ? 'Template file saved'
+          : 'Download started. The save location is controlled by your browser settings.'
+      )
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') return
+      setError(e instanceof Error ? e.message : 'Failed to save template file')
     }
-
-    const blob = new Blob([json], { type: 'application/json' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = filename
-    document.body.append(link)
-    link.click()
-    link.remove()
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-    showToast('Download started. The save location is controlled by your browser settings.')
   }, [selectedTemplate, showToast])
 
   const syncEditorToTemplate = useCallback((template: Template, dirty = false) => {
@@ -1076,7 +1083,12 @@ export function App() {
     reviewedContent?: ReviewedBitmap
   ) => {
     const templateId = reviewedContent?.templateId ?? selectedTemplate?.id
-    const template = templates.find((candidate) => candidate.id === templateId)
+    const activeReview = remotePrintReviewRef.current
+    const fallbackTemplate =
+      activeReview?.kind === 'bitmap' && activeReview.fallbackTemplate?.id === templateId
+        ? activeReview.fallbackTemplate
+        : undefined
+    const template = templates.find((candidate) => candidate.id === templateId) ?? fallbackTemplate
     const sourceBitmap = reviewedContent?.bitmap ?? bitmap
     if (!sourceBitmap || !template) throw new Error('No reviewed label content is available')
 
@@ -1109,6 +1121,10 @@ export function App() {
         const pngB64 = await bitmapToPngBase64(historyBitmap.bitmap, historyBitmap.width, historyBitmap.height)
         await db.savePrintJob({
           template_id: template.id,
+          template_name: template.name,
+          label_profile: template.label_profile,
+          bitmap_width: historyBitmap.width,
+          bitmap_height: historyBitmap.height,
           variables_used: { ...printVariables },
           bitmap_png_b64: pngB64,
           printer_name: printerName,
@@ -1148,6 +1164,10 @@ export function App() {
         await printerClient.print(row.bitmap, row.width, row.height, rowOptions)
         await db.savePrintJob({
           template_id: template.id,
+          template_name: template.name,
+          label_profile: template.label_profile,
+          bitmap_width: historyBitmap.width,
+          bitmap_height: historyBitmap.height,
           variables_used: row.variables ?? {},
           bitmap_png_b64: await bitmapToPngBase64(historyBitmap.bitmap, historyBitmap.width, historyBitmap.height),
           printer_name: printerName,
@@ -1159,6 +1179,10 @@ export function App() {
         try {
           await db.savePrintJob({
             template_id: template.id,
+            template_name: template.name,
+            label_profile: template.label_profile,
+            bitmap_width: historyBitmap.width,
+            bitmap_height: historyBitmap.height,
             variables_used: row.variables ?? {},
             bitmap_png_b64: await bitmapToPngBase64(historyBitmap.bitmap, historyBitmap.width, historyBitmap.height),
             printer_name: printerName,
@@ -1173,6 +1197,74 @@ export function App() {
 
     showPrintSuccess(`Printed ${frozenRows.length} labels on ${printerName}`)
   }, [templates, printerStatus, showPrintSuccess])
+
+  const handleReprintHistoryJob = useCallback(async (job: db.PrintJobRecord) => {
+    const liveTemplate =
+      templates.find((candidate) => candidate.id === job.template_id) ??
+      (await db.getTemplate(job.template_id).catch(() => null))
+
+    if (liveTemplate) {
+      const mergedVariables: Record<string, string> = {
+        ...Object.fromEntries(liveTemplate.variables.map((variable) => [variable.name, variable.default])),
+        ...(job.variables_used ?? {}),
+      }
+      const review: RemotePrintReview = {
+        id: ++remoteReviewIdRef.current,
+        kind: 'variables',
+        templateId: liveTemplate.id,
+        rows: [mergedVariables],
+        ready: false,
+        singleMode: true,
+        source: ptBR.history.reprintSource,
+      }
+      remoteReviewReturnContextRef.current = pendingRemoteReviewRestoreRef.current ??
+        remoteReviewReturnContextRef.current ?? {
+          templateId: selectedTemplateIdRef.current,
+          variableValues: { ...variableValuesRef.current },
+          activePrintRow: activePrintRowRef.current,
+        }
+      cancelBitmapRendersRef.current()
+      setPrintError(null)
+      setShowPrintDialog(false)
+      setShowHistory(false)
+      setRemotePrintReview(review)
+
+      if (liveTemplate.id !== selectedTemplateIdRef.current) {
+        await persistCurrentDraftRef.current()
+        if (remoteReviewIdRef.current !== review.id) return
+        setTemplateLoading(true)
+        setSelectedTemplateId(liveTemplate.id)
+      }
+      setRemotePrintReview((current) => (current?.id === review.id ? { ...current, ready: true } : current))
+      return
+    }
+
+    if (job.bitmap_png_b64) {
+      const decoded = await pngBase64To1BitBitmap(job.bitmap_png_b64)
+      const { template: fallbackTemplate, labelProfile: fallbackLabelProfile } =
+        buildFallbackTemplateForPrintJob(job, decoded.width, decoded.height)
+      const review: RemotePrintReview = {
+        id: ++remoteReviewIdRef.current,
+        kind: 'bitmap',
+        templateId: fallbackTemplate.id,
+        bitmap: decoded.bitmap,
+        width: decoded.width,
+        height: decoded.height,
+        ready: true,
+        source: ptBR.history.reprintSource,
+        fallbackTemplate,
+        fallbackLabelProfile,
+      }
+      cancelBitmapRendersRef.current()
+      setPrintError(null)
+      setShowPrintDialog(false)
+      setShowHistory(false)
+      setRemotePrintReview(review)
+      return
+    }
+
+    throw new Error(ptBR.history.reprintUnavailable)
+  }, [templates])
 
   const handleAddToBasket = useCallback(() => {
     if (!selectedTemplate || !bitmap || !labelProfile) {
@@ -1902,7 +1994,19 @@ export function App() {
       </div>
 
       {/* Modals */}
-      {showPrintDialog && selectedTemplate && (
+      {(() => {
+        const isFallbackBitmapReview =
+          remotePrintReview?.kind === 'bitmap' && Boolean(remotePrintReview.fallbackTemplate)
+        const printDialogTemplate =
+          remotePrintReview?.kind === 'bitmap' && remotePrintReview.fallbackTemplate
+            ? remotePrintReview.fallbackTemplate
+            : selectedTemplate
+        const printDialogLabelProfile =
+          remotePrintReview?.kind === 'bitmap' && remotePrintReview.fallbackLabelProfile
+            ? remotePrintReview.fallbackLabelProfile
+            : labelProfile
+        if (!showPrintDialog || !printDialogTemplate || !printDialogLabelProfile) return null
+        return (
         <LazyModalBoundary
           loadingLabel="Carregando impressão…"
           onClose={() => {
@@ -1913,8 +2017,8 @@ export function App() {
           }}
         >
           <PrintDialog
-          key={remotePrintReview?.id ?? `editor-${selectedTemplate.id}`}
-          template={selectedTemplate}
+          key={remotePrintReview?.id ?? `editor-${printDialogTemplate.id}`}
+          template={printDialogTemplate}
           currentBitmap={remotePrintReview?.kind === 'bitmap' ? remotePrintReview.bitmap : bitmap}
           bitmapWidth={remotePrintReview?.kind === 'bitmap' ? remotePrintReview.width : (bitmapDims.w || dims.w)}
           bitmapHeight={remotePrintReview?.kind === 'bitmap' ? remotePrintReview.height : (bitmapDims.h || dims.h)}
@@ -1924,10 +2028,10 @@ export function App() {
           onConnectSerial={handleConnectSerial}
           printerConnectionError={printerConnectionError}
           onDismissPrinterConnectionError={() => setPrinterConnectionError(null)}
-          labelProfile={labelProfile!}
-          activeMaterial={activeMaterialConfig}
+          labelProfile={printDialogLabelProfile}
+          activeMaterial={isFallbackBitmapReview ? null : activeMaterialConfig}
           printRows={remotePrintReview?.kind === 'variables'
-            ? remotePrintReview.rows
+            ? (remotePrintReview.singleMode ? [] : remotePrintReview.rows)
             : isPreview || isPrint ? [] : printRows}
           onPrint={handlePrint}
           onBatchPrint={handleBatchPrint}
@@ -1935,12 +2039,16 @@ export function App() {
           batchRenderConcurrency={resolveBatchRenderConcurrency(editorMode)}
           initialVariableValues={remotePrintReview?.kind === 'variables'
             ? remotePrintReview.rows[0] ?? {}
-            : variableValues}
+            : isFallbackBitmapReview
+              ? Object.fromEntries(printDialogTemplate.variables.map((v) => [v.name, v.default]))
+              : variableValues}
           cancelVariableValues={remotePrintReview?.kind === 'variables'
             ? remoteReviewReturnContextRef.current?.variableValues ?? variableValues
             : variableValues}
           bitmapLocked={remotePrintReview?.kind === 'bitmap'}
-          requestSource={remotePrintReview ? 'Solicitação remota' : isPrint ? 'URL de impressão' : isPreview ? 'URL de prévia' : 'Editor'}
+          requestSource={remotePrintReview
+            ? (remotePrintReview.source ?? 'Solicitação remota')
+            : isPrint ? 'URL de impressão' : isPreview ? 'URL de prévia' : 'Editor'}
           printError={printError}
           onPrintError={setPrintError}
           onCancelReview={(values) => {
@@ -1990,9 +2098,16 @@ export function App() {
           }}
         />
         </LazyModalBoundary>
-      )}
+        )
+      })()}
 
-      {showHistory && <PrintHistory onClose={() => setShowHistory(false)} />}
+      {showHistory && (
+        <PrintHistory
+          templates={templates}
+          onReprint={handleReprintHistoryJob}
+          onClose={() => setShowHistory(false)}
+        />
+      )}
 
       {showIconModal && (
         <LazyModalBoundary

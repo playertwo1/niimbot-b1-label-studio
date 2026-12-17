@@ -34,7 +34,8 @@ const svgMod = await loadTsModule('../src/lib/svg-icon.ts')
 const rendererMod = await loadTsModule('../src/lib/label-renderer.ts')
 const basketMod = await loadTsModule('../src/lib/print-basket.ts')
 const versionMod = await loadTsModule('../src/types/template-version.ts')
-const backupUrl = transpileTsToDataUrl('../src/lib/backup.ts')
+const jsonFileSaveUrl = transpileTsToDataUrl('../src/lib/json-file-save.ts')
+const backupUrl = transpileTsToDataUrl('../src/lib/backup.ts', { './json-file-save': jsonFileSaveUrl })
 const backupMod = await import(backupUrl)
 const restoreMod = await loadTsModule('../src/lib/restore.ts', { './backup': backupUrl })
 const i18nMod = await loadTsModule('../src/i18n/pt-BR.ts')
@@ -208,6 +209,48 @@ test('G10.4 - Integração de ponta a ponta: Material, SVG, Sequência, Data e Q
   assert.equal(restoredPayload.templates.length, 1)
   assert.equal(restoredPayload.templates[0].material_config_id, customMaterial.id)
   assert.equal(restoredPayload.templates[0].density, 4)
+
+  // Restauração em modo add-copies: remapeia vínculo do material em templates, rascunhos e versões
+  const pkgWithDraft = {
+    ...pkg,
+    drafts: [
+      {
+        id: template.id,
+        data: {
+          name: template.name,
+          material_config_id: customMaterial.id,
+          density: customMaterial.density,
+        },
+        updated_at: '2026-10-26T12:00:00Z',
+      },
+    ],
+  }
+
+  const copiedPayload = prepareRestorePayload(pkgWithDraft, {
+    templates: [],
+    drafts: [],
+    personalIcons: [],
+    templateVersions: [],
+    settings: [],
+    printHistory: [],
+    materialConfigs: [],
+  }, { mode: 'add-copies' })
+
+  assert.equal(copiedPayload.materialConfigs.length, 1)
+  const remappedMatId = copiedPayload.idRemapping.materialConfigs[customMaterial.id]
+  assert.ok(remappedMatId)
+  assert.equal(copiedPayload.materialConfigs[0].id, remappedMatId)
+  assert.notEqual(remappedMatId, customMaterial.id)
+  assert.equal(copiedPayload.materialConfigs[0].origin, 'imported_package')
+  assert.equal(copiedPayload.materialConfigs[0].test_status, 'untested')
+
+  assert.equal(copiedPayload.templates.length, 1)
+  assert.equal(copiedPayload.templates[0].material_config_id, remappedMatId)
+  assert.equal(copiedPayload.drafts.length, 1)
+  assert.equal(copiedPayload.drafts[0].data.material_config_id, remappedMatId)
+  assert.equal(pkgWithDraft.drafts[0].data.material_config_id, customMaterial.id)
+  assert.equal(copiedPayload.templateVersions.length, 1)
+  assert.equal(copiedPayload.templateVersions[0].material_config_id, remappedMatId)
 
   // 8. Validação de dicionário pt-BR
   assert.ok(ptBR.header)
