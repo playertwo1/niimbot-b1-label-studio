@@ -324,3 +324,284 @@ export function createCanvasRenderController(
     },
   }
 }
+
+export interface NodeRegenerationControllerOptions {
+  debounceMs?: number
+  onError?: (nodeId: string, error: unknown) => void
+}
+
+export interface NodeRegenerationController<TResult = string> {
+  mount: () => void
+  dispose: () => void
+  schedule: (
+    nodeId: string,
+    task: () => Promise<TResult>,
+    onResolve: (result: TResult) => void,
+    onError?: (error: unknown) => void
+  ) => number
+  cancel: (nodeId: string) => void
+  prune: (activeIds: Iterable<string>) => void
+  cancelAll: () => void
+  getSequence: (nodeId: string) => number
+  getPendingCount: () => number
+}
+
+interface NodeRegenerationEntry {
+  seq: number
+  timer: ReturnType<typeof setTimeout> | null
+}
+
+/**
+ * Per-node debounced async regeneration controller with monotonic sequence guards.
+ * Discards stale out-of-order resolutions, catches task errors so invalid inputs
+ * never cause unhandled rejections, and cancels pending timers on node removal or unmount.
+ */
+export function createNodeRegenerationController<TResult = string>(
+  options: NodeRegenerationControllerOptions = {}
+): NodeRegenerationController<TResult> {
+  const debounceMs = options.debounceMs ?? 120
+  const entries = new Map<string, NodeRegenerationEntry>()
+  let mounted = true
+
+  const clearEntryTimer = (entry: NodeRegenerationEntry) => {
+    if (entry.timer !== null) {
+      clearTimeout(entry.timer)
+      entry.timer = null
+    }
+  }
+
+  const cancel = (nodeId: string) => {
+    const entry = entries.get(nodeId)
+    if (!entry) return
+    clearEntryTimer(entry)
+    entry.seq += 1
+    entries.delete(nodeId)
+  }
+
+  const cancelAll = () => {
+    for (const entry of entries.values()) {
+      clearEntryTimer(entry)
+      entry.seq += 1
+    }
+    entries.clear()
+  }
+
+  return {
+    mount() {
+      mounted = true
+    },
+    dispose() {
+      mounted = false
+      cancelAll()
+    },
+    schedule(nodeId, task, onResolve, onError) {
+      if (!mounted) return 0
+      let entry = entries.get(nodeId)
+      if (!entry) {
+        entry = { seq: 0, timer: null }
+        entries.set(nodeId, entry)
+      }
+      clearEntryTimer(entry)
+      const seq = ++entry.seq
+
+      const run = async () => {
+        if (!mounted || entries.get(nodeId)?.seq !== seq) return
+        try {
+          const result = await task()
+          if (!mounted || entries.get(nodeId)?.seq !== seq) return
+          onResolve(result)
+        } catch (error) {
+          if (!mounted || entries.get(nodeId)?.seq !== seq) return
+          onError?.(error)
+          options.onError?.(nodeId, error)
+        }
+      }
+
+      if (debounceMs > 0) {
+        entry.timer = setTimeout(() => {
+          if (entry) {
+            entry.timer = null
+          }
+          void run()
+        }, debounceMs)
+      } else {
+        void run()
+      }
+
+      return seq
+    },
+    cancel,
+    prune(activeIds) {
+      const activeSet = activeIds instanceof Set ? activeIds : new Set(activeIds)
+      for (const nodeId of Array.from(entries.keys())) {
+        if (!activeSet.has(nodeId)) {
+          cancel(nodeId)
+        }
+      }
+    },
+    cancelAll,
+    getSequence(nodeId) {
+      return entries.get(nodeId)?.seq ?? 0
+    },
+    getPendingCount() {
+      let count = 0
+      for (const entry of entries.values()) {
+        if (entry.timer !== null) count += 1
+      }
+      return count
+    },
+  }
+}
+
+export interface RegeneratableQrNodeLike {
+  id: string
+  type: 'qr'
+  content: string
+  width: number
+  height: number
+  errorCorrectionLevel?: 'L' | 'M' | 'Q' | 'H'
+}
+
+export interface RegeneratableBarcodeNodeLike {
+  id: string
+  type: 'barcode'
+  content: string
+  width: number
+  height: number
+}
+
+export type CodeNodeRegenerationSpec =
+  | {
+      type: 'qr'
+      content: string
+      width: number
+      height: number
+      errorCorrectionLevel?: 'L' | 'M' | 'Q' | 'H'
+    }
+  | {
+      type: 'barcode'
+      content: string
+      width: number
+      height: number
+    }
+
+/**
+ * Merges `patch` with the current node and returns fresh regeneration parameters
+ * only when `content`, `errorCorrectionLevel`, `width`, or `height` actually changed.
+ */
+export function getCodeNodeRegenerationSpec(
+  node: { id: string; type: string },
+  patch: Record<string, unknown>
+): CodeNodeRegenerationSpec | null {
+  if (node.type === 'qr') {
+    const current = node as unknown as RegeneratableQrNodeLike
+    const next = { ...current, ...patch } as RegeneratableQrNodeLike
+    if (
+      next.content === current.content &&
+      next.errorCorrectionLevel === current.errorCorrectionLevel &&
+      next.width === current.width &&
+      next.height === current.height
+    ) {
+      return null
+    }
+    return {
+      type: 'qr',
+      content: next.content,
+      width: next.width,
+      height: next.height,
+      errorCorrectionLevel: next.errorCorrectionLevel,
+    }
+  }
+
+  if (node.type === 'barcode') {
+    const current = node as unknown as RegeneratableBarcodeNodeLike
+    const next = { ...current, ...patch } as RegeneratableBarcodeNodeLike
+    if (
+      next.content === current.content &&
+      next.width === current.width &&
+      next.height === current.height
+    ) {
+      return null
+    }
+    return {
+      type: 'barcode',
+      content: next.content,
+      width: next.width,
+      height: next.height,
+    }
+  }
+
+  return null
+}
+
+export interface AsyncSrcNodeLike {
+  id: string
+  type: string
+  src?: string
+}
+
+export interface AsyncSrcHistoryTracker<TNode extends AsyncSrcNodeLike> {
+  applyAsyncSrc: (prev: TNode[], id: string, src: string) => TNode[]
+  consumeHistorySkip: (nodes: TNode[]) => boolean
+  syncActiveHistorySnapshot: (snapshot: TNode[], nodes: readonly TNode[]) => TNode[]
+  reset: (committedNodes: TNode[]) => void
+}
+
+/**
+ * Tracks exact node array references produced solely by async QR/barcode `src`
+ * updates so the history effect skips pushing a new undo entry only when no
+ * user edit was batched in the same commit.
+ */
+export function createAsyncSrcHistoryTracker<TNode extends AsyncSrcNodeLike>(
+  initialNodes: TNode[]
+): AsyncSrcHistoryTracker<TNode> {
+  let committedNodes: readonly TNode[] = initialNodes
+  const asyncArrays = new Set<readonly TNode[]>()
+
+  return {
+    applyAsyncSrc(prev, id, src) {
+      const index = prev.findIndex((n) => n.id === id)
+      if (index === -1) return prev
+      const current = prev[index]
+      if ((current.type !== 'qr' && current.type !== 'barcode') || current.src === src) {
+        return prev
+      }
+      const next = prev.slice()
+      next[index] = { ...current, src }
+      if (prev === committedNodes || asyncArrays.has(prev)) {
+        asyncArrays.add(next)
+      }
+      return next
+    },
+    consumeHistorySkip(nodes) {
+      const shouldSkip = asyncArrays.has(nodes)
+      asyncArrays.clear()
+      committedNodes = nodes
+      return shouldSkip
+    },
+    syncActiveHistorySnapshot(snapshot, nodes) {
+      const srcById = new Map<string, string>()
+      for (const node of nodes) {
+        if ((node.type === 'qr' || node.type === 'barcode') && typeof node.src === 'string') {
+          srcById.set(node.id, node.src)
+        }
+      }
+      let changed = false
+      const updated = snapshot.map((node) => {
+        if ((node.type === 'qr' || node.type === 'barcode') && srcById.has(node.id)) {
+          const nextSrc = srcById.get(node.id)!
+          if (node.src !== nextSrc) {
+            changed = true
+            return { ...node, src: nextSrc }
+          }
+        }
+        return node
+      })
+      return changed ? updated : snapshot
+    },
+    reset(nextCommittedNodes) {
+      asyncArrays.clear()
+      committedNodes = nextCommittedNodes
+    },
+  }
+}

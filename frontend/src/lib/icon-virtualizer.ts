@@ -1,6 +1,13 @@
+import type { CuratedIcon } from '../data/curated-icons'
 import type { IconEntry } from '../data/icon-list'
+import { normalizeSearch } from './search-text.ts'
 
 export type IconGridSize = 'sm' | 'md' | 'lg'
+
+export interface VirtualRowBounds {
+  readonly top: number
+  readonly height: number
+}
 
 export interface IconCategoryGroup {
   category: string
@@ -33,6 +40,28 @@ export interface VirtualIconLayout {
   cellSize: number
 }
 
+export interface VirtualCuratedIconRow {
+  readonly key: string
+  readonly items: readonly CuratedIcon[]
+  readonly top: number
+  readonly height: number
+}
+
+export interface VirtualCuratedIconLayout {
+  readonly rows: VirtualCuratedIconRow[]
+  readonly totalHeight: number
+  readonly columnCount: number
+  readonly rowHeight: number
+  readonly gap: number
+}
+
+export interface IndexedCuratedIcon {
+  readonly icon: CuratedIcon
+  readonly normalizedName: string
+  readonly normalizedCategory: string
+  readonly normalizedKeywords: readonly string[]
+}
+
 const GRID_MIN_WIDTH: Record<IconGridSize, number> = {
   sm: 48,
   md: 64,
@@ -43,6 +72,114 @@ export const LIBRARY_GRID_GAP = 8
 export const LIBRARY_HORIZONTAL_PADDING = 32
 const HEADER_ROW_HEIGHT = 36
 const SECTION_BOTTOM_SPACING = 12
+
+export const CURATED_GRID_GAP: Record<IconGridSize, number> = {
+  sm: 8,
+  md: 10,
+  lg: 12,
+}
+
+export const CURATED_ROW_HEIGHT: Record<IconGridSize, number> = {
+  sm: 90,
+  md: 98,
+  lg: 122,
+}
+
+export const CURATED_VERTICAL_PADDING = 16
+
+export function getCuratedColumnCount(containerWidth: number, gridSize: IconGridSize): number {
+  if (gridSize === 'sm') {
+    if (containerWidth >= 1024) return 10
+    if (containerWidth >= 768) return 8
+    if (containerWidth >= 640) return 5
+    return 3
+  }
+  if (gridSize === 'md') {
+    if (containerWidth >= 1024) return 8
+    if (containerWidth >= 768) return 6
+    if (containerWidth >= 640) return 4
+    return 2
+  }
+  if (containerWidth >= 1024) return 5
+  if (containerWidth >= 768) return 4
+  if (containerWidth >= 640) return 3
+  return 2
+}
+
+export function buildVirtualCuratedIconLayout(
+  icons: readonly CuratedIcon[],
+  containerWidth: number,
+  gridSize: IconGridSize
+): VirtualCuratedIconLayout {
+  const columnCount = getCuratedColumnCount(containerWidth, gridSize)
+  const rowHeight = CURATED_ROW_HEIGHT[gridSize]
+  const gap = CURATED_GRID_GAP[gridSize]
+
+  if (icons.length === 0) {
+    return {
+      rows: [],
+      totalHeight: 0,
+      columnCount,
+      rowHeight,
+      gap,
+    }
+  }
+
+  const rows: VirtualCuratedIconRow[] = []
+  let top = CURATED_VERTICAL_PADDING
+  for (let i = 0; i < icons.length; i += columnCount) {
+    const items = icons.slice(i, i + columnCount)
+    const isLastRow = i + columnCount >= icons.length
+    const height = isLastRow ? rowHeight : rowHeight + gap
+    rows.push({
+      key: `curated-row:${i}`,
+      items,
+      top,
+      height,
+    })
+    top += height
+  }
+
+  return {
+    rows,
+    totalHeight: top + CURATED_VERTICAL_PADDING,
+    columnCount,
+    rowHeight,
+    gap,
+  }
+}
+
+export function buildCuratedSearchIndex(
+  icons: readonly CuratedIcon[]
+): readonly IndexedCuratedIcon[] {
+  return icons.map((icon) => ({
+    icon,
+    normalizedName: normalizeSearch(icon.name),
+    normalizedCategory: normalizeSearch(icon.category),
+    normalizedKeywords: icon.keywords.map((keyword) => normalizeSearch(keyword)),
+  }))
+}
+
+export function filterCuratedIcons(
+  indexedIcons: readonly IndexedCuratedIcon[],
+  query: string,
+  category: string | null
+): CuratedIcon[] {
+  const q = normalizeSearch(query)
+  const result: CuratedIcon[] = []
+  for (const entry of indexedIcons) {
+    if (category && entry.icon.category !== category) continue
+    if (
+      !q ||
+      entry.normalizedName.includes(q) ||
+      entry.normalizedCategory.includes(q) ||
+      entry.normalizedKeywords.some((k) => k.includes(q))
+    ) {
+      result.push(entry.icon)
+    }
+  }
+  return result
+}
 
 export function groupIconsByCategory(icons: IconEntry[]): IconCategoryGroup[] {
   const map = new Map<string, IconEntry[]>()
@@ -123,7 +260,7 @@ export function buildVirtualIconLayout(
 }
 
 export function getVisibleRowRange(
-  rows: VirtualIconRow[],
+  rows: readonly VirtualRowBounds[],
   scrollTop: number,
   viewportHeight: number,
   overscan = 3
