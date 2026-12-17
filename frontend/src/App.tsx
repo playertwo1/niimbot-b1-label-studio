@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef, useMemo, lazy, Suspense } from 'react'
-import { useParams, useMatch, useSearchParams, useNavigate } from 'react-router-dom'
+import { useParams, useMatch, useSearchParams, useNavigate } from 'react-router'
 import Icon from '@mdi/react'
 import { mdiUndo, mdiRedo } from '@mdi/js'
 import { wsClient } from './lib/ws-client'
