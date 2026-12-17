@@ -2,6 +2,10 @@ import { useEffect, useMemo, useState } from 'react'
 import type { NodeConfig } from '../designer/LabelCanvas'
 import type { Template } from '../../types/project'
 import * as db from '../../lib/db'
+import {
+  LEGACY_STARTER_FAVORITES_SETTING_KEY,
+  STARTER_FAVORITES_SETTING_KEY,
+} from '../../lib/backup'
 import { starterTemplates, type StarterTemplateDefinition } from '../../data/starter-templates'
 import { EXTRA_STARTER_TEMPLATES } from '../../data/starter-templates-extra'
 import { getCanvasDims, getProfileById } from '../../types/label'
@@ -34,8 +38,6 @@ interface GalleryEntry {
 }
 
 const NEW_TEMPLATE_IDS = new Set(EXTRA_STARTER_TEMPLATES.map((starter) => starter.id))
-
-const STARTER_FAVORITES_SETTING = 'starterTemplateFavorites'
 
 function starterEntry(starter: StarterTemplateDefinition, favorites: Set<string>): GalleryEntry {
   return {
@@ -194,7 +196,12 @@ export function TemplateGallery({
 
   useEffect(() => {
     let active = true
-    void Promise.all([db.getSetting(STARTER_FAVORITES_SETTING), db.listTemplates()]).then(([stored, saved]) => {
+    void Promise.all([
+      db.getSetting(STARTER_FAVORITES_SETTING_KEY).then((canonical) =>
+        canonical !== null ? canonical : db.getSetting(LEGACY_STARTER_FAVORITES_SETTING_KEY),
+      ),
+      db.listTemplates(),
+    ]).then(([stored, saved]) => {
       if (!active) return
       setSavedFavorites(Object.fromEntries(saved.map((template) => [template.id, template.favorite ?? false])))
       if (!stored) {
@@ -243,7 +250,7 @@ export function TemplateGallery({
         const next = new Set(starterFavorites)
         if (nextFavorite) next.add(entry.id)
         else next.delete(entry.id)
-        await db.setSetting(STARTER_FAVORITES_SETTING, JSON.stringify([...next]))
+        await db.setSetting(STARTER_FAVORITES_SETTING_KEY, JSON.stringify([...next]))
         setStarterFavorites(next)
       } else {
         await db.updateTemplate(entry.id, { favorite: nextFavorite })
