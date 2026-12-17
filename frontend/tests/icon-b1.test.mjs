@@ -12,7 +12,15 @@ const source = await readFile(resolve(here, '../src/lib/icon-b1.ts'), 'utf8')
 const js = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 }).outputText
-const { iconToB1Bitmap, processIconForB1, rasterizeIconForB1 } = await import(`data:text/javascript;base64,${Buffer.from(js).toString('base64')}`)
+const {
+  detectSourceHasAlpha,
+  iconToB1Bitmap,
+  processIconForB1,
+  processSampledIconForB1,
+  rasterizeIconForB1,
+  rasterizeSampledIconForB1,
+  sampleIconForB1,
+} = await import(`data:text/javascript;base64,${Buffer.from(js).toString('base64')}`)
 
 const WIDTH = 400
 const HEIGHT = 240
@@ -442,4 +450,165 @@ test('rasterizeIconForB1 mantém as mesmas validações de entrada de processIco
       }),
     RangeError
   )
+})
+
+test('detectSourceHasAlpha identifica transparência e valida dimensões', () => {
+  const opaque = solid(4, 4, 120, 120, 120, 255)
+  assert.equal(detectSourceHasAlpha(opaque, 4, 4), false)
+
+  const withLastPixelAlpha = opaque.slice()
+  withLastPixelAlpha[withLastPixelAlpha.length - 1] = 254
+  assert.equal(detectSourceHasAlpha(withLastPixelAlpha, 4, 4), true)
+
+  assert.throws(() => detectSourceHasAlpha(opaque, 0, 4), RangeError)
+  assert.throws(() => detectSourceHasAlpha(opaque.subarray(0, 12), 4, 4), RangeError)
+})
+
+test('pipeline em estágios produz rgba, bitmap e diagnósticos idênticos byte a byte a processIconForB1', () => {
+  const ringAlpha = disc(48)
+  for (let y = 16; y < 32; y++) {
+    for (let x = 16; x < 32; x++) {
+      ringAlpha.set([255, 255, 255, 255], (y * 48 + x) * 4)
+    }
+  }
+  // Semi-transparent rim to exercise alpha compositing and meanAlpha >= 128 threshold.
+  for (let x = 10; x < 38; x++) {
+    ringAlpha.set([64, 64, 64, 128], (6 * 48 + x) * 4)
+    ringAlpha.set([64, 64, 64, 127], (41 * 48 + x) * 4)
+  }
+
+  const opaqueGradient = new Uint8Array(40 * 30 * 4)
+  for (let y = 0; y < 30; y++) {
+    for (let x = 0; x < 40; x++) {
+      const g = Math.floor(((x + y) / 68) * 255)
+      opaqueGradient.set([g, g, g, 255], (y * 40 + x) * 4)
+    }
+  }
+
+  const boundaryGrey = Uint8Array.from([
+    127, 127, 127, 255,
+    128, 128, 128, 255,
+    129, 129, 129, 255,
+    0, 0, 0, 255,
+  ])
+
+  const inputs = [
+    { name: 'ringAlpha-full', src: ringAlpha, w: 48, h: 48, crop: { x: 0, y: 0, width: 1, height: 1 }, ow: 40, oh: 32 },
+    { name: 'ringAlpha-crop', src: ringAlpha, w: 48, h: 48, crop: { x: 0.1, y: 0.15, width: 0.75, height: 0.7 }, ow: 64, oh: 48 },
+    { name: 'opaque-full', src: opaqueGradient, w: 40, h: 30, crop: { x: 0, y: 0, width: 1, height: 1 }, ow: 32, oh: 24 },
+    { name: 'opaque-crop', src: opaqueGradient, w: 40, h: 30, crop: { x: 0.2, y: 0.1, width: 0.6, height: 0.8 }, ow: 45, oh: 35 },
+    { name: 'boundary-grey', src: boundaryGrey, w: 4, h: 1, crop: { x: 0, y: 0, width: 1, height: 1 }, ow: 4, oh: 1 },
+  ]
+
+  for (const item of inputs) {
+    const hasAlpha = detectSourceHasAlpha(item.src, item.w, item.h)
+    const sampled = sampleIconForB1(item.src, item.w, item.h, {
+      crop: item.crop,
+      objectWidth: item.ow,
+      objectHeight: item.oh,
+      sourceHasAlpha: hasAlpha,
+    })
+
+    for (const threshold of [0, 90, 128, 210, 255]) {
+      for (const thickening of [0, 1, 2]) {
+        const opts = {
+          crop: item.crop,
+          objectWidth: item.ow,
+          objectHeight: item.oh,
+          threshold,
+          thickening,
+        }
+        const direct = processIconForB1(item.src, item.w, item.h, opts)
+        const staged = processSampledIconForB1(sampled, { threshold, thickening })
+        const stagedRaster = rasterizeSampledIconForB1(sampled, { threshold, thickening })
+
+        assert.equal(staged.width, direct.width, `${item.name} t=${threshold} k=${thickening}: width`)
+        assert.equal(staged.height, direct.height, `${item.name} t=${threshold} k=${thickening}: height`)
+        assert.deepEqual(staged.rgba, direct.rgba, `${item.name} t=${threshold} k=${thickening}: rgba`)
+        assert.deepEqual(staged.bitmap, direct.bitmap, `${item.name} t=${threshold} k=${thickening}: bitmap`)
+        assert.deepEqual(staged.diagnostics, direct.diagnostics, `${item.name} t=${threshold} k=${thickening}: diagnostics`)
+        assert.deepEqual(stagedRaster.rgba, direct.rgba, `${item.name} t=${threshold} k=${thickening}: raster rgba`)
+
+        if (thickening === 0) {
+          assert.equal(staged.diagnostics.enclosedVoidsAfter, staged.diagnostics.enclosedVoidsBefore)
+          assert.equal(staged.diagnostics.enclosedVoidPixelsAfter, staged.diagnostics.enclosedVoidPixelsBefore)
+          assert.equal(staged.diagnostics.reducedVoidPixels, 0)
+          assert.equal(staged.diagnostics.closedVoids, 0)
+        }
+      }
+    }
+  }
+})
+
+test('estágios individuais preservam validações e estrutura sem closure no loop BFS nem dupla varredura com thickening 0', async () => {
+  const rgba = solid(4, 4, 0, 0, 0)
+  assert.throws(
+    () => sampleIconForB1(rgba, 4, 4, { crop: { x: 0.5, y: 0, width: 0.6, height: 1 }, objectWidth: 4, objectHeight: 4 }),
+    RangeError
+  )
+  const sampled = sampleIconForB1(rgba, 4, 4, { crop: { x: 0, y: 0, width: 1, height: 1 }, objectWidth: 4, objectHeight: 4 })
+  assert.throws(() => processSampledIconForB1(sampled, { threshold: 256, thickening: 0 }), RangeError)
+  assert.throws(() => processSampledIconForB1(sampled, { threshold: 128, thickening: 3 }), RangeError)
+  assert.throws(() => rasterizeSampledIconForB1(sampled, { threshold: -1, thickening: 0 }), RangeError)
+
+  // Verify no per-pixel closure inside measureEnclosedWhite BFS loop.
+  const measureFnMatch = source.match(/function measureEnclosedWhite[\s\S]*?\n\}/)
+  assert.ok(measureFnMatch, 'measureEnclosedWhite must exist')
+  assert.doesNotMatch(measureFnMatch[0], /const visit\s*=/, 'measureEnclosedWhite must not allocate per-pixel visit closure')
+
+  // Verify thickening === 0 skips the second measureEnclosedWhite pass.
+  assert.match(source, /options\.thickening === 0 \? beforeVoids : measureEnclosedWhite/)
+
+  // Verify IconPrepareModal memoizes sampling separately from thresholding/thickening.
+  const modalSource = await readFile(resolve(here, '../src/components/designer/IconPrepareModal.tsx'), 'utf8')
+  assert.match(modalSource, /detectSourceHasAlpha\(/)
+  assert.match(modalSource, /sampleIconForB1\(/)
+  assert.match(modalSource, /processSampledIconForB1\(/)
+  assert.doesNotMatch(modalSource, /processIconForB1\(/)
+})
+
+test('regressão de desempenho: ajustes de limiar e engrossamento em PNG 2048x2048 ficam bem abaixo do orçamento de 16.67 ms', () => {
+  const size = 2048
+  const rgba = new Uint8ClampedArray(size * size * 4).fill(255)
+  const c = (size - 1) / 2
+  const rOuter2 = (size * 0.42) ** 2
+  const rInner2 = (size * 0.22) ** 2
+  for (let y = 0; y < size; y++) {
+    const dy2 = (y - c) ** 2
+    for (let x = 0; x < size; x++) {
+      const d2 = (x - c) ** 2 + dy2
+      if (d2 <= rOuter2 && d2 >= rInner2) {
+        const o = (y * size + x) * 4
+        rgba[o] = 0
+        rgba[o + 1] = 0
+        rgba[o + 2] = 0
+      }
+    }
+  }
+
+  const hasAlpha = detectSourceHasAlpha(rgba, size, size)
+  assert.equal(hasAlpha, false)
+  const sampled = sampleIconForB1(rgba, size, size, {
+    crop: { x: 0, y: 0, width: 1, height: 1 },
+    objectWidth: 200,
+    objectHeight: 200,
+    sourceHasAlpha: hasAlpha,
+  })
+
+  // Warmup
+  processSampledIconForB1(sampled, { threshold: 128, thickening: 0 })
+  processSampledIconForB1(sampled, { threshold: 128, thickening: 1 })
+
+  const ticks = 20
+  const start = performance.now()
+  let lastResult = null
+  for (let i = 0; i < ticks; i++) {
+    lastResult = processSampledIconForB1(sampled, {
+      threshold: 100 + i * 4,
+      thickening: (i % 3),
+    })
+  }
+  const avgMs = (performance.now() - start) / ticks
+  assert.ok(lastResult && lastResult.diagnostics.enclosedVoidsBefore >= 1)
+  assert.ok(avgMs < 16.67, `expected staged threshold/thickening tick < 16.67 ms, got ${avgMs.toFixed(2)} ms`)
 })
