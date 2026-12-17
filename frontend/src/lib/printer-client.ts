@@ -3,6 +3,33 @@ import { B1_MAX_PRINT_WIDTH, bitmapToCanvas, prepareB1PrintBitmap, resolveB1Cali
 
 export type ConnectionType = 'bluetooth' | 'serial'
 
+export type PrinterClientErrorCode =
+  | 'BLUETOOTH_CONNECTION_SUPERSEDED'
+  | 'SERIAL_CONNECTION_SUPERSEDED'
+  | 'PRINTER_NOT_CONNECTED'
+  | 'PRINT_WIDTH_EXCEEDED'
+
+export interface PrinterClientErrorDetails {
+  widthDots?: number
+  maxWidthDots?: number
+}
+
+export class PrinterClientError extends Error {
+  readonly code: PrinterClientErrorCode
+  readonly details?: PrinterClientErrorDetails
+
+  constructor(
+    code: PrinterClientErrorCode,
+    message: string,
+    details?: PrinterClientErrorDetails,
+  ) {
+    super(message)
+    this.name = 'PrinterClientError'
+    this.code = code
+    this.details = details
+  }
+}
+
 export type PrinterStatus = {
   connected: boolean
   deviceName: string | null
@@ -96,7 +123,10 @@ export class PrinterClient {
       const info = await client.connect()
       if (this.bleClient !== client) {
         await client.disconnect().catch(() => undefined)
-        throw new Error('Bluetooth connection superseded')
+        throw new PrinterClientError(
+          'BLUETOOTH_CONNECTION_SUPERSEDED',
+          'Bluetooth connection superseded',
+        )
       }
       this.activeType = 'bluetooth'
       this.deviceName = info.deviceName ?? 'Bluetooth Printer'
@@ -126,7 +156,10 @@ export class PrinterClient {
       const info = await client.connect()
       if (this.serialClient !== client) {
         await client.disconnect().catch(() => undefined)
-        throw new Error('Serial connection superseded')
+        throw new PrinterClientError(
+          'SERIAL_CONNECTION_SUPERSEDED',
+          'Serial connection superseded',
+        )
       }
       this.activeType = 'serial'
       this.deviceName = info.deviceName ?? 'Serial Printer'
@@ -169,7 +202,7 @@ export class PrinterClient {
     const client =
       this.activeType === 'bluetooth' ? this.bleClient : this.serialClient
     if (!client || !client.isConnected()) {
-      throw new Error('Printer not connected')
+      throw new PrinterClientError('PRINTER_NOT_CONNECTED', 'Printer not connected')
     }
 
     const printDirection = options.printDirection ?? 'top'
@@ -186,7 +219,11 @@ export class PrinterClient {
 
     const encoded = ImageEncoder.encodeCanvas(canvas, printDirection)
     if (encoded.cols > B1_MAX_PRINT_WIDTH) {
-      throw new Error(`B1 print width ${encoded.cols} exceeds ${B1_MAX_PRINT_WIDTH} dots`)
+      throw new PrinterClientError(
+        'PRINT_WIDTH_EXCEEDED',
+        `B1 print width ${encoded.cols} exceeds ${B1_MAX_PRINT_WIDTH} dots`,
+        { widthDots: encoded.cols, maxWidthDots: B1_MAX_PRINT_WIDTH },
+      )
     }
 
     const printTaskOptions: {
