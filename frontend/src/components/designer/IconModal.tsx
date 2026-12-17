@@ -2,10 +2,14 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import type { CuratedIcon } from '../../data/curated-icons'
 import type { IconEntry } from '../../data/icon-list'
 import {
+  buildCuratedSearchIndex,
+  buildVirtualCuratedIconLayout,
   buildVirtualIconLayout,
+  filterCuratedIcons,
   getVisibleRowRange,
   groupIconsByCategory,
   type IconGridSize,
+  type IndexedCuratedIcon,
 } from '../../lib/icon-virtualizer'
 import { buildIconPrompt, createIconGenerationMetadata } from '../../lib/icon-prompt'
 import type { IconPromptSimplification, IconPromptStyle, IconPromptVariation } from '../../lib/icon-prompt'
@@ -13,7 +17,6 @@ import type { IconGenerationMetadata } from '../../lib/icon-prompt'
 import type { PersonalIcon } from '../../types/icon'
 import { MyIconsPanel } from './MyIconsPanel'
 import { useDialogAccessibility } from '../ui/useDialogAccessibility'
-import { normalizeSearch } from '../../lib/search-text'
 
 export interface IconModalProps {
   onSelect: (filename: string) => void
@@ -49,12 +52,6 @@ type IconModalTab = 'curated' | 'library' | 'chatgpt' | 'mine'
 
 const ICON_TABS: readonly IconModalTab[] = ['curated', 'library', 'chatgpt', 'mine']
 
-const CURATED_GRID_CLASSES: Record<IconGridSize, string> = {
-  sm: 'grid-cols-3 sm:grid-cols-5 md:grid-cols-8 lg:grid-cols-10 gap-2',
-  md: 'grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-2.5',
-  lg: 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3',
-}
-
 const CURATED_PREVIEW_SIZE_CLASSES: Record<IconGridSize, string> = {
   sm: 'w-8 h-8 p-1',
   md: 'w-10 h-10 p-1.5',
@@ -68,6 +65,7 @@ let persistedSearch = ''
 
 // Cache dynamically imported icon catalogs across modal open/close cycles
 let cachedCuratedIcons: readonly CuratedIcon[] | null = null
+let cachedCuratedSearchIndex: readonly IndexedCuratedIcon[] | null = null
 let cachedLibraryIcons: IconEntry[] | null = null
 
 export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: IconModalProps) {
@@ -80,7 +78,15 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
   const [iconTheme, setIconTheme] = useState<'paper' | 'dark'>('paper')
   const [iconGridSize, setIconGridSize] = useState<IconGridSize>('md')
   const [curatedIcons, setCuratedIcons] = useState<readonly CuratedIcon[] | null>(cachedCuratedIcons)
+  const [curatedSearchIndex, setCuratedSearchIndex] = useState<readonly IndexedCuratedIcon[] | null>(
+    cachedCuratedSearchIndex
+  )
   const [curatedLoading, setCuratedLoading] = useState(false)
+  const [curatedScrollTop, setCuratedScrollTop] = useState<number>(0)
+  const [curatedViewport, setCuratedViewport] = useState<{ width: number; height: number }>({
+    width: 820,
+    height: 520,
+  })
   const [libraryIcons, setLibraryIcons] = useState<IconEntry[] | null>(cachedLibraryIcons)
   const [libraryLoading, setLibraryLoading] = useState(false)
   const [libraryScrollTop, setLibraryScrollTop] = useState<number>(persistedScrollTop)
@@ -95,6 +101,7 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
   const [variation, setVariation] = useState<IconPromptVariation>(1)
   const [copyFeedback, setCopyFeedback] = useState('')
 
+  const curatedPanelRef = useRef<HTMLDivElement | null>(null)
   const rightPanelRef = useRef<HTMLDivElement | null>(null)
   const scrollTopRef = useRef<number>(persistedScrollTop)
 
@@ -105,9 +112,15 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
     setCuratedLoading(true)
     import('../../data/curated-icons')
       .then((mod) => {
-        cachedCuratedIcons = mod.CURATED_ICONS
+        if (!cachedCuratedIcons) {
+          cachedCuratedIcons = mod.CURATED_ICONS
+        }
+        if (!cachedCuratedSearchIndex) {
+          cachedCuratedSearchIndex = buildCuratedSearchIndex(cachedCuratedIcons)
+        }
         if (!cancelled) {
-          setCuratedIcons(mod.CURATED_ICONS)
+          setCuratedIcons(cachedCuratedIcons)
+          setCuratedSearchIndex(cachedCuratedSearchIndex)
         }
       })
       .finally(() => {
@@ -149,18 +162,23 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
     return Array.from(map.entries()).map(([name, count]) => ({ name, count }))
   }, [curatedList])
 
-  const curatedFiltered = useMemo(() => {
-    const q = normalizeSearch(curatedSearch)
-    return curatedList.filter((icon) => {
-      if (curatedCategory && icon.category !== curatedCategory) return false
-      if (!q) return true
-      return (
-        normalizeSearch(icon.name).includes(q) ||
-        normalizeSearch(icon.category).includes(q) ||
-        icon.keywords.some((k) => normalizeSearch(k).includes(q))
-      )
-    })
-  }, [curatedList, curatedSearch, curatedCategory])
+  const curatedFiltered = useMemo(
+    () => filterCuratedIcons(curatedSearchIndex ?? [], curatedSearch, curatedCategory),
+    [curatedSearchIndex, curatedSearch, curatedCategory]
+  )
+
+  const curatedLayout = useMemo(
+    () => buildVirtualCuratedIconLayout(curatedFiltered, curatedViewport.width, iconGridSize),
+    [curatedFiltered, curatedViewport.width, iconGridSize]
+  )
+  const curatedVisibleRange = useMemo(
+    () => getVisibleRowRange(curatedLayout.rows, curatedScrollTop, curatedViewport.height),
+    [curatedLayout.rows, curatedScrollTop, curatedViewport.height]
+  )
+  const curatedVisibleRows = useMemo(() => {
+    if (curatedVisibleRange.endIndex < curatedVisibleRange.startIndex) return []
+    return curatedLayout.rows.slice(curatedVisibleRange.startIndex, curatedVisibleRange.endIndex + 1)
+  }, [curatedLayout.rows, curatedVisibleRange.startIndex, curatedVisibleRange.endIndex])
 
   const handleSelectCurated = (icon: CuratedIcon) => {
     const dataUrl = `data:image/svg+xml;utf8,${encodeURIComponent(icon.svg)}`
@@ -199,6 +217,51 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
       return ''
     }
   }, [description, style, simplification, variation])
+
+  // Track viewport size of the virtualized curated scroll panel
+  useEffect(() => {
+    if (activeTab !== 'curated') return
+    const el = curatedPanelRef.current
+    if (!el) return
+
+    const updateSize = () => {
+      const width = el.clientWidth
+      const height = el.clientHeight
+      if (width > 0 && height > 0) {
+        setCuratedViewport((prev) =>
+          prev.width === width && prev.height === height ? prev : { width, height }
+        )
+      }
+    }
+    updateSize()
+
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(updateSize)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [activeTab])
+
+  // Reset curated scroll position when search query or category filter changes
+  useEffect(() => {
+    const el = curatedPanelRef.current
+    if (el) {
+      el.scrollTop = 0
+    }
+    setCuratedScrollTop(0)
+  }, [curatedSearch, curatedCategory])
+
+  // Sync curated scroll state when returning to the curated tab
+  useEffect(() => {
+    if (activeTab !== 'curated') return
+    const el = curatedPanelRef.current
+    setCuratedScrollTop(el ? el.scrollTop : 0)
+  }, [activeTab])
+
+  const handleCuratedScroll = () => {
+    const el = curatedPanelRef.current
+    if (!el) return
+    setCuratedScrollTop(el.scrollTop)
+  }
 
   // Track viewport size of the virtualized library scroll panel
   useEffect(() => {
@@ -503,13 +566,13 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
             </div>
 
             {/* Icon Grid */}
-            <div className="flex-1 overflow-y-auto p-4">
+            <div ref={curatedPanelRef} className="flex-1 min-h-0 overflow-y-auto" onScroll={handleCuratedScroll}>
               {curatedLoading || curatedIcons === null ? (
-                <div className="flex items-center justify-center h-full text-gray-400 text-xs py-12">
+                <div className="flex items-center justify-center h-full text-gray-400 text-xs py-12 p-4">
                   Carregando ícones prontos…
                 </div>
               ) : curatedFiltered.length === 0 ? (
-                <div className="flex flex-col items-center justify-center h-full text-gray-400 text-xs py-12">
+                <div className="flex flex-col items-center justify-center h-full text-gray-400 text-xs py-12 p-4">
                   <p>Nenhum ícone encontrado para "{curatedSearch}".</p>
                   <button
                     type="button"
@@ -520,30 +583,47 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
                   </button>
                 </div>
               ) : (
-                <div className={`grid ${CURATED_GRID_CLASSES[iconGridSize]}`}>
-                  {curatedFiltered.map((icon) => (
-                    <button
-                      key={icon.id}
-                      type="button"
-                      title={`${icon.name} (${icon.category}) — Fonte: ${icon.source}`}
-                      onClick={() => handleSelectCurated(icon)}
-                      className="flex flex-col items-center justify-between p-2 rounded-lg border border-white/10 bg-[#242424] hover:bg-[#2e2e2e] hover:border-blue-500/60 transition-all text-center group cursor-pointer"
+                <div
+                  className="relative w-full"
+                  style={{ height: `${curatedLayout.totalHeight}px` }}
+                >
+                  {curatedVisibleRows.map((row) => (
+                    <div
+                      key={row.key}
+                      className="absolute left-0 right-0 px-4 grid"
+                      style={{
+                        top: `${row.top}px`,
+                        height: `${curatedLayout.rowHeight}px`,
+                        gap: `${curatedLayout.gap}px`,
+                        gridTemplateColumns: `repeat(${curatedLayout.columnCount}, minmax(0, 1fr))`,
+                        gridTemplateRows: `${curatedLayout.rowHeight}px`,
+                      }}
                     >
-                      <div
-                        className={`${CURATED_PREVIEW_SIZE_CLASSES[iconGridSize]} rounded flex items-center justify-center shadow-sm mb-1.5 transition-transform group-hover:scale-110 [&>svg]:w-full [&>svg]:h-full ${
-                          iconTheme === 'paper'
-                            ? 'bg-white'
-                            : 'bg-[#141414] border border-white/10 [&>svg]:invert'
-                        }`}
-                        dangerouslySetInnerHTML={{ __html: icon.svg }}
-                      />
-                      <span className="text-[11px] text-gray-200 font-medium line-clamp-1 leading-tight w-full">
-                        {icon.name}
-                      </span>
-                      <span className="text-[9px] text-gray-500 mt-0.5">
-                        {icon.category}
-                      </span>
-                    </button>
+                      {row.items.map((icon) => (
+                        <button
+                          key={icon.id}
+                          type="button"
+                          title={`${icon.name} (${icon.category}) — Fonte: ${icon.source}`}
+                          onClick={() => handleSelectCurated(icon)}
+                          className="h-full min-h-0 flex flex-col items-center justify-between p-2 rounded-lg border border-white/10 bg-[#242424] hover:bg-[#2e2e2e] hover:border-blue-500/60 transition-all text-center group cursor-pointer"
+                        >
+                          <div
+                            className={`${CURATED_PREVIEW_SIZE_CLASSES[iconGridSize]} rounded flex items-center justify-center shadow-sm mb-1.5 transition-transform group-hover:scale-110 [&>svg]:w-full [&>svg]:h-full ${
+                              iconTheme === 'paper'
+                                ? 'bg-white'
+                                : 'bg-[#141414] border border-white/10 [&>svg]:invert'
+                            }`}
+                            dangerouslySetInnerHTML={{ __html: icon.svg }}
+                          />
+                          <span className="text-[11px] text-gray-200 font-medium line-clamp-1 leading-tight w-full">
+                            {icon.name}
+                          </span>
+                          <span className="text-[9px] text-gray-500 mt-0.5">
+                            {icon.category}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
                   ))}
                 </div>
               )}
