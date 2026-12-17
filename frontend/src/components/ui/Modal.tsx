@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { ptBR } from '../../i18n/pt-BR'
 import { useDialogAccessibility } from './useDialogAccessibility'
 
@@ -19,6 +20,7 @@ interface ModalProps {
   footer?: ReactNode
   size?: ModalSize
   canClose?: boolean
+  portal?: boolean
   dialogClassName?: string
   bodyClassName?: string
 }
@@ -30,6 +32,7 @@ export function Modal({
   footer,
   size,
   canClose = true,
+  portal = false,
   dialogClassName = '',
   bodyClassName = 'px-5 py-4',
 }: ModalProps) {
@@ -41,7 +44,7 @@ export function Modal({
   const hasExplicitMaxWidth = /\bmax-w-/.test(dialogClassName)
   const sizeClass = size ? SIZE_CLASSES[size] : (hasExplicitMaxWidth ? '' : SIZE_CLASSES.md)
 
-  return (
+  const content = (
     <div
       className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50"
       onClick={(e) => { if (e.target === e.currentTarget && canClose) onClose() }}
@@ -74,4 +77,10 @@ export function Modal({
       </div>
     </div>
   )
+
+  if (portal && typeof document !== 'undefined') {
+    return createPortal(content, document.body)
+  }
+
+  return content
 }

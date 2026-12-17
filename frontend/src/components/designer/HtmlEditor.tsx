@@ -26,6 +26,16 @@ interface HtmlEditorProps {
     h: number,
     renderContext: { templateId: string; variableValues: Record<string, string> }
   ) => void
+  onRenderError?: (error: string | null, renderContext?: { templateId: string }) => void
+}
+
+const DEFAULT_HTML_RENDER_ERROR = 'Não foi possível renderizar o HTML da etiqueta.'
+
+function formatHtmlRenderError(error: unknown): string {
+  if (error instanceof Error && error.message.trim()) {
+    return error.message
+  }
+  return DEFAULT_HTML_RENDER_ERROR
 }
 
 const editorLayoutTheme = EditorView.theme({
@@ -47,11 +57,13 @@ export function HtmlEditor({
   variableValues,
   onChange,
   onBitmapUpdate,
+  onRenderError,
 }: HtmlEditorProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const viewRef = useRef<EditorView | null>(null)
   const suppressExternalRef = useRef(false)
   const [rendering, setRendering] = useState(false)
+  const [renderError, setRenderError] = useState<string | null>(null)
 
   const templateIdRef = useRef(templateId)
   const profileIdRef = useRef(profileId)
@@ -59,6 +71,7 @@ export function HtmlEditor({
   const variableValuesRef = useRef(variableValues)
   const onChangeRef = useRef(onChange)
   const onBitmapUpdateRef = useRef(onBitmapUpdate)
+  const onRenderErrorRef = useRef(onRenderError)
 
   templateIdRef.current = templateId
   profileIdRef.current = profileId
@@ -66,6 +79,7 @@ export function HtmlEditor({
   variableValuesRef.current = variableValues
   onChangeRef.current = onChange
   onBitmapUpdateRef.current = onBitmapUpdate
+  onRenderErrorRef.current = onRenderError
 
   const renderControllerRef = useRef<HtmlRenderController | null>(null)
   if (!renderControllerRef.current) {
@@ -77,12 +91,24 @@ export function HtmlEditor({
       getCanvasSize: (id) => getCanvasDims(getProfileById(id), displayOrientationRef.current),
       renderHtml: htmlTo1BitBitmap,
       onBitmapUpdate: (bitmap, w, h, renderContext) => {
+        setRenderError(null)
+        onRenderErrorRef.current?.(null, { templateId: renderContext.templateId })
         onBitmapUpdateRef.current(bitmap, w, h, renderContext)
       },
       onRenderingChange: setRendering,
-      onError: (e) => console.error('html render error', e),
+      onError: (e) => {
+        console.error('html render error', e)
+        const message = formatHtmlRenderError(e)
+        setRenderError(message)
+        onRenderErrorRef.current?.(message, { templateId: templateIdRef.current })
+      },
     })
   }
+
+  // Clear error state when switching templates
+  useEffect(() => {
+    setRenderError(null)
+  }, [templateId])
 
   // Mount CodeMirror 6
   useEffect(() => {
@@ -150,8 +176,31 @@ export function HtmlEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [variableValues, profileId, templateId, displayOrientation])
 
+  const handleRetryRender = () => {
+    const value = viewRef.current?.state.doc.toString() ?? html
+    setRenderError(null)
+    renderControllerRef.current?.triggerRender(value)
+  }
+
   return (
     <div className="flex flex-col flex-1 overflow-hidden relative">
+      {renderError && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-2 border-b border-red-500/40 bg-red-950/60 px-3 py-2 text-xs text-red-200 shrink-0"
+        >
+          <span className="min-w-0 break-words">
+            Não foi possível renderizar o HTML: {renderError}
+          </span>
+          <button
+            type="button"
+            onClick={handleRetryRender}
+            className="shrink-0 underline font-medium text-red-100 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300 rounded px-1"
+          >
+            Tentar novamente
+          </button>
+        </div>
+      )}
       {rendering && (
         <div className="absolute top-2 right-3 z-10 text-xs text-gray-400 bg-[#1e1e1e]/80 px-2 py-0.5 rounded pointer-events-none">
           {ptBR.htmlEditor.rendering}

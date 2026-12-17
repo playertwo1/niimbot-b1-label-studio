@@ -1885,12 +1885,26 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
             void addImageAt(pos.x, pos.y, result, iconGeneration)
               .then(() => onToolUsedRef.current())
               .catch(() => {
-                if (isManualIconUpload) onImageImportError('O arquivo selecionado não é um PNG válido.')
+                onImageImportErrorRef.current(
+                  isManualIconUpload
+                    ? 'O arquivo selecionado não é um PNG válido.'
+                    : 'Não foi possível decodificar a imagem selecionada. Verifique se o arquivo é válido.'
+                )
               })
+          } else {
+            onImageImportErrorRef.current(
+              isManualIconUpload
+                ? 'Não foi possível ler o PNG selecionado.'
+                : 'Não foi possível ler a imagem selecionada.'
+            )
           }
         }
         reader.onerror = () => {
-          if (isManualIconUpload) onImageImportError('Não foi possível ler o PNG selecionado.')
+          onImageImportErrorRef.current(
+            isManualIconUpload
+              ? 'Não foi possível ler o PNG selecionado.'
+              : 'Não foi possível ler a imagem selecionada.'
+          )
         }
         reader.readAsDataURL(file)
       }

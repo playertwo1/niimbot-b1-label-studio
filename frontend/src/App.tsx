@@ -707,6 +707,16 @@ export function App() {
     setBitmapDims({ w, h })
   }, [])
 
+  const handleHtmlRenderError = useCallback((
+    renderError: string | null,
+    renderContext?: { templateId: string }
+  ) => {
+    if (renderContext && renderContext.templateId !== selectedTemplateIdRef.current) return
+    if (renderError) {
+      setBitmap(null)
+    }
+  }, [])
+
   const handleSelectionChange = useCallback((objs: NodeConfig[]) => {
     if (!objs || objs.length === 0) {
       setSelectedObject(null)
@@ -1961,7 +1971,7 @@ export function App() {
                     onBitmapUpdate={handleBitmapUpdate}
                     onSelectionChange={handleSelectionChange}
                     onToolUsed={() => setActiveTool('select')}
-                    onImageImportError={showToast}
+                    onImageImportError={setError}
                     onHistoryStateChange={setCanvasHistory}
                   />
                 ) : (
@@ -1980,6 +1990,7 @@ export function App() {
                       variableValues={variableValues}
                       onChange={handleHtmlChange}
                       onBitmapUpdate={handleBitmapUpdate}
+                      onRenderError={handleHtmlRenderError}
                     />
                   </Suspense>
                 )}
