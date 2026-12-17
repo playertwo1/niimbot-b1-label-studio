@@ -652,13 +652,6 @@ export async function listMaterialConfigs(): Promise<MaterialConfig[]> {
   })
 }
 
-export async function getMaterialConfig(id: string): Promise<MaterialConfig | null> {
-  const item = await tx<MaterialConfig | undefined>('material_configs', 'readonly', (store) =>
-    store.get(id) as IDBRequest<MaterialConfig | undefined>
-  )
-  return item ?? null
-}
-
 export async function saveMaterialConfig(config: MaterialConfig): Promise<void> {
   await tx<IDBValidKey>('material_configs', 'readwrite', (store) => store.put(config))
 }

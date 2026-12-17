@@ -351,35 +351,3 @@ export function bitmapToCanvas(
   ctx.putImageData(imageData, 0, 0)
   return canvas
 }
-
-export function rotateBitmap90CW(
-  bitmap: Uint8Array,
-  w: number,
-  h: number
-): { bitmap: Uint8Array; w: number; h: number } {
-  const newW = h
-  const newH = w
-  const out = new Uint8Array(newW * newH)
-  for (let r = 0; r < newH; r++) {
-    for (let c = 0; c < newW; c++) {
-      out[r * newW + c] = bitmap[(h - 1 - c) * w + r]
-    }
-  }
-  return { bitmap: out, w: newW, h: newH }
-}
-
-export function rotateBitmap90CCW(
-  bitmap: Uint8Array,
-  w: number,
-  h: number
-): { bitmap: Uint8Array; w: number; h: number } {
-  const newW = h
-  const newH = w
-  const out = new Uint8Array(newW * newH)
-  for (let r = 0; r < newH; r++) {
-    for (let c = 0; c < newW; c++) {
-      out[r * newW + c] = bitmap[c * w + (w - 1 - r)]
-    }
-  }
-  return { bitmap: out, w: newW, h: newH }
-}

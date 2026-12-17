@@ -1,6 +1,5 @@
 export const CAMERA_MIN_ZOOM = 0.25
 export const CAMERA_MAX_ZOOM = 8
-export const CAMERA_ZOOM_STEP = 1.25
 
 export interface CameraState {
   scale: number
