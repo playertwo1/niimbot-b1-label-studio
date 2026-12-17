@@ -41,7 +41,7 @@ test('mode switching is idempotent, accessible, localized, and cleans up timers'
     /setTemplates\(\(prev\)\s*=>\s*prev\.map\(\(t\)\s*=>\s*t\.id === selectedTemplateId \? \{ \.\.\.t, mode: targetMode \} : t\)\s*\)/
   )
   assert.match(switchModeBody, /draftQueue\.schedule\(selectedTemplateId,\s*\{\s*mode:\s*targetMode\s*\}\)/)
-  assert.match(switchModeBody, /void draftQueue\.flush\(selectedTemplateId\)/)
+  assert.match(switchModeBody, /draftQueue\.flush\(selectedTemplateId\)/)
 
   // handleSaveTemplate persists selectedTemplate.mode via db.updateTemplate
   const saveMatch = appSource.match(
