@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import type { Template } from '../../types/project'
 import { LABEL_PROFILES, DEFAULT_PROFILE_ID } from '../../types/label'
@@ -9,10 +9,8 @@ import { LazyModalBoundary } from '../ui/LazyModalBoundary'
 import { retryableLazy } from '../../lib/retryable-lazy'
 import { STARTER_TEMPLATES_COUNT } from '../../data/starter-templates-meta'
 import { ptBR } from '../../i18n/pt-BR'
-import { clampDropdownLeft } from '../../lib/viewport'
 import { downloadJsonFile } from '../../lib/json-file-save'
-import { useMenuFocus } from '../ui/useMenuFocus'
-import { isTopmostOverlay } from '../ui/useDialogAccessibility'
+import { usePortaledMenu } from '../ui/usePortaledMenu'
 
 const TemplateGallery = retryableLazy(() =>
   import('./TemplateGallery').then((module) => ({
@@ -53,7 +51,15 @@ export function TemplateDropdown({
   onImportError,
   loading,
 }: TemplateDropdownProps) {
-  const [open, setOpen] = useState(false)
+  const {
+    open,
+    setOpen,
+    position: dropdownPos,
+    containerRef,
+    buttonRef,
+    menuRef,
+    toggleMenu: toggleDropdown,
+  } = usePortaledMenu({ align: 'left', defaultWidth: 360 })
   const [showCreate, setShowCreate] = useState(false)
   const [newName, setNewName] = useState('')
   const [newProfileId, setNewProfileId] = useState<string>(DEFAULT_PROFILE_ID)
@@ -64,34 +70,10 @@ export function TemplateDropdown({
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [renameValue, setRenameValue] = useState('')
   const [showGallery, setShowGallery] = useState(false)
-  const [dropdownPos, setDropdownPos] = useState<{ top: number; left: number } | null>(null)
 
-  const containerRef = useRef<HTMLDivElement>(null)
-  const buttonRef = useRef<HTMLButtonElement>(null)
-  const menuRef = useRef<HTMLDivElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const selectedTemplate = templates.find((t) => t.id === selectedTemplateId)
-
-  const updatePosition = () => {
-    if (buttonRef.current) {
-      const rect = buttonRef.current.getBoundingClientRect()
-      const menuWidth = menuRef.current?.offsetWidth || Math.min(360, window.innerWidth - 16)
-      setDropdownPos({
-        top: rect.bottom + 4,
-        left: clampDropdownLeft(rect.left, menuWidth, window.innerWidth, 8),
-      })
-    }
-  }
-
-  const toggleDropdown = () => {
-    if (!open) {
-      updatePosition()
-    }
-    setOpen((v) => !v)
-  }
-
-  const menuOverlayId = useMenuFocus(open, menuRef, buttonRef, () => setOpen(false))
 
   // A menu item that opens a dialog is unmounted with the menu: hand focus to the
   // trigger first, so the dialog has an opener to return it to.
@@ -99,40 +81,6 @@ export function TemplateDropdown({
     buttonRef.current?.focus()
     setOpen(false)
   }
-
-  useEffect(() => {
-    if (!open) return
-    updatePosition()
-    const handleScrollOrResize = () => updatePosition()
-    window.addEventListener('resize', handleScrollOrResize)
-    window.addEventListener('scroll', handleScrollOrResize, true)
-    const handler = (e: MouseEvent) => {
-      const target = e.target as Node
-      if (
-        containerRef.current &&
-        !containerRef.current.contains(target) &&
-        (!menuRef.current || !menuRef.current.contains(target))
-      ) {
-        setOpen(false)
-      }
-    }
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isTopmostOverlay(menuOverlayId)) {
-        e.preventDefault()
-        e.stopPropagation()
-        setOpen(false)
-        buttonRef.current?.focus()
-      }
-    }
-    document.addEventListener('mousedown', handler)
-    document.addEventListener('keydown', handleKeyDown)
-    return () => {
-      window.removeEventListener('resize', handleScrollOrResize)
-      window.removeEventListener('scroll', handleScrollOrResize, true)
-      document.removeEventListener('mousedown', handler)
-      document.removeEventListener('keydown', handleKeyDown)
-    }
-  }, [open, menuOverlayId])
 
   const handleCreate = async () => {
     if (!newName.trim()) return
