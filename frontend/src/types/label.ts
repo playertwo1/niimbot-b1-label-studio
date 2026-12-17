@@ -2,7 +2,6 @@ export type LabelType = 'simple' | 'double' | 'cable'
 export type LabelCornerStyle = 'rect' | 'rounded'
 export type LabelPrintDirection = 'top' | 'left'
 export type LabelDisplayOrientation = 'landscape' | 'portrait'
-export type LabelMode = 'canvas' | 'html'
 
 export interface LabelProfileCalibration {
   labelSizeMm: { width: number; height: number }

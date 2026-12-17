@@ -8,6 +8,7 @@ import type {
 import type { Template } from '../types/project'
 import type { PersonalIcon } from '../types/icon'
 import type { MaterialConfig } from '../types/material'
+import { saveJsonFile } from './json-file-save'
 
 function isValidBackupSvg(svg: string): boolean {
   if (typeof svg !== 'string' || !svg.toLowerCase().includes('<svg')) return false
@@ -253,59 +254,20 @@ export function validateBackupPackage(
   return { valid: true, data: record as unknown as BackupPackage }
 }
 
-interface SaveFilePickerOptions {
-  suggestedName?: string
-  types?: Array<{
-    description?: string
-    accept: Record<string, string[]>
-  }>
-}
-
-type SaveFilePickerWindow = Window & {
-  showSaveFilePicker?: (options?: SaveFilePickerOptions) => Promise<{
-    createWritable: () => Promise<{
-      write: (data: string | Blob | ArrayBuffer) => Promise<void>
-      close: () => Promise<void>
-    }>
-  }>
-}
-
 export async function downloadBackupPackage(
   pkg: BackupPackage,
   filename: string = getBackupFilename(),
 ): Promise<{ filename: string; bytes: number }> {
-  const json = JSON.stringify(pkg, null, 2)
-  const blob = new Blob([json], { type: 'application/json' })
-  const bytes = blob.size
-
-  const picker = (typeof window !== 'undefined' ? (window as SaveFilePickerWindow).showSaveFilePicker : undefined)
-
-  if (typeof picker === 'function') {
-    try {
-      const fileHandle = await picker.call(window, {
-        suggestedName: filename,
-        types: [{ description: 'Arquivo de Backup JSON', accept: { 'application/json': ['.json'] } }],
-      })
-      const writable = await fileHandle.createWritable()
-      await writable.write(json)
-      await writable.close()
-      return { filename, bytes }
-    } catch (e) {
-      if (e instanceof DOMException && e.name === 'AbortError') {
-        throw new DOMException('Download cancelado pelo usuário.', 'AbortError')
-      }
-      throw e
+  try {
+    const result = await saveJsonFile(pkg, {
+      filename,
+      description: 'Arquivo de Backup JSON',
+    })
+    return { filename: result.filename, bytes: result.bytes }
+  } catch (e) {
+    if (e instanceof DOMException && e.name === 'AbortError') {
+      throw new DOMException('Download cancelado pelo usuário.', 'AbortError')
     }
+    throw e
   }
-
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = filename
-  document.body.append(link)
-  link.click()
-  link.remove()
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-
-  return { filename, bytes }
 }

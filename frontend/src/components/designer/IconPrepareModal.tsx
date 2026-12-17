@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  processIconForB1,
+  detectSourceHasAlpha,
+  processSampledIconForB1,
+  sampleIconForB1,
   type IconB1ProcessingOptions,
   type NormalizedIconCrop,
   type ProcessedIconB1Raster,
@@ -25,7 +27,7 @@ const DEFAULT_PREPARATION: IconB1ProcessingOptions = {
   thickening: 0,
 }
 
-async function loadOriginalPixels(src: string): Promise<{ rgba: Uint8ClampedArray; width: number; height: number }> {
+async function loadOriginalPixels(src: string): Promise<{ rgba: Uint8ClampedArray; width: number; height: number; hasAlpha: boolean }> {
   const image = new window.Image()
   image.crossOrigin = 'anonymous'
   await new Promise<void>((resolve, reject) => {
@@ -41,7 +43,13 @@ async function loadOriginalPixels(src: string): Promise<{ rgba: Uint8ClampedArra
   if (!context) throw new Error('O navegador não conseguiu preparar o canvas da imagem.')
   context.drawImage(image, 0, 0)
   try {
-    return { rgba: context.getImageData(0, 0, canvas.width, canvas.height).data, width: canvas.width, height: canvas.height }
+    const rgba = context.getImageData(0, 0, canvas.width, canvas.height).data
+    return {
+      rgba,
+      width: canvas.width,
+      height: canvas.height,
+      hasAlpha: detectSourceHasAlpha(rgba, canvas.width, canvas.height),
+    }
   } catch {
     throw new Error('O PNG original não pôde ser lido pelo navegador. Importe uma cópia local da imagem.')
   }
@@ -116,7 +124,7 @@ function OriginalCropPreview({
 
 export function IconPrepareModal({ node, onApply, onClose }: IconPrepareModalProps) {
   const { dialogRef } = useDialogAccessibility<HTMLElement>({ onClose })
-  const [source, setSource] = useState<{ rgba: Uint8ClampedArray; width: number; height: number } | null>(null)
+  const [source, setSource] = useState<{ rgba: Uint8ClampedArray; width: number; height: number; hasAlpha: boolean } | null>(null)
   const [loadError, setLoadError] = useState('')
   const [preparation, setPreparation] = useState<IconB1ProcessingOptions>(() => ({
     crop: { ...(node.b1Preparation?.crop ?? DEFAULT_PREPARATION.crop) },
@@ -138,14 +146,46 @@ export function IconPrepareModal({ node, onApply, onClose }: IconPrepareModalPro
     return () => { active = false }
   }, [node.src])
 
-  const raster = useMemo(() => {
+  const sampled = useMemo(() => {
     if (!source) return null
     try {
-      return { result: processIconForB1(source.rgba, source.width, source.height, preparation), error: '' }
+      return {
+        result: sampleIconForB1(source.rgba, source.width, source.height, {
+          crop: preparation.crop,
+          objectWidth: preparation.objectWidth,
+          objectHeight: preparation.objectHeight,
+          sourceHasAlpha: source.hasAlpha,
+        }),
+        error: '',
+      }
     } catch (error) {
       return { result: null, error: error instanceof Error ? error.message : 'Não foi possível preparar o PNG.' }
     }
-  }, [preparation, source])
+  }, [
+    source,
+    preparation.crop.x,
+    preparation.crop.y,
+    preparation.crop.width,
+    preparation.crop.height,
+    preparation.objectWidth,
+    preparation.objectHeight,
+  ])
+
+  const raster = useMemo(() => {
+    if (!sampled) return null
+    if (!sampled.result) return { result: null, error: sampled.error }
+    try {
+      return {
+        result: processSampledIconForB1(sampled.result, {
+          threshold: preparation.threshold,
+          thickening: preparation.thickening,
+        }),
+        error: '',
+      }
+    } catch (error) {
+      return { result: null, error: error instanceof Error ? error.message : 'Não foi possível preparar o PNG.' }
+    }
+  }, [sampled, preparation.threshold, preparation.thickening])
 
   const updateCrop = (key: 'x' | 'y' | 'width' | 'height', percent: number) => {
     const value = Math.max(0, Math.min(100, percent)) / 100

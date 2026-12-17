@@ -5,6 +5,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationIcon>../assets/icon.ico</ApplicationIcon>
     <AssemblyName>NiimbotLabelStudio</AssemblyName>
     <RootNamespace>NiimbotLabelStudioLauncher</RootNamespace>
