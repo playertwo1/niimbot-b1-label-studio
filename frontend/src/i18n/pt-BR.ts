@@ -33,6 +33,8 @@ export const ptBR = {
     history: 'Histórico',
     backup: 'Backup',
     basket: 'Cesta',
+    basketTitle: 'Cesta de impressão com múltiplos modelos',
+    addToBasketTitle: 'Adicionar snapshot deste modelo à cesta de impressão',
     print: 'Imprimir',
     emptyWorkspace: 'Selecione um modelo no menu superior para abrir o editor',
     offlineBadge: 'Offline',
@@ -45,7 +47,7 @@ export const ptBR = {
     more: 'Mais',
     moreTitle: 'Mais opções',
     materials: 'Materiais',
-    materialsTitle: 'Configurações de Materiais e Calibração (E15)',
+    materialsTitle: 'Configurações de Materiais e Calibração',
     mobilePanelTitle: 'Ajustes e Propriedades',
     mobilePanelOpen: 'Painel',
     mobilePanelToggleTitle: 'Alternar painel lateral de propriedades e camadas',
@@ -117,7 +119,6 @@ export const ptBR = {
       content: 'Conteúdo',
       errorCorrection: 'Correção de erro',
       wizardBtn: '📱 Assistente QR (URL, Wi-Fi, Contato)',
-      wizardTag: 'E12',
     },
     transform: {
       title: 'Posição e Dimensões',
@@ -156,9 +157,9 @@ export const ptBR = {
     previewMode: 'Modo Prévia',
     printMode: 'Modo Lote (CSV)',
     btnSequence: '+ Sequência',
-    btnSequenceTitle: 'Gerar numeração sequencial para o lote (E10)',
+    btnSequenceTitle: 'Gerar numeração sequencial para o lote',
     btnDates: '+ Datas',
-    btnDatesTitle: 'Calcular datas de fabricação e validade (E11)',
+    btnDatesTitle: 'Calcular datas de fabricação e validade',
     resetDefaults: 'Restaurar padrões',
     clearValues: 'Limpar valores',
     downloadCsv: 'Baixar CSV',
@@ -184,6 +185,28 @@ export const ptBR = {
     connectUsbTitle: 'Conectar via WebUSB / Serial',
     bleConnectionFailed: 'Falha na conexão Bluetooth (BLE).',
     serialConnectionFailed: 'Falha na conexão USB / Serial.',
+    unknownDevice: 'Impressora desconhecida',
+  },
+  orientation: {
+    landscape: 'Paisagem',
+    portrait: 'Retrato',
+  },
+  qrWizard: {
+    title: 'Assistente de QR Code Guiado',
+  },
+  materials: {
+    title: 'Configurações de Materiais',
+    subtitle: 'Densidade, alinhamento calibrado e histórico de testes por papel/material',
+  },
+  htmlEditor: {
+    rendering: 'Renderizando…',
+  },
+  printBasket: {
+    title: 'Cesta com Vários Modelos',
+    subtitle: 'Agrupe e imprima diferentes etiquetas no mesmo rolo com aprovação explícita.',
+    profileLabel: 'Perfil',
+    interruptedError: (templateName: string, reason: string) =>
+      `Envio interrompido na etiqueta "${templateName}": ${reason}. As etiquetas seguintes não foram enviadas.`,
   },
   printDialog: {
     titleSingle: 'Revisão e Envio de Etiqueta',
@@ -203,6 +226,15 @@ export const ptBR = {
     clickToExpand: 'Clique para expandir',
     previewNotReady: 'Aguarde a prévia exata da etiqueta antes de confirmar o envio',
     printFailed: 'Falha na impressão',
+    previewRenderFailed: 'Não foi possível renderizar esta prévia.',
+    rowRenderFailed: 'Não foi possível renderizar esta linha.',
+    batchPreviewRequired: 'As linhas selecionadas precisam de uma prévia renderizada antes da impressão.',
+    batchRowRenderFailed: (row: number) => `Não foi possível renderizar a linha ${row}.`,
+    batchPrintUnavailable: 'A impressão em lote não está disponível para esta revisão.',
+    batchRowMissingBitmap: (row: number) =>
+      `A linha ${row} não possui prévia revisada; nenhuma etiqueta foi enviada.`,
+    batchRowInvalidBitmap: (row: number) =>
+      `A prévia da linha ${row} é inválida; nenhuma etiqueta foi enviada.`,
   },
   history: {
     title: 'Histórico de Impressão',
@@ -308,8 +340,53 @@ export const ptBR = {
     templateDeleted: (name: string) => `Modelo "${name}" excluído.`,
     incompatibleMaterial: (currentProfile: string, newProfile: string) =>
       `Material incompatível: a cesta contém itens para perfil "${currentProfile}", mas o modelo usa "${newProfile}".`,
+    incompatibleOrientation: (currentOrientation: string, newOrientation: string) =>
+      `Orientação incompatível: a cesta contém modelos com orientação "${currentOrientation}", mas o modelo selecionado usa "${newOrientation}".`,
+    incompatibleBasketFallback: 'Material incompatível com a cesta atual.',
     networkNotAllowed: 'Operação offline: conexões externas e envio automático são estritamente bloqueados.',
     modeSwitchToHtml: 'Alternar para o modo HTML não transfere os elementos do Canvas.',
     modeSwitchToCanvas: 'Alternar para o modo Canvas não transfere o conteúdo HTML.',
+    saveFailed: 'Não foi possível salvar o modelo.',
+    loadFailed: 'Não foi possível carregar os modelos.',
+    renameFailed: 'Não foi possível renomear o modelo.',
+    jsonFileDescription: 'Arquivo JSON',
+    templateFileSaved: 'Arquivo do modelo salvo.',
+    templateFileDownloadStarted:
+      'Download iniciado. A pasta de destino é controlada pelas configurações do navegador.',
+    saveTemplateFileFailed: 'Não foi possível salvar o arquivo do modelo.',
+    confirmRevertChanges: 'Descartar alterações não salvas e reverter para a última versão salva?',
+    noReviewedContent: 'Nenhum conteúdo de etiqueta revisado está disponível.',
+    invalidReviewedBitmap: 'O bitmap revisado não corresponde às suas dimensões.',
+    reviewedTemplateUnavailable: 'O modelo revisado não está mais disponível.',
+    selectAtLeastOneRow: 'Selecione pelo menos uma linha revisada.',
+    invalidBatchBitmap: 'Um bitmap revisado do lote é inválido; nenhuma etiqueta foi enviada.',
+    canvasNotReadyForPreview: 'O editor da etiqueta ainda não está pronto para gerar a prévia de impressão.',
+    remotePrintEmptyRows: 'A solicitação remota de impressão não contém linhas para revisão.',
+    remotePrintUnknownTemplate: (id: string) =>
+      `A solicitação remota de impressão referencia um modelo desconhecido (${id}).`,
+    remotePrintTemplateSwitched:
+      'Modelo alternado por solicitação remota de impressão; revise antes de imprimir.',
+    remotePrintPrepareFailed: 'Não foi possível preparar a revisão da impressão remota.',
+    remoteBitmapSizeMismatch: (actual: number, expected: number) =>
+      `O bitmap remoto tem ${actual} bytes, mas eram esperados ${expected} (1 byte por pixel).`,
+    remoteBitmapSelectTemplate: 'Selecione um modelo antes de revisar um bitmap remoto.',
+  },
+  errors: {
+    unexpected: 'Ocorreu um erro inesperado. Tente novamente.',
+    networkFailed: 'Falha de comunicação. Verifique a conexão e tente novamente.',
+    printer: {
+      bluetoothConnectionSuperseded:
+        'A conexão Bluetooth foi substituída por uma nova tentativa de conexão.',
+      serialConnectionSuperseded:
+        'A conexão USB/Serial foi substituída por uma nova tentativa de conexão.',
+      notConnected:
+        'Impressora desconectada. Conecte a NIIMBOT B1 via Bluetooth ou USB/Serial antes de imprimir.',
+      printWidthExceeded: (widthDots: number, maxWidthDots: number) =>
+        `A largura da etiqueta (${widthDots} pontos) excede o limite de ${maxWidthDots} pontos da NIIMBOT B1.`,
+      printWidthExceededGeneric:
+        'A largura da etiqueta excede o limite suportado pela NIIMBOT B1.',
+      deviceSelectionCancelled: 'Seleção de dispositivo cancelada.',
+      connectionLost: 'Conexão com a impressora perdida. Reconecte e tente novamente.',
+    },
   },
 } as const

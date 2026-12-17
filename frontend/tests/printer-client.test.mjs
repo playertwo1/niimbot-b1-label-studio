@@ -14,7 +14,7 @@ const source = await readFile(new URL('../src/lib/printer-client.ts', import.met
 const stubbedSource = source
   .replace(
     /import\s+\{[^}]+\}\s+from\s+'@mmote\/niimbluelib'/,
-    'export const __encodedCanvases = []; class NiimbotBluetoothClient {}; class NiimbotSerialClient {}; const ImageEncoder = { encodeCanvas: (canvas, printDirection) => { __encodedCanvases.push({ bitmap: canvas?.bitmap, width: canvas?.width ?? 0, height: canvas?.height ?? 0, printDirection }); return { cols: printDirection === "left" ? (canvas?.height ?? 0) : (canvas?.width ?? 0), rows: printDirection === "left" ? (canvas?.width ?? 0) : (canvas?.height ?? 0) }; } };'
+    'export const __encodedCanvases = []; export const __encoderOverride = { cols: null }; class NiimbotBluetoothClient {}; class NiimbotSerialClient {}; const ImageEncoder = { encodeCanvas: (canvas, printDirection) => { __encodedCanvases.push({ bitmap: canvas?.bitmap, width: canvas?.width ?? 0, height: canvas?.height ?? 0, printDirection }); const defaultCols = printDirection === "left" ? (canvas?.height ?? 0) : (canvas?.width ?? 0); return { cols: __encoderOverride.cols ?? defaultCols, rows: printDirection === "left" ? (canvas?.width ?? 0) : (canvas?.height ?? 0) }; } };'
   )
   .replace(
     /import\s+\{[^}]+\}\s+from\s+'\.\/label-renderer'/,
@@ -25,7 +25,7 @@ const compiled = transpileModule(stubbedSource, {
   compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 },
 }).outputText
 
-const { PrinterClient, __prepareCalls, __encodedCanvases } = await import(
+const { PrinterClient, PrinterClientError, __prepareCalls, __encodedCanvases, __encoderOverride } = await import(
   'data:text/javascript;base64,' + Buffer.from(compiled).toString('base64')
 )
 
@@ -262,4 +262,86 @@ test('PrinterClient.print forwards offsetTransverseDots and offsetFeedDots into 
     offsetTransverseDots: 0,
     offsetFeedDots: 0,
   })
+})
+
+test('PrinterClient throws typed PrinterClientError codes for disconnected, width overflow, and superseded connections', async () => {
+  const client = new PrinterClient({
+    createBluetoothClient: () => new MockTransportClient('BLE-Err'),
+    createSerialClient: () => new MockTransportClient('Serial-Err'),
+  })
+
+  // 1. PRINTER_NOT_CONNECTED
+  await assert.rejects(
+    () => client.print(new Uint8Array(4), 2, 2, { density: 3, quantity: 1 }),
+    (err) => err instanceof PrinterClientError && err.code === 'PRINTER_NOT_CONNECTED'
+  )
+
+  // 2. PRINT_WIDTH_EXCEEDED
+  await client.connectBluetooth()
+  const wideWidth = 384
+  const wideHeight = 40
+  __encoderOverride.cols = 420
+  try {
+    await assert.rejects(
+      () =>
+        client.print(new Uint8Array(wideWidth * wideHeight).fill(255), wideWidth, wideHeight, {
+          density: 3,
+          quantity: 1,
+          printDirection: 'top',
+        }),
+      (err) =>
+        err instanceof PrinterClientError &&
+        err.code === 'PRINT_WIDTH_EXCEEDED' &&
+        err.details?.widthDots === 420 &&
+        err.details?.maxWidthDots === 384
+    )
+  } finally {
+    __encoderOverride.cols = null
+  }
+
+  // 3. BLUETOOTH_CONNECTION_SUPERSEDED
+  let resolveSlowBle
+  const slowBle = new MockTransportClient('Slow-BLE')
+  slowBle.connect = () =>
+    new Promise((resolve) => {
+      resolveSlowBle = () => {
+        slowBle.connected = true
+        resolve({ deviceName: 'Slow-BLE' })
+      }
+    })
+  const fastBle = new MockTransportClient('Fast-BLE')
+  let bleCall = 0
+  const supersededBleClient = new PrinterClient({
+    createBluetoothClient: () => (bleCall++ === 0 ? slowBle : fastBle),
+  })
+  const firstBlePromise = supersededBleClient.connectBluetooth()
+  await supersededBleClient.connectBluetooth()
+  resolveSlowBle()
+  await assert.rejects(
+    () => firstBlePromise,
+    (err) => err instanceof PrinterClientError && err.code === 'BLUETOOTH_CONNECTION_SUPERSEDED'
+  )
+
+  // 4. SERIAL_CONNECTION_SUPERSEDED
+  let resolveSlowSerial
+  const slowSerial = new MockTransportClient('Slow-Serial')
+  slowSerial.connect = () =>
+    new Promise((resolve) => {
+      resolveSlowSerial = () => {
+        slowSerial.connected = true
+        resolve({ deviceName: 'Slow-Serial' })
+      }
+    })
+  const fastSerial = new MockTransportClient('Fast-Serial')
+  let serialCall = 0
+  const supersededSerialClient = new PrinterClient({
+    createSerialClient: () => (serialCall++ === 0 ? slowSerial : fastSerial),
+  })
+  const firstSerialPromise = supersededSerialClient.connectSerial()
+  await supersededSerialClient.connectSerial()
+  resolveSlowSerial()
+  await assert.rejects(
+    () => firstSerialPromise,
+    (err) => err instanceof PrinterClientError && err.code === 'SERIAL_CONNECTION_SUPERSEDED'
+  )
 })

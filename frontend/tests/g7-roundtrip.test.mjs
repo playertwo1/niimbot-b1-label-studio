@@ -18,6 +18,7 @@ const backupModuleUrl = `data:text/javascript;base64,${Buffer.from(compiledBacku
 const {
   BACKUP_FORMAT_ID,
   BACKUP_SCHEMA_VERSION,
+  STARTER_FAVORITES_SETTING_KEY,
   calculateBackupSummary,
   createBackupPackage,
   validateBackupPackage,
@@ -214,7 +215,7 @@ function createCompleteIsolationData() {
       },
     ],
     settings: [
-      { key: 'starter_favorite_template_keys', value: JSON.stringify(['caixa', 'cabo']) },
+      { key: STARTER_FAVORITES_SETTING_KEY, value: JSON.stringify(['caixa', 'cabo']) },
       { key: 'lastTemplateId', value: 'tpl-canvas-1' },
       { key: 'backendUrl', value: 'http://127.0.0.1:8000' },
     ],
@@ -297,7 +298,7 @@ test('restauração em banco limpo modo add-copies: remapeia IDs, mantém relaci
         updated_at: '2026-10-25T00:00:00.000Z',
       },
     ],
-    settings: [{ key: 'starter_favorite_template_keys', value: JSON.stringify(['ferramenta']) }],
+    settings: [{ key: STARTER_FAVORITES_SETTING_KEY, value: JSON.stringify(['ferramenta']) }],
   })
 
   const targetSnapshot = {
@@ -355,7 +356,7 @@ test('restauração em banco limpo modo add-copies: remapeia IDs, mantém relaci
   assert.equal(allHistory[0].template_id, restoredCanvasTpl.id)
 
   // Verifica mesclagem de favoritos (ferramenta + caixa, cabo)
-  const favSetting = targetMock.data.settings.get('starter_favorite_template_keys')
+  const favSetting = targetMock.data.settings.get(STARTER_FAVORITES_SETTING_KEY)
   assert.ok(favSetting)
   const parsedFavs = JSON.parse(favSetting.value)
   assert.deepEqual(parsedFavs.sort(), ['caixa', 'cabo', 'ferramenta'].sort())
@@ -434,6 +435,11 @@ test('restauração modo replace: substitui dados antigos sem gravar recovery_ba
   assert.equal(targetMock.data.print_history.has('job-024'), false)
   assert.equal(targetMock.data.print_history.has('job-025'), true)
   assert.equal(targetMock.data.print_history.has('job-224'), true)
+
+  // Favoritos starter restaurados na chave canônica
+  const favSetting = targetMock.data.settings.get(STARTER_FAVORITES_SETTING_KEY)
+  assert.ok(favSetting)
+  assert.deepEqual(JSON.parse(favSetting.value).sort(), ['caixa', 'cabo'].sort())
 })
 
 test('injeção de falha / aborto de transação: nenhum dado parcial é persistido e estado anterior é mantido', async () => {

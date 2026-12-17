@@ -16,6 +16,8 @@ const compiled = transpileModule(source, {
 const {
   BACKUP_FORMAT_ID,
   BACKUP_SCHEMA_VERSION,
+  LEGACY_STARTER_FAVORITES_SETTING_KEY,
+  STARTER_FAVORITES_SETTING_KEY,
   calculateBackupSummary,
   createBackupPackage,
   formatByteSize,
@@ -23,9 +25,11 @@ const {
   validateBackupPackage,
 } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`)
 
-test('formato e versão padrão de backup estão corretos', () => {
+test('formato, versão e chaves de favoritos padrão de backup estão corretos', () => {
   assert.equal(BACKUP_FORMAT_ID, 'niimbot-b1-backup')
   assert.equal(BACKUP_SCHEMA_VERSION, 1)
+  assert.equal(STARTER_FAVORITES_SETTING_KEY, 'starterTemplateFavorites')
+  assert.equal(LEGACY_STARTER_FAVORITES_SETTING_KEY, 'starter_favorite_template_keys')
 })
 
 test('formata tamanho em bytes, KB e MB de forma legível', () => {
@@ -133,7 +137,7 @@ test('exporta modelo com variáveis, nós de canvas, modelo HTML e rascunhos', (
       },
     ],
     settings: [
-      { key: 'starter_favorite_template_keys', value: JSON.stringify(['caixa', 'cabo']) },
+      { key: STARTER_FAVORITES_SETTING_KEY, value: JSON.stringify(['caixa', 'cabo']) },
       { key: 'lastTemplateId', value: 'tpl-canvas-1' },
       { key: 'backendUrl', value: 'http://127.0.0.1:8000' },
       { key: 'internalTokenOrKey', value: 'secret-should-be-omitted' },
@@ -348,4 +352,81 @@ test('rejeita configurações de material fora dos limites suportados', () => {
   })
   assert.equal(badProfile.valid, false)
   assert.match(badProfile.error, /Configuração de material no índice 0 é inválida/)
+})
+
+test('exportação lê favoritos da chave legada quando a chave canônica está ausente', () => {
+  const pkg = createBackupPackage({
+    templates: [],
+    drafts: [],
+    personalIcons: [],
+    settings: [
+      { key: LEGACY_STARTER_FAVORITES_SETTING_KEY, value: JSON.stringify(['legado-1', 'legado-2']) },
+    ],
+    printHistory: [],
+  })
+  assert.deepEqual(pkg.settings.favoriteStarterKeys, ['legado-1', 'legado-2'])
+})
+
+test('exportação prioriza a chave canônica de favoritos mesmo vazia sobre a chave legada', () => {
+  const pkgBothPopulated = createBackupPackage({
+    templates: [],
+    drafts: [],
+    personalIcons: [],
+    settings: [
+      { key: LEGACY_STARTER_FAVORITES_SETTING_KEY, value: JSON.stringify(['legado-antigo']) },
+      { key: STARTER_FAVORITES_SETTING_KEY, value: JSON.stringify(['atual-1']) },
+    ],
+    printHistory: [],
+  })
+  assert.deepEqual(pkgBothPopulated.settings.favoriteStarterKeys, ['atual-1'])
+
+  const pkgCanonicalEmpty = createBackupPackage({
+    templates: [],
+    drafts: [],
+    personalIcons: [],
+    settings: [
+      { key: LEGACY_STARTER_FAVORITES_SETTING_KEY, value: JSON.stringify(['legado-antigo']) },
+      { key: STARTER_FAVORITES_SETTING_KEY, value: JSON.stringify([]) },
+    ],
+    printHistory: [],
+  })
+  assert.deepEqual(pkgCanonicalEmpty.settings.favoriteStarterKeys, [])
+})
+
+test('exportação ignora com segurança JSON inválido ou não-array nos favoritos starter', () => {
+  const pkgMalformed = createBackupPackage({
+    templates: [],
+    drafts: [],
+    personalIcons: [],
+    settings: [
+      { key: STARTER_FAVORITES_SETTING_KEY, value: '{not-valid-json' },
+      { key: LEGACY_STARTER_FAVORITES_SETTING_KEY, value: JSON.stringify(['nao-deve-ressuscitar']) },
+    ],
+    printHistory: [],
+  })
+  assert.equal(pkgMalformed.settings.favoriteStarterKeys, undefined)
+
+  const pkgNonArray = createBackupPackage({
+    templates: [],
+    drafts: [],
+    personalIcons: [],
+    settings: [
+      { key: STARTER_FAVORITES_SETTING_KEY, value: JSON.stringify({ not: 'an-array' }) },
+    ],
+    printHistory: [],
+  })
+  assert.equal(pkgNonArray.settings.favoriteStarterKeys, undefined)
+})
+
+test('TemplateGallery importa STARTER_FAVORITES_SETTING_KEY compartilhada de backup.ts', async () => {
+  const gallerySource = await readFile(
+    new URL('../src/components/projects/TemplateGallery.tsx', import.meta.url),
+    'utf8',
+  )
+  assert.match(
+    gallerySource,
+    /import\s*\{[^}]*\bSTARTER_FAVORITES_SETTING_KEY\b[^}]*\}\s*from\s*['"]\.\.\/\.\.\/lib\/backup['"]/,
+  )
+  assert.equal(gallerySource.includes("'starterTemplateFavorites'"), false)
+  assert.equal(gallerySource.includes('"starterTemplateFavorites"'), false)
 })
