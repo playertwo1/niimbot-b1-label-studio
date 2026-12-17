@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useId } from 'react'
 import type { MaterialConfig, MaterialTestStatus } from '../../types/material'
 import {
   cloneMaterialConfig,
@@ -18,6 +18,7 @@ import {
 import { LABEL_PROFILES } from '../../types/label'
 import { ptBR } from '../../i18n/pt-BR'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
+import { IconButton } from '../ui/IconButton'
 import { useDialogAccessibility } from '../ui/useDialogAccessibility'
 
 interface MaterialSettingsModalProps {
@@ -40,6 +41,14 @@ export function MaterialSettingsModal({
   onClose,
 }: MaterialSettingsModalProps) {
   const { dialogRef, titleId } = useDialogAccessibility<HTMLDivElement>({ onClose })
+  const formId = useId()
+  const nameId = `${formId}-name`
+  const profileSelectId = `${formId}-profile`
+  const densityId = `${formId}-density`
+  const offsetXId = `${formId}-offset-x`
+  const offsetYId = `${formId}-offset-y`
+  const testStatusId = `${formId}-test-status`
+  const notesId = `${formId}-notes`
   const [materials, setMaterials] = useState<MaterialConfig[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -221,14 +230,20 @@ export function MaterialSettingsModal({
 
         {/* Feedback / Error */}
         {feedback && (
-          <div className="mx-4 mt-3 text-xs text-emerald-300 bg-emerald-950/40 border border-emerald-500/30 rounded px-3 py-2">
+          <div role="status" className="mx-4 mt-3 text-xs text-emerald-300 bg-emerald-950/40 border border-emerald-500/30 rounded px-3 py-2">
             {feedback}
           </div>
         )}
         {error && (
-          <div className="mx-4 mt-3 text-xs text-red-300 bg-red-950/40 border border-red-500/40 rounded px-3 py-2 flex items-center justify-between">
+          <div role="alert" className="mx-4 mt-3 text-xs text-red-300 bg-red-950/40 border border-red-500/40 rounded px-3 py-2 flex items-center justify-between">
             <span>{error}</span>
-            <button onClick={() => setError(null)} className="ml-2 text-red-200 hover:text-white">✕</button>
+            <IconButton
+              aria-label="Fechar mensagem de erro"
+              onClick={() => setError(null)}
+              className="ml-2 text-red-200 hover:text-white rounded px-1"
+            >
+              ✕
+            </IconButton>
           </div>
         )}
 
@@ -242,8 +257,9 @@ export function MaterialSettingsModal({
               </h3>
 
               <div>
-                <label className="block text-xs text-gray-300 mb-1">Nome ou Referência do Material *</label>
+                <label htmlFor={nameId} className="block text-xs text-gray-300 mb-1">Nome ou Referência do Material *</label>
                 <input
+                  id={nameId}
                   type="text"
                   maxLength={MAX_MATERIAL_NAME_LENGTH}
                   value={name}
@@ -256,8 +272,9 @@ export function MaterialSettingsModal({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs text-gray-300 mb-1">Perfil da Etiqueta *</label>
+                  <label htmlFor={profileSelectId} className="block text-xs text-gray-300 mb-1">Perfil da Etiqueta *</label>
                   <select
+                    id={profileSelectId}
                     value={profileId}
                     onChange={(e) => setProfileId(e.target.value)}
                     className="w-full bg-[#111] border border-white/15 rounded px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500"
@@ -271,10 +288,11 @@ export function MaterialSettingsModal({
                 </div>
 
                 <div>
-                  <label className="block text-xs text-gray-300 mb-1">
+                  <label htmlFor={densityId} className="block text-xs text-gray-300 mb-1">
                     Densidade Padrão: <strong className="text-white">{density}</strong> (1 a 5)
                   </label>
                   <input
+                    id={densityId}
                     type="range"
                     min={1}
                     max={5}
@@ -287,10 +305,11 @@ export function MaterialSettingsModal({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs text-gray-300 mb-1">
+                  <label htmlFor={offsetXId} className="block text-xs text-gray-300 mb-1">
                     Deslocamento Horizontal X ({offsetX} pontos)
                   </label>
                   <input
+                    id={offsetXId}
                     type="number"
                     min={MIN_OFFSET_X_DOTS}
                     max={MAX_OFFSET_X_DOTS}
@@ -302,10 +321,11 @@ export function MaterialSettingsModal({
                 </div>
 
                 <div>
-                  <label className="block text-xs text-gray-300 mb-1">
+                  <label htmlFor={offsetYId} className="block text-xs text-gray-300 mb-1">
                     Deslocamento Vertical Y ({offsetY} pontos)
                   </label>
                   <input
+                    id={offsetYId}
                     type="number"
                     min={MIN_OFFSET_Y_DOTS}
                     max={MAX_OFFSET_Y_DOTS}
@@ -318,8 +338,9 @@ export function MaterialSettingsModal({
               </div>
 
               <div>
-                <label className="block text-xs text-gray-300 mb-1">Status do Teste Físico</label>
+                <label htmlFor={testStatusId} className="block text-xs text-gray-300 mb-1">Status do Teste Físico</label>
                 <select
+                  id={testStatusId}
                   value={testStatus}
                   onChange={(e) => setTestStatus(e.target.value as MaterialTestStatus)}
                   className="w-full bg-[#111] border border-white/15 rounded px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500"
@@ -334,8 +355,9 @@ export function MaterialSettingsModal({
               </div>
 
               <div>
-                <label className="block text-xs text-gray-300 mb-1">Observações do Material (Opcional)</label>
+                <label htmlFor={notesId} className="block text-xs text-gray-300 mb-1">Observações do Material (Opcional)</label>
                 <textarea
+                  id={notesId}
                   rows={2}
                   maxLength={MAX_MATERIAL_NOTES_LENGTH}
                   value={notes}
@@ -429,31 +451,31 @@ export function MaterialSettingsModal({
                                 {isSelected ? 'Selecionado' : 'Selecionar'}
                               </button>
                             )}
-                            <button
-                              type="button"
-                              onClick={() => startEdit(mat)}
-                              className="text-xs px-2 py-1 bg-[#333] hover:bg-[#444] text-gray-300 rounded border border-white/10 transition-colors"
+                            <IconButton
+                              aria-label={`Editar material ${mat.name}`}
                               title="Editar valores deste material"
+                              onClick={() => startEdit(mat)}
+                              className="text-xs px-2 py-1 bg-[#333] hover:bg-[#444] text-gray-300 rounded border border-white/10"
                             >
                               ✎
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDuplicate(mat)}
-                              className="text-xs px-2 py-1 bg-[#333] hover:bg-[#444] text-gray-300 rounded border border-white/10 transition-colors"
+                            </IconButton>
+                            <IconButton
+                              aria-label={`Duplicar material ${mat.name}`}
                               title="Duplicar configuração de material"
+                              onClick={() => handleDuplicate(mat)}
+                              className="text-xs px-2 py-1 bg-[#333] hover:bg-[#444] text-gray-300 rounded border border-white/10"
                             >
                               ⧉
-                            </button>
+                            </IconButton>
                             {mat.origin !== 'default' && (
-                              <button
-                                type="button"
-                                onClick={() => handleDelete(mat)}
-                                className="text-xs px-2 py-1 bg-[#333] hover:bg-red-900/40 text-gray-400 hover:text-red-300 rounded border border-white/10 transition-colors"
+                              <IconButton
+                                aria-label={`Excluir material ${mat.name}`}
                                 title="Excluir configuração"
+                                onClick={() => handleDelete(mat)}
+                                className="text-xs px-2 py-1 bg-[#333] hover:bg-red-900/40 text-gray-400 hover:text-red-300 rounded border border-white/10"
                               >
                                 ×
-                              </button>
+                              </IconButton>
                             )}
                           </div>
                         </div>

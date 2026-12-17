@@ -7,6 +7,7 @@ import { deleteTemplateVersion, listTemplateVersions, restoreTemplateVersion } f
 import { Modal } from '../ui/Modal'
 import { Button } from '../ui/Button'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
+import { IconButton } from '../ui/IconButton'
 import { ptBR } from '../../i18n/pt-BR'
 
 interface TemplateVersionsModalProps {
@@ -121,7 +122,7 @@ export function TemplateVersionsModal({ template, onClose, onRestore }: Template
         )}
 
         {error && (
-          <div className="rounded border border-red-500/30 bg-red-900/20 p-2.5 text-red-200">
+          <div role="alert" className="rounded border border-red-500/30 bg-red-900/20 p-2.5 text-red-200">
             {error}
           </div>
         )}
@@ -189,15 +190,15 @@ export function TemplateVersionsModal({ template, onClose, onRestore }: Template
                       >
                         Restaurar
                       </button>
-                      <button
-                        type="button"
+                      <IconButton
                         disabled={actionBusy}
                         onClick={() => handleDeleteClick(v)}
+                        aria-label={`Excluir versão v${v.version_number}`}
                         title="Excluir esta versão do histórico"
-                        className="p-1 text-gray-500 hover:text-red-400 transition-colors"
+                        className="p-1 text-gray-500 hover:text-red-400 rounded"
                       >
                         ×
-                      </button>
+                      </IconButton>
                     </div>
                   </div>
 
