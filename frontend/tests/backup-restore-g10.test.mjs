@@ -25,7 +25,8 @@ function transpileTsToDataUrl(relativePath, replacements = {}) {
   return `data:text/javascript;base64,${base64}`
 }
 
-const backupUrl = transpileTsToDataUrl('../src/lib/backup.ts')
+const jsonFileSaveUrl = transpileTsToDataUrl('../src/lib/json-file-save.ts')
+const backupUrl = transpileTsToDataUrl('../src/lib/backup.ts', { './json-file-save': jsonFileSaveUrl })
 const backupMod = await import(backupUrl)
 const restoreMod = await import(transpileTsToDataUrl('../src/lib/restore.ts', { './backup': backupUrl }))
 
