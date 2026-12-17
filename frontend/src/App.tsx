@@ -1765,14 +1765,9 @@ export function App() {
             </button>
             {isDirty && (
               <button
-<<<<<<< HEAD
-                type="button"
-                onClick={() => setShowRevertConfirm(true)}
-                className="text-xs px-2.5 py-1.5 bg-[#333] hover:bg-[#444] text-gray-400 hover:text-gray-200 rounded border border-white/10 transition-colors"
-=======
-                onClick={handleRevertTemplate}
-                className="hidden sm:inline-block text-xs px-2.5 py-1.5 bg-[#333] hover:bg-[#444] text-gray-400 hover:text-gray-200 rounded border border-white/10 transition-colors"
->>>>>>> origin/main
+                  type="button"
+                  onClick={() => setShowRevertConfirm(true)}
+                  className="hidden sm:inline-block text-xs px-2.5 py-1.5 bg-[#333] hover:bg-[#444] text-gray-400 hover:text-gray-200 rounded border border-white/10 transition-colors"
               >
                 {ptBR.common.revert}
               </button>
