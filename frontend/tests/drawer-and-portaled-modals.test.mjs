@@ -297,7 +297,8 @@ test('Nested sidebar modals portal to document.body and follow the z-index layer
 
   // Portals on nested modals
   assert.match(bitmapSrc, /createPortal\([\s\S]*document\.body\s*\)/)
-  assert.match(qrSrc, /createPortal\([\s\S]*document\.body\s*\)/)
+  assert.match(modalSrc, /createPortal\([\s\S]*document\.body\s*\)/)
+  assert.match(qrSrc, /<Modal[\s\S]*\bportal\b/)
   assert.match(iconPrepareSrc, /createPortal\([\s\S]*document\.body\s*\)/)
 
   // Z-index hierarchy: header z-30 < drawer z-40 < standard modals z-50 < IconPrepareModal z-[70] < FeedbackOverlay z-[80]
@@ -305,7 +306,7 @@ test('Nested sidebar modals portal to document.body and follow the z-index layer
   assert.match(drawerSrc, /fixed inset-0 z-40/)
   assert.match(modalSrc, /z-50/)
   assert.match(bitmapSrc, /z-50/)
-  assert.match(qrSrc, /z-50/)
+  assert.match(qrSrc, /import \{ Modal \} from '\.\.\/ui\/Modal'/)
   assert.match(iconPrepareSrc, /z-\[70\]/)
   assert.match(feedbackSrc, /z-\[80\]/)
 })
