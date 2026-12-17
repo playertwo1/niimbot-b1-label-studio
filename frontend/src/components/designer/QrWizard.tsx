@@ -1,5 +1,4 @@
-import { useState, useMemo } from 'react'
-import { createPortal } from 'react-dom'
+import { useId, useState, useMemo } from 'react'
 import type {
   QrErrorCorrection,
   QrPayloadMode,
@@ -11,7 +10,9 @@ import {
   buildQrPayload,
   validateQrState,
 } from '../../lib/qr-payload'
-import { useDialogAccessibility } from '../ui/useDialogAccessibility'
+import { Modal } from '../ui/Modal'
+import { TabList } from '../ui/TabList'
+import { ToggleButton } from '../ui/ToggleButtonGroup'
 
 interface QrWizardProps {
   initialPayload?: string
@@ -26,7 +27,26 @@ export function QrWizard({
   onClose,
   onApply,
 }: QrWizardProps) {
-  const { dialogRef } = useDialogAccessibility<HTMLDivElement>({ onClose })
+  const formId = useId()
+  const tabIdPrefix = `${formId}-mode`
+  const urlTabId = `${tabIdPrefix}-tab-url`
+  const wifiTabId = `${tabIdPrefix}-tab-wifi`
+  const contactTabId = `${tabIdPrefix}-tab-contact`
+  const urlPanelId = `${tabIdPrefix}-panel-url`
+  const wifiPanelId = `${tabIdPrefix}-panel-wifi`
+  const contactPanelId = `${tabIdPrefix}-panel-contact`
+  const urlId = `${formId}-url`
+  const ssidId = `${formId}-ssid`
+  const authTypeId = `${formId}-auth-type`
+  const passwordId = `${formId}-password`
+  const contactNameId = `${formId}-contact-name`
+  const contactPhoneId = `${formId}-contact-phone`
+  const contactEmailId = `${formId}-contact-email`
+  const contactOrgId = `${formId}-contact-org`
+  const contactNoteId = `${formId}-contact-note`
+  const sizeId = `${formId}-size`
+  const errorCorrectionId = `${formId}-error-correction`
+
   // Detect initial mode from payload if provided
   const initialMode: QrPayloadMode = initialPayload.startsWith('WIFI:')
     ? 'wifi'
@@ -77,352 +97,329 @@ export function QrWizard({
     onClose()
   }
 
-  return createPortal(
-    <div
-      ref={dialogRef}
-      tabIndex={-1}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="qr-wizard-title"
-      className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4"
+  const modalFooter = (
+    <div className="flex items-center justify-between text-xs">
+      <button
+        type="button"
+        onClick={onClose}
+        className="px-3 py-1.5 rounded bg-transparent hover:bg-white/5 text-gray-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+      >
+        Cancelar
+      </button>
+      <button
+        type="button"
+        disabled={!validation.valid || !viability.isViable}
+        onClick={handleApply}
+        className="px-4 py-1.5 rounded bg-blue-600 hover:bg-blue-500 disabled:opacity-40 disabled:hover:bg-blue-600 text-white font-medium transition-colors shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+      >
+        Inserir QR Code
+      </button>
+    </div>
+  )
+
+  return (
+    <Modal
+      portal
+      title="📱 Assistente de QR Code Guiado (E12)"
+      onClose={onClose}
+      size="lg"
+      dialogClassName="bg-[#222] border border-white/10 text-gray-200"
+      bodyClassName="p-0"
+      footer={modalFooter}
     >
-      <div className="bg-[#222] border border-white/10 rounded-lg max-w-lg w-full flex flex-col max-h-[90vh] shadow-2xl overflow-hidden text-gray-200">
-        {/* Header */}
-        <div className="flex items-center justify-between px-5 py-3 border-b border-white/10 bg-[#1c1c1c]">
-          <h2 id="qr-wizard-title" className="text-sm font-semibold text-white flex items-center gap-2">
-            <span>📱</span> Assistente de QR Code Guiado (E12)
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-gray-400 hover:text-white text-lg font-bold p-1 rounded transition-colors"
-            title="Fechar"
-            aria-label="Fechar"
-          >
-            ✕
-          </button>
-        </div>
+      {/* Mode Selector Tabs */}
+      <TabList
+        ariaLabel="Tipo de conteúdo do QR Code"
+        idPrefix={tabIdPrefix}
+        value={mode}
+        onChange={setMode}
+        className="flex border-b border-white/10 bg-[#181818] px-4 pt-2 gap-2 text-xs"
+        tabClassName="px-3 py-1.5 rounded-t font-medium transition-colors"
+        activeTabClassName="bg-[#222] text-white border-t border-x border-white/10 -mb-[1px]"
+        inactiveTabClassName="text-gray-400 hover:text-gray-200"
+        tabs={[
+          { value: 'url', label: '🔗 Link / URL', id: urlTabId, panelId: urlPanelId },
+          { value: 'wifi', label: '📶 Rede Wi-Fi', id: wifiTabId, panelId: wifiPanelId },
+          { value: 'contact', label: '👤 Contato', id: contactTabId, panelId: contactPanelId },
+        ]}
+      />
 
-        {/* Mode Selector Tabs */}
-        <div className="flex border-b border-white/10 bg-[#181818] px-4 pt-2 gap-2 text-xs">
-          <button
-            type="button"
-            onClick={() => setMode('url')}
-            className={`px-3 py-1.5 rounded-t font-medium transition-colors ${
-              mode === 'url'
-                ? 'bg-[#222] text-white border-t border-x border-white/10 -mb-[1px]'
-                : 'text-gray-400 hover:text-gray-200'
-            }`}
-          >
-            🔗 Link / URL
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode('wifi')}
-            className={`px-3 py-1.5 rounded-t font-medium transition-colors ${
-              mode === 'wifi'
-                ? 'bg-[#222] text-white border-t border-x border-white/10 -mb-[1px]'
-                : 'text-gray-400 hover:text-gray-200'
-            }`}
-          >
-            📶 Rede Wi-Fi
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode('contact')}
-            className={`px-3 py-1.5 rounded-t font-medium transition-colors ${
-              mode === 'contact'
-                ? 'bg-[#222] text-white border-t border-x border-white/10 -mb-[1px]'
-                : 'text-gray-400 hover:text-gray-200'
-            }`}
-          >
-            👤 Contato
-          </button>
-        </div>
+      {/* Content */}
+      <div className="p-5 space-y-4 text-xs">
+        {/* Mode Form Fields */}
+        {mode === 'url' && (
+          <div id={urlPanelId} role="tabpanel" aria-labelledby={urlTabId} className="space-y-2">
+            <label htmlFor={urlId} className="block text-gray-300 font-medium">
+              Endereço Web (URL):
+            </label>
+            <input
+              id={urlId}
+              type="url"
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              placeholder="https://exemplo.com.br/item/123"
+              className="w-full bg-[#181818] border border-white/10 rounded px-3 py-2 text-white font-mono focus:outline-none focus:border-blue-500"
+            />
+            <span className="text-[11px] text-gray-400 block">
+              URLs curtas geram QR Codes com menos módulos e maior legibilidade no papel térmico.
+            </span>
+          </div>
+        )}
 
-        {/* Content */}
-        <div className="p-5 overflow-y-auto space-y-4 text-xs">
-          {/* Mode Form Fields */}
-          {mode === 'url' && (
-            <div className="space-y-2">
-              <label className="block text-gray-300 font-medium">
-                Endereço Web (URL):
-              </label>
+        {mode === 'wifi' && (
+          <div id={wifiPanelId} role="tabpanel" aria-labelledby={wifiTabId} className="space-y-3">
+            <div>
+              <label htmlFor={ssidId} className="block text-gray-400 mb-1">Nome da Rede (SSID):</label>
               <input
-                type="url"
-                value={url}
-                onChange={(e) => setUrl(e.target.value)}
-                placeholder="https://exemplo.com.br/item/123"
-                className="w-full bg-[#181818] border border-white/10 rounded px-3 py-2 text-white font-mono focus:outline-none focus:border-blue-500"
+                id={ssidId}
+                type="text"
+                value={ssid}
+                onChange={(e) => setSsid(e.target.value)}
+                placeholder="Nome do Wi-Fi"
+                className="w-full bg-[#181818] border border-white/10 rounded px-2.5 py-1.5 text-white font-mono focus:outline-none focus:border-blue-500"
               />
-              <span className="text-[11px] text-gray-400 block">
-                URLs curtas geram QR Codes com menos módulos e maior legibilidade no papel térmico.
-              </span>
             </div>
-          )}
 
-          {mode === 'wifi' && (
-            <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-gray-400 mb-1">Nome da Rede (SSID):</label>
+                <label htmlFor={authTypeId} className="block text-gray-400 mb-1">Segurança:</label>
+                <select
+                  id={authTypeId}
+                  value={authType}
+                  onChange={(e) => setAuthType(e.target.value as QrWifiAuth)}
+                  className="w-full bg-[#181818] border border-white/10 rounded px-2.5 py-1.5 text-white focus:outline-none focus:border-blue-500"
+                >
+                  <option value="WPA">WPA / WPA2 / WPA3</option>
+                  <option value="WEP">WEP</option>
+                  <option value="nopass">Rede Aberta (Sem senha)</option>
+                </select>
+              </div>
+
+              {authType !== 'nopass' && (
+                <div>
+                  <label htmlFor={passwordId} className="block text-gray-400 mb-1">Senha:</label>
+                  <div className="relative">
+                    <input
+                      id={passwordId}
+                      type={showPassword ? 'text' : 'password'}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Senha da rede"
+                      className="w-full bg-[#181818] border border-white/10 rounded px-2.5 py-1.5 pr-8 text-white font-mono focus:outline-none focus:border-blue-500"
+                    />
+                    <ToggleButton
+                      pressed={showPassword}
+                      onClick={() => setShowPassword(!showPassword)}
+                      aria-label={showPassword ? 'Ocultar senha da rede Wi-Fi' : 'Exibir senha da rede Wi-Fi'}
+                      title={showPassword ? 'Ocultar' : 'Exibir'}
+                      activeClassName="text-white"
+                      inactiveClassName="text-gray-400 hover:text-white"
+                      className="absolute right-2 top-1.5 rounded px-0.5"
+                    >
+                      {showPassword ? '👁️' : '🔒'}
+                    </ToggleButton>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <label className="flex items-center gap-2 cursor-pointer text-gray-300">
+              <input
+                type="checkbox"
+                checked={hidden}
+                onChange={(e) => setHidden(e.target.checked)}
+              />
+              <span>Rede oculta (não transmite SSID publicamente)</span>
+            </label>
+
+            <div className="p-2 bg-amber-950/40 border border-amber-500/30 rounded text-amber-200 text-[11px]">
+              ⚠️ <strong>Aviso de Segurança:</strong> A senha fica codificada diretamente nos pontos do QR Code na etiqueta e pode ser exportada nos backups.
+            </div>
+          </div>
+        )}
+
+        {mode === 'contact' && (
+          <div id={contactPanelId} role="tabpanel" aria-labelledby={contactTabId} className="space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-gray-300 font-medium">Dados do Contato:</span>
+              <div className="flex gap-2">
+                <label className="flex items-center gap-1 cursor-pointer text-gray-400">
+                  <input
+                    type="radio"
+                    name="contactFormat"
+                    checked={contactFormat === 'mecard'}
+                    onChange={() => setContactFormat('mecard')}
+                  />
+                  <span>MECARD (Compacto)</span>
+                </label>
+                <label className="flex items-center gap-1 cursor-pointer text-gray-400">
+                  <input
+                    type="radio"
+                    name="contactFormat"
+                    checked={contactFormat === 'vcard'}
+                    onChange={() => setContactFormat('vcard')}
+                  />
+                  <span>vCard 3.0</span>
+                </label>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label htmlFor={contactNameId} className="block text-gray-400 mb-1">Nome completo:</label>
                 <input
+                  id={contactNameId}
                   type="text"
-                  value={ssid}
-                  onChange={(e) => setSsid(e.target.value)}
-                  placeholder="Nome do Wi-Fi"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Nome"
+                  className="w-full bg-[#181818] border border-white/10 rounded px-2.5 py-1.5 text-white focus:outline-none focus:border-blue-500"
+                />
+              </div>
+              <div>
+                <label htmlFor={contactPhoneId} className="block text-gray-400 mb-1">Telefone:</label>
+                <input
+                  id={contactPhoneId}
+                  type="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="+55 11 99999-8888"
                   className="w-full bg-[#181818] border border-white/10 rounded px-2.5 py-1.5 text-white font-mono focus:outline-none focus:border-blue-500"
                 />
               </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-gray-400 mb-1">Segurança:</label>
-                  <select
-                    value={authType}
-                    onChange={(e) => setAuthType(e.target.value as QrWifiAuth)}
-                    className="w-full bg-[#181818] border border-white/10 rounded px-2.5 py-1.5 text-white focus:outline-none focus:border-blue-500"
-                  >
-                    <option value="WPA">WPA / WPA2 / WPA3</option>
-                    <option value="WEP">WEP</option>
-                    <option value="nopass">Rede Aberta (Sem senha)</option>
-                  </select>
-                </div>
-
-                {authType !== 'nopass' && (
-                  <div>
-                    <label className="block text-gray-400 mb-1">Senha:</label>
-                    <div className="relative">
-                      <input
-                        type={showPassword ? 'text' : 'password'}
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        placeholder="Senha da rede"
-                        className="w-full bg-[#181818] border border-white/10 rounded px-2.5 py-1.5 pr-8 text-white font-mono focus:outline-none focus:border-blue-500"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword(!showPassword)}
-                        className="absolute right-2 top-1.5 text-gray-400 hover:text-white"
-                        title={showPassword ? 'Ocultar' : 'Exibir'}
-                      >
-                        {showPassword ? '👁️' : '🔒'}
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              <label className="flex items-center gap-2 cursor-pointer text-gray-300">
-                <input
-                  type="checkbox"
-                  checked={hidden}
-                  onChange={(e) => setHidden(e.target.checked)}
-                />
-                <span>Rede oculta (não transmite SSID publicamente)</span>
-              </label>
-
-              <div className="p-2 bg-amber-950/40 border border-amber-500/30 rounded text-amber-200 text-[11px]">
-                ⚠️ <strong>Aviso de Segurança:</strong> A senha fica codificada diretamente nos pontos do QR Code na etiqueta e pode ser exportada nos backups.
-              </div>
             </div>
-          )}
 
-          {mode === 'contact' && (
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <label className="text-gray-300 font-medium">Dados do Contato:</label>
-                <div className="flex gap-2">
-                  <label className="flex items-center gap-1 cursor-pointer text-gray-400">
-                    <input
-                      type="radio"
-                      name="contactFormat"
-                      checked={contactFormat === 'mecard'}
-                      onChange={() => setContactFormat('mecard')}
-                    />
-                    <span>MECARD (Compacto)</span>
-                  </label>
-                  <label className="flex items-center gap-1 cursor-pointer text-gray-400">
-                    <input
-                      type="radio"
-                      name="contactFormat"
-                      checked={contactFormat === 'vcard'}
-                      onChange={() => setContactFormat('vcard')}
-                    />
-                    <span>vCard 3.0</span>
-                  </label>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-gray-400 mb-1">Nome completo:</label>
-                  <input
-                    type="text"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Nome"
-                    className="w-full bg-[#181818] border border-white/10 rounded px-2.5 py-1.5 text-white focus:outline-none focus:border-blue-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-gray-400 mb-1">Telefone:</label>
-                  <input
-                    type="tel"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="+55 11 99999-8888"
-                    className="w-full bg-[#181818] border border-white/10 rounded px-2.5 py-1.5 text-white font-mono focus:outline-none focus:border-blue-500"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-gray-400 mb-1">E-mail:</label>
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="contato@empresa.com"
-                    className="w-full bg-[#181818] border border-white/10 rounded px-2.5 py-1.5 text-white font-mono focus:outline-none focus:border-blue-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-gray-400 mb-1">Empresa / Organização:</label>
-                  <input
-                    type="text"
-                    value={org}
-                    onChange={(e) => setOrg(e.target.value)}
-                    placeholder="Empresa Ltda"
-                    className="w-full bg-[#181818] border border-white/10 rounded px-2.5 py-1.5 text-white focus:outline-none focus:border-blue-500"
-                  />
-                </div>
-              </div>
-
+            <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-gray-400 mb-1">Nota adicional:</label>
+                <label htmlFor={contactEmailId} className="block text-gray-400 mb-1">E-mail:</label>
                 <input
+                  id={contactEmailId}
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="contato@empresa.com"
+                  className="w-full bg-[#181818] border border-white/10 rounded px-2.5 py-1.5 text-white font-mono focus:outline-none focus:border-blue-500"
+                />
+              </div>
+              <div>
+                <label htmlFor={contactOrgId} className="block text-gray-400 mb-1">Empresa / Organização:</label>
+                <input
+                  id={contactOrgId}
                   type="text"
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                  placeholder="Cargo, setor ou observação"
+                  value={org}
+                  onChange={(e) => setOrg(e.target.value)}
+                  placeholder="Empresa Ltda"
                   className="w-full bg-[#181818] border border-white/10 rounded px-2.5 py-1.5 text-white focus:outline-none focus:border-blue-500"
                 />
               </div>
             </div>
-          )}
 
-          {/* Size & Error correction */}
-          <div className="grid grid-cols-2 gap-3 border-t border-white/10 pt-3">
             <div>
-              <label className="block text-gray-400 mb-1">
-                Tamanho no Canvas: <strong className="text-white">{targetSizeDots} px</strong>
-              </label>
+              <label htmlFor={contactNoteId} className="block text-gray-400 mb-1">Nota adicional:</label>
               <input
-                type="range"
-                min="64"
-                max={Math.min(maxCanvasHeight, 240)}
-                step="4"
-                value={targetSizeDots}
-                onChange={(e) => setTargetSizeDots(parseInt(e.target.value, 10))}
-                className="w-full accent-blue-500 cursor-pointer"
+                id={contactNoteId}
+                type="text"
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder="Cargo, setor ou observação"
+                className="w-full bg-[#181818] border border-white/10 rounded px-2.5 py-1.5 text-white focus:outline-none focus:border-blue-500"
               />
             </div>
-            <div>
-              <label className="block text-gray-400 mb-1">Correção de Erro:</label>
-              <select
-                value={errorCorrection}
-                onChange={(e) => setErrorCorrection(e.target.value as QrErrorCorrection)}
-                className="w-full bg-[#181818] border border-white/10 rounded px-2.5 py-1.5 text-white focus:outline-none focus:border-blue-500"
-              >
-                <option value="L">L (7% recuperação - mais compacto)</option>
-                <option value="M">M (15% recuperação - padrão recomendado)</option>
-                <option value="Q">Q (25% recuperação)</option>
-                <option value="H">H (30% recuperação - maior redundância)</option>
-              </select>
-            </div>
+          </div>
+        )}
+
+        {/* Size & Error correction */}
+        <div className="grid grid-cols-2 gap-3 border-t border-white/10 pt-3">
+          <div>
+            <label htmlFor={sizeId} className="block text-gray-400 mb-1">
+              Tamanho no Canvas: <strong className="text-white">{targetSizeDots} px</strong>
+            </label>
+            <input
+              id={sizeId}
+              type="range"
+              min="64"
+              max={Math.min(maxCanvasHeight, 240)}
+              step="4"
+              value={targetSizeDots}
+              onChange={(e) => setTargetSizeDots(parseInt(e.target.value, 10))}
+              className="w-full accent-blue-500 cursor-pointer"
+            />
+          </div>
+          <div>
+            <label htmlFor={errorCorrectionId} className="block text-gray-400 mb-1">Correção de Erro:</label>
+            <select
+              id={errorCorrectionId}
+              value={errorCorrection}
+              onChange={(e) => setErrorCorrection(e.target.value as QrErrorCorrection)}
+              className="w-full bg-[#181818] border border-white/10 rounded px-2.5 py-1.5 text-white focus:outline-none focus:border-blue-500"
+            >
+              <option value="L">L (7% recuperação - mais compacto)</option>
+              <option value="M">M (15% recuperação - padrão recomendado)</option>
+              <option value="Q">Q (25% recuperação)</option>
+              <option value="H">H (30% recuperação - maior redundância)</option>
+            </select>
+          </div>
+        </div>
+
+        {/* Viability & Metrics Card (§3.4) */}
+        <div className="bg-[#181818] border border-white/10 rounded p-3 space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-gray-300 font-semibold">Análise de Leitura (§3.4):</span>
+            <span
+              className={`px-2 py-0.5 rounded text-[11px] font-bold ${
+                viability.isViable
+                  ? 'bg-emerald-950/60 text-emerald-400 border border-emerald-500/30'
+                  : 'bg-red-950/60 text-red-400 border border-red-500/30'
+              }`}
+            >
+              {viability.isViable ? '✓ Viável para B1' : '⚠️ Densidade Inviável'}
+            </span>
           </div>
 
-          {/* Viability & Metrics Card (§3.4) */}
-          <div className="bg-[#181818] border border-white/10 rounded p-3 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-gray-300 font-semibold">Análise de Leitura (§3.4):</span>
-              <span
-                className={`px-2 py-0.5 rounded text-[11px] font-bold ${
-                  viability.isViable
-                    ? 'bg-emerald-950/60 text-emerald-400 border border-emerald-500/30'
-                    : 'bg-red-950/60 text-red-400 border border-red-500/30'
-                }`}
-              >
-                {viability.isViable ? '✓ Viável para B1' : '⚠️ Densidade Inviável'}
+          <div className="grid grid-cols-3 gap-2 font-mono text-[11px] text-gray-300 bg-[#121212] p-2 rounded">
+            <div>
+              <span className="text-gray-500 block">Matriz:</span>
+              {viability.moduleCount}×{viability.moduleCount} mód.
+            </div>
+            <div>
+              <span className="text-gray-500 block">Quiet Zone:</span>
+              +8 mód. (4x4)
+            </div>
+            <div>
+              <span className="text-gray-500 block">Densidade:</span>
+              <span className={viability.actualDotsPerModule >= 3.0 ? 'text-green-400 font-bold' : viability.actualDotsPerModule >= 2.5 ? 'text-amber-400' : 'text-red-400 font-bold'}>
+                {viability.actualDotsPerModule} dots/mód.
               </span>
             </div>
-
-            <div className="grid grid-cols-3 gap-2 font-mono text-[11px] text-gray-300 bg-[#121212] p-2 rounded">
-              <div>
-                <span className="text-gray-500 block">Matriz:</span>
-                {viability.moduleCount}×{viability.moduleCount} mód.
-              </div>
-              <div>
-                <span className="text-gray-500 block">Quiet Zone:</span>
-                +8 mód. (4x4)
-              </div>
-              <div>
-                <span className="text-gray-500 block">Densidade:</span>
-                <span className={viability.actualDotsPerModule >= 3.0 ? 'text-green-400 font-bold' : viability.actualDotsPerModule >= 2.5 ? 'text-amber-400' : 'text-red-400 font-bold'}>
-                  {viability.actualDotsPerModule} dots/mód.
-                </span>
-              </div>
-            </div>
-
-            {/* Warnings if any */}
-            {viability.warnings.length > 0 && (
-              <div className="text-amber-300 text-[11px] space-y-1">
-                {viability.warnings.map((w, i) => (
-                  <div key={i}>• {w}</div>
-                ))}
-              </div>
-            )}
-
-            {/* Generated payload inspection */}
-            <div className="pt-1">
-              <span className="text-gray-500 block text-[10px] mb-0.5">Payload bruto:</span>
-              <div className="font-mono text-[11px] text-gray-300 bg-[#111] px-2 py-1 rounded truncate">
-                {payload || '(vazio)'}
-              </div>
-            </div>
           </div>
 
-          {/* Validation Errors */}
-          {!validation.valid && (
-            <div className="p-2.5 bg-red-900/30 border border-red-500/30 rounded text-red-300 text-xs space-y-1">
-              {validation.errors.map((err, i) => (
-                <div key={i}>• {err}</div>
+          {/* Warnings if any */}
+          {viability.warnings.length > 0 && (
+            <div className="text-amber-300 text-[11px] space-y-1">
+              {viability.warnings.map((w, i) => (
+                <div key={i}>• {w}</div>
               ))}
             </div>
           )}
+
+          {/* Generated payload inspection */}
+          <div className="pt-1">
+            <span className="text-gray-500 block text-[10px] mb-0.5">Payload bruto:</span>
+            <div className="font-mono text-[11px] text-gray-300 bg-[#111] px-2 py-1 rounded truncate">
+              {payload || '(vazio)'}
+            </div>
+          </div>
         </div>
 
-        {/* Footer */}
-        <div className="flex items-center justify-between px-5 py-3 border-t border-white/10 bg-[#1c1c1c]">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-3 py-1.5 rounded bg-transparent hover:bg-white/5 text-gray-300 transition-colors"
-          >
-            Cancelar
-          </button>
-          <button
-            type="button"
-            disabled={!validation.valid || !viability.isViable}
-            onClick={handleApply}
-            className="px-4 py-1.5 rounded bg-blue-600 hover:bg-blue-500 disabled:opacity-40 disabled:hover:bg-blue-600 text-white font-medium transition-colors shadow"
-          >
-            Inserir QR Code
-          </button>
-        </div>
+        {/* Validation Errors */}
+        {!validation.valid && (
+          <div role="alert" className="p-2.5 bg-red-900/30 border border-red-500/30 rounded text-red-300 text-xs space-y-1">
+            {validation.errors.map((err, i) => (
+              <div key={i}>• {err}</div>
+            ))}
+          </div>
+        )}
       </div>
-    </div>,
-    document.body
+    </Modal>
   )
 }

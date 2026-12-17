@@ -253,20 +253,30 @@ test('TemplateDropdown e LayerPanel usam controles semânticos acessíveis por t
 })
 
 test('todos os diálogos usam o hook compartilhado e o gatilho é capturado antes do autoFocus', async () => {
-  const files = [
-    'designer/DateFieldsModal',
-    'designer/SequenceModal',
-    'designer/QrWizard',
+  const customHookFiles = [
+    'ui/Modal',
     'designer/IconPrepareModal',
     'designer/LabelComposeModal',
     'designer/BitmapPreview',
     'printer/PrintBasketModal',
   ]
 
-  for (const name of files) {
+  for (const name of customHookFiles) {
     const src = await readFile(new URL(`../src/components/${name}.tsx`, import.meta.url), 'utf8')
     assert.match(src, /useDialogAccessibility</, `${name} deve usar o hook`)
     assert.match(src, /ref=\{dialogRef\}/, `${name} deve ligar o dialogRef`)
+  }
+
+  const sharedModalFiles = [
+    'designer/DateFieldsModal',
+    'designer/SequenceModal',
+    'designer/QrWizard',
+  ]
+
+  for (const name of sharedModalFiles) {
+    const src = await readFile(new URL(`../src/components/${name}.tsx`, import.meta.url), 'utf8')
+    assert.match(src, /import \{ Modal \} from '\.\.\/ui\/Modal'/, `${name} deve importar Modal compartilhado`)
+    assert.match(src, /<Modal\b/, `${name} deve renderizar via Modal compartilhado`)
   }
 
   assert.match(hookSource, /const \[previouslyFocused\] = useState\(/)
