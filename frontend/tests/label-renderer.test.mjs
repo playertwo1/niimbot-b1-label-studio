@@ -225,6 +225,171 @@ test('transparent source pixels composite to white before 1-bit thresholding', (
   }
 })
 
+test('canvasTo1BitBitmap reads matching-size canvas directly with willReadFrequently and composites alpha on fast path', () => {
+  // 4 pixels:
+  // 0: transparent black -> composited 255 -> 255 (white)
+  // 1: 50% opaque black (alpha=128) -> 0*(128/255) + 255*(127/255) = 127 < 128 -> 0 (black)
+  // 2: ~49% opaque black (alpha=127) -> 255*(128/255) = 128 >= 128 -> 255 (white)
+  // 3: opaque dark gray (100,100,100,255) -> 100 < 128 -> 0 (black)
+  const rgba = new Uint8ClampedArray([
+    0, 0, 0, 0,
+    0, 0, 0, 128,
+    0, 0, 0, 127,
+    100, 100, 100, 255,
+  ])
+  let contextArgs = null
+  let getImageDataArgs = null
+  const mockCanvas = {
+    width: 4,
+    height: 1,
+    getContext: (type, options) => {
+      contextArgs = { type, options }
+      return {
+        getImageData: (x, y, w, h) => {
+          getImageDataArgs = { x, y, w, h }
+          return { data: rgba }
+        },
+      }
+    },
+  }
+
+  const previousDocument = globalThis.document
+  globalThis.document = {
+    createElement: () => {
+      throw new Error('createElement should not be called for matching-size canvases')
+    },
+  }
+  try {
+    const result = renderer.canvasTo1BitBitmap(mockCanvas, 4, 1)
+    assert.deepEqual(contextArgs, { type: '2d', options: { willReadFrequently: true } })
+    assert.deepEqual(getImageDataArgs, { x: 0, y: 0, w: 4, h: 1 })
+    assert.equal(result.width, 4)
+    assert.equal(result.height, 1)
+    assert.deepEqual([...result.bitmap], [255, 0, 255, 0])
+  } finally {
+    if (previousDocument === undefined) delete globalThis.document
+    else globalThis.document = previousDocument
+  }
+})
+
+test('canvasTo1BitBitmap reuses scratch canvas with willReadFrequently and clears before drawImage on mismatched sizes', () => {
+  let createCount = 0
+  let scratchContextArgs = null
+  const operations = []
+  let nextRgba = new Uint8ClampedArray([0, 0, 0, 255, 255, 255, 255, 255])
+
+  const scratch = {
+    width: 0,
+    height: 0,
+    getContext: (type, options) => {
+      scratchContextArgs = { type, options }
+      return {
+        clearRect: (x, y, w, h) => operations.push(['clearRect', x, y, w, h]),
+        drawImage: (src, x, y, w, h) => operations.push(['drawImage', src.id, x, y, w, h]),
+        getImageData: (x, y, w, h) => {
+          operations.push(['getImageData', x, y, w, h])
+          return { data: nextRgba }
+        },
+      }
+    },
+  }
+
+  const previousDocument = globalThis.document
+  globalThis.document = {
+    createElement: (tag) => {
+      assert.equal(tag, 'canvas')
+      createCount += 1
+      return scratch
+    },
+  }
+  try {
+    const src1 = { id: 'src1', width: 4, height: 2 }
+    const first = renderer.canvasTo1BitBitmap(src1, 2, 1)
+    assert.deepEqual([...first.bitmap], [0, 255])
+    assert.equal(scratch.width, 2)
+    assert.equal(scratch.height, 1)
+
+    nextRgba = new Uint8ClampedArray([0, 0, 0, 0, 0, 0, 0, 255])
+    const src2 = { id: 'src2', width: 6, height: 3 }
+    const second = renderer.canvasTo1BitBitmap(src2, 2, 1)
+    assert.deepEqual([...second.bitmap], [255, 0])
+
+    nextRgba = new Uint8ClampedArray([
+      0, 0, 0, 255,
+      255, 255, 255, 255,
+      0, 0, 0, 255,
+      255, 255, 255, 255,
+    ])
+    const src3 = { id: 'src3', width: 8, height: 4 }
+    const third = renderer.canvasTo1BitBitmap(src3, 2, 2)
+    assert.deepEqual([...third.bitmap], [0, 255, 0, 255])
+    assert.equal(scratch.width, 2)
+    assert.equal(scratch.height, 2)
+
+    assert.equal(createCount, 1)
+    assert.deepEqual(scratchContextArgs, { type: '2d', options: { willReadFrequently: true } })
+    assert.deepEqual(operations, [
+      ['clearRect', 0, 0, 2, 1],
+      ['drawImage', 'src1', 0, 0, 2, 1],
+      ['getImageData', 0, 0, 2, 1],
+      ['clearRect', 0, 0, 2, 1],
+      ['drawImage', 'src2', 0, 0, 2, 1],
+      ['getImageData', 0, 0, 2, 1],
+      ['clearRect', 0, 0, 2, 2],
+      ['drawImage', 'src3', 0, 0, 2, 2],
+      ['getImageData', 0, 0, 2, 2],
+    ])
+  } finally {
+    if (previousDocument === undefined) delete globalThis.document
+    else globalThis.document = previousDocument
+  }
+})
+
+test('canvasTo1BitBitmap applies custom threshold regions and dithering algorithms accurately', () => {
+  const makeGrayCanvas = (values, width, height) => {
+    const data = new Uint8ClampedArray(width * height * 4)
+    for (let i = 0; i < values.length; i++) {
+      const v = values[i]
+      data[i * 4] = v
+      data[i * 4 + 1] = v
+      data[i * 4 + 2] = v
+      data[i * 4 + 3] = 255
+    }
+    return {
+      width,
+      height,
+      getContext: () => ({ getImageData: () => ({ data }) }),
+    }
+  }
+
+  // Custom threshold region: gray=150 is white under default threshold (128), black under threshold=200
+  const thresholdCanvas = makeGrayCanvas([150, 150, 150, 150], 4, 1)
+  const thresholded = renderer.canvasTo1BitBitmap(thresholdCanvas, 4, 1, [
+    { x: 1, y: 0, w: 2, h: 1, algorithm: 'threshold', threshold: 200 },
+  ])
+  assert.deepEqual([...thresholded.bitmap], [255, 0, 0, 255])
+
+  // Floyd-Steinberg dithering on uniform mid-gray 4x4 image produces a mix of black and white pixels
+  const midGray = Array(16).fill(128)
+  const fsResult = renderer.canvasTo1BitBitmap(makeGrayCanvas(midGray, 4, 4), 4, 4, [
+    { x: 0, y: 0, w: 4, h: 4, algorithm: 'floyd-steinberg', threshold: 128 },
+  ])
+  assert.ok(fsResult.bitmap.includes(0) && fsResult.bitmap.includes(255))
+
+  // Atkinson dithering on uniform mid-gray 4x4 image produces a mix of black and white pixels
+  const atkinsonResult = renderer.canvasTo1BitBitmap(makeGrayCanvas(midGray, 4, 4), 4, 4, [
+    { x: 0, y: 0, w: 4, h: 4, algorithm: 'atkinson', threshold: 128 },
+  ])
+  assert.ok(atkinsonResult.bitmap.includes(0) && atkinsonResult.bitmap.includes(255))
+
+  // Ordered (Bayer 4x4) dithering on 4x4 region: luminance 128/255 (~0.502) > bayer/16 for 9 of 16 entries
+  const orderedResult = renderer.canvasTo1BitBitmap(makeGrayCanvas(midGray, 4, 4), 4, 4, [
+    { x: 0, y: 0, w: 4, h: 4, algorithm: 'ordered', threshold: 128 },
+  ])
+  const whiteCount = orderedResult.bitmap.filter((v) => v === 255).length
+  assert.equal(whiteCount, 9)
+})
+
 test('cropping is idempotent and preserves a one-bit bitmap', () => {
   const once = renderer.prepareBitmapForB1(makeGrid(), WIDTH, HEIGHT, 'top')
   const twice = renderer.prepareBitmapForB1(once.bitmap, once.width, once.height, 'top')

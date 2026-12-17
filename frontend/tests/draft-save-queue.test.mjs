@@ -249,11 +249,104 @@ test('clean templates stay clean on flush, empty patches are ignored, and errors
   assert.deepEqual(saved, [{ templateId: 'tpl-a', patch: { html: '<p>ok</p>' } }])
 })
 
-test('App.tsx wires draftQueue for template switches, cleanup, save, delete, revert, and sync', async () => {
+test('profile, settings, and mode patches merge with pending edits, await discard before deletion, and recover from errors', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const calls = []
+  const queue = createDraftSaveQueue({
+    saveDraft: async (templateId, patch) => {
+      calls.push({ templateId, patch })
+    },
+  })
+
+  // Pending canvas edit merges with immediate profile, settings, and mode flush
+  queue.schedule('tpl-a', { canvas_json: '{"version":1,"nodes":[{"id":"n1"}]}' })
+  queue.schedule('tpl-a', { label_profile: 'double-30x15' })
+  queue.schedule('tpl-a', {
+    display_orientation: 'portrait',
+    density: 5,
+    corner_style: 'rounded',
+    material_config_id: 'mat-1',
+  })
+  queue.schedule('tpl-a', { mode: 'html' })
+  await queue.flush('tpl-a')
+
+  assert.equal(calls.length, 1)
+  assert.deepEqual(calls[0], {
+    templateId: 'tpl-a',
+    patch: {
+      canvas_json: '{"version":1,"nodes":[{"id":"n1"}]}',
+      label_profile: 'double-30x15',
+      display_orientation: 'portrait',
+      density: 5,
+      corner_style: 'rounded',
+      material_config_id: 'mat-1',
+      mode: 'html',
+    },
+  })
+
+  // discard() awaits an in-flight settings/mode write before deletion proceeds
+  const inFlight = createDeferred()
+  const events = []
+  const queueWithInFlight = createDraftSaveQueue({
+    saveDraft: async (templateId, patch) => {
+      events.push(`start:${templateId}:${patch.mode ?? patch.label_profile ?? 'settings'}`)
+      await inFlight.promise
+      events.push(`end:${templateId}:${patch.mode ?? patch.label_profile ?? 'settings'}`)
+    },
+  })
+
+  queueWithInFlight.schedule('tpl-a', { mode: 'html' })
+  void queueWithInFlight.flush('tpl-a')
+  queueWithInFlight.schedule('tpl-a', { density: 2 })
+
+  const discardPromise = queueWithInFlight.discard('tpl-a').then(() => {
+    events.push('delete:tpl-a')
+  })
+
+  await Promise.resolve()
+  assert.deepEqual(events, ['start:tpl-a:html'])
+
+  inFlight.resolve()
+  await discardPromise
+  t.mock.timers.tick(DRAFT_SAVE_DEBOUNCE_MS * 2)
+  await queueWithInFlight.flush()
+
+  assert.deepEqual(events, ['start:tpl-a:html', 'end:tpl-a:html', 'delete:tpl-a'])
+
+  // Failed profile/settings/mode write reports to onError and allows subsequent saves
+  const errors = []
+  const recovered = []
+  let failOnce = true
+  const queueWithError = createDraftSaveQueue({
+    saveDraft: async (templateId, patch) => {
+      if (failOnce) {
+        failOnce = false
+        throw new Error('IndexedDB settings write failed')
+      }
+      recovered.push({ templateId, patch })
+    },
+    onError: (err) => errors.push(err),
+  })
+
+  queueWithError.schedule('tpl-a', { label_profile: 'simple-50x30' })
+  await queueWithError.flush('tpl-a')
+  assert.equal(errors.length, 1)
+  assert.equal(recovered.length, 0)
+
+  queueWithError.schedule('tpl-a', { mode: 'canvas' })
+  await queueWithError.flush('tpl-a')
+  assert.deepEqual(recovered, [{ templateId: 'tpl-a', patch: { mode: 'canvas' } }])
+})
+
+test('App.tsx wires draftQueue for template switches, cleanup, save, delete, revert, sync, settings, and mode with no direct db.saveDraft calls', async () => {
   const app = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8')
   assert.doesNotMatch(app, /\b(saveDebounceRef|varSaveDebounceRef|pendingVarData)\b/)
+  assert.doesNotMatch(app, /\bdb\.saveDraft\(/)
   assert.match(app, /draftQueue\.flush\(id\)\.then\(\(\) => db\.getDraft\(id\)\)/)
   assert.match(app, /return \(\) => \{\s*void draftQueue\.flush\(id\)\s*\}/)
+  assert.match(app, /const handleProfileChange = useCallback\(async \(presetId: string\) => \{[\s\S]*?draftQueue\.schedule\(selectedTemplateId,\s*\{\s*label_profile:\s*presetId\s*\}\)[\s\S]*?await draftQueue\.flush\(selectedTemplateId\)/)
+  assert.match(app, /const handleProjectSettingsChange = useCallback\(async \([\s\S]*?draftQueue\.schedule\(selectedTemplateId,\s*patch\)[\s\S]*?await draftQueue\.flush\(selectedTemplateId\)/)
+  assert.match(app, /const handleSwitchMode = useCallback\(\(targetMode: 'canvas' \| 'html'\) => \{[\s\S]*?draftQueue\.schedule\(selectedTemplateId,\s*\{\s*mode:\s*targetMode\s*\}\)[\s\S]*?void draftQueue\.flush\(selectedTemplateId\)/)
   assert.match(app, /const handleSaveTemplate = useCallback\(async \(\) => \{[\s\S]*?await draftQueue\.discard\(selectedTemplateId\)/)
   assert.match(app, /const handleDeleteTemplate = useCallback\(async \(id: string\) => \{[\s\S]*?await draftQueue\.discard\(id\)/)
   assert.match(app, /const handleRevertTemplate = useCallback\(async \(\) => \{[\s\S]*?await draftQueue\.discard\(selectedTemplateId\)/)

@@ -387,13 +387,26 @@ export async function deletePersonalIcon(id: string): Promise<void> {
 
 // Drafts
 export async function saveDraft(id: string, patch: Partial<Template>): Promise<void> {
-  const existing = await getDraft(id)
-  const merged: DraftRecord = {
-    id,
-    data: { ...(existing?.data ?? {}), ...patch },
-    updated_at: new Date().toISOString(),
-  }
-  await tx('drafts', 'readwrite', (store) => store.put(merged))
+  const db = await openDb()
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction('drafts', 'readwrite')
+    const store = transaction.objectStore('drafts')
+
+    transaction.oncomplete = () => resolve()
+    transaction.onerror = () => reject(transaction.error ?? new Error('Falha ao salvar o rascunho.'))
+    transaction.onabort = () => reject(transaction.error ?? new Error('O salvamento do rascunho foi abortado.'))
+
+    const request = store.get(id)
+    request.onsuccess = () => {
+      const existing = request.result as DraftRecord | undefined
+      const merged: DraftRecord = {
+        id,
+        data: { ...(existing?.data ?? {}), ...patch },
+        updated_at: new Date().toISOString(),
+      }
+      store.put(merged)
+    }
+  })
 }
 
 export async function getDraft(id: string): Promise<DraftRecord | null> {
@@ -654,13 +667,6 @@ export async function listMaterialConfigs(): Promise<MaterialConfig[]> {
     }
     req.onerror = () => reject(req.error)
   })
-}
-
-export async function getMaterialConfig(id: string): Promise<MaterialConfig | null> {
-  const item = await tx<MaterialConfig | undefined>('material_configs', 'readonly', (store) =>
-    store.get(id) as IDBRequest<MaterialConfig | undefined>
-  )
-  return item ?? null
 }
 
 export async function saveMaterialConfig(config: MaterialConfig): Promise<void> {

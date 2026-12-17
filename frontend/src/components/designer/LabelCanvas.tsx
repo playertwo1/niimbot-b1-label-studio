@@ -50,11 +50,16 @@ import type { IconGenerationMetadata } from '../../lib/icon-prompt'
 import {
   applyDynamicImageSwap,
   cloneNodesForHistory,
+  createAsyncSrcHistoryTracker,
   createCanvasRenderController,
   createNodeRefRegistry,
+  createNodeRegenerationController,
+  getCodeNodeRegenerationSpec,
   loadImageElement,
+  type AsyncSrcHistoryTracker,
   type CanvasRenderController,
   type NodeRefRegistry,
+  type NodeRegenerationController,
 } from '../../lib/editor-render-lifecycle'
 import {
   createB1PreparedImageCache,
@@ -527,11 +532,20 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
     })
     const renderBitmapRef = useRef<() => Promise<void>>(async () => {})
     const renderControllerRef = useRef<CanvasRenderController | null>(null)
+    const nodeRegenControllerRef = useRef<NodeRegenerationController<string> | null>(null)
+    if (!nodeRegenControllerRef.current) {
+      nodeRegenControllerRef.current = createNodeRegenerationController<string>({
+        debounceMs: 120,
+      })
+    }
     const cameraSchedulerRef = useRef<CameraFrameScheduler | null>(null)
     const historyRef = useRef<NodeConfig[][]>([])
     const historyIndexRef = useRef(-1)
     const isUndoRedoRef = useRef(false)
-    const skipHistoryRef = useRef(false)
+    const asyncSrcHistoryRef = useRef<AsyncSrcHistoryTracker<NodeConfig> | null>(null)
+    if (!asyncSrcHistoryRef.current) {
+      asyncSrcHistoryRef.current = createAsyncSrcHistoryTracker<NodeConfig>(nodes)
+    }
     const nodesRef = useRef(nodes)
     const selectedIdsRef = useRef(selectedIds)
     const activeToolRef = useRef(activeTool)
@@ -559,6 +573,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
 
     const undoInternal = useCallback(() => {
       if (historyIndexRef.current > 0) {
+        nodeRegenControllerRef.current?.cancelAll()
         historyIndexRef.current--
         isUndoRedoRef.current = true
         setNodes(cloneNodesForHistory(historyRef.current[historyIndexRef.current]))
@@ -568,6 +583,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
 
     const redoInternal = useCallback(() => {
       if (historyIndexRef.current < historyRef.current.length - 1) {
+        nodeRegenControllerRef.current?.cancelAll()
         historyIndexRef.current++
         isUndoRedoRef.current = true
         setNodes(cloneNodesForHistory(historyRef.current[historyIndexRef.current]))
@@ -619,13 +635,21 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
       nodesRef.current = nodes
     }, [nodes])
     useEffect(() => {
+      const tracker = asyncSrcHistoryRef.current!
       if (isUndoRedoRef.current) {
         isUndoRedoRef.current = false
+        tracker.reset(nodes)
         syncHistoryFlags()
         return
       }
-      if (skipHistoryRef.current) {
-        skipHistoryRef.current = false
+      if (tracker.consumeHistorySkip(nodes)) {
+        const activeSnapshot = historyRef.current[historyIndexRef.current]
+        if (activeSnapshot) {
+          historyRef.current[historyIndexRef.current] = tracker.syncActiveHistorySnapshot(
+            activeSnapshot,
+            nodes
+          )
+        }
         return
       }
       historyRef.current = historyRef.current.slice(0, historyIndexRef.current + 1)
@@ -681,6 +705,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
     useEffect(() => {
       if (prevTemplateIdRef.current === template.id) return
       prevTemplateIdRef.current = template.id
+      nodeRegenControllerRef.current?.cancelAll()
       b1PreparedImageCacheRef.current?.clear()
       const parsed = parseCanvasJson(template.canvas_json)
       prevNodesRef.current = parsed
@@ -810,15 +835,6 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
           const srcCanvas = await konvaStageToCanvas(stage, w, h, 0, 0)
           if (!mountedRef.current) return null
 
-          // Composite onto a white canvas so transparent areas (e.g. cable label notch) become white, not black
-          const whiteCanvas = document.createElement('canvas')
-          whiteCanvas.width = w
-          whiteCanvas.height = h
-          const whiteCtx = whiteCanvas.getContext('2d')!
-          whiteCtx.fillStyle = 'white'
-          whiteCtx.fillRect(0, 0, w, h)
-          whiteCtx.drawImage(srcCanvas, 0, 0)
-
           const imageRegions: ImageDitherRegion[] = nodesRef.current
             .filter((n): n is Extract<NodeConfig, { type: 'image' }> => n.type === 'image' && !n.b1Preparation)
             .map((n) => ({
@@ -830,7 +846,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
               threshold: n.ditherThreshold ?? 128,
             }))
             .filter((r) => r.algorithm !== 'threshold' || r.threshold !== 128)
-          const { bitmap } = canvasTo1BitBitmap(whiteCanvas, w, h, imageRegions)
+          const { bitmap } = canvasTo1BitBitmap(srcCanvas, w, h, imageRegions)
 
           if (!mountedRef.current) return null
           return { bitmap, w, h }
@@ -935,11 +951,14 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
     useEffect(() => {
       mountedRef.current = true
       const controller = renderControllerRef.current!
+      const regenController = nodeRegenControllerRef.current!
+      regenController.mount()
       controller.mount()
       return () => {
         mountedRef.current = false
         renderQueuedRef.current = false
         controller.dispose()
+        regenController.dispose()
         cameraSchedulerRef.current?.cancel()
         b1PreparedImageCacheRef.current?.clear()
         nodeRefRegistryRef.current?.clear()
@@ -987,27 +1006,23 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
       setNodes((prev) =>
         prev.map((n) => (n.id === id ? ({ ...n, ...patch } as NodeConfig) : n))
       )
-      if ('content' in patch || 'errorCorrectionLevel' in patch) {
-        const node = nodesRef.current.find((n) => n.id === id)
-        if (!node) return
-        const newContent = ('content' in patch ? (patch as { content: string }).content : null) ?? (node.type === 'qr' || node.type === 'barcode' ? node.content : '')
-        const ecl = ('errorCorrectionLevel' in patch ? (patch as { errorCorrectionLevel: 'L'|'M'|'Q'|'H' }).errorCorrectionLevel : null) ?? (node.type === 'qr' ? node.errorCorrectionLevel : undefined)
-        if (node.type === 'qr') {
-          generateQRDataURL(newContent, node.width, ecl).then((src) => {
-            skipHistoryRef.current = true
-            setNodes((prev) =>
-              prev.map((n) => (n.id === id ? ({ ...n, src } as NodeConfig) : n))
-            )
-          })
-        } else if (node.type === 'barcode') {
-          generateBarcodeDataURLAsync(newContent, node.width, node.height).then((src) => {
-            skipHistoryRef.current = true
-            setNodes((prev) =>
-              prev.map((n) => (n.id === id ? ({ ...n, src } as NodeConfig) : n))
-            )
-          })
+      const currentNode = nodesRef.current.find((n) => n.id === id)
+      if (!currentNode) return
+      const regenSpec = getCodeNodeRegenerationSpec(
+        currentNode,
+        patch as Record<string, unknown>
+      )
+      if (!regenSpec) return
+      nodeRegenControllerRef.current?.schedule(
+        id,
+        () =>
+          regenSpec.type === 'qr'
+            ? generateQRDataURL(regenSpec.content, regenSpec.width, regenSpec.errorCorrectionLevel)
+            : generateBarcodeDataURLAsync(regenSpec.content, regenSpec.width, regenSpec.height),
+        (src) => {
+          setNodes((prev) => asyncSrcHistoryRef.current!.applyAsyncSrc(prev, id, src))
         }
-      }
+      )
     }, [])
 
     const startEdit = useCallback((id: string) => {
@@ -1077,7 +1092,9 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
     }, [])
 
     useEffect(() => {
-      nodeRefRegistryRef.current?.prune(nodes.map((n) => n.id))
+      const activeIds = nodes.map((n) => n.id)
+      nodeRefRegistryRef.current?.prune(activeIds)
+      nodeRegenControllerRef.current?.prune(activeIds)
     }, [nodes])
 
     const addTextAt = useCallback((x: number, y: number) => {
@@ -1238,6 +1255,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
     const deleteSelectedInternal = useCallback(() => {
       const ids = selectedIdsRef.current
       if (ids.length === 0) return
+      ids.forEach((id) => nodeRegenControllerRef.current?.cancel(id))
       setNodes((prev) => prev.filter((n) => !ids.includes(n.id)))
       setSelectedIds([])
     }, [])

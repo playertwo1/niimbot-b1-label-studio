@@ -16,7 +16,8 @@ async function transpileToDataUrl(relativePath, replacements = []) {
 
 const materialUrl = await transpileToDataUrl('../src/types/material.ts')
 const templateVersionUrl = await transpileToDataUrl('../src/types/template-version.ts')
-const backupUrl = await transpileToDataUrl('../src/lib/backup.ts')
+const jsonFileSaveUrl = await transpileToDataUrl('../src/lib/json-file-save.ts')
+const backupUrl = await transpileToDataUrl('../src/lib/backup.ts', [["from './json-file-save'", `from '${jsonFileSaveUrl}'`]])
 const restoreUrl = await transpileToDataUrl('../src/lib/restore.ts', [["from './backup'", `from '${backupUrl}'`]])
 const dbSource = await readFile(new URL('../src/lib/db.ts', import.meta.url), 'utf8')
 const dbCompiledBase = transpileModule(dbSource, {
@@ -56,6 +57,7 @@ function createFakeIndexedDB({ initialVersion = 0, stores = {} } = {}) {
     cursorUpdates: {},
     transactions: [],
   }
+  const activeTransactions = []
 
   function makeStoreNames() {
     return {
@@ -67,8 +69,38 @@ function createFakeIndexedDB({ initialVersion = 0, stores = {} } = {}) {
     const storeList = Array.isArray(names) ? names : [names]
     metrics.transactions.push({ stores: [...storeList], mode })
 
+    const storeSet = new Set(storeList)
+    const blockers =
+      mode === 'versionchange'
+        ? []
+        : activeTransactions
+            .filter(
+              (other) =>
+                (mode === 'readwrite' || other.mode === 'readwrite') &&
+                storeList.some((s) => other.stores.has(s)),
+            )
+            .map((other) => other.done)
+
+    let resolveDone
+    const done = new Promise((resolve) => {
+      resolveDone = resolve
+    })
+    const entry = { stores: storeSet, mode, done }
+    if (mode !== 'versionchange') {
+      activeTransactions.push(entry)
+    }
+
+    function releaseEntry() {
+      const idx = activeTransactions.indexOf(entry)
+      if (idx !== -1) activeTransactions.splice(idx, 1)
+      resolveDone()
+    }
+
     let pending = 0
     let finished = false
+    let started = blockers.length === 0
+    const queuedOps = []
+
     const tx = {
       error: null,
       oncomplete: null,
@@ -77,6 +109,7 @@ function createFakeIndexedDB({ initialVersion = 0, stores = {} } = {}) {
       abort() {
         if (finished) return
         finished = true
+        releaseEntry()
         queueMicrotask(() => tx.onabort?.())
       },
       objectStore(name) {
@@ -88,13 +121,13 @@ function createFakeIndexedDB({ initialVersion = 0, stores = {} } = {}) {
     }
 
     function maybeComplete() {
-      if (finished || pending > 0) return
+      if (!started || finished || pending > 0) return
       finished = true
+      releaseEntry()
       queueMicrotask(() => tx.oncomplete?.())
     }
 
-    function schedule(fn) {
-      pending += 1
+    function runOp(fn) {
       queueMicrotask(() => {
         try {
           if (!finished) fn()
@@ -102,6 +135,7 @@ function createFakeIndexedDB({ initialVersion = 0, stores = {} } = {}) {
           tx.error = err
           if (!finished) {
             finished = true
+            releaseEntry()
             tx.onerror?.()
           }
         } finally {
@@ -111,8 +145,27 @@ function createFakeIndexedDB({ initialVersion = 0, stores = {} } = {}) {
       })
     }
 
-    // Ensure transaction completes even if no requests are queued synchronously
-    queueMicrotask(() => maybeComplete())
+    function schedule(fn) {
+      pending += 1
+      if (started) {
+        runOp(fn)
+      } else {
+        queuedOps.push(fn)
+      }
+    }
+
+    if (started) {
+      // Ensure transaction completes even if no requests are queued synchronously
+      queueMicrotask(() => maybeComplete())
+    } else {
+      Promise.all(blockers).then(() => {
+        started = true
+        while (queuedOps.length > 0) {
+          runOp(queuedOps.shift())
+        }
+        queueMicrotask(() => maybeComplete())
+      })
+    }
     return tx
   }
 
@@ -694,6 +747,87 @@ test('deleteTemplate trata ausência de rascunho e zero versões como no-op sem 
       await dbMod.deleteTemplate('tpl-bare')
       const remaining = await dbMod.listTemplates()
       assert.equal(remaining.length, 0)
+    },
+  )
+})
+
+test('saveDraft executa leitura e escrita em uma única transação readwrite e funciona para rascunho novo', async () => {
+  await withFakeIndexedDB(
+    {
+      initialVersion: 10,
+      stores: {
+        templates: { keyPath: 'id', rows: [] },
+        drafts: { keyPath: 'id', rows: [] },
+        template_versions: {
+          keyPath: 'id',
+          indexes: { template_id: 'template_id', created_at: 'created_at' },
+          rows: [],
+        },
+        print_history: { keyPath: 'id', indexes: { printed_at: 'printed_at' }, rows: [] },
+        settings: { keyPath: 'key', rows: [] },
+        personal_icons: { keyPath: 'id', rows: [] },
+        material_configs: { keyPath: 'id', indexes: { profile_id: 'profile_id', updated_at: 'updated_at' }, rows: [] },
+      },
+    },
+    async (dbMod, env) => {
+      await dbMod.saveDraft('tpl-new', { label_profile: 'simple-50x30' })
+
+      assert.deepEqual(env.metrics.transactions, [{ stores: ['drafts'], mode: 'readwrite' }])
+      const saved = await dbMod.getDraft('tpl-new')
+      assert.ok(saved)
+      assert.equal(saved.id, 'tpl-new')
+      assert.deepEqual(saved.data, { label_profile: 'simple-50x30' })
+      assert.equal(typeof saved.updated_at, 'string')
+    },
+  )
+})
+
+test('saveDraft preserva ambos os patches quando chamadas concorrentes ocorrem no mesmo rascunho', async () => {
+  await withFakeIndexedDB(
+    {
+      initialVersion: 10,
+      stores: {
+        templates: { keyPath: 'id', rows: [] },
+        drafts: {
+          keyPath: 'id',
+          rows: [
+            {
+              id: 'tpl-race',
+              data: { html: '<p>inicial</p>' },
+              updated_at: '2026-10-26T10:00:00Z',
+            },
+          ],
+        },
+        template_versions: {
+          keyPath: 'id',
+          indexes: { template_id: 'template_id', created_at: 'created_at' },
+          rows: [],
+        },
+        print_history: { keyPath: 'id', indexes: { printed_at: 'printed_at' }, rows: [] },
+        settings: { keyPath: 'key', rows: [] },
+        personal_icons: { keyPath: 'id', rows: [] },
+        material_configs: { keyPath: 'id', indexes: { profile_id: 'profile_id', updated_at: 'updated_at' }, rows: [] },
+      },
+    },
+    async (dbMod, env) => {
+      await Promise.all([
+        dbMod.saveDraft('tpl-race', { canvas_json: '{"version":1,"nodes":[{"id":"n1"}]}' }),
+        dbMod.saveDraft('tpl-race', { label_profile: 'double-30x15', density: 4, mode: 'html' }),
+      ])
+
+      const draftTx = env.metrics.transactions.filter((t) => t.stores.includes('drafts'))
+      assert.equal(draftTx.length, 2)
+      assert.ok(draftTx.every((t) => t.mode === 'readwrite'))
+
+      const merged = await dbMod.getDraft('tpl-race')
+      assert.ok(merged)
+      assert.deepEqual(merged.data, {
+        html: '<p>inicial</p>',
+        canvas_json: '{"version":1,"nodes":[{"id":"n1"}]}',
+        label_profile: 'double-30x15',
+        density: 4,
+        mode: 'html',
+      })
     },
   )
 })

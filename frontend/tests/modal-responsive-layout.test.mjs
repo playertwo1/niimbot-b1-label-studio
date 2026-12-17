@@ -63,7 +63,7 @@ test('IconModal wires curated grid size/theme, clips dialog overflow, and adapts
   assert.match(source, /role="dialog"[\s\S]*?className="[^"]*overflow-hidden[^"]*"/)
 
   // Curated grid binds iconGridSize and iconTheme without altering black SVG output
-  assert.match(source, /CURATED_GRID_CLASSES\[iconGridSize\]/)
+  assert.match(source, /buildVirtualCuratedIconLayout\(curatedFiltered,\s*curatedViewport\.width,\s*iconGridSize\)/)
   assert.match(source, /CURATED_PREVIEW_SIZE_CLASSES\[iconGridSize\]/)
   assert.match(source, /iconTheme === 'paper'[\s\S]*?\[&>svg\]:invert/)
 
