@@ -362,7 +362,7 @@ test('restauração em banco limpo modo add-copies: remapeia IDs, mantém relaci
   assert.deepEqual(parsedFavs.sort(), ['caixa', 'cabo', 'ferramenta'].sort())
 })
 
-test('restauração modo replace: substitui dados antigos e grava snapshot de recuperação integral', async () => {
+test('restauração modo replace: substitui dados antigos sem gravar recovery_backup_snapshot e limita print_history a 200 registros', async () => {
   const isoData = createCompleteIsolationData()
   const rawSnapshot = {
     templates: isoData.templates,
@@ -370,7 +370,16 @@ test('restauração modo replace: substitui dados antigos e grava snapshot de re
     personalIcons: isoData.personalIcons,
     templateVersions: isoData.template_versions,
     settings: isoData.settings,
-    printHistory: isoData.print_history,
+    printHistory: Array.from({ length: 225 }, (_, i) => ({
+      id: `job-${String(i).padStart(3, '0')}`,
+      template_id: 'tpl-canvas-1',
+      printed_at: `2026-10-26T${String(Math.floor(i / 60)).padStart(2, '0')}:${String(i % 60).padStart(2, '0')}:00.000Z`,
+      variables_used: {},
+      bitmap_png_b64: sampleIconPng,
+      printer_name: 'NIIMBOT B1',
+      success: true,
+      error: null,
+    })),
   }
   const pkg = createBackupPackage(rawSnapshot, { includePrintHistory: true, includeRelayUrl: true })
 
@@ -406,9 +415,8 @@ test('restauração modo replace: substitui dados antigos e grava snapshot de re
     includeRelayUrl: true,
   })
 
-  assert.ok(payload.recoveryBackup)
-  assert.equal(payload.recoveryBackup.templates.length, 1)
-  assert.equal(payload.recoveryBackup.templates[0].id, 'old-tpl-abc')
+  assert.equal('recoveryBackup' in payload, false)
+  assert.equal(payload.printHistory?.length, 200)
 
   await executeRestore(payload, () => targetMock.open())
 
@@ -418,12 +426,15 @@ test('restauração modo replace: substitui dados antigos e grava snapshot de re
   assert.ok(targetMock.data.templates.has('tpl-canvas-1'))
   assert.ok(targetMock.data.templates.has('tpl-html-1'))
 
-  // Snapshot de recuperação gravado em settings
-  const recSetting = targetMock.data.settings.get('recovery_backup_snapshot')
-  assert.ok(recSetting)
-  const parsedRec = JSON.parse(recSetting.value)
-  assert.equal(parsedRec.templates.length, 1)
-  assert.equal(parsedRec.templates[0].name, 'Modelo Antigo que será substituído')
+  // Nenhum snapshot de recuperação é gravado em settings
+  assert.equal(targetMock.data.settings.has('recovery_backup_snapshot'), false)
+
+  // Histórico restaurado é limitado aos 200 registros mais recentes
+  assert.equal(targetMock.data.print_history.size, 200)
+  assert.equal(targetMock.data.print_history.has('job-000'), false)
+  assert.equal(targetMock.data.print_history.has('job-024'), false)
+  assert.equal(targetMock.data.print_history.has('job-025'), true)
+  assert.equal(targetMock.data.print_history.has('job-224'), true)
 
   // Favoritos starter restaurados na chave canônica
   const favSetting = targetMock.data.settings.get(STARTER_FAVORITES_SETTING_KEY)

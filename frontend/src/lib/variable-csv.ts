@@ -98,3 +98,18 @@ export function getActivePrintRowFromSelection(text: string, selectionStart: num
   }
   return Math.max(0, lineIndex - 1)
 }
+
+/**
+ * Returns true when a template has any declared variables, print rows, or non-empty CSV text.
+ */
+export function hasTemplateVariablesContent(template: {
+  variables?: readonly unknown[] | null
+  print_rows?: readonly unknown[] | null
+  variable_text?: string | null
+}): boolean {
+  return (
+    (template.variables?.length ?? 0) > 0 ||
+    (template.print_rows?.length ?? 0) > 0 ||
+    (template.variable_text?.trim().length ?? 0) > 0
+  )
+}
