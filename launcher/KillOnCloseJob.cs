@@ -7,7 +7,7 @@ namespace NiimbotLabelStudioLauncher
     /// Windows Job Object that kills its processes when the launcher exits for any reason
     /// (tray Exit, crash, End Task), so the daemon is never left running in the background.
     /// </summary>
-    internal static class KillOnCloseJob
+    internal static partial class KillOnCloseJob
     {
         private const int ExtendedLimitInformation = 9;
         private const uint KillOnJobClose = 0x2000;
@@ -42,14 +42,16 @@ namespace NiimbotLabelStudioLauncher
             public UIntPtr ProcessMemoryLimit, JobMemoryLimit, PeakProcessMemoryUsed, PeakJobMemoryUsed;
         }
 
-        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
-        private static extern IntPtr CreateJobObject(IntPtr attributes, string? name);
+        [LibraryImport("kernel32.dll", EntryPoint = "CreateJobObjectW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
+        private static partial IntPtr CreateJobObject(IntPtr attributes, string? name);
 
-        [DllImport("kernel32.dll")]
-        private static extern bool SetInformationJobObject(IntPtr handle, int infoClass, IntPtr info, uint size);
+        [LibraryImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool SetInformationJobObject(IntPtr handle, int infoClass, IntPtr info, uint size);
 
-        [DllImport("kernel32.dll")]
-        private static extern bool AssignProcessToJobObject(IntPtr handle, IntPtr process);
+        [LibraryImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool AssignProcessToJobObject(IntPtr handle, IntPtr process);
 
         public static void Add(Process process)
         {
