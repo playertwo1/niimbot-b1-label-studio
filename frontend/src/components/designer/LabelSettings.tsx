@@ -1,7 +1,9 @@
+import { useId } from 'react'
 import type { MaterialConfig } from '../../types/material'
 import { LABEL_PROFILES } from '../../types/label'
 import type { LabelDisplayOrientation, LabelProfile } from '../../types/label'
 import { ptBR } from '../../i18n/pt-BR'
+import { ToggleButtonGroup } from '../ui/ToggleButtonGroup'
 
 interface LabelSettingsProps {
   labelProfile: LabelProfile
@@ -32,6 +34,7 @@ export function LabelSettings({
   onChange,
   onOpenMaterialModal,
 }: LabelSettingsProps) {
+  const materialSelectId = useId()
   const groups = ['simple', 'double', 'cable'] as const
   const activeMaterial = materials.find((m) => m.id === materialConfigId)
 
@@ -59,58 +62,36 @@ export function LabelSettings({
 
       <div className="flex flex-col gap-1">
         <span className="text-xs text-gray-400">{ptBR.labelSettings.cornerStyle}</span>
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={() => onChange({ corner_style: 'rect' })}
-            className={`flex-1 text-xs px-2 py-1.5 rounded transition-colors border ${
-              cornerStyle === 'rect'
-                ? 'bg-blue-600 text-white border-blue-500'
-                : 'bg-[#1a1a1a] text-gray-300 border-white/20 hover:bg-[#242424]'
-            }`}
-          >
-            {ptBR.labelSettings.cornerRect}
-          </button>
-          <button
-            type="button"
-            onClick={() => onChange({ corner_style: 'rounded' })}
-            className={`flex-1 text-xs px-2 py-1.5 rounded transition-colors border ${
-              cornerStyle === 'rounded'
-                ? 'bg-blue-600 text-white border-blue-500'
-                : 'bg-[#1a1a1a] text-gray-300 border-white/20 hover:bg-[#242424]'
-            }`}
-          >
-            {ptBR.labelSettings.cornerRounded}
-          </button>
-        </div>
+        <ToggleButtonGroup
+          ariaLabel={ptBR.labelSettings.cornerStyle}
+          value={cornerStyle}
+          onChange={(value) => onChange({ corner_style: value })}
+          options={[
+            { value: 'rect', label: ptBR.labelSettings.cornerRect },
+            { value: 'rounded', label: ptBR.labelSettings.cornerRounded },
+          ]}
+          className="flex gap-2"
+          buttonClassName="flex-1 text-xs px-2 py-1.5 rounded border"
+          activeClassName="bg-blue-600 text-white border-blue-500"
+          inactiveClassName="bg-[#1a1a1a] text-gray-300 border-white/20 hover:bg-[#242424]"
+        />
       </div>
 
       <div className="flex flex-col gap-1">
         <span className="text-xs text-gray-400">{ptBR.labelSettings.orientation}</span>
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={() => onChange({ display_orientation: 'landscape' })}
-            className={`flex-1 text-xs px-2 py-1.5 rounded transition-colors border ${
-              displayOrientation === 'landscape'
-                ? 'bg-blue-600 text-white border-blue-500'
-                : 'bg-[#1a1a1a] text-gray-300 border-white/20 hover:bg-[#242424]'
-            }`}
-          >
-            Paisagem ↔
-          </button>
-          <button
-            type="button"
-            onClick={() => onChange({ display_orientation: 'portrait' })}
-            className={`flex-1 text-xs px-2 py-1.5 rounded transition-colors border ${
-              displayOrientation === 'portrait'
-                ? 'bg-blue-600 text-white border-blue-500'
-                : 'bg-[#1a1a1a] text-gray-300 border-white/20 hover:bg-[#242424]'
-            }`}
-          >
-            Retrato ↕
-          </button>
-        </div>
+        <ToggleButtonGroup
+          ariaLabel={ptBR.labelSettings.orientation}
+          value={displayOrientation}
+          onChange={(value) => onChange({ display_orientation: value })}
+          options={[
+            { value: 'landscape', label: 'Paisagem ↔' },
+            { value: 'portrait', label: 'Retrato ↕' },
+          ]}
+          className="flex gap-2"
+          buttonClassName="flex-1 text-xs px-2 py-1.5 rounded border"
+          activeClassName="bg-blue-600 text-white border-blue-500"
+          inactiveClassName="bg-[#1a1a1a] text-gray-300 border-white/20 hover:bg-[#242424]"
+        />
       </div>
 
       <label className="flex flex-col gap-1">
@@ -131,7 +112,7 @@ export function LabelSettings({
       {/* Configuração por Material (E15 - G10.1) */}
       <div className="flex flex-col gap-1 border-t border-white/10 pt-3">
         <div className="flex items-center justify-between">
-          <span className="text-xs text-gray-400">Material / Calibração</span>
+          <label htmlFor={materialSelectId} className="text-xs text-gray-400">Material / Calibração</label>
           {onOpenMaterialModal && (
             <button
               type="button"
@@ -143,6 +124,7 @@ export function LabelSettings({
           )}
         </div>
         <select
+          id={materialSelectId}
           name="material-config"
           className="bg-[#1a1a1a] border border-white/20 rounded px-2 py-1.5 text-xs text-white focus:outline-none focus:border-accent"
           value={materialConfigId ?? ''}

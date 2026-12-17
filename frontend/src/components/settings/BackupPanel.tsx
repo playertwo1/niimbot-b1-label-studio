@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Modal } from '../ui/Modal'
 import { Button } from '../ui/Button'
+import { TabList } from '../ui/TabList'
 import {
   calculateBackupSummary,
   createBackupPackage,
@@ -25,6 +26,12 @@ interface BackupPanelProps {
 type TabKey = 'export' | 'restore'
 
 export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
+  const tabIdPrefix = useId()
+  const exportTabId = `${tabIdPrefix}-tab-export`
+  const restoreTabId = `${tabIdPrefix}-tab-restore`
+  const exportPanelId = `${tabIdPrefix}-panel-export`
+  const restorePanelId = `${tabIdPrefix}-panel-restore`
+
   const [activeTab, setActiveTab] = useState<TabKey>('export')
 
   const [loading, setLoading] = useState(true)
@@ -202,30 +209,16 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
     <Modal title="Backup e Restauração" onClose={onClose} size="lg" footer={modalFooter}>
       <div className="flex flex-col gap-3 text-xs w-full">
         {/* Navigation Tabs */}
-        <div className="flex border-b border-white/10 gap-1 pb-1">
-          <button
-            type="button"
-            onClick={() => setActiveTab('export')}
-            className={`px-3 py-1.5 rounded text-xs font-medium transition-colors ${
-              activeTab === 'export'
-                ? 'bg-[#333] text-white border border-white/20'
-                : 'text-gray-400 hover:text-gray-200 hover:bg-[#222]'
-            }`}
-          >
-            Exportar backup
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('restore')}
-            className={`px-3 py-1.5 rounded text-xs font-medium transition-colors ${
-              activeTab === 'restore'
-                ? 'bg-[#333] text-white border border-white/20'
-                : 'text-gray-400 hover:text-gray-200 hover:bg-[#222]'
-            }`}
-          >
-            Restaurar backup
-          </button>
-        </div>
+        <TabList
+          ariaLabel="Modo de backup e restauração"
+          idPrefix={tabIdPrefix}
+          value={activeTab}
+          onChange={setActiveTab}
+          tabs={[
+            { value: 'export', label: 'Exportar backup', id: exportTabId, panelId: exportPanelId },
+            { value: 'restore', label: 'Restaurar backup', id: restoreTabId, panelId: restorePanelId },
+          ]}
+        />
 
         {loading && (
           <div className="flex items-center justify-center p-6 text-gray-400">
@@ -234,7 +227,7 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
         )}
 
         {loadError && (
-          <div className="rounded border border-red-500/30 bg-red-900/20 p-3 text-red-200">
+          <div role="alert" className="rounded border border-red-500/30 bg-red-900/20 p-3 text-red-200">
             <p className="font-semibold">Erro ao acessar dados locais:</p>
             <p className="mt-1">{loadError}</p>
             <Button variant="ghost" className="mt-2 text-xs" onClick={() => void loadData()}>
@@ -244,7 +237,7 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
         )}
 
         {!loading && snapshot && activeTab === 'export' && exportSummary && (
-          <div className="space-y-4">
+          <div id={exportPanelId} role="tabpanel" aria-labelledby={exportTabId} className="space-y-4">
             <p className="text-gray-300 leading-relaxed">
               Exporte um pacote JSON versionado contendo todos os seus modelos de etiquetas, imagens, rascunhos e biblioteca de ícones pessoais para armazenamento seguro ou uso offline.
             </p>
@@ -285,7 +278,7 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
                   type="checkbox"
                   checked={includePrintHistory}
                   onChange={(e) => setIncludePrintHistory(e.target.checked)}
-                  className="mt-0.5 rounded border-white/20 bg-[#1a1a1a] text-accent focus:ring-0"
+                  className="mt-0.5 rounded border-white/20 bg-[#1a1a1a] text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
                 />
                 <div className="space-y-0.5">
                   <span className="font-medium text-gray-200">
@@ -302,7 +295,7 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
                   type="checkbox"
                   checked={includeRelayUrl}
                   onChange={(e) => setIncludeRelayUrl(e.target.checked)}
-                  className="mt-0.5 rounded border-white/20 bg-[#1a1a1a] text-accent focus:ring-0"
+                  className="mt-0.5 rounded border-white/20 bg-[#1a1a1a] text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
                 />
                 <div className="min-w-0 space-y-0.5 break-words">
                   <span className="font-medium text-gray-200">
@@ -324,13 +317,13 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
             </div>
 
             {exportError && (
-              <div className="rounded border border-red-500/30 bg-red-900/20 p-2 text-red-200">
+              <div role="alert" className="rounded border border-red-500/30 bg-red-900/20 p-2 text-red-200">
                 {exportError}
               </div>
             )}
 
             {exportSuccessInfo && (
-              <div className="rounded border border-green-500/30 bg-green-900/20 p-2 text-green-200 space-y-1">
+              <div role="status" className="rounded border border-green-500/30 bg-green-900/20 p-2 text-green-200 space-y-1">
                 <p className="font-semibold">Backup gerado com sucesso!</p>
                 <p className="text-[11px] text-gray-300">
                   Arquivo: <code className="text-white break-all">{exportSuccessInfo.filename}</code> ({formatByteSize(exportSuccessInfo.bytes)})
@@ -341,7 +334,7 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
         )}
 
         {!loading && snapshot && activeTab === 'restore' && (
-          <div className="space-y-4">
+          <div id={restorePanelId} role="tabpanel" aria-labelledby={restoreTabId} className="space-y-4">
             <p className="text-gray-300 leading-relaxed">
               Restaure modelos, ícones e rascunhos a partir de um arquivo de backup JSON previamente exportado. O arquivo será integralmente validado antes de qualquer gravação.
             </p>
@@ -353,20 +346,22 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
                 type="file"
                 accept=".json,application/json"
                 className="hidden"
-                id="restore-file-input"
+                aria-hidden="true"
+                tabIndex={-1}
                 onChange={(e) => void handleFileChange(e)}
               />
-              <label
-                htmlFor="restore-file-input"
-                className="flex flex-col items-center justify-center border-2 border-dashed border-white/20 hover:border-white/40 bg-[#222] p-4 rounded-lg cursor-pointer transition-colors"
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="w-full flex flex-col items-center justify-center border-2 border-dashed border-white/20 hover:border-white/40 bg-[#222] p-4 rounded-lg cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
               >
                 <span className="text-gray-200 font-medium">Selecionar arquivo de backup (.json)</span>
                 <span className="text-[11px] text-gray-400 mt-1">Clique para escolher o arquivo local</span>
-              </label>
+              </button>
             </div>
 
             {restoreParseError && (
-              <div className="rounded border border-red-500/30 bg-red-900/20 p-3 text-red-200">
+              <div role="alert" className="rounded border border-red-500/30 bg-red-900/20 p-3 text-red-200">
                 <p className="font-semibold">Arquivo de backup inválido:</p>
                 <p className="mt-1">{restoreParseError}</p>
               </div>
@@ -438,7 +433,7 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
                         value="add-copies"
                         checked={restoreMode === 'add-copies'}
                         onChange={() => setRestoreMode('add-copies')}
-                        className="mt-0.5 text-accent focus:ring-0"
+                        className="mt-0.5 text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
                       />
                       <div>
                         <span className="font-medium text-gray-200">Adicionar como novas cópias (Recomendado)</span>
@@ -455,7 +450,7 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
                         value="replace"
                         checked={restoreMode === 'replace'}
                         onChange={() => setRestoreMode('replace')}
-                        className="mt-0.5 text-accent focus:ring-0"
+                        className="mt-0.5 text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
                       />
                       <div>
                         <span className="font-medium text-yellow-200">Substituir todos os dados atuais</span>
@@ -478,7 +473,7 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
                         type="checkbox"
                         checked={restoreIncludeHistory}
                         onChange={(e) => setRestoreIncludeHistory(e.target.checked)}
-                        className="mt-0.5 rounded border-white/20 bg-[#1a1a1a] text-accent focus:ring-0"
+                        className="mt-0.5 rounded border-white/20 bg-[#1a1a1a] text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
                       />
                       <span className="text-gray-200">
                         Restaurar histórico de impressão ({restorePreview.printHistoryCount} registros)
@@ -491,7 +486,7 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
                         type="checkbox"
                         checked={restoreIncludeRelay}
                         onChange={(e) => setRestoreIncludeRelay(e.target.checked)}
-                        className="mt-0.5 rounded border-white/20 bg-[#1a1a1a] text-accent focus:ring-0"
+                        className="mt-0.5 rounded border-white/20 bg-[#1a1a1a] text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
                       />
                       <div className="min-w-0 space-y-0.5 break-words">
                         <span className="text-gray-200">
@@ -508,13 +503,13 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
             )}
 
             {restoreError && (
-              <div className="rounded border border-red-500/30 bg-red-900/20 p-2.5 text-red-200">
+              <div role="alert" className="rounded border border-red-500/30 bg-red-900/20 p-2.5 text-red-200">
                 {restoreError}
               </div>
             )}
 
             {restoreSuccessInfo && (
-              <div className="rounded border border-green-500/30 bg-green-900/20 p-2.5 text-green-200 space-y-1">
+              <div role="status" className="rounded border border-green-500/30 bg-green-900/20 p-2.5 text-green-200 space-y-1">
                 <p className="font-semibold">Restauração concluída com sucesso!</p>
                 <p className="text-[11px] text-gray-300">
                   {restoreSuccessInfo.templates} modelo(s) e {restoreSuccessInfo.icons} ícone(s) restaurados em modo{' '}
