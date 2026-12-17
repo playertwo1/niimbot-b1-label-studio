@@ -179,7 +179,7 @@ export async function createQuickLabelOption(
   const canvas = document.createElement('canvas')
   canvas.width = QUICK_LABEL_WIDTH
   canvas.height = QUICK_LABEL_HEIGHT
-  const context = canvas.getContext('2d')
+  const context = canvas.getContext('2d', { willReadFrequently: true })
   if (!context) throw new Error('Não foi possível criar a prévia local da etiqueta.')
 
   context.fillStyle = '#FFFFFF'
