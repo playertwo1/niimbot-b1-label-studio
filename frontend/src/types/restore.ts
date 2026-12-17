@@ -1,4 +1,3 @@
-import type { BackupPackage } from './backup'
 import type { Template } from './project'
 import type { PersonalIcon } from './icon'
 import type { MaterialConfig } from './material'
@@ -47,7 +46,6 @@ export interface PreparedRestoreData {
   materialConfigs?: MaterialConfig[]
   printHistory?: PrintJobRecord[]
   settingsToSet: Array<{ key: string; value: string }>
-  recoveryBackup?: BackupPackage
   idRemapping: {
     templates: Record<string, string>
     personalIcons: Record<string, string>

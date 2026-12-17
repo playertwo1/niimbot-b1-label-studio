@@ -11,8 +11,6 @@ import type {
 } from '../types/restore'
 
 import {
-  BACKUP_FORMAT_ID,
-  BACKUP_SCHEMA_VERSION,
   LEGACY_STARTER_FAVORITES_SETTING_KEY,
   STARTER_FAVORITES_SETTING_KEY,
   SUPPORTED_BACKUP_PROFILES,
@@ -20,6 +18,60 @@ import {
 } from './backup'
 
 export { SUPPORTED_BACKUP_PROFILES }
+
+export const DEFAULT_PRINT_HISTORY_LIMIT = 200
+
+export function capPrintHistoryRecords(
+  records: PrintJobRecord[],
+  maxRecords: number = DEFAULT_PRINT_HISTORY_LIMIT,
+): PrintJobRecord[] {
+  const limit = Math.max(0, Math.floor(maxRecords))
+  if (limit === 0) return []
+  if (records.length <= limit) return [...records]
+  return [...records]
+    .sort((a, b) => {
+      const aTime = typeof a.printed_at === 'string' ? a.printed_at : ''
+      const bTime = typeof b.printed_at === 'string' ? b.printed_at : ''
+      if (aTime < bTime) return 1
+      if (aTime > bTime) return -1
+      return 0
+    })
+    .slice(0, limit)
+}
+
+export function trimPrintHistoryStore(
+  store: IDBObjectStore,
+  maxRecords: number = DEFAULT_PRINT_HISTORY_LIMIT,
+): void {
+  const limit = Math.max(0, Math.floor(maxRecords))
+  const countReq = store.count()
+  countReq.onsuccess = () => {
+    const excess = (countReq.result ?? 0) - limit
+    if (excess <= 0) return
+
+    let deleted = 0
+    const index = store.index('printed_at')
+    if (typeof index.openKeyCursor === 'function') {
+      const cursorReq = index.openKeyCursor(null, 'next')
+      cursorReq.onsuccess = (e) => {
+        const cursor = (e.target as IDBRequest<IDBCursor | null>).result
+        if (!cursor || deleted >= excess) return
+        store.delete(cursor.primaryKey)
+        deleted += 1
+        if (deleted < excess) cursor.continue()
+      }
+    } else {
+      const cursorReq = index.openCursor(null, 'next')
+      cursorReq.onsuccess = (e) => {
+        const cursor = (e.target as IDBRequest<IDBCursorWithValue | null>).result
+        if (!cursor || deleted >= excess) return
+        cursor.delete()
+        deleted += 1
+        if (deleted < excess) cursor.continue()
+      }
+    }
+  }
+}
 
 export function genRestoreId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -133,20 +185,6 @@ export function prepareRestorePayload(
   }
 
   if (mode === 'replace') {
-    const recoveryBackup: BackupPackage = {
-      format: BACKUP_FORMAT_ID,
-      version: BACKUP_SCHEMA_VERSION,
-      exportedAt: new Date().toISOString(),
-      app: 'niimbot-b1-label-studio',
-      templates: currentSnapshot.templates || [],
-      drafts: currentSnapshot.drafts || [],
-      personalIcons: currentSnapshot.personalIcons || [],
-      templateVersions: currentSnapshot.templateVersions || [],
-      materialConfigs: currentSnapshot.materialConfigs || [],
-      settings: {},
-      printHistory: currentSnapshot.printHistory || [],
-    }
-
     const settingsToSet: Array<{ key: string; value: string }> = []
 
     if (options.includeRelayUrl && pkg.settings?.backendUrl) {
@@ -176,9 +214,11 @@ export function prepareRestorePayload(
         test_status: 'untested' as const, // Regra E15: material importado não é promovido a aprovado
         updated_at: new Date().toISOString(),
       })),
-      printHistory: options.includePrintHistory && Array.isArray(pkg.printHistory) ? pkg.printHistory : undefined,
+      printHistory:
+        options.includePrintHistory && Array.isArray(pkg.printHistory)
+          ? capPrintHistoryRecords(pkg.printHistory)
+          : undefined,
       settingsToSet,
-      recoveryBackup,
       idRemapping,
     }
   }
@@ -293,7 +333,7 @@ export function prepareRestorePayload(
 
   let newPrintHistory: PrintJobRecord[] | undefined
   if (options.includePrintHistory && Array.isArray(pkg.printHistory)) {
-    newPrintHistory = pkg.printHistory.map((job) => ({
+    newPrintHistory = capPrintHistoryRecords(pkg.printHistory).map((job) => ({
       ...job,
       id: genRestoreId(),
       template_id: idRemapping.templates[job.template_id] || job.template_id,
@@ -402,12 +442,6 @@ export async function executeRestore(
     const matStore = hasMaterials ? tx.objectStore('material_configs') : null
 
     if (payload.mode === 'replace') {
-      if (payload.recoveryBackup) {
-        settingsStore.put({
-          key: 'recovery_backup_snapshot',
-          value: JSON.stringify(payload.recoveryBackup),
-        })
-      }
       tplStore.clear()
       draftStore.clear()
       iconStore.clear()
@@ -439,8 +473,15 @@ export async function executeRestore(
     }
 
     if (payload.printHistory) {
-      for (const job of payload.printHistory) {
+      for (const job of capPrintHistoryRecords(payload.printHistory)) {
         historyStore.put(job)
+      }
+      if (
+        payload.printHistory.length > 0 &&
+        typeof historyStore.count === 'function' &&
+        typeof historyStore.index === 'function'
+      ) {
+        trimPrintHistoryStore(historyStore, DEFAULT_PRINT_HISTORY_LIMIT)
       }
     }
 

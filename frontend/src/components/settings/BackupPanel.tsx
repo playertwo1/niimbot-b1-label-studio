@@ -40,10 +40,14 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
 
   // Export state
   const [includePrintHistory, setIncludePrintHistory] = useState(false)
+  const [printHistoryLoaded, setPrintHistoryLoaded] = useState(false)
+  const [loadingPrintHistory, setLoadingPrintHistory] = useState(false)
   const [includeRelayUrl, setIncludeRelayUrl] = useState(false)
   const [busyExport, setBusyExport] = useState(false)
   const [exportError, setExportError] = useState<string | null>(null)
   const [exportSuccessInfo, setExportSuccessInfo] = useState<{ filename: string; bytes: number } | null>(null)
+  const mountedRef = useRef(true)
+  const historyRequestIdRef = useRef(0)
 
   // Restore state
   const fileInputRef = useRef<HTMLInputElement | null>(null)
@@ -57,22 +61,56 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
   const [restoreError, setRestoreError] = useState<string | null>(null)
   const [restoreSuccessInfo, setRestoreSuccessInfo] = useState<{ templates: number; icons: number; mode: RestoreMode } | null>(null)
 
-  const loadData = async () => {
+  const loadData = async (withPrintHistory = false) => {
+    const requestId = ++historyRequestIdRef.current
     setLoading(true)
+    setLoadingPrintHistory(false)
     setLoadError(null)
     try {
-      const snap = await getBackupSnapshot()
+      const snap = await getBackupSnapshot({ includePrintHistory: withPrintHistory })
+      if (!mountedRef.current || requestId !== historyRequestIdRef.current) return
       setSnapshot(snap)
+      setPrintHistoryLoaded(withPrintHistory)
     } catch (e) {
+      if (!mountedRef.current || requestId !== historyRequestIdRef.current) return
       setLoadError(e instanceof Error ? e.message : 'Falha ao carregar os dados locais para backup.')
     } finally {
-      setLoading(false)
+      if (mountedRef.current && requestId === historyRequestIdRef.current) {
+        setLoading(false)
+      }
     }
   }
 
   useEffect(() => {
-    void loadData()
+    mountedRef.current = true
+    void loadData(false)
+    return () => {
+      mountedRef.current = false
+    }
   }, [])
+
+  const handleToggleIncludePrintHistory = async (checked: boolean) => {
+    setIncludePrintHistory(checked)
+    setExportError(null)
+    if (!checked || printHistoryLoaded) return
+
+    const requestId = ++historyRequestIdRef.current
+    setLoadingPrintHistory(true)
+    try {
+      const fullSnap = await getBackupSnapshot({ includePrintHistory: true })
+      if (!mountedRef.current || requestId !== historyRequestIdRef.current) return
+      setSnapshot(fullSnap)
+      setPrintHistoryLoaded(true)
+    } catch (e) {
+      if (!mountedRef.current || requestId !== historyRequestIdRef.current) return
+      setIncludePrintHistory(false)
+      setExportError(e instanceof Error ? e.message : 'Não foi possível carregar o histórico de impressão.')
+    } finally {
+      if (mountedRef.current && requestId === historyRequestIdRef.current) {
+        setLoadingPrintHistory(false)
+      }
+    }
+  }
 
   const exportOptions: BackupExportOptions = useMemo(
     () => ({ includePrintHistory, includeRelayUrl }),
@@ -90,7 +128,14 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
     setExportError(null)
     setExportSuccessInfo(null)
     try {
-      const pkg = createBackupPackage(snapshot, exportOptions)
+      let activeSnapshot = snapshot
+      if (includePrintHistory && !printHistoryLoaded) {
+        activeSnapshot = await getBackupSnapshot({ includePrintHistory: true })
+        if (!mountedRef.current) return
+        setSnapshot(activeSnapshot)
+        setPrintHistoryLoaded(true)
+      }
+      const pkg = createBackupPackage(activeSnapshot, exportOptions)
       const filename = getBackupFilename()
       const result = await downloadBackupPackage(pkg, filename)
       setExportSuccessInfo(result)
@@ -163,7 +208,7 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
         icons: res.iconsRestored,
         mode: restoreMode,
       })
-      await loadData()
+      await loadData(includePrintHistory)
       onRestoreSuccess?.()
     } catch (err) {
       setRestoreError(err instanceof Error ? err.message : 'Falha durante a gravação atômica da restauração.')
@@ -179,7 +224,7 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
           <Button variant="ghost" onClick={onClose} disabled={busyExport}>
             Fechar
           </Button>
-          <Button onClick={() => void handleDownload()} disabled={busyExport}>
+          <Button onClick={() => void handleDownload()} disabled={busyExport || loadingPrintHistory}>
             {busyExport ? 'Gerando backup...' : 'Baixar backup (.json)'}
           </Button>
         </>
@@ -230,7 +275,7 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
           <div role="alert" className="rounded border border-red-500/30 bg-red-900/20 p-3 text-red-200">
             <p className="font-semibold">Erro ao acessar dados locais:</p>
             <p className="mt-1">{loadError}</p>
-            <Button variant="ghost" className="mt-2 text-xs" onClick={() => void loadData()}>
+            <Button variant="ghost" className="mt-2 text-xs" onClick={() => void loadData(includePrintHistory)}>
               Tentar novamente
             </Button>
           </div>
@@ -277,7 +322,7 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
                 <input
                   type="checkbox"
                   checked={includePrintHistory}
-                  onChange={(e) => setIncludePrintHistory(e.target.checked)}
+                  onChange={(e) => void handleToggleIncludePrintHistory(e.target.checked)}
                   className="mt-0.5 rounded border-white/20 bg-[#1a1a1a] text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
                 />
                 <div className="space-y-0.5">
@@ -312,7 +357,7 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
             <div className="flex items-center justify-between px-1 text-gray-400">
               <span>Tamanho estimado do backup:</span>
               <span className="font-mono font-semibold text-gray-200">
-                {formatByteSize(exportSummary.estimatedBytes)}
+                {loadingPrintHistory ? 'Calculando...' : formatByteSize(exportSummary.estimatedBytes)}
               </span>
             </div>
 
@@ -455,7 +500,7 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
                       <div>
                         <span className="font-medium text-yellow-200">Substituir todos os dados atuais</span>
                         <p className="text-[11px] text-gray-400">
-                          Substitui os dados pelas versões do backup. Uma cópia de recuperação automática do seu estado atual será gravada antes da substituição.
+                          Substitui os dados atuais pelas versões do backup em uma única transação atômica.
                         </p>
                       </div>
                     </label>
@@ -514,7 +559,7 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
                 <p className="text-[11px] text-gray-300">
                   {restoreSuccessInfo.templates} modelo(s) e {restoreSuccessInfo.icons} ícone(s) restaurados em modo{' '}
                   <span className="text-white font-medium">
-                    {restoreSuccessInfo.mode === 'add-copies' ? 'novas cópias' : 'substituição com recuperação'}
+                    {restoreSuccessInfo.mode === 'add-copies' ? 'novas cópias' : 'substituição'}
                   </span>.
                 </p>
               </div>

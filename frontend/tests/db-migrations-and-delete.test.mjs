@@ -55,6 +55,8 @@ function createFakeIndexedDB({ initialVersion = 0, stores = {} } = {}) {
   const metrics = {
     cursorOpens: {},
     cursorUpdates: {},
+    getAllCalls: {},
+    countCalls: {},
     transactions: [],
   }
   const activeTransactions = []
@@ -196,6 +198,7 @@ function createFakeIndexedDB({ initialVersion = 0, stores = {} } = {}) {
         return req
       },
       getAll() {
+        metrics.getAllCalls[name] = (metrics.getAllCalls[name] ?? 0) + 1
         const req = makeReq()
         schedule(() => {
           dispatchSuccess(req, Array.from(data.values(), (v) => structuredClone(v)))
@@ -236,7 +239,16 @@ function createFakeIndexedDB({ initialVersion = 0, stores = {} } = {}) {
         })
         return req
       },
+      clear() {
+        const req = makeReq()
+        schedule(() => {
+          data.clear()
+          dispatchSuccess(req, undefined)
+        })
+        return req
+      },
       count() {
+        metrics.countCalls[name] = (metrics.countCalls[name] ?? 0) + 1
         const req = makeReq()
         schedule(() => dispatchSuccess(req, data.size))
         return req
@@ -318,6 +330,94 @@ function createFakeIndexedDB({ initialVersion = 0, stores = {} } = {}) {
               }
               dispatchSuccess(req, keys)
             })
+            return req
+          },
+          openCursor(_range = null, direction = 'next') {
+            const req = makeReq()
+            const sortedEntries = Array.from(data.entries()).sort(([pkA, rowA], [pkB, rowB]) => {
+              const aVal = rowA[keyPath]
+              const bVal = rowB[keyPath]
+              let cmp = 0
+              if (aVal < bVal) cmp = -1
+              else if (aVal > bVal) cmp = 1
+              else if (pkA < pkB) cmp = -1
+              else if (pkA > pkB) cmp = 1
+              return direction === 'prev' ? -cmp : cmp
+            })
+            let idx = 0
+
+            function step() {
+              schedule(() => {
+                while (idx < sortedEntries.length && !data.has(sortedEntries[idx][0])) {
+                  idx += 1
+                }
+                if (idx >= sortedEntries.length) {
+                  dispatchSuccess(req, null)
+                  return
+                }
+                const [primaryKey] = sortedEntries[idx]
+                const snapshot = structuredClone(data.get(primaryKey))
+                const cursor = {
+                  key: snapshot[keyPath],
+                  primaryKey,
+                  value: snapshot,
+                  delete() {
+                    const delReq = makeReq()
+                    schedule(() => {
+                      data.delete(primaryKey)
+                      dispatchSuccess(delReq, undefined)
+                    })
+                    return delReq
+                  },
+                  continue() {
+                    idx += 1
+                    step()
+                  },
+                }
+                dispatchSuccess(req, cursor)
+              })
+            }
+
+            step()
+            return req
+          },
+          openKeyCursor(_range = null, direction = 'next') {
+            const req = makeReq()
+            const sortedEntries = Array.from(data.entries()).sort(([pkA, rowA], [pkB, rowB]) => {
+              const aVal = rowA[keyPath]
+              const bVal = rowB[keyPath]
+              let cmp = 0
+              if (aVal < bVal) cmp = -1
+              else if (aVal > bVal) cmp = 1
+              else if (pkA < pkB) cmp = -1
+              else if (pkA > pkB) cmp = 1
+              return direction === 'prev' ? -cmp : cmp
+            })
+            let idx = 0
+
+            function step() {
+              schedule(() => {
+                while (idx < sortedEntries.length && !data.has(sortedEntries[idx][0])) {
+                  idx += 1
+                }
+                if (idx >= sortedEntries.length) {
+                  dispatchSuccess(req, null)
+                  return
+                }
+                const [primaryKey, row] = sortedEntries[idx]
+                const cursor = {
+                  key: row[keyPath],
+                  primaryKey,
+                  continue() {
+                    idx += 1
+                    step()
+                  },
+                }
+                dispatchSuccess(req, cursor)
+              })
+            }
+
+            step()
             return req
           },
         }
@@ -641,7 +741,7 @@ test('upgrade v9 → v10 remove rascunhos e versões órfãos preservando regist
       },
     },
     async (dbMod, env) => {
-      const snapshot = await dbMod.getBackupSnapshot()
+      const snapshot = await dbMod.getBackupSnapshot({ includePrintHistory: true })
       assert.deepEqual(snapshot.templates.map((t) => t.id), ['tpl-alive'])
       assert.deepEqual(snapshot.drafts.map((d) => d.id), ['tpl-alive'])
       assert.deepEqual(snapshot.templateVersions.map((v) => v.id), ['v-alive-1'])
@@ -654,7 +754,7 @@ test('upgrade v9 → v10 remove rascunhos e versões órfãos preservando regist
 test('deleteTemplate remove em cascata templates, drafts e template_versions preservando print_history e outros modelos', async () => {
   await withFakeIndexedDB(
     {
-      initialVersion: 10,
+      initialVersion: 11,
       stores: {
         templates: {
           keyPath: 'id',
@@ -713,7 +813,7 @@ test('deleteTemplate remove em cascata templates, drafts e template_versions pre
       )
       assert.ok(deleteTx, 'deleteTemplate deve abrir uma única transação readwrite nos três stores')
 
-      const snapshot = await dbMod.getBackupSnapshot()
+      const snapshot = await dbMod.getBackupSnapshot({ includePrintHistory: true })
       assert.deepEqual(snapshot.templates.map((t) => t.id), ['tpl-keep'])
       assert.deepEqual(snapshot.drafts.map((d) => d.id), ['tpl-keep'])
       assert.deepEqual(snapshot.templateVersions.map((v) => v.id), ['v-keep-1'])
@@ -725,7 +825,7 @@ test('deleteTemplate remove em cascata templates, drafts e template_versions pre
 test('deleteTemplate trata ausência de rascunho e zero versões como no-op sem erro', async () => {
   await withFakeIndexedDB(
     {
-      initialVersion: 10,
+      initialVersion: 11,
       stores: {
         templates: {
           keyPath: 'id',
@@ -754,7 +854,7 @@ test('deleteTemplate trata ausência de rascunho e zero versões como no-op sem 
 test('saveDraft executa leitura e escrita em uma única transação readwrite e funciona para rascunho novo', async () => {
   await withFakeIndexedDB(
     {
-      initialVersion: 10,
+      initialVersion: 11,
       stores: {
         templates: { keyPath: 'id', rows: [] },
         drafts: { keyPath: 'id', rows: [] },
@@ -785,7 +885,7 @@ test('saveDraft executa leitura e escrita em uma única transação readwrite e 
 test('saveDraft preserva ambos os patches quando chamadas concorrentes ocorrem no mesmo rascunho', async () => {
   await withFakeIndexedDB(
     {
-      initialVersion: 10,
+      initialVersion: 11,
       stores: {
         templates: { keyPath: 'id', rows: [] },
         drafts: {
@@ -835,7 +935,7 @@ test('saveDraft preserva ambos os patches quando chamadas concorrentes ocorrem n
 test('updateTemplate abre uma única transação readwrite e aborta rejeitando quando o modelo não existe', async () => {
   await withFakeIndexedDB(
     {
-      initialVersion: 10,
+      initialVersion: 11,
       stores: {
         templates: {
           keyPath: 'id',
@@ -874,6 +974,217 @@ test('updateTemplate abre uma única transação readwrite e aborta rejeitando q
         /Template tpl-missing not found/,
       )
       assert.deepEqual(env.metrics.transactions, [{ stores: ['templates'], mode: 'readwrite' }])
+    },
+  )
+})
+
+function makePrintJobRow(index) {
+  const hh = String(Math.floor(index / 60)).padStart(2, '0')
+  const mm = String(index % 60).padStart(2, '0')
+  return {
+    id: `job-${String(index).padStart(3, '0')}`,
+    template_id: 'tpl-1',
+    printed_at: `2026-10-26T${hh}:${mm}:00.000Z`,
+    variables_used: {},
+    bitmap_png_b64: 'iVBORw0KGgo=',
+    printer_name: 'NIIMBOT B1',
+    success: true,
+    error: null,
+  }
+}
+
+test('savePrintJob mantém exatamente os 200 registros mais recentes ordenados por printed_at na mesma transação', async () => {
+  await withFakeIndexedDB(
+    {
+      initialVersion: 11,
+      stores: {
+        templates: { keyPath: 'id', rows: [] },
+        drafts: { keyPath: 'id', rows: [] },
+        template_versions: { keyPath: 'id', indexes: { template_id: 'template_id', created_at: 'created_at' }, rows: [] },
+        print_history: { keyPath: 'id', indexes: { printed_at: 'printed_at' }, rows: [] },
+        settings: { keyPath: 'key', rows: [] },
+        personal_icons: { keyPath: 'id', rows: [] },
+        material_configs: { keyPath: 'id', indexes: { profile_id: 'profile_id', updated_at: 'updated_at' }, rows: [] },
+      },
+    },
+    async (dbMod, env) => {
+      for (let i = 0; i < 205; i++) {
+        const hh = String(Math.floor(i / 60)).padStart(2, '0')
+        const mm = String(i % 60).padStart(2, '0')
+        await dbMod.savePrintJob({
+          template_id: 'tpl-1',
+          printed_at: `2026-10-26T${hh}:${mm}:00.000Z`,
+          variables_used: { seq: String(i) },
+          bitmap_png_b64: 'iVBORw0KGgo=',
+          printer_name: 'NIIMBOT B1',
+          success: true,
+          error: null,
+        })
+      }
+
+      assert.equal(env.metrics.transactions.length, 205)
+      assert.ok(env.metrics.transactions.every((t) => t.mode === 'readwrite' && t.stores.length === 1 && t.stores[0] === 'print_history'))
+
+      const rows = env.getRows('print_history')
+      assert.equal(rows.length, 200)
+      const seqs = rows.map((r) => Number(r.variables_used.seq)).sort((a, b) => a - b)
+      assert.equal(seqs[0], 5)
+      assert.equal(seqs[seqs.length - 1], 204)
+    },
+  )
+})
+
+test('deletePrintJob e clearPrintHistory removem registros sem quebrar a paginação de getPrintHistory', async () => {
+  await withFakeIndexedDB(
+    {
+      initialVersion: 11,
+      stores: {
+        templates: { keyPath: 'id', rows: [] },
+        drafts: { keyPath: 'id', rows: [] },
+        template_versions: { keyPath: 'id', indexes: { template_id: 'template_id', created_at: 'created_at' }, rows: [] },
+        print_history: {
+          keyPath: 'id',
+          indexes: { printed_at: 'printed_at' },
+          rows: [makePrintJobRow(1), makePrintJobRow(2), makePrintJobRow(3)],
+        },
+        settings: { keyPath: 'key', rows: [] },
+        personal_icons: { keyPath: 'id', rows: [] },
+        material_configs: { keyPath: 'id', indexes: { profile_id: 'profile_id', updated_at: 'updated_at' }, rows: [] },
+      },
+    },
+    async (dbMod) => {
+      const page1Before = await dbMod.getPrintHistory(1, 2)
+      assert.equal(page1Before.total, 3)
+      assert.deepEqual(page1Before.items.map((j) => j.id), ['job-003', 'job-002'])
+
+      await dbMod.deletePrintJob('job-002')
+      const page1AfterDelete = await dbMod.getPrintHistory(1, 2)
+      assert.equal(page1AfterDelete.total, 2)
+      assert.deepEqual(page1AfterDelete.items.map((j) => j.id), ['job-003', 'job-001'])
+
+      await dbMod.clearPrintHistory()
+      const page1AfterClear = await dbMod.getPrintHistory(1, 2)
+      assert.equal(page1AfterClear.total, 0)
+      assert.deepEqual(page1AfterClear.items, [])
+    },
+  )
+})
+
+test('upgrade v10 → v11 limita print_history a 200 registros e remove recovery_backup_snapshot de settings', async () => {
+  const legacyHistory = Array.from({ length: 230 }, (_, i) => makePrintJobRow(i))
+  await withFakeIndexedDB(
+    {
+      initialVersion: 10,
+      stores: {
+        templates: { keyPath: 'id', rows: [] },
+        drafts: { keyPath: 'id', rows: [] },
+        template_versions: { keyPath: 'id', indexes: { template_id: 'template_id', created_at: 'created_at' }, rows: [] },
+        print_history: {
+          keyPath: 'id',
+          indexes: { printed_at: 'printed_at' },
+          rows: legacyHistory,
+        },
+        settings: {
+          keyPath: 'key',
+          rows: [
+            { key: 'recovery_backup_snapshot', value: '{"templates":[]}' },
+            { key: 'lastTemplateId', value: 'tpl-1' },
+          ],
+        },
+        personal_icons: { keyPath: 'id', rows: [] },
+        material_configs: { keyPath: 'id', indexes: { profile_id: 'profile_id', updated_at: 'updated_at' }, rows: [] },
+      },
+    },
+    async (dbMod, env) => {
+      const snap = await dbMod.getBackupSnapshot()
+      assert.equal(snap.printHistoryCount, 200)
+      assert.deepEqual(snap.printHistory, [])
+
+      const rows = env.getRows('print_history')
+      assert.equal(rows.length, 200)
+      const ids = rows.map((r) => r.id).sort()
+      assert.equal(ids[0], 'job-030')
+      assert.equal(ids[ids.length - 1], 'job-229')
+
+      const settingsRows = env.getRows('settings')
+      assert.equal(settingsRows.some((s) => s.key === 'recovery_backup_snapshot'), false)
+      assert.equal(settingsRows.some((s) => s.key === 'lastTemplateId' && s.value === 'tpl-1'), true)
+    },
+  )
+})
+
+test('getBackupSnapshot com opções padrão chama count() e não chama getAll() em print_history', async () => {
+  await withFakeIndexedDB(
+    {
+      initialVersion: 11,
+      stores: {
+        templates: { keyPath: 'id', rows: [] },
+        drafts: { keyPath: 'id', rows: [] },
+        template_versions: { keyPath: 'id', indexes: { template_id: 'template_id', created_at: 'created_at' }, rows: [] },
+        print_history: {
+          keyPath: 'id',
+          indexes: { printed_at: 'printed_at' },
+          rows: [makePrintJobRow(1), makePrintJobRow(2), makePrintJobRow(3)],
+        },
+        settings: { keyPath: 'key', rows: [] },
+        personal_icons: { keyPath: 'id', rows: [] },
+        material_configs: { keyPath: 'id', indexes: { profile_id: 'profile_id', updated_at: 'updated_at' }, rows: [] },
+      },
+    },
+    async (dbMod, env) => {
+      const lazySnap = await dbMod.getBackupSnapshot()
+      assert.equal(lazySnap.printHistoryCount, 3)
+      assert.deepEqual(lazySnap.printHistory, [])
+      assert.equal(env.metrics.countCalls.print_history, 1)
+      assert.equal(env.metrics.getAllCalls.print_history ?? 0, 0)
+
+      const fullSnap = await dbMod.getBackupSnapshot({ includePrintHistory: true })
+      assert.equal(fullSnap.printHistoryCount, 3)
+      assert.equal(fullSnap.printHistory.length, 3)
+      assert.equal(env.metrics.getAllCalls.print_history, 1)
+    },
+  )
+})
+
+test('executeDatabaseRestore em modo add-copies respeita o teto de 200 registros no print_history', async () => {
+  const existingHistory = Array.from({ length: 150 }, (_, i) => makePrintJobRow(i))
+  const incomingHistory = Array.from({ length: 100 }, (_, i) => makePrintJobRow(150 + i))
+
+  await withFakeIndexedDB(
+    {
+      initialVersion: 11,
+      stores: {
+        templates: { keyPath: 'id', rows: [] },
+        drafts: { keyPath: 'id', rows: [] },
+        template_versions: { keyPath: 'id', indexes: { template_id: 'template_id', created_at: 'created_at' }, rows: [] },
+        print_history: {
+          keyPath: 'id',
+          indexes: { printed_at: 'printed_at' },
+          rows: existingHistory,
+        },
+        settings: { keyPath: 'key', rows: [] },
+        personal_icons: { keyPath: 'id', rows: [] },
+        material_configs: { keyPath: 'id', indexes: { profile_id: 'profile_id', updated_at: 'updated_at' }, rows: [] },
+      },
+    },
+    async (dbMod, env) => {
+      await dbMod.executeDatabaseRestore({
+        mode: 'add-copies',
+        templates: [],
+        drafts: [],
+        personalIcons: [],
+        templateVersions: [],
+        materialConfigs: [],
+        printHistory: incomingHistory,
+        settingsToSet: [],
+        idRemapping: { templates: {}, personalIcons: {}, materialConfigs: {} },
+      })
+
+      const rows = env.getRows('print_history')
+      assert.equal(rows.length, 200)
+      const ids = rows.map((r) => r.id).sort()
+      assert.equal(ids[0], 'job-050')
+      assert.equal(ids[ids.length - 1], 'job-249')
     },
   )
 })
