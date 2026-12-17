@@ -105,20 +105,27 @@ export function PrinterPanel({
   }
 
   const dotColor = connecting
-    ? 'bg-yellow-400'
+    ? 'bg-yellow-400 animate-pulse'
     : status.connected
     ? 'bg-green-400'
     : 'bg-gray-500'
 
+  const statusLabel = connecting
+    ? ptBR.printer.connecting
+    : status.connected && status.deviceName
+    ? status.deviceName
+    : ptBR.printer.disconnected
+
   return (
-    <div className="flex items-center gap-2 px-2.5 py-1 bg-[#222] rounded border border-white/10">
-      <span className={`w-2 h-2 rounded-full shrink-0 ${dotColor}`} />
-      <span className="text-xs text-gray-300 max-w-[120px] truncate">
-        {connecting
-          ? ptBR.printer.connecting
-          : status.connected && status.deviceName
-          ? status.deviceName
-          : ptBR.printer.disconnected}
+    <div
+      className="flex items-center gap-1 sm:gap-2 px-1.5 sm:px-2.5 py-1 bg-[#222] rounded border border-white/10 shrink-0"
+      title={`${ptBR.printer.title}: ${statusLabel}`}
+      aria-label={`${ptBR.printer.title}: ${statusLabel}`}
+      data-testid="header-printer-panel"
+    >
+      <span className={`w-2 h-2 rounded-full shrink-0 ${dotColor}`} aria-hidden="true" />
+      <span className="hidden sm:inline text-xs text-gray-300 max-w-[120px] truncate">
+        {statusLabel}
       </span>
       {!status.connected && (
         <>
@@ -126,7 +133,7 @@ export function PrinterPanel({
             type="button"
             onClick={onConnectBLE}
             disabled={buttonsDisabled}
-            className="text-xs px-2 py-0.5 bg-blue-700 hover:bg-blue-600 disabled:opacity-50 disabled:cursor-not-allowed rounded transition-colors"
+            className="hidden sm:inline-block text-xs px-2 py-0.5 bg-blue-700 hover:bg-blue-600 disabled:opacity-50 disabled:cursor-not-allowed rounded transition-colors"
             title={ptBR.printer.connectBleTitle}
           >
             BLE
@@ -135,7 +142,7 @@ export function PrinterPanel({
             type="button"
             onClick={onConnectSerial}
             disabled={buttonsDisabled}
-            className="text-xs px-2 py-0.5 bg-purple-700 hover:bg-purple-600 disabled:opacity-50 disabled:cursor-not-allowed rounded transition-colors"
+            className="hidden sm:inline-block text-xs px-2 py-0.5 bg-purple-700 hover:bg-purple-600 disabled:opacity-50 disabled:cursor-not-allowed rounded transition-colors"
             title={ptBR.printer.connectUsbTitle}
           >
             USB
@@ -146,7 +153,7 @@ export function PrinterPanel({
         <button
           type="button"
           onClick={onDisconnect}
-          className="text-xs px-2 py-0.5 bg-red-800 hover:bg-red-700 rounded transition-colors"
+          className="hidden sm:inline-block text-xs px-2 py-0.5 bg-red-800 hover:bg-red-700 rounded transition-colors"
         >
           {ptBR.printer.disconnect}
         </button>
