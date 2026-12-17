@@ -6,7 +6,9 @@ import { formatByteSize } from '../../lib/backup'
 import { deleteTemplateVersion, listTemplateVersions, restoreTemplateVersion } from '../../lib/db'
 import { Modal } from '../ui/Modal'
 import { Button } from '../ui/Button'
+import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { IconButton } from '../ui/IconButton'
+import { ptBR } from '../../i18n/pt-BR'
 
 interface TemplateVersionsModalProps {
   template: Template
@@ -26,6 +28,11 @@ export function TemplateVersionsModal({ template, onClose, onRestore }: Template
   const [error, setError] = useState<string | null>(null)
   const [actionBusy, setActionBusy] = useState(false)
   const [selectedVersionForPreview, setSelectedVersionForPreview] = useState<TemplateVersion | null>(null)
+  const [pendingConfirm, setPendingConfirm] = useState<
+    | { action: 'restore'; version: TemplateVersion }
+    | { action: 'delete'; version: TemplateVersion }
+    | null
+  >(null)
 
   const loadVersions = async () => {
     setLoading(true)
@@ -46,42 +53,44 @@ export function TemplateVersionsModal({ template, onClose, onRestore }: Template
 
   const storageBytes = calculateVersionsStorageBytes(versions)
 
-  const handleRestoreClick = async (version: TemplateVersion) => {
-    if (!window.confirm(`Deseja restaurar a versão ${version.version_number}? O estado atual será salvo como uma nova versão de histórico antes da troca.`)) {
-      return
-    }
-
-    setActionBusy(true)
-    setError(null)
-    try {
-      const { restored } = await restoreTemplateVersion(template.id, version.id)
-      onRestore(restored)
-      await loadVersions()
-      setSelectedVersionForPreview(null)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Erro ao restaurar a versão selecionada.')
-    } finally {
-      setActionBusy(false)
-    }
+  const handleRestoreClick = (version: TemplateVersion) => {
+    setPendingConfirm({ action: 'restore', version })
   }
 
-  const handleDeleteClick = async (version: TemplateVersion) => {
-    if (!window.confirm(`Excluir permanentemente o registro da versão ${version.version_number}? Esta ação não pode ser desfeita.`)) {
-      return
-    }
+  const handleDeleteClick = (version: TemplateVersion) => {
+    setPendingConfirm({ action: 'delete', version })
+  }
+
+  const handleConfirmAction = async () => {
+    if (!pendingConfirm || actionBusy) return
+    const { action, version } = pendingConfirm
 
     setActionBusy(true)
     setError(null)
     try {
-      await deleteTemplateVersion(version.id)
-      await loadVersions()
-      if (selectedVersionForPreview?.id === version.id) {
+      if (action === 'restore') {
+        const { restored } = await restoreTemplateVersion(template.id, version.id)
+        onRestore(restored)
+        await loadVersions()
         setSelectedVersionForPreview(null)
+      } else {
+        await deleteTemplateVersion(version.id)
+        await loadVersions()
+        if (selectedVersionForPreview?.id === version.id) {
+          setSelectedVersionForPreview(null)
+        }
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Erro ao excluir a versão.')
+      setError(
+        e instanceof Error
+          ? e.message
+          : action === 'restore'
+            ? 'Erro ao restaurar a versão selecionada.'
+            : 'Erro ao excluir a versão.'
+      )
     } finally {
       setActionBusy(false)
+      setPendingConfirm(null)
     }
   }
 
@@ -175,7 +184,7 @@ export function TemplateVersionsModal({ template, onClose, onRestore }: Template
                       <button
                         type="button"
                         disabled={actionBusy}
-                        onClick={() => void handleRestoreClick(v)}
+                        onClick={() => handleRestoreClick(v)}
                         title="Restaurar esta versão como a atual"
                         className="px-2 py-1 rounded bg-accent/80 hover:bg-accent text-[11px] text-white font-medium transition-colors"
                       >
@@ -183,7 +192,7 @@ export function TemplateVersionsModal({ template, onClose, onRestore }: Template
                       </button>
                       <IconButton
                         disabled={actionBusy}
-                        onClick={() => void handleDeleteClick(v)}
+                        onClick={() => handleDeleteClick(v)}
                         aria-label={`Excluir versão v${v.version_number}`}
                         title="Excluir esta versão do histórico"
                         className="p-1 text-gray-500 hover:text-red-400 rounded"
@@ -219,6 +228,31 @@ export function TemplateVersionsModal({ template, onClose, onRestore }: Template
           </div>
         )}
       </div>
+      {pendingConfirm && (
+        <ConfirmDialog
+          title={
+            pendingConfirm.action === 'restore'
+              ? ptBR.confirmDialogs.restoreVersion.title
+              : ptBR.confirmDialogs.deleteVersion.title
+          }
+          confirmLabel={
+            pendingConfirm.action === 'restore'
+              ? ptBR.confirmDialogs.restoreVersion.confirm
+              : ptBR.confirmDialogs.deleteVersion.confirm
+          }
+          cancelLabel={ptBR.common.cancel}
+          confirmVariant={pendingConfirm.action === 'restore' ? 'primary' : 'danger'}
+          canClose={!actionBusy}
+          onCancel={() => setPendingConfirm(null)}
+          onConfirm={() => void handleConfirmAction()}
+        >
+          <p>
+            {pendingConfirm.action === 'restore'
+              ? ptBR.confirmDialogs.restoreVersion.message(pendingConfirm.version.version_number)
+              : ptBR.confirmDialogs.deleteVersion.message(pendingConfirm.version.version_number)}
+          </p>
+        </ConfirmDialog>
+      )}
     </Modal>
   )
 }

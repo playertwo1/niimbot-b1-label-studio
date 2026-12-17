@@ -71,8 +71,9 @@ export function ConfirmDialog({
           </button>
           <button
             type="button"
+            disabled={!canClose}
             onClick={onConfirm}
-            className={`px-4 py-1.5 rounded text-xs font-semibold shadow transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${CONFIRM_VARIANT_CLASSES[confirmVariant]}`}
+            className={`px-4 py-1.5 rounded text-xs font-semibold shadow transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 disabled:opacity-40 disabled:cursor-not-allowed ${CONFIRM_VARIANT_CLASSES[confirmVariant]}`}
           >
             {confirmLabel}
           </button>

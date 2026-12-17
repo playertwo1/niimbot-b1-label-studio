@@ -17,6 +17,7 @@ import {
 } from '../../lib/db'
 import { LABEL_PROFILES } from '../../types/label'
 import { ptBR } from '../../i18n/pt-BR'
+import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { IconButton } from '../ui/IconButton'
 import { useDialogAccessibility } from '../ui/useDialogAccessibility'
 
@@ -52,6 +53,8 @@ export function MaterialSettingsModal({
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [feedback, setFeedback] = useState<string | null>(null)
+  const [materialPendingDelete, setMaterialPendingDelete] = useState<MaterialConfig | null>(null)
+  const [isDeletingMaterial, setIsDeletingMaterial] = useState(false)
 
   // Formulário de criação / edição
   const [isEditing, setIsEditing] = useState(false)
@@ -118,20 +121,27 @@ export function MaterialSettingsModal({
     }
   }
 
-  const handleDelete = async (mat: MaterialConfig) => {
+  const handleDelete = (mat: MaterialConfig) => {
     if (mat.origin === 'default') {
       setError('Configurações de material padrão não podem ser excluídas.')
       return
     }
-    if (!window.confirm(`Deseja excluir a configuração de material "${mat.name}"?`)) {
-      return
-    }
+    setMaterialPendingDelete(mat)
+  }
+
+  const handleConfirmDelete = async () => {
+    if (!materialPendingDelete || isDeletingMaterial) return
+    const mat = materialPendingDelete
+    setIsDeletingMaterial(true)
     try {
       await deleteMaterialConfig(mat.id)
       setFeedback(`Material "${mat.name}" excluído.`)
       await loadMaterials()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Falha ao excluir o material.')
+    } finally {
+      setIsDeletingMaterial(false)
+      setMaterialPendingDelete(null)
     }
   }
 
@@ -494,6 +504,20 @@ export function MaterialSettingsModal({
           </button>
         </div>
       </div>
+
+      {materialPendingDelete && (
+        <ConfirmDialog
+          title={ptBR.confirmDialogs.deleteMaterial.title}
+          confirmLabel={ptBR.confirmDialogs.deleteMaterial.confirm}
+          cancelLabel={ptBR.common.cancel}
+          confirmVariant="danger"
+          canClose={!isDeletingMaterial}
+          onCancel={() => setMaterialPendingDelete(null)}
+          onConfirm={() => void handleConfirmDelete()}
+        >
+          <p>{ptBR.confirmDialogs.deleteMaterial.message(materialPendingDelete.name)}</p>
+        </ConfirmDialog>
+      )}
     </div>
   )
 }

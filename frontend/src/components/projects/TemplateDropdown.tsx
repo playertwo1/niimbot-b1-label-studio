@@ -1,4 +1,4 @@
-import { useState, useRef, lazy } from 'react'
+import { useState, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import type { Template } from '../../types/project'
 import { LABEL_PROFILES, DEFAULT_PROFILE_ID } from '../../types/label'
@@ -6,12 +6,13 @@ import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
 import { Modal } from '../ui/Modal'
 import { LazyModalBoundary } from '../ui/LazyModalBoundary'
+import { retryableLazy } from '../../lib/retryable-lazy'
 import { STARTER_TEMPLATES_COUNT } from '../../data/starter-templates-meta'
 import { ptBR } from '../../i18n/pt-BR'
 import { downloadJsonFile } from '../../lib/json-file-save'
 import { usePortaledMenu } from '../ui/usePortaledMenu'
 
-const TemplateGallery = lazy(() =>
+const TemplateGallery = retryableLazy(() =>
   import('./TemplateGallery').then((module) => ({
     default: module.TemplateGallery,
   }))
@@ -475,6 +476,7 @@ export function TemplateDropdown({
       {showGallery && (
         <LazyModalBoundary
           loadingLabel="Carregando galeria de modelos…"
+          onRetry={TemplateGallery.reset}
           onClose={() => setShowGallery(false)}
         >
           <TemplateGallery

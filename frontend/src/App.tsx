@@ -24,29 +24,31 @@ import { getB1PrepareOptionsFromMaterial, prepareB1PrintBitmap, resolveB1Calibra
 import { TemplateDropdown } from './components/projects/TemplateDropdown'
 import { EmptyWorkspace } from './components/projects/EmptyWorkspace'
 import { resolveNextSelectedTemplateId, runStartupTemplateLoad } from './lib/workspace-state'
-const TemplateGallery = lazy(() =>
+import { retryableLazy } from './lib/retryable-lazy'
+const TemplateGallery = retryableLazy(() =>
   import('./components/projects/TemplateGallery').then((module) => ({
     default: module.TemplateGallery,
   }))
 )
 import { shouldIgnoreGlobalShortcut } from './components/ui/useDialogAccessibility'
 import { LazyModalBoundary } from './components/ui/LazyModalBoundary'
+import { ConfirmDialog } from './components/ui/ConfirmDialog'
 import { LabelCanvas } from './components/designer/LabelCanvas'
 import type { LabelCanvasHandle, NodeConfig } from './components/designer/LabelCanvas'
 import type { PersonalIcon, ImageB1Preparation } from './types/icon'
-const QuickLabelModal = lazy(() =>
+const QuickLabelModal = retryableLazy(() =>
   import('./components/designer/QuickLabelModal').then((module) => ({
     default: module.QuickLabelModal,
   }))
 )
 import { ToolSidebar } from './components/designer/ToolSidebar'
 import type { Tool } from './components/designer/ToolSidebar'
-const IconModal = lazy(() =>
+const IconModal = retryableLazy(() =>
   import('./components/designer/IconModal').then((module) => ({
     default: module.IconModal,
   }))
 )
-const FrameModal = lazy(() =>
+const FrameModal = retryableLazy(() =>
   import('./components/designer/FrameModal').then((module) => ({
     default: module.FrameModal,
   }))
@@ -73,7 +75,7 @@ import { LayerPanel } from './components/designer/LayerPanel'
 import { LabelSettings } from './components/designer/LabelSettings'
 import { Modal } from './components/ui/Modal'
 import { Drawer } from './components/ui/Drawer'
-const MaterialSettingsModal = lazy(() =>
+const MaterialSettingsModal = retryableLazy(() =>
   import('./components/settings/MaterialSettingsModal').then((module) => ({
     default: module.MaterialSettingsModal,
   }))
@@ -91,14 +93,14 @@ const HtmlEditor = lazy(() =>
   }))
 )
 import { PrinterPanel } from './components/printer/PrinterPanel'
-const PrintDialog = lazy(() =>
+const PrintDialog = retryableLazy(() =>
   import('./components/printer/PrintDialog').then((module) => ({
     default: module.PrintDialog,
   }))
 )
 import { PrintHistory } from './components/history/PrintHistory'
 import { WsStatusDot, SettingsPanel } from './components/settings/SettingsPanel'
-const BackupPanel = lazy(() =>
+const BackupPanel = retryableLazy(() =>
   import('./components/settings/BackupPanel').then((module) => ({
     default: module.BackupPanel,
   }))
@@ -106,7 +108,7 @@ const BackupPanel = lazy(() =>
 import { TemplateVersionsModal } from './components/projects/TemplateVersionsModal'
 import { SequenceModal } from './components/designer/SequenceModal'
 import { DateFieldsModal } from './components/designer/DateFieldsModal'
-const PrintBasketModal = lazy(() =>
+const PrintBasketModal = retryableLazy(() =>
   import('./components/printer/PrintBasketModal').then((module) => ({
     default: module.PrintBasketModal,
   }))
@@ -246,6 +248,8 @@ export function App() {
   const [showSettings, setShowSettings] = useState(false)
   const [showBackup, setShowBackup] = useState(false)
   const [showVersionsModal, setShowVersionsModal] = useState(false)
+  const [showRevertConfirm, setShowRevertConfirm] = useState(false)
+  const [isReverting, setIsReverting] = useState(false)
   const [showSequenceModal, setShowSequenceModal] = useState(false)
   const [showDateFieldsModal, setShowDateFieldsModal] = useState(false)
   const [basketItems, setBasketItems] = useState<BasketItem[]>([])
@@ -1038,14 +1042,19 @@ export function App() {
 
   const handleRevertTemplate = useCallback(async () => {
     if (!selectedTemplateId) return
-    if (!window.confirm(ptBR.messages.confirmRevertChanges)) return
-    await draftQueue.discard(selectedTemplateId)
-    await db.deleteDraft(selectedTemplateId)
-      .catch(() => { /* non-fatal */ })
-    const committed = await db.getTemplate(selectedTemplateId)
-    if (!committed) return
-    setTemplates((prev) => prev.map((t) => t.id === selectedTemplateId ? committed : t))
-    syncEditorToTemplate(committed, false)
+    setIsReverting(true)
+    try {
+      await draftQueue.discard(selectedTemplateId)
+      await db.deleteDraft(selectedTemplateId)
+        .catch(() => { /* non-fatal */ })
+      const committed = await db.getTemplate(selectedTemplateId)
+      if (!committed) return
+      setTemplates((prev) => prev.map((t) => t.id === selectedTemplateId ? committed : t))
+      syncEditorToTemplate(committed, false)
+    } finally {
+      setIsReverting(false)
+      setShowRevertConfirm(false)
+    }
   }, [selectedTemplateId, syncEditorToTemplate])
 
   const handleRestoreSuccess = useCallback(async () => {
@@ -1756,8 +1765,14 @@ export function App() {
             </button>
             {isDirty && (
               <button
+<<<<<<< HEAD
+                type="button"
+                onClick={() => setShowRevertConfirm(true)}
+                className="text-xs px-2.5 py-1.5 bg-[#333] hover:bg-[#444] text-gray-400 hover:text-gray-200 rounded border border-white/10 transition-colors"
+=======
                 onClick={handleRevertTemplate}
                 className="hidden sm:inline-block text-xs px-2.5 py-1.5 bg-[#333] hover:bg-[#444] text-gray-400 hover:text-gray-200 rounded border border-white/10 transition-colors"
+>>>>>>> origin/main
               >
                 {ptBR.common.revert}
               </button>
@@ -2106,6 +2121,7 @@ export function App() {
         return (
         <LazyModalBoundary
           loadingLabel="Carregando impressão…"
+          onRetry={PrintDialog.reset}
           onClose={() => {
             setShowPrintDialog(false)
             setPrintError(null)
@@ -2209,6 +2225,7 @@ export function App() {
       {showIconModal && (
         <LazyModalBoundary
           loadingLabel="Carregando ícones…"
+          onRetry={IconModal.reset}
           onClose={() => setShowIconModal(false)}
         >
           <IconModal
@@ -2223,6 +2240,7 @@ export function App() {
       {showFrameModal && (
         <LazyModalBoundary
           loadingLabel="Carregando molduras e fundos…"
+          onRetry={FrameModal.reset}
           onClose={() => {
             setShowFrameModal(false)
             setActiveTool('select')
@@ -2252,6 +2270,7 @@ export function App() {
       {showQuickLabelModal && (
         <LazyModalBoundary
           loadingLabel="Carregando etiqueta rápida…"
+          onRetry={QuickLabelModal.reset}
           onClose={() => setShowQuickLabelModal(false)}
         >
           <QuickLabelModal
@@ -2286,6 +2305,7 @@ export function App() {
       {showMaterialModal && (
         <LazyModalBoundary
           loadingLabel="Carregando materiais…"
+          onRetry={MaterialSettingsModal.reset}
           onClose={() => {
             setShowMaterialModal(false)
             void db.listMaterialConfigs().then(setMaterialConfigs).catch(() => {})
@@ -2319,6 +2339,7 @@ export function App() {
       {showBackup && (
         <LazyModalBoundary
           loadingLabel="Carregando backup…"
+          onRetry={BackupPanel.reset}
           onClose={() => setShowBackup(false)}
         >
           <BackupPanel
@@ -2361,6 +2382,7 @@ export function App() {
       {showPrintBasket && (
         <LazyModalBoundary
           loadingLabel="Carregando cesta de impressão…"
+          onRetry={PrintBasketModal.reset}
           onClose={() => {
             setShowPrintBasket(false)
             setPrinterConnectionError(null)
@@ -2387,6 +2409,7 @@ export function App() {
       {showGallery && (
         <LazyModalBoundary
           loadingLabel="Carregando galeria de modelos…"
+          onRetry={TemplateGallery.reset}
           onClose={() => setShowGallery(false)}
         >
           <TemplateGallery
@@ -2404,6 +2427,22 @@ export function App() {
             onClose={() => setShowGallery(false)}
           />
         </LazyModalBoundary>
+      )}
+
+      {showRevertConfirm && (
+        <ConfirmDialog
+          title={ptBR.confirmDialogs.revertTemplate.title}
+          confirmLabel={ptBR.confirmDialogs.revertTemplate.confirm}
+          cancelLabel={ptBR.common.cancel}
+          confirmVariant="danger"
+          canClose={!isReverting}
+          onCancel={() => setShowRevertConfirm(false)}
+          onConfirm={() => {
+            if (!isReverting) void handleRevertTemplate()
+          }}
+        >
+          <p>{ptBR.confirmDialogs.revertTemplate.message}</p>
+        </ConfirmDialog>
       )}
     </div>
   )
