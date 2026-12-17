@@ -24,8 +24,17 @@ test('G9.1 - Dicionário pt-BR: estrutura, chaves e namespaces obrigatórios', a
   assert.equal(ptBR.common.loading, 'Carregando…')
 
   // Header
-  assert.equal(ptBR.header.emptyWorkspace, 'Selecione um modelo na barra lateral para abrir o editor')
+  assert.equal(ptBR.header.emptyWorkspace, 'Selecione um modelo no menu superior para abrir o editor')
   assert.equal(ptBR.header.saveFile, 'Salvar arquivo')
+
+  // Empty workspace onboarding
+  assert.equal(ptBR.emptyWorkspace.title, 'Comece sua primeira etiqueta')
+  assert.equal(ptBR.emptyWorkspace.exploreGallery(60), 'Explorar Modelos Prontos (60)')
+  assert.equal(ptBR.emptyWorkspace.quickLabel, 'Criar etiqueta rápida')
+  assert.equal(ptBR.emptyWorkspace.blankTemplate, 'Novo modelo em branco (50×30 mm)')
+  assert.equal(ptBR.emptyWorkspace.restoreBackup, 'Restaurar backup')
+  const rawPtBr = await readFile(new URL('../src/i18n/pt-BR.ts', import.meta.url), 'utf8')
+  assert.doesNotMatch(rawPtBr, /barra lateral/i, 'pt-BR.ts não deve referenciar barra lateral inexistente')
 
   // Tools
   assert.equal(ptBR.tools.text.label, 'Texto')

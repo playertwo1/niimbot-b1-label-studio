@@ -239,6 +239,220 @@ test('G10.3 - Restauração isola aceite físico: material importado nunca é pr
   assert.equal(payloadCopies.materialConfigs[0].name, 'Configuração Aprovada em Outro Aparelho (Cópia 1)')
   assert.equal(payloadCopies.materialConfigs[0].origin, 'imported_package')
   assert.equal(payloadCopies.materialConfigs[0].test_status, 'untested')
+  assert.equal(payloadCopies.idRemapping.materialConfigs['mat-remote-1'], payloadCopies.materialConfigs[0].id)
+  assert.notEqual(payloadCopies.materialConfigs[0].id, 'mat-remote-1')
+})
+
+test('G10.3 - Modo add-copies remapeia material_config_id em templates, rascunhos e versões e preserva não mapeados', () => {
+  const originalDraftData = {
+    name: 'Rascunho Vinculado',
+    material_config_id: 'mat-remote-1',
+    density: 4,
+  }
+
+  const pkg = {
+    format: 'niimbot-b1-backup',
+    version: 1,
+    exportedAt: '2026-10-26T00:00:00Z',
+    app: 'niimbot-b1-label-studio',
+    templates: [
+      {
+        id: 'tpl-mapped',
+        name: 'Modelo Com Material Importado',
+        label_profile: 'simple-50x30',
+        display_orientation: 'landscape',
+        mode: 'canvas',
+        corner_style: 'rounded',
+        density: 4,
+        material_config_id: 'mat-remote-1',
+        canvas_json: '{}',
+        variables: [],
+        created_at: '2026-10-26T00:00:00Z',
+        updated_at: '2026-10-26T00:00:00Z',
+      },
+      {
+        id: 'tpl-default-mat',
+        name: 'Modelo Com Material Padrão',
+        label_profile: 'simple-50x30',
+        display_orientation: 'landscape',
+        mode: 'canvas',
+        corner_style: 'rounded',
+        density: 3,
+        material_config_id: 'default-simple-50x30',
+        canvas_json: '{}',
+        variables: [],
+        created_at: '2026-10-26T00:00:00Z',
+        updated_at: '2026-10-26T00:00:00Z',
+      },
+      {
+        id: 'tpl-null-mat',
+        name: 'Modelo Sem Material',
+        label_profile: 'simple-50x30',
+        display_orientation: 'landscape',
+        mode: 'canvas',
+        corner_style: 'rounded',
+        density: 3,
+        material_config_id: null,
+        canvas_json: '{}',
+        variables: [],
+        created_at: '2026-10-26T00:00:00Z',
+        updated_at: '2026-10-26T00:00:00Z',
+      },
+      {
+        id: 'tpl-legacy-no-key',
+        name: 'Modelo Legado Sem Chave',
+        label_profile: 'simple-50x30',
+        display_orientation: 'landscape',
+        mode: 'canvas',
+        corner_style: 'rounded',
+        density: 3,
+        canvas_json: '{}',
+        variables: [],
+        created_at: '2026-10-26T00:00:00Z',
+        updated_at: '2026-10-26T00:00:00Z',
+      },
+    ],
+    drafts: [
+      {
+        id: 'tpl-mapped',
+        data: originalDraftData,
+        updated_at: '2026-10-26T00:00:00Z',
+      },
+      {
+        id: 'tpl-default-mat',
+        data: { name: 'Rascunho Padrão', material_config_id: 'default-simple-50x30' },
+        updated_at: '2026-10-26T00:00:00Z',
+      },
+      {
+        id: 'tpl-legacy-no-key',
+        data: { name: 'Rascunho Legado' },
+        updated_at: '2026-10-26T00:00:00Z',
+      },
+    ],
+    personalIcons: [],
+    templateVersions: [
+      {
+        id: 'ver-mapped',
+        template_id: 'tpl-mapped',
+        version_number: 1,
+        name: 'Modelo Com Material Importado',
+        label_profile: 'simple-50x30',
+        mode: 'canvas',
+        display_orientation: 'landscape',
+        density: 4,
+        corner_style: 'rounded',
+        material_config_id: 'mat-remote-1',
+        canvas_json: '{}',
+        created_at: '2026-10-26T00:00:00Z',
+      },
+      {
+        id: 'ver-unmapped',
+        template_id: 'tpl-default-mat',
+        version_number: 1,
+        name: 'Modelo Com Material Padrão',
+        label_profile: 'simple-50x30',
+        mode: 'canvas',
+        display_orientation: 'landscape',
+        density: 3,
+        corner_style: 'rounded',
+        material_config_id: 'default-simple-50x30',
+        canvas_json: '{}',
+        created_at: '2026-10-26T00:00:00Z',
+      },
+      {
+        id: 'ver-legacy',
+        template_id: 'tpl-legacy-no-key',
+        version_number: 1,
+        name: 'Modelo Legado Sem Chave',
+        label_profile: 'simple-50x30',
+        mode: 'canvas',
+        display_orientation: 'landscape',
+        density: 3,
+        corner_style: 'rounded',
+        canvas_json: '{}',
+        created_at: '2026-10-26T00:00:00Z',
+      },
+    ],
+    settings: {},
+    materialConfigs: [
+      {
+        id: 'mat-remote-1',
+        name: 'Vinil Calibrado',
+        profile_id: 'simple-50x30',
+        density: 4,
+        offset_x_dots: 4,
+        offset_y_dots: -2,
+        origin: 'local_created',
+        test_status: 'tested_ok',
+        created_at: '2026-10-26T00:00:00Z',
+        updated_at: '2026-10-26T00:00:00Z',
+      },
+    ],
+  }
+
+  const sameBrowserSnapshot = {
+    templates: [],
+    drafts: [],
+    personalIcons: [],
+    templateVersions: [],
+    settings: [],
+    printHistory: [],
+    materialConfigs: [
+      {
+        id: 'mat-remote-1',
+        name: 'Vinil Calibrado',
+        profile_id: 'simple-50x30',
+        density: 4,
+        offset_x_dots: 4,
+        offset_y_dots: -2,
+        origin: 'local_created',
+        test_status: 'tested_ok',
+        created_at: '2026-10-20T00:00:00Z',
+        updated_at: '2026-10-20T00:00:00Z',
+      },
+    ],
+  }
+
+  const payload = prepareRestorePayload(pkg, sameBrowserSnapshot, { mode: 'add-copies' })
+  assert.equal(payload.materialConfigs.length, 1)
+
+  const newMatId = payload.idRemapping.materialConfigs['mat-remote-1']
+  assert.ok(newMatId)
+  assert.equal(newMatId, payload.materialConfigs[0].id)
+  assert.notEqual(newMatId, 'mat-remote-1')
+  assert.equal(payload.materialConfigs[0].origin, 'imported_package')
+  assert.equal(payload.materialConfigs[0].test_status, 'untested')
+
+  // Templates
+  const mappedTpl = payload.templates.find((t) => t.id === payload.idRemapping.templates['tpl-mapped'])
+  const defaultMatTpl = payload.templates.find((t) => t.id === payload.idRemapping.templates['tpl-default-mat'])
+  const nullMatTpl = payload.templates.find((t) => t.id === payload.idRemapping.templates['tpl-null-mat'])
+  const legacyTpl = payload.templates.find((t) => t.id === payload.idRemapping.templates['tpl-legacy-no-key'])
+
+  assert.equal(mappedTpl.material_config_id, newMatId)
+  assert.equal(defaultMatTpl.material_config_id, 'default-simple-50x30')
+  assert.equal(nullMatTpl.material_config_id, null)
+  assert.equal('material_config_id' in legacyTpl, false)
+
+  // Drafts (sem mutar draft.data original)
+  const mappedDraft = payload.drafts.find((d) => d.id === payload.idRemapping.templates['tpl-mapped'])
+  const defaultMatDraft = payload.drafts.find((d) => d.id === payload.idRemapping.templates['tpl-default-mat'])
+  const legacyDraft = payload.drafts.find((d) => d.id === payload.idRemapping.templates['tpl-legacy-no-key'])
+
+  assert.equal(mappedDraft.data.material_config_id, newMatId)
+  assert.notEqual(mappedDraft.data, originalDraftData)
+  assert.equal(originalDraftData.material_config_id, 'mat-remote-1')
+  assert.equal(defaultMatDraft.data.material_config_id, 'default-simple-50x30')
+  assert.equal('material_config_id' in legacyDraft.data, false)
+
+  // Template versions
+  const mappedVer = payload.templateVersions.find((v) => v.template_id === payload.idRemapping.templates['tpl-mapped'])
+  const unmappedVer = payload.templateVersions.find((v) => v.template_id === payload.idRemapping.templates['tpl-default-mat'])
+  const legacyVer = payload.templateVersions.find((v) => v.template_id === payload.idRemapping.templates['tpl-legacy-no-key'])
+
+  assert.equal(mappedVer.material_config_id, newMatId)
+  assert.equal(unmappedVer.material_config_id, 'default-simple-50x30')
+  assert.equal('material_config_id' in legacyVer, false)
 })
 
 test('G10.3 - Retrocompatibilidade: pacotes legados sem materialConfigs restauram normalmente', () => {

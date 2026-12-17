@@ -831,3 +831,49 @@ test('saveDraft preserva ambos os patches quando chamadas concorrentes ocorrem n
     },
   )
 })
+
+test('updateTemplate abre uma única transação readwrite e aborta rejeitando quando o modelo não existe', async () => {
+  await withFakeIndexedDB(
+    {
+      initialVersion: 10,
+      stores: {
+        templates: {
+          keyPath: 'id',
+          rows: [
+            {
+              id: 'tpl-1',
+              name: 'Original',
+              label_profile: 'simple-50x30',
+              density: 3,
+              mode: 'canvas',
+              created_at: '2026-10-26T10:00:00Z',
+              updated_at: '2026-10-26T10:00:00Z',
+            },
+          ],
+        },
+        drafts: { keyPath: 'id', rows: [] },
+        template_versions: { keyPath: 'id', indexes: { template_id: 'template_id', created_at: 'created_at' }, rows: [] },
+        print_history: { keyPath: 'id', indexes: { printed_at: 'printed_at' }, rows: [] },
+        settings: { keyPath: 'key', rows: [] },
+        personal_icons: { keyPath: 'id', rows: [] },
+        material_configs: { keyPath: 'id', indexes: { profile_id: 'profile_id', updated_at: 'updated_at' }, rows: [] },
+      },
+    },
+    async (dbMod, env) => {
+      const updated = await dbMod.updateTemplate('tpl-1', { name: 'Atualizado', density: 5 })
+
+      assert.deepEqual(env.metrics.transactions, [{ stores: ['templates'], mode: 'readwrite' }])
+      assert.equal(updated.id, 'tpl-1')
+      assert.equal(updated.name, 'Atualizado')
+      assert.equal(updated.density, 5)
+      assert.equal(updated.label_profile, 'simple-50x30')
+
+      env.metrics.transactions.length = 0
+      await assert.rejects(
+        () => dbMod.updateTemplate('tpl-missing', { name: 'Inexistente' }),
+        /Template tpl-missing not found/,
+      )
+      assert.deepEqual(env.metrics.transactions, [{ stores: ['templates'], mode: 'readwrite' }])
+    },
+  )
+})

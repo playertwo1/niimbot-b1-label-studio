@@ -108,6 +108,16 @@ export function analyzeRestoreConflicts(
   }
 }
 
+function remapMaterialConfigId(
+  materialConfigId: string | null | undefined,
+  materialIdMap: Record<string, string>,
+): string | undefined {
+  if (typeof materialConfigId !== 'string') return undefined
+  return Object.prototype.hasOwnProperty.call(materialIdMap, materialConfigId)
+    ? materialIdMap[materialConfigId]
+    : undefined
+}
+
 export function prepareRestorePayload(
   pkg: BackupPackage,
   currentSnapshot: RawDbSnapshot,
@@ -117,6 +127,7 @@ export function prepareRestorePayload(
   const idRemapping = {
     templates: {} as Record<string, string>,
     personalIcons: {} as Record<string, string>,
+    materialConfigs: {} as Record<string, string>,
   }
 
   if (mode === 'replace') {
@@ -173,9 +184,36 @@ export function prepareRestorePayload(
   // mode === 'add-copies'
   const existingTplNames = new Set((currentSnapshot.templates || []).map((t) => t.name.trim().toLowerCase()))
   const existingIconNames = new Set((currentSnapshot.personalIcons || []).map((i) => i.name.trim().toLowerCase()))
+  const existingMatNames = new Set((currentSnapshot.materialConfigs || []).map((m) => m.name.trim().toLowerCase()))
+
+  const now = new Date().toISOString()
+
+  const newMaterials: MaterialConfig[] = []
+  for (const mat of pkg.materialConfigs || []) {
+    const newId = `mat-${genRestoreId()}`
+    idRemapping.materialConfigs[mat.id] = newId
+
+    let matName = mat.name.trim()
+    if (existingMatNames.has(matName.toLowerCase())) {
+      let counter = 1
+      while (existingMatNames.has(`${matName} (Cópia ${counter})`.toLowerCase())) {
+        counter++
+      }
+      matName = `${matName} (Cópia ${counter})`
+    }
+    existingMatNames.add(matName.toLowerCase())
+    newMaterials.push({
+      ...mat,
+      id: newId,
+      name: matName,
+      origin: 'imported_package',
+      test_status: 'untested', // Regra E15: isolamento estrito
+      created_at: now,
+      updated_at: now,
+    })
+  }
 
   const newTemplates: Template[] = []
-  const now = new Date().toISOString()
 
   for (const tpl of pkg.templates || []) {
     const newId = genRestoreId()
@@ -191,10 +229,13 @@ export function prepareRestorePayload(
     }
     existingTplNames.add(newName.toLowerCase())
 
+    const remappedMaterialId = remapMaterialConfigId(tpl.material_config_id, idRemapping.materialConfigs)
+
     newTemplates.push({
       ...tpl,
       id: newId,
       name: newName,
+      ...(remappedMaterialId !== undefined ? { material_config_id: remappedMaterialId } : {}),
       created_at: now,
       updated_at: now,
     })
@@ -204,9 +245,21 @@ export function prepareRestorePayload(
   for (const draft of pkg.drafts || []) {
     const remappedId = idRemapping.templates[draft.id]
     if (remappedId) {
+      const remappedDraftMaterialId = remapMaterialConfigId(
+        draft.data?.material_config_id,
+        idRemapping.materialConfigs,
+      )
       newDrafts.push({
         ...draft,
         id: remappedId,
+        ...(remappedDraftMaterialId !== undefined
+          ? {
+              data: {
+                ...draft.data,
+                material_config_id: remappedDraftMaterialId,
+              },
+            }
+          : {}),
         updated_at: now,
       })
     }
@@ -249,10 +302,15 @@ export function prepareRestorePayload(
   for (const vs of pkg.templateVersions || []) {
     const remappedTemplateId = idRemapping.templates[vs.template_id]
     if (remappedTemplateId) {
+      const remappedVersionMaterialId = remapMaterialConfigId(
+        vs.material_config_id,
+        idRemapping.materialConfigs,
+      )
       newVersions.push({
         ...vs,
         id: genRestoreId(),
         template_id: remappedTemplateId,
+        ...(remappedVersionMaterialId !== undefined ? { material_config_id: remappedVersionMaterialId } : {}),
       })
     }
   }
@@ -277,29 +335,6 @@ export function prepareRestorePayload(
     settingsToSet.push({
       key: 'starter_favorite_template_keys',
       value: JSON.stringify(merged),
-    })
-  }
-
-  const newMaterials: MaterialConfig[] = []
-  const existingMatNames = new Set((currentSnapshot.materialConfigs || []).map((m) => m.name.trim().toLowerCase()))
-  for (const mat of pkg.materialConfigs || []) {
-    let matName = mat.name.trim()
-    if (existingMatNames.has(matName.toLowerCase())) {
-      let counter = 1
-      while (existingMatNames.has(`${matName} (Cópia ${counter})`.toLowerCase())) {
-        counter++
-      }
-      matName = `${matName} (Cópia ${counter})`
-    }
-    existingMatNames.add(matName.toLowerCase())
-    newMaterials.push({
-      ...mat,
-      id: `mat-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      name: matName,
-      origin: 'imported_package',
-      test_status: 'untested', // Regra E15: isolamento estrito
-      created_at: now,
-      updated_at: now,
     })
   }
 

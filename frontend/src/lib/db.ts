@@ -286,11 +286,41 @@ export async function createTemplate(
 }
 
 export async function updateTemplate(id: string, data: Partial<Template>): Promise<Template> {
-  const existing = await getTemplate(id)
-  if (!existing) throw new Error(`Template ${id} not found`)
-  const updated: Template = { ...existing, ...data, id, updated_at: new Date().toISOString() }
-  await tx('templates', 'readwrite', (store) => store.put(updated))
-  return updated
+  const db = await openDb()
+  return new Promise<Template>((resolve, reject) => {
+    const transaction = db.transaction('templates', 'readwrite')
+    let updated: Template | null = null
+    let writeError: Error | null = null
+
+    transaction.oncomplete = () => {
+      if (updated) resolve(updated)
+      else reject(transaction.error ?? new Error(`Template ${id} not found`))
+    }
+    transaction.onerror = () =>
+      reject(writeError ?? transaction.error ?? new Error(`Failed to update template ${id}`))
+    transaction.onabort = () =>
+      reject(writeError ?? transaction.error ?? new Error(`Failed to update template ${id}`))
+
+    const store = transaction.objectStore('templates')
+    const getReq = store.get(id)
+    getReq.onsuccess = () => {
+      const existing = getReq.result as Template | undefined
+      if (!existing) {
+        writeError = new Error(`Template ${id} not found`)
+        try {
+          transaction.abort()
+        } catch {
+          reject(writeError)
+        }
+        return
+      }
+      const next: Template = { ...existing, ...data, id, updated_at: new Date().toISOString() }
+      const putReq = store.put(next)
+      putReq.onsuccess = () => {
+        updated = next
+      }
+    }
+  })
 }
 
 export async function deleteTemplate(id: string): Promise<void> {
@@ -388,7 +418,7 @@ export async function deletePersonalIcon(id: string): Promise<void> {
 // Drafts
 export async function saveDraft(id: string, patch: Partial<Template>): Promise<void> {
   const db = await openDb()
-  return new Promise((resolve, reject) => {
+  return new Promise<void>((resolve, reject) => {
     const transaction = db.transaction('drafts', 'readwrite')
     const store = transaction.objectStore('drafts')
 
