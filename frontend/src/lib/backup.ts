@@ -127,7 +127,10 @@ export function calculateBackupSummary(
     materialConfigsCount: (raw.materialConfigs ?? []).length,
     hasRelayUrl: Boolean(relayUrl),
     relayUrl,
-    printHistoryCount: (raw.printHistory ?? []).length,
+    printHistoryCount:
+      typeof raw.printHistoryCount === 'number'
+        ? raw.printHistoryCount
+        : (raw.printHistory ?? []).length,
     estimatedBytes: bytes,
   }
 }

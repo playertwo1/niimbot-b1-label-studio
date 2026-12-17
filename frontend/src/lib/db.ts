@@ -9,10 +9,16 @@ import {
   isSameVersionContent,
   reconstructTemplateFromVersion,
 } from '../types/template-version'
-import { executeRestore } from './restore'
+import {
+  DEFAULT_PRINT_HISTORY_LIMIT,
+  executeRestore,
+  trimPrintHistoryStore,
+} from './restore'
+
+export { DEFAULT_PRINT_HISTORY_LIMIT }
 
 const DB_NAME = 'niimbot-designer'
-const DB_VERSION = 10
+const DB_VERSION = 11
 
 export interface PrintJobRecord {
   id: string
@@ -234,6 +240,12 @@ function openDb(): Promise<IDBDatabase> {
               cursor.continue()
             }
           }
+        }
+
+        // v10 → v11: enforce print_history retention cap and remove legacy recovery_backup_snapshot
+        if (oldVersion > 0 && oldVersion < 11) {
+          trimPrintHistoryStore(tx.objectStore('print_history'), DEFAULT_PRINT_HISTORY_LIMIT)
+          tx.objectStore('settings').delete('recovery_backup_snapshot')
         }
       }
     })
@@ -463,10 +475,31 @@ export async function setSetting(key: string, value: string): Promise<void> {
 }
 
 // Print history
-export async function savePrintJob(data: Omit<PrintJobRecord, 'id'>): Promise<PrintJobRecord> {
+export async function savePrintJob(
+  data: Omit<PrintJobRecord, 'id'>,
+  maxRecords: number = DEFAULT_PRINT_HISTORY_LIMIT,
+): Promise<PrintJobRecord> {
   const job: PrintJobRecord = { ...data, id: genId() }
-  await tx('print_history', 'readwrite', (store) => store.put(job))
-  return job
+  const db = await openDb()
+  return new Promise<PrintJobRecord>((resolve, reject) => {
+    const transaction = db.transaction('print_history', 'readwrite')
+    const store = transaction.objectStore('print_history')
+    transaction.oncomplete = () => resolve(job)
+    transaction.onerror = () =>
+      reject(transaction.error ?? new Error('Falha ao salvar o histórico de impressão.'))
+    transaction.onabort = () =>
+      reject(transaction.error ?? new Error('A gravação do histórico de impressão foi abortada.'))
+    store.put(job)
+    trimPrintHistoryStore(store, maxRecords)
+  })
+}
+
+export async function deletePrintJob(id: string): Promise<void> {
+  await tx<undefined>('print_history', 'readwrite', (store) => store.delete(id) as IDBRequest<undefined>)
+}
+
+export async function clearPrintHistory(): Promise<void> {
+  await tx<undefined>('print_history', 'readwrite', (store) => store.clear() as IDBRequest<undefined>)
 }
 
 export async function getPrintHistory(page = 1, perPage = 20): Promise<PrintHistoryResponse> {
@@ -515,10 +548,18 @@ export interface RawDbSnapshot {
   templateVersions: TemplateVersion[]
   settings: Array<{ key: string; value: string }>
   printHistory: PrintJobRecord[]
+  printHistoryCount?: number
   materialConfigs: MaterialConfig[]
 }
 
-export async function getBackupSnapshot(): Promise<RawDbSnapshot> {
+export interface BackupSnapshotOptions {
+  includePrintHistory?: boolean
+}
+
+export async function getBackupSnapshot(
+  options: BackupSnapshotOptions = {},
+): Promise<RawDbSnapshot> {
+  const includePrintHistory = options.includePrintHistory ?? false
   const db = await openDb()
   return new Promise((resolve, reject) => {
     const stores = ['templates', 'drafts', 'personal_icons', 'settings', 'print_history', 'template_versions']
@@ -531,17 +572,22 @@ export async function getBackupSnapshot(): Promise<RawDbSnapshot> {
     const iconsReq = transaction.objectStore('personal_icons').getAll() as IDBRequest<PersonalIcon[]>
     const versionsReq = transaction.objectStore('template_versions').getAll() as IDBRequest<TemplateVersion[]>
     const settingsReq = transaction.objectStore('settings').getAll() as IDBRequest<Array<{ key: string; value: string }>>
-    const historyReq = transaction.objectStore('print_history').getAll() as IDBRequest<PrintJobRecord[]>
+    const historyStore = transaction.objectStore('print_history')
+    const historyReq = includePrintHistory ? (historyStore.getAll() as IDBRequest<PrintJobRecord[]>) : null
+    const historyCountReq = includePrintHistory ? null : historyStore.count()
     const materialsReq = hasMaterials ? (transaction.objectStore('material_configs').getAll() as IDBRequest<MaterialConfig[]>) : null
 
     transaction.oncomplete = () => {
+      const printHistory = historyReq ? (historyReq.result ?? []) : []
+      const printHistoryCount = historyReq ? printHistory.length : (historyCountReq?.result ?? 0)
       resolve({
         templates: templatesReq.result ?? [],
         drafts: draftsReq.result ?? [],
         personalIcons: iconsReq.result ?? [],
         templateVersions: versionsReq.result ?? [],
         settings: settingsReq.result ?? [],
-        printHistory: historyReq.result ?? [],
+        printHistory,
+        printHistoryCount,
         materialConfigs: materialsReq?.result ?? [],
       })
     }

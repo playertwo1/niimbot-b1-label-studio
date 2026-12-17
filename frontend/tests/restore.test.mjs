@@ -292,8 +292,18 @@ test('modo add-copies gera novos IDs e remapeia referências de rascunhos e hist
   assert.equal(relaySetting?.value, 'http://127.0.0.1:8000')
 })
 
-test('modo replace cria cópia de recuperação dos dados atuais', () => {
+test('modo replace não cria recoveryBackup e limita printHistory aos 200 registros mais recentes', () => {
   const pkg = makeValidPackage()
+  pkg.printHistory = Array.from({ length: 215 }, (_, i) => ({
+    id: `job-${String(i).padStart(3, '0')}`,
+    template_id: 'tpl-1',
+    printed_at: `2026-10-26T${String(Math.floor(i / 60)).padStart(2, '0')}:${String(i % 60).padStart(2, '0')}:00.000Z`,
+    variables_used: {},
+    bitmap_png_b64: null,
+    printer_name: 'NIIMBOT B1',
+    success: true,
+    error: null,
+  }))
   const snapshot = {
     templates: [
       {
@@ -313,14 +323,15 @@ test('modo replace cria cópia de recuperação dos dados atuais', () => {
 
   const payload = prepareRestorePayload(pkg, snapshot, {
     mode: 'replace',
-    includePrintHistory: false,
+    includePrintHistory: true,
     includeRelayUrl: false,
   })
 
   assert.equal(payload.mode, 'replace')
-  assert.ok(payload.recoveryBackup)
-  assert.equal(payload.recoveryBackup.templates.length, 1)
-  assert.equal(payload.recoveryBackup.templates[0].id, 'tpl-old-current')
+  assert.equal('recoveryBackup' in payload, false)
   assert.equal(payload.templates.length, 1)
   assert.equal(payload.templates[0].id, 'tpl-1')
+  assert.equal(payload.printHistory?.length, 200)
+  assert.equal(payload.printHistory?.[0].id, 'job-214')
+  assert.equal(payload.printHistory?.[199].id, 'job-015')
 })

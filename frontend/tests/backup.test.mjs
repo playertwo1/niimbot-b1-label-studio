@@ -204,6 +204,15 @@ test('calcula resumo e estimativa de tamanho para a interface', () => {
 
   const summaryWith = calculateBackupSummary(rawData, { includePrintHistory: true, includeRelayUrl: true })
   assert.ok(summaryWith.estimatedBytes > summaryWithout.estimatedBytes)
+
+  const lazySnapshot = {
+    ...rawData,
+    printHistory: [],
+    printHistoryCount: 42,
+  }
+  const summaryLazy = calculateBackupSummary(lazySnapshot, { includePrintHistory: false, includeRelayUrl: false })
+  assert.equal(summaryLazy.printHistoryCount, 42)
+  assert.equal(summaryLazy.estimatedBytes, summaryWithout.estimatedBytes)
 })
 
 test('rejeita pacotes com formato ou versão inválidos', () => {
