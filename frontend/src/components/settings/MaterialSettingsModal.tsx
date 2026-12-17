@@ -194,9 +194,9 @@ export function MaterialSettingsModal({
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3 border-b border-white/10 bg-[#222]">
           <div>
-            <h2 id={titleId} className="text-sm font-semibold text-white">Configurações de Materiais</h2>
+            <h2 id={titleId} className="text-sm font-semibold text-white">{ptBR.materials.title}</h2>
             <p className="text-[11px] text-gray-400 mt-0.5">
-              Densidade, alinhamento calibrado e histórico de testes por papel/material (E15)
+              {ptBR.materials.subtitle}
             </p>
           </div>
           <button

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef, useMemo, lazy, Suspense } from 'react'
-import { useParams, useMatch, useSearchParams, useNavigate } from 'react-router-dom'
+import { useParams, useMatch, useSearchParams, useNavigate } from 'react-router'
 import Icon from '@mdi/react'
 import { mdiUndo, mdiRedo } from '@mdi/js'
 import { wsClient } from './lib/ws-client'
@@ -82,6 +82,8 @@ import type { MaterialConfig } from './types/material'
 import { VariableList } from './components/designer/VariableList'
 import { BitmapPreview } from './components/designer/BitmapPreview'
 import { ptBR } from './i18n/pt-BR'
+import { formatUiError } from './i18n/error-messages'
+import { formatDisplayOrientation, formatLabelProfileName } from './i18n/formatters'
 const HtmlEditor = lazy(() =>
   import('./components/designer/HtmlEditor').then((module) => ({
     default: module.HtmlEditor,
@@ -306,7 +308,7 @@ export function App() {
   const [draftQueue] = useState(() =>
     createDraftSaveQueue({
       saveDraft: db.saveDraft,
-      onError: (e: unknown) => setError(e instanceof Error ? e.message : 'Failed to save'),
+      onError: (e: unknown) => setError(formatUiError(e, ptBR.messages.saveFailed)),
     })
   )
 
@@ -390,7 +392,7 @@ export function App() {
       isCancelled: () => cancelled,
     }).catch((e: unknown) => {
       if (!cancelled) {
-        setError(e instanceof Error ? e.message : 'Failed to load')
+        setError(formatUiError(e, ptBR.messages.loadFailed))
       }
     })
     return () => {
@@ -407,7 +409,7 @@ export function App() {
       (event: WsEvent) => {
         if (event.type === 'queue:variables') {
           if (event.rows.length === 0) {
-            setPrintError('Remote print request contains no rows to review')
+            setPrintError(ptBR.messages.remotePrintEmptyRows)
             return
           }
           const review: RemotePrintReview = {
@@ -432,7 +434,7 @@ export function App() {
             if (!remoteTemplate) {
               remoteReviewReturnContextRef.current = null
               setRemotePrintReview(null)
-              setPrintError(`Remote print request references unknown template ${event.template_id}`)
+              setPrintError(ptBR.messages.remotePrintUnknownTemplate(event.template_id))
               return
             }
             if (event.template_id !== selectedTemplateIdRef.current) {
@@ -440,26 +442,26 @@ export function App() {
               if (remoteReviewIdRef.current !== review.id) return
               setTemplateLoading(true)
               setSelectedTemplateId(event.template_id)
-              showToast('Template switched by remote print request; review before printing')
+              showToast(ptBR.messages.remotePrintTemplateSwitched)
             }
             setRemotePrintReview((current) => current?.id === review.id ? { ...current, ready: true } : current)
           }).catch((e: unknown) => {
             if (remoteReviewIdRef.current !== review.id) return
             remoteReviewReturnContextRef.current = null
             setRemotePrintReview(null)
-            setPrintError(e instanceof Error ? e.message : 'Could not prepare remote print review')
+            setPrintError(formatUiError(e, ptBR.messages.remotePrintPrepareFailed))
           })
         } else if (event.type === 'queue:bitmap') {
           const binary = atob(event.bitmap_b64)
           const bytes = new Uint8Array(binary.length)
           for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
           if (event.width <= 0 || event.height <= 0 || bytes.length !== event.width * event.height) {
-            setError(`Remote bitmap is ${bytes.length} bytes, expected ${event.width * event.height} (1 byte per pixel)`)
+            setError(ptBR.messages.remoteBitmapSizeMismatch(bytes.length, event.width * event.height))
             return
           }
           const templateId = selectedTemplateIdRef.current
           if (!templateId) {
-            setPrintError('Select a template before reviewing a remote bitmap')
+            setPrintError(ptBR.messages.remoteBitmapSelectTemplate)
             return
           }
           const review: RemotePrintReview = {
@@ -634,7 +636,7 @@ export function App() {
   const handleRenameTemplate = useCallback(async (id: string, name: string) => {
     setTemplates((prev) => prev.map((t) => t.id === id ? { ...t, name } : t))
     await db.updateTemplate(id, { name })
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Failed to rename'))
+      .catch((e: unknown) => setError(formatUiError(e, ptBR.messages.renameFailed)))
   }, [])
 
   const handleImportTemplate = useCallback(async (data: Omit<Template, 'id' | 'created_at' | 'updated_at'>) => {
@@ -943,7 +945,7 @@ export function App() {
     }
     const saved = await db.updateTemplate(selectedTemplateId, patch)
       .catch((e: unknown) => {
-        setError(e instanceof Error ? e.message : 'Failed to save')
+        setError(formatUiError(e, ptBR.messages.saveFailed))
         return null
       })
     if (!saved) return
@@ -964,16 +966,16 @@ export function App() {
     try {
       const { method } = await saveJsonFile(selectedTemplate, {
         filename,
-        description: 'JSON file',
+        description: ptBR.messages.jsonFileDescription,
       })
       showToast(
         method === 'picker'
-          ? 'Template file saved'
-          : 'Download started. The save location is controlled by your browser settings.'
+          ? ptBR.messages.templateFileSaved
+          : ptBR.messages.templateFileDownloadStarted
       )
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') return
-      setError(e instanceof Error ? e.message : 'Failed to save template file')
+      setError(formatUiError(e, ptBR.messages.saveTemplateFileFailed))
     }
   }, [selectedTemplate, showToast])
 
@@ -1000,7 +1002,7 @@ export function App() {
 
   const handleRevertTemplate = useCallback(async () => {
     if (!selectedTemplateId) return
-    if (!window.confirm('Discard unsaved changes and revert to the last saved version?')) return
+    if (!window.confirm(ptBR.messages.confirmRevertChanges)) return
     await draftQueue.discard(selectedTemplateId)
     await db.deleteDraft(selectedTemplateId)
       .catch(() => { /* non-fatal */ })
@@ -1043,7 +1045,7 @@ export function App() {
       setPrinterStatus(printerClient.getStatus())
       setPrinterConnectionError(null)
     } catch (e) {
-      const msg = e instanceof Error ? e.message : ptBR.printer.bleConnectionFailed
+      const msg = formatUiError(e, ptBR.printer.bleConnectionFailed)
       setPrinterConnectionError(msg)
       setError(msg)
     } finally {
@@ -1062,7 +1064,7 @@ export function App() {
       setPrinterStatus(printerClient.getStatus())
       setPrinterConnectionError(null)
     } catch (e) {
-      const msg = e instanceof Error ? e.message : ptBR.printer.serialConnectionFailed
+      const msg = formatUiError(e, ptBR.printer.serialConnectionFailed)
       setPrinterConnectionError(msg)
       setError(msg)
     } finally {
@@ -1090,15 +1092,15 @@ export function App() {
         : undefined
     const template = templates.find((candidate) => candidate.id === templateId) ?? fallbackTemplate
     const sourceBitmap = reviewedContent?.bitmap ?? bitmap
-    if (!sourceBitmap || !template) throw new Error('No reviewed label content is available')
+    if (!sourceBitmap || !template) throw new Error(ptBR.messages.noReviewedContent)
 
     const reviewedBitmap = new Uint8Array(sourceBitmap)
     const w = reviewedContent?.width ?? (bitmapDims.w || dims.w)
     const h = reviewedContent?.height ?? (bitmapDims.h || dims.h)
     if (w <= 0 || h <= 0 || reviewedBitmap.length !== w * h) {
-      throw new Error('The reviewed bitmap does not match its dimensions')
+      throw new Error(ptBR.messages.invalidReviewedBitmap)
     }
-    const printerName = printerStatus.deviceName ?? 'Unknown'
+    const printerName = printerStatus.deviceName ?? ptBR.printer.unknownDevice
     const frozenOptions = { ...options }
 
     let printError: string | undefined
@@ -1113,7 +1115,7 @@ export function App() {
         printerClient.print(reviewed.bitmap, reviewed.width, reviewed.height, sendOptions)
       )
     } catch (e) {
-      printError = e instanceof Error ? e.message : 'Print failed'
+      printError = formatUiError(e, ptBR.printDialog.printFailed)
       throw e
     } finally {
       try {
@@ -1137,7 +1139,7 @@ export function App() {
       }
     }
 
-    showPrintSuccess(`Printed ${frozenOptions.quantity}x on ${printerName}`)
+    showPrintSuccess(ptBR.messages.printSuccess(frozenOptions.quantity, printerName))
   }, [bitmap, bitmapDims, selectedTemplate, templates, printerStatus, dims, showPrintSuccess])
 
   const handleBatchPrint = useCallback(async (
@@ -1146,16 +1148,16 @@ export function App() {
     templateId: string
   ) => {
     const template = templates.find((candidate) => candidate.id === templateId)
-    if (!template) throw new Error('The reviewed template is no longer available')
-    if (rows.length === 0) throw new Error('Select at least one reviewed row')
+    if (!template) throw new Error(ptBR.messages.reviewedTemplateUnavailable)
+    if (rows.length === 0) throw new Error(ptBR.messages.selectAtLeastOneRow)
     const frozenRows = rows.map((row) => {
       const rowBitmap = new Uint8Array(row.bitmap)
       if (row.templateId !== templateId || row.width <= 0 || row.height <= 0 || rowBitmap.length !== row.width * row.height) {
-        throw new Error('A reviewed batch bitmap is invalid; no labels were sent')
+        throw new Error(ptBR.messages.invalidBatchBitmap)
       }
       return { ...row, variables: { ...row.variables }, bitmap: rowBitmap }
     })
-    const printerName = printerStatus.deviceName ?? 'Unknown'
+    const printerName = printerStatus.deviceName ?? ptBR.printer.unknownDevice
     const frozenOptions = { ...options }
 
     await dispatchReviewedBatch(frozenRows, frozenOptions, async (row, rowOptions) => {
@@ -1188,14 +1190,14 @@ export function App() {
             printer_name: printerName,
             printed_at: new Date().toISOString(),
             success: false,
-            error: e instanceof Error ? e.message : 'Print failed',
+            error: formatUiError(e, ptBR.printDialog.printFailed),
           })
         } catch { /* non-fatal */ }
         throw e
       }
     })
 
-    showPrintSuccess(`Printed ${frozenRows.length} labels on ${printerName}`)
+    showPrintSuccess(ptBR.messages.batchPrintSuccess(frozenRows.length, printerName))
   }, [templates, printerStatus, showPrintSuccess])
 
   const handleReprintHistoryJob = useCallback(async (job: db.PrintJobRecord) => {
@@ -1276,7 +1278,24 @@ export function App() {
       displayOrientation: selectedTemplate.display_orientation,
     })
     if (!compat.compatible) {
-      showToast(compat.error ?? 'Material incompatível com a cesta atual')
+      const base = basketItems[0]
+      if (base && selectedTemplate.label_profile !== base.labelProfile) {
+        showToast(
+          ptBR.messages.incompatibleMaterial(
+            formatLabelProfileName(base.labelProfile),
+            formatLabelProfileName(selectedTemplate.label_profile),
+          )
+        )
+      } else if (base && selectedTemplate.display_orientation !== base.displayOrientation) {
+        showToast(
+          ptBR.messages.incompatibleOrientation(
+            formatDisplayOrientation(base.displayOrientation),
+            formatDisplayOrientation(selectedTemplate.display_orientation),
+          )
+        )
+      } else {
+        showToast(compat.error ?? ptBR.messages.incompatibleBasketFallback)
+      }
       return
     }
     const preflight = getPrintPreflightWarnings({
@@ -1335,7 +1354,7 @@ export function App() {
         renderCanvasVariables: async (requestedValues) => {
           const canvas = canvasRef.current
           if (!canvas) {
-            throw new Error('The label canvas is not ready to render a print preview')
+            throw new Error(ptBR.messages.canvasNotReadyForPreview)
           }
           return canvas.renderBitmapForVariables(requestedValues)
         },
@@ -1704,7 +1723,7 @@ export function App() {
               ? 'bg-blue-900/40 hover:bg-blue-800/40 border-blue-500/50 text-blue-200'
               : 'bg-[#333] hover:bg-[#444] border-white/10 text-gray-300'
           }`}
-          title="Cesta de impressão com múltiplos modelos (E13)"
+          title={ptBR.header.basketTitle}
         >
           <span>🧺 Cesta</span>
           {basketItems.length > 0 && (
@@ -1851,7 +1870,7 @@ export function App() {
                       onClick={handleAddToBasket}
                       disabled={!bitmap}
                       className="text-xs px-2.5 py-1 bg-[#333] hover:bg-[#444] text-blue-200 hover:text-white disabled:opacity-40 rounded border border-white/10 transition-colors flex items-center gap-1 font-medium"
-                      title="Adicionar snapshot deste modelo à cesta de impressão (E13)"
+                      title={ptBR.header.addToBasketTitle}
                     >
                       <span>🧺</span>
                       <span>+ Cesta</span>

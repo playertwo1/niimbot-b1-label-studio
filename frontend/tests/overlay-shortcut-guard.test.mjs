@@ -289,16 +289,21 @@ test('App and LabelCanvas share shouldIgnoreGlobalShortcut and LabelCanvas is si
 test('portaled menus register in overlay stack, stop Escape propagation, and expose role="menu"', async () => {
   const overflowSrc = await readFile(new URL('../src/components/ui/HeaderOverflowMenu.tsx', import.meta.url), 'utf8')
   const dropdownSrc = await readFile(new URL('../src/components/projects/TemplateDropdown.tsx', import.meta.url), 'utf8')
+  const portaledMenuSrc = await readFile(new URL('../src/components/ui/usePortaledMenu.ts', import.meta.url), 'utf8')
   const menuFocusSrc = await readFile(new URL('../src/components/ui/useMenuFocus.ts', import.meta.url), 'utf8')
 
   assert.match(menuFocusSrc, /pushActiveOverlay\(overlayId\)/)
   assert.match(menuFocusSrc, /removeActiveOverlay\(overlayId\)/)
   assert.match(menuFocusSrc, /e\.stopPropagation\(\)/)
 
+  assert.match(portaledMenuSrc, /useMenuFocus\(open, menuRef, buttonRef/)
+  assert.match(portaledMenuSrc, /isTopmostOverlay\(menuOverlayId\)/, 'usePortaledMenu deve respeitar o overlay no topo ao pressionar Escape')
+  assert.match(portaledMenuSrc, /e\.stopPropagation\(\)/, 'usePortaledMenu deve chamar e.stopPropagation() no Escape')
+
   for (const [name, src] of [['HeaderOverflowMenu', overflowSrc], ['TemplateDropdown', dropdownSrc]]) {
     assert.match(src, /role="menu"/, `${name} deve expor role="menu"`)
-    assert.match(src, /isTopmostOverlay\(menuOverlayId\)/, `${name} deve respeitar o overlay no topo ao pressionar Escape`)
-    assert.match(src, /e\.stopPropagation\(\)/, `${name} deve chamar e.stopPropagation() no Escape`)
+    assert.match(src, /usePortaledMenu\(/, `${name} deve usar o hook compartilhado usePortaledMenu`)
+    assert.doesNotMatch(src, /addEventListener\('(resize|scroll|mousedown|keydown)'/, `${name} não deve duplicar listeners de menu`)
   }
 })
 

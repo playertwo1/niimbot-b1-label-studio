@@ -1,0 +1,116 @@
+import type { PrinterClientErrorCode, PrinterClientErrorDetails } from '../lib/printer-client'
+import { ptBR } from './pt-BR'
+
+interface CodedPrinterError {
+  code: PrinterClientErrorCode
+  details?: PrinterClientErrorDetails
+}
+
+const KNOWN_PRINTER_CODES: ReadonlySet<PrinterClientErrorCode> = new Set([
+  'BLUETOOTH_CONNECTION_SUPERSEDED',
+  'SERIAL_CONNECTION_SUPERSEDED',
+  'PRINTER_NOT_CONNECTED',
+  'PRINT_WIDTH_EXCEEDED',
+])
+
+function isCodedPrinterError(error: unknown): error is CodedPrinterError {
+  if (typeof error !== 'object' || error === null || !('code' in error)) {
+    return false
+  }
+  const code = (error as { code?: unknown }).code
+  return typeof code === 'string' && KNOWN_PRINTER_CODES.has(code as PrinterClientErrorCode)
+}
+
+function mapPrinterErrorCode(
+  code: PrinterClientErrorCode,
+  details?: PrinterClientErrorDetails,
+): string {
+  switch (code) {
+    case 'BLUETOOTH_CONNECTION_SUPERSEDED':
+      return ptBR.errors.printer.bluetoothConnectionSuperseded
+    case 'SERIAL_CONNECTION_SUPERSEDED':
+      return ptBR.errors.printer.serialConnectionSuperseded
+    case 'PRINTER_NOT_CONNECTED':
+      return ptBR.errors.printer.notConnected
+    case 'PRINT_WIDTH_EXCEEDED':
+      if (
+        typeof details?.widthDots === 'number' &&
+        typeof details?.maxWidthDots === 'number'
+      ) {
+        return ptBR.errors.printer.printWidthExceeded(details.widthDots, details.maxWidthDots)
+      }
+      return ptBR.errors.printer.printWidthExceededGeneric
+  }
+}
+
+const PRINT_WIDTH_REGEX = /^B1 print width (\d+) exceeds (\d+) dots$/
+
+function mapKnownRawMessage(raw: string): string | null {
+  const trimmed = raw.trim()
+  if (!trimmed) return null
+
+  if (trimmed === 'Bluetooth connection superseded') {
+    return ptBR.errors.printer.bluetoothConnectionSuperseded
+  }
+  if (trimmed === 'Serial connection superseded') {
+    return ptBR.errors.printer.serialConnectionSuperseded
+  }
+  if (trimmed === 'Printer not connected') {
+    return ptBR.errors.printer.notConnected
+  }
+
+  const widthMatch = trimmed.match(PRINT_WIDTH_REGEX)
+  if (widthMatch) {
+    return ptBR.errors.printer.printWidthExceeded(Number(widthMatch[1]), Number(widthMatch[2]))
+  }
+
+  if (
+    /user cancelled the requestDevice\(\) chooser/i.test(trimmed) ||
+    /no port selected by the user/i.test(trimmed)
+  ) {
+    return ptBR.errors.printer.deviceSelectionCancelled
+  }
+
+  if (/gatt server is disconnected/i.test(trimmed)) {
+    return ptBR.errors.printer.connectionLost
+  }
+
+  if (/^failed to fetch$/i.test(trimmed) || /^networkerror/i.test(trimmed)) {
+    return ptBR.errors.networkFailed
+  }
+
+  return null
+}
+
+export function formatErrorMessage(
+  message: string | null | undefined,
+  fallbackMessage: string = ptBR.errors.unexpected,
+): string {
+  if (typeof message !== 'string') {
+    return fallbackMessage
+  }
+  const trimmed = message.trim()
+  if (!trimmed) {
+    return fallbackMessage
+  }
+  return mapKnownRawMessage(trimmed) ?? trimmed
+}
+
+export function formatUiError(
+  error: unknown,
+  fallbackMessage: string = ptBR.errors.unexpected,
+): string {
+  if (isCodedPrinterError(error)) {
+    return mapPrinterErrorCode(error.code, error.details)
+  }
+
+  if (error instanceof Error) {
+    return formatErrorMessage(error.message, fallbackMessage)
+  }
+
+  if (typeof error === 'string') {
+    return formatErrorMessage(error, fallbackMessage)
+  }
+
+  return fallbackMessage
+}

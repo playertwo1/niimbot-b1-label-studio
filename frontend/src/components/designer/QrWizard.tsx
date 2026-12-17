@@ -12,6 +12,7 @@ import {
   validateQrState,
 } from '../../lib/qr-payload'
 import { useDialogAccessibility } from '../ui/useDialogAccessibility'
+import { ptBR } from '../../i18n/pt-BR'
 
 interface QrWizardProps {
   initialPayload?: string
@@ -90,7 +91,7 @@ export function QrWizard({
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3 border-b border-white/10 bg-[#1c1c1c]">
           <h2 id="qr-wizard-title" className="text-sm font-semibold text-white flex items-center gap-2">
-            <span>📱</span> Assistente de QR Code Guiado (E12)
+            <span>📱</span> {ptBR.qrWizard.title}
           </h2>
           <button
             type="button"

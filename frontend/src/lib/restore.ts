@@ -13,6 +13,8 @@ import type {
 import {
   BACKUP_FORMAT_ID,
   BACKUP_SCHEMA_VERSION,
+  LEGACY_STARTER_FAVORITES_SETTING_KEY,
+  STARTER_FAVORITES_SETTING_KEY,
   SUPPORTED_BACKUP_PROFILES,
   validateBackupPackage,
 } from './backup'
@@ -153,7 +155,7 @@ export function prepareRestorePayload(
 
     if (pkg.settings?.favoriteStarterKeys && Array.isArray(pkg.settings.favoriteStarterKeys)) {
       settingsToSet.push({
-        key: 'starter_favorite_template_keys',
+        key: STARTER_FAVORITES_SETTING_KEY,
         value: JSON.stringify(pkg.settings.favoriteStarterKeys),
       })
     }
@@ -321,19 +323,24 @@ export function prepareRestorePayload(
   }
 
   if (pkg.settings?.favoriteStarterKeys && Array.isArray(pkg.settings.favoriteStarterKeys)) {
-    const existingSetting = (currentSnapshot.settings || []).find((s) => s.key === 'starter_favorite_template_keys')
+    const currentSettings = currentSnapshot.settings || []
+    const existingSetting =
+      currentSettings.find((s) => s.key === STARTER_FAVORITES_SETTING_KEY) ??
+      currentSettings.find((s) => s.key === LEGACY_STARTER_FAVORITES_SETTING_KEY)
     let currentFavorites: string[] = []
     if (existingSetting && typeof existingSetting.value === 'string') {
       try {
         const parsed = JSON.parse(existingSetting.value)
-        if (Array.isArray(parsed)) currentFavorites = parsed
+        if (Array.isArray(parsed)) {
+          currentFavorites = parsed.filter((k): k is string => typeof k === 'string')
+        }
       } catch {
         // ignore malformed
       }
     }
     const merged = Array.from(new Set([...currentFavorites, ...pkg.settings.favoriteStarterKeys]))
     settingsToSet.push({
-      key: 'starter_favorite_template_keys',
+      key: STARTER_FAVORITES_SETTING_KEY,
       value: JSON.stringify(merged),
     })
   }
