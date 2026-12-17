@@ -312,4 +312,39 @@ export const ptBR = {
     modeSwitchToHtml: 'Alternar para o modo HTML não transfere os elementos do Canvas.',
     modeSwitchToCanvas: 'Alternar para o modo Canvas não transfere o conteúdo HTML.',
   },
+  lazyModal: {
+    errorTitle: 'Erro ao carregar recurso',
+    errorMessage: 'Não foi possível carregar esta janela. Verifique sua conexão e tente novamente.',
+    retry: 'Tentar novamente',
+  },
+  confirmDialogs: {
+    revertTemplate: {
+      title: 'Reverter alterações',
+      message: 'Deseja descartar as alterações não salvas e voltar para a última versão salva?',
+      confirm: 'Reverter',
+    },
+    restoreVersion: {
+      title: 'Restaurar versão',
+      message: (versionNumber: number) =>
+        `Deseja restaurar a versão ${versionNumber}? O estado atual será salvo como uma nova versão de histórico antes da troca.`,
+      confirm: 'Restaurar',
+    },
+    deleteVersion: {
+      title: 'Excluir versão',
+      message: (versionNumber: number) =>
+        `Excluir permanentemente o registro da versão ${versionNumber}? Esta ação não pode ser desfeita.`,
+      confirm: 'Excluir',
+    },
+    deleteMaterial: {
+      title: 'Excluir material',
+      message: (name: string) => `Deseja excluir a configuração de material "${name}"?`,
+      confirm: 'Excluir',
+    },
+    deletePersonalIcon: {
+      title: 'Excluir ícone pessoal',
+      message: (name: string) =>
+        `Excluir “${name}” da biblioteca pessoal? Etiquetas que já usam o ícone mantêm sua própria imagem.`,
+      confirm: 'Excluir',
+    },
+  },
 } as const

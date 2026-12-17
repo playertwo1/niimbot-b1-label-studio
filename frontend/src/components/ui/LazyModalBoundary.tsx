@@ -1,61 +1,95 @@
-import { Component, Suspense, useEffect, type ErrorInfo, type ReactNode } from 'react'
+import { Component, Suspense, useId, type ErrorInfo, type ReactNode } from 'react'
+import { ptBR } from '../../i18n/pt-BR'
+import { useDialogAccessibility } from './useDialogAccessibility'
 
-interface LazyModalErrorOverlayProps {
+interface LazyModalLoadingOverlayProps {
+  loadingLabel: string
   onClose: () => void
-  onRetry?: () => void
 }
 
-function LazyModalErrorOverlay({ onClose, onRetry }: LazyModalErrorOverlayProps) {
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        e.stopPropagation()
-        onClose()
-      }
-    }
-    document.addEventListener('keydown', handleKeyDown, true)
-    return () => document.removeEventListener('keydown', handleKeyDown, true)
-  }, [onClose])
+function LazyModalLoadingOverlay({ loadingLabel, onClose }: LazyModalLoadingOverlayProps) {
+  const { dialogRef, titleId } = useDialogAccessibility<HTMLDivElement>({ onClose })
 
   return (
     <div
       className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4"
-      onClick={onClose}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose()
+      }}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className="w-full max-w-xs bg-[#1a1a1a] border border-white/10 rounded-lg shadow-2xl px-5 py-4 text-xs text-gray-200 flex items-center justify-between gap-4 focus:outline-none"
+      >
+        <div
+          id={titleId}
+          role="status"
+          aria-live="polite"
+          className="text-gray-200"
+        >
+          {loadingLabel}
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className="shrink-0 px-3 py-1.5 text-xs rounded border border-white/15 bg-[#2a2a2a] hover:bg-[#383838] text-gray-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+        >
+          {ptBR.common.cancel}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+interface LazyModalErrorOverlayProps {
+  onClose: () => void
+  onRetry: () => void
+}
+
+function LazyModalErrorOverlay({ onClose, onRetry }: LazyModalErrorOverlayProps) {
+  const { dialogRef, titleId } = useDialogAccessibility<HTMLDivElement>({ onClose })
+  const descriptionId = useId()
+
+  return (
+    <div
+      className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose()
+      }}
+    >
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
         role="alertdialog"
         aria-modal="true"
-        aria-labelledby="lazy-modal-error-title"
-        className="w-full max-w-sm bg-[#1a1a1a] border border-red-500/40 rounded-lg shadow-2xl p-5 text-white"
-        onClick={(e) => e.stopPropagation()}
+        aria-labelledby={titleId}
+        aria-describedby={descriptionId}
+        className="w-full max-w-sm bg-[#1a1a1a] border border-red-500/40 rounded-lg shadow-2xl p-5 text-white focus:outline-none"
       >
-        <h2 id="lazy-modal-error-title" className="text-sm font-semibold text-red-300">
-          Erro ao carregar recurso
+        <h2 id={titleId} className="text-sm font-semibold text-red-300">
+          {ptBR.lazyModal.errorTitle}
         </h2>
-        <p className="mt-2 text-xs text-gray-300 leading-relaxed">
-          Não foi possível carregar esta janela. Verifique sua conexão e tente novamente.
+        <p id={descriptionId} className="mt-2 text-xs text-gray-300 leading-relaxed">
+          {ptBR.lazyModal.errorMessage}
         </p>
         <div className="mt-4 flex items-center justify-end gap-2">
           <button
             type="button"
             onClick={onClose}
-            className="px-3 py-1.5 text-xs rounded bg-[#333] hover:bg-[#444] text-gray-200 transition-colors"
+            className="px-3 py-1.5 text-xs rounded bg-[#333] hover:bg-[#444] text-gray-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
           >
-            Fechar
+            {ptBR.common.close}
           </button>
           <button
             type="button"
-            onClick={() => {
-              if (onRetry) {
-                onRetry()
-              } else {
-                window.location.reload()
-              }
-            }}
-            className="px-3 py-1.5 text-xs rounded bg-blue-600 hover:bg-blue-500 text-white font-medium transition-colors"
+            onClick={onRetry}
+            className="px-3 py-1.5 text-xs rounded bg-blue-600 hover:bg-blue-500 text-white font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
           >
-            Recarregar
+            {ptBR.lazyModal.retry}
           </button>
         </div>
       </div>
@@ -64,18 +98,21 @@ function LazyModalErrorOverlay({ onClose, onRetry }: LazyModalErrorOverlayProps)
 }
 
 interface ErrorBoundaryProps {
+  loadingLabel: string
   onClose: () => void
+  onRetry?: () => void
   children: ReactNode
 }
 
 interface ErrorBoundaryState {
   hasError: boolean
+  retryKey: number
 }
 
 class ModalErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
-  state: ErrorBoundaryState = { hasError: false }
+  state: ErrorBoundaryState = { hasError: false, retryKey: 0 }
 
-  static getDerivedStateFromError(): ErrorBoundaryState {
+  static getDerivedStateFromError(): Partial<ErrorBoundaryState> {
     return { hasError: true }
   }
 
@@ -83,34 +120,43 @@ class ModalErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryStat
     console.error('Failed to load lazy modal chunk:', error, info)
   }
 
+  componentWillUnmount() {
+    if (this.state.hasError) {
+      this.props.onRetry?.()
+    }
+  }
+
+  private handleRetry = () => {
+    this.props.onRetry?.()
+    this.setState((prev) => ({ hasError: false, retryKey: prev.retryKey + 1 }))
+  }
+
   render() {
     if (this.state.hasError) {
-      return <LazyModalErrorOverlay onClose={this.props.onClose} />
+      return <LazyModalErrorOverlay onClose={this.props.onClose} onRetry={this.handleRetry} />
     }
-    return this.props.children
+    return (
+      <Suspense
+        key={this.state.retryKey}
+        fallback={<LazyModalLoadingOverlay loadingLabel={this.props.loadingLabel} onClose={this.props.onClose} />}
+      >
+        {this.props.children}
+      </Suspense>
+    )
   }
 }
 
 export interface LazyModalBoundaryProps {
   loadingLabel: string
   onClose: () => void
+  onRetry?: () => void
   children: ReactNode
 }
 
-export function LazyModalBoundary({ loadingLabel, onClose, children }: LazyModalBoundaryProps) {
+export function LazyModalBoundary({ loadingLabel, onClose, onRetry, children }: LazyModalBoundaryProps) {
   return (
-    <ModalErrorBoundary onClose={onClose}>
-      <Suspense
-        fallback={
-          <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50">
-            <div className="bg-[#1a1a1a] border border-white/10 rounded-lg shadow-2xl px-6 py-4 text-xs text-gray-300">
-              {loadingLabel}
-            </div>
-          </div>
-        }
-      >
-        {children}
-      </Suspense>
+    <ModalErrorBoundary loadingLabel={loadingLabel} onClose={onClose} onRetry={onRetry}>
+      {children}
     </ModalErrorBoundary>
   )
 }

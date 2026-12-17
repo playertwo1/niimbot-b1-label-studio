@@ -11,6 +11,8 @@ import {
 import { sanitizeSvgIcon, rasterizeSvgToPng } from '../../lib/svg-icon'
 import type { PersonalIcon } from '../../types/icon'
 import type { IconGenerationMetadata } from '../../lib/icon-prompt'
+import { ptBR } from '../../i18n/pt-BR'
+import { ConfirmDialog } from '../ui/ConfirmDialog'
 
 interface MyIconsPanelProps {
   generationForNextImport: IconGenerationMetadata | null
@@ -52,6 +54,8 @@ export function MyIconsPanel({ generationForNextImport, onGenerationConsumed, on
   const [icons, setIcons] = useState<PersonalIcon[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
+  const [iconPendingDelete, setIconPendingDelete] = useState<PersonalIcon | null>(null)
+  const [isDeletingIcon, setIsDeletingIcon] = useState(false)
   const [error, setError] = useState('')
   const [status, setStatus] = useState('')
   const [search, setSearch] = useState('')
@@ -189,8 +193,14 @@ export function MyIconsPanel({ generationForNextImport, onGenerationConsumed, on
     }
   }
 
-  const handleDelete = async (icon: PersonalIcon) => {
-    if (!window.confirm(`Excluir “${icon.name}” da biblioteca pessoal? Etiquetas que já usam o ícone mantêm sua própria imagem.`)) return
+  const handleDelete = (icon: PersonalIcon) => {
+    setIconPendingDelete(icon)
+  }
+
+  const handleConfirmDelete = async () => {
+    if (!iconPendingDelete || isDeletingIcon) return
+    const icon = iconPendingDelete
+    setIsDeletingIcon(true)
     setError('')
     try {
       await deletePersonalIcon(icon.id)
@@ -198,6 +208,9 @@ export function MyIconsPanel({ generationForNextImport, onGenerationConsumed, on
       setStatus(`Ícone “${icon.name}” excluído da biblioteca.`)
     } catch (deleteError) {
       setError(deleteError instanceof Error ? deleteError.message : 'Não foi possível excluir o ícone.')
+    } finally {
+      setIsDeletingIcon(false)
+      setIconPendingDelete(null)
     }
   }
 
@@ -295,7 +308,7 @@ export function MyIconsPanel({ generationForNextImport, onGenerationConsumed, on
                       <button type="button" onClick={() => onUse(icon)} className="rounded bg-blue-600 px-2 py-1 text-white hover:bg-blue-500">Usar no canvas</button>
                       <button type="button" aria-label={icon.favorite ? `Remover ${icon.name} dos favoritos` : `Favoritar ${icon.name}`} onClick={() => void handleFavorite(icon)} className="rounded border border-white/15 px-2 py-1 text-gray-200" aria-pressed={icon.favorite}>{icon.favorite ? '★ Favorito' : '☆ Favoritar'}</button>
                       <button type="button" onClick={() => startEditing(icon)} className="rounded border border-white/15 px-2 py-1 text-gray-200">Renomear</button>
-                      <button type="button" onClick={() => void handleDelete(icon)} className="rounded border border-red-400/30 px-2 py-1 text-red-200">Excluir</button>
+                      <button type="button" onClick={() => handleDelete(icon)} className="rounded border border-red-400/30 px-2 py-1 text-red-200">Excluir</button>
                     </div>
                   </>
                 )}
@@ -303,6 +316,19 @@ export function MyIconsPanel({ generationForNextImport, onGenerationConsumed, on
             </article>
           ))}
         </div>
+      )}
+      {iconPendingDelete && (
+        <ConfirmDialog
+          title={ptBR.confirmDialogs.deletePersonalIcon.title}
+          confirmLabel={ptBR.confirmDialogs.deletePersonalIcon.confirm}
+          cancelLabel={ptBR.common.cancel}
+          confirmVariant="danger"
+          canClose={!isDeletingIcon}
+          onCancel={() => setIconPendingDelete(null)}
+          onConfirm={() => void handleConfirmDelete()}
+        >
+          <p>{ptBR.confirmDialogs.deletePersonalIcon.message(iconPendingDelete.name)}</p>
+        </ConfirmDialog>
       )}
     </div>
   )
