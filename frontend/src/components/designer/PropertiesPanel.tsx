@@ -583,7 +583,6 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
                 className="rounded border border-blue-500/40 bg-blue-950/30 px-3 py-1.5 text-left text-xs text-blue-100 hover:bg-blue-900/40 flex items-center justify-between transition-colors"
               >
                 <span>{ptBR.properties.qrBarcode.wizardBtn}</span>
-                <span className="text-[10px] text-blue-300">{ptBR.properties.qrBarcode.wizardTag}</span>
               </button>
               <div className="flex flex-col gap-1">
                 <span className="text-xs text-ink-secondary">{ptBR.properties.qrBarcode.errorCorrection}</span>
