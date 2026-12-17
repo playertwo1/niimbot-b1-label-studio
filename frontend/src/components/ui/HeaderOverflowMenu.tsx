@@ -1,9 +1,6 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { ptBR } from '../../i18n/pt-BR'
-import { clampRightAlignedDropdownLeft } from '../../lib/viewport'
-import { useMenuFocus } from './useMenuFocus'
-import { isTopmostOverlay } from './useDialogAccessibility'
+import { usePortaledMenu } from './usePortaledMenu'
 
 export interface HeaderOverflowMenuItem {
   id: string
@@ -17,70 +14,16 @@ interface HeaderOverflowMenuProps {
   items: HeaderOverflowMenuItem[]
 }
 
-const DEFAULT_MENU_WIDTH = 224
-
 export function HeaderOverflowMenu({ items }: HeaderOverflowMenuProps) {
-  const [open, setOpen] = useState(false)
-  const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null)
-  const containerRef = useRef<HTMLDivElement>(null)
-  const buttonRef = useRef<HTMLButtonElement>(null)
-  const menuRef = useRef<HTMLDivElement>(null)
-
-  const updatePosition = useCallback(() => {
-    if (!buttonRef.current) return
-    const rect = buttonRef.current.getBoundingClientRect()
-    const menuWidth = menuRef.current?.offsetWidth || Math.min(DEFAULT_MENU_WIDTH, window.innerWidth - 16)
-    setMenuPos({
-      top: rect.bottom + 4,
-      left: clampRightAlignedDropdownLeft(rect.right, menuWidth, window.innerWidth, 8),
-    })
-  }, [])
-
-  const toggleMenu = () => {
-    if (!open) {
-      updatePosition()
-    }
-    setOpen((prev) => !prev)
-  }
-
-  const menuOverlayId = useMenuFocus(open, menuRef, buttonRef, () => setOpen(false), true)
-
-  useEffect(() => {
-    if (!open) return
-    updatePosition()
-
-    const handleScrollOrResize = () => updatePosition()
-    const handleMouseDown = (e: MouseEvent) => {
-      const target = e.target as Node
-      if (
-        containerRef.current &&
-        !containerRef.current.contains(target) &&
-        (!menuRef.current || !menuRef.current.contains(target))
-      ) {
-        setOpen(false)
-      }
-    }
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isTopmostOverlay(menuOverlayId)) {
-        e.preventDefault()
-        e.stopPropagation()
-        setOpen(false)
-        buttonRef.current?.focus()
-      }
-    }
-
-    window.addEventListener('resize', handleScrollOrResize)
-    window.addEventListener('scroll', handleScrollOrResize, true)
-    document.addEventListener('mousedown', handleMouseDown)
-    document.addEventListener('keydown', handleKeyDown)
-
-    return () => {
-      window.removeEventListener('resize', handleScrollOrResize)
-      window.removeEventListener('scroll', handleScrollOrResize, true)
-      document.removeEventListener('mousedown', handleMouseDown)
-      document.removeEventListener('keydown', handleKeyDown)
-    }
-  }, [open, updatePosition, menuOverlayId])
+  const {
+    open,
+    setOpen,
+    position: menuPos,
+    containerRef,
+    buttonRef,
+    menuRef,
+    toggleMenu,
+  } = usePortaledMenu({ align: 'right', defaultWidth: 224, arrows: true })
 
   const menuNode = open ? (
     <div
