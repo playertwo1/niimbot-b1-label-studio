@@ -3,27 +3,22 @@
  * Requisito E15 - G10.1
  */
 
-export const DEFAULT_AVAILABLE_PROFILES = ['simple-50x30', 'double-30x15', 'cable-40x30']
+import {
+  B1_MAX_PRINT_WIDTH_DOTS,
+  CUSTOM_PROFILES_STORAGE_KEY,
+  LABEL_PROFILES,
+  isInlineCustomProfileId,
+  parseCustomProfilesJson,
+} from './label'
 
-const CUSTOM_PROFILES_STORAGE_KEY = 'niimbot-custom-label-profiles'
-const INLINE_CUSTOM_PROFILE_REGEX = /^custom-(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)-(top|left)$/
-
-function isValidInlineCustomProfileId(profileId: string): boolean {
-  const match = INLINE_CUSTOM_PROFILE_REGEX.exec(profileId)
-  if (!match) return false
-  const w = Number(match[1])
-  const h = Number(match[2])
-  return Number.isFinite(w) && Number.isFinite(h) && w >= 10 && w <= 200 && h >= 10 && h <= 200
-}
+export const DEFAULT_AVAILABLE_PROFILES: string[] = LABEL_PROFILES.map((p) => p.id)
 
 function getDefaultAvailableProfileIds(): string[] {
   const ids = [...DEFAULT_AVAILABLE_PROFILES]
   if (typeof localStorage === 'undefined') return ids
   try {
-    const raw = localStorage.getItem(CUSTOM_PROFILES_STORAGE_KEY)
-    if (!raw) return ids
-    const parsed: unknown = JSON.parse(raw)
-    if (!Array.isArray(parsed)) return ids
+    const parsed = parseCustomProfilesJson(localStorage.getItem(CUSTOM_PROFILES_STORAGE_KEY))
+    if (!parsed) return ids
     for (const item of parsed) {
       if (item && typeof item === 'object' && typeof (item as { id?: unknown }).id === 'string') {
         const id = (item as { id: string }).id.trim()
@@ -60,7 +55,7 @@ export const MAX_MATERIAL_NOTES_LENGTH = 500
  * Largura útil transversal máxima de 384 pontos (~48 mm a 8 pontos/mm).
  * Offsets transversais não podem extravasar os 384 pontos úteis.
  */
-export const B1_MAX_PRINT_WIDTH_DOTS = 384
+export { B1_MAX_PRINT_WIDTH_DOTS }
 export const MAX_OFFSET_X_DOTS = 32 // +/- 4 mm
 export const MIN_OFFSET_X_DOTS = -32
 export const MAX_OFFSET_Y_DOTS = 64 // +/- 8 mm
@@ -91,7 +86,7 @@ export function validateMaterialConfig(
   const profileId = input.profile_id?.trim() ?? ''
   if (!profileId) {
     errors.push('O perfil de etiqueta associado é obrigatório.')
-  } else if (!allowedProfileIds.includes(profileId) && !(allowInlineCustom && isValidInlineCustomProfileId(profileId))) {
+  } else if (!allowedProfileIds.includes(profileId) && !(allowInlineCustom && isInlineCustomProfileId(profileId))) {
     errors.push(`Perfil de etiqueta desconhecido: "${profileId}".`)
   }
 

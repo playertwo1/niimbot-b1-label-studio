@@ -3,6 +3,12 @@ import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
 
+const labelSource = await readFile(new URL('../src/types/label.ts', import.meta.url), 'utf8')
+const compiledLabel = transpileModule(labelSource, {
+  compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 },
+}).outputText
+const labelModuleUrl = `data:text/javascript;base64,${Buffer.from(compiledLabel).toString('base64')}`
+
 const jsonFileSaveSource = await readFile(new URL('../src/lib/json-file-save.ts', import.meta.url), 'utf8')
 const compiledJsonFileSave = transpileModule(jsonFileSaveSource, {
   compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 },
@@ -12,7 +18,9 @@ const jsonFileSaveModuleUrl = `data:text/javascript;base64,${Buffer.from(compile
 const source = await readFile(new URL('../src/lib/backup.ts', import.meta.url), 'utf8')
 const compiled = transpileModule(source, {
   compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 },
-}).outputText.replace(/from\s+['"]\.\/json-file-save['"]/g, `from '${jsonFileSaveModuleUrl}'`)
+}).outputText
+  .replace(/from\s+['"]\.\/json-file-save['"]/g, `from '${jsonFileSaveModuleUrl}'`)
+  .replace(/from\s+['"]\.\.\/types\/label['"]/g, `from '${labelModuleUrl}'`)
 const {
   BACKUP_FORMAT_ID,
   BACKUP_SCHEMA_VERSION,

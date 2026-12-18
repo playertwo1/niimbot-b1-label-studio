@@ -6,6 +6,8 @@ export type LabelDisplayOrientation = 'landscape' | 'portrait'
 export const DOTS_PER_MM = 8
 export const MIN_CUSTOM_LABEL_MM = 10
 export const MAX_CUSTOM_LABEL_MM = 200
+export const MIN_CUSTOM_LABEL_DOTS = MIN_CUSTOM_LABEL_MM * DOTS_PER_MM
+export const MAX_CUSTOM_LABEL_DOTS = MAX_CUSTOM_LABEL_MM * DOTS_PER_MM
 export const B1_MAX_PRINT_WIDTH_MM = 48
 export const B1_MAX_PRINT_WIDTH_DOTS = 384
 export const MAX_CUSTOM_PROFILE_NAME_LENGTH = 80
@@ -217,6 +219,69 @@ export function normalizeCustomProfile(raw: unknown): LabelProfile | null {
   }
 }
 
+export function isValidCustomProfile(profile: unknown): profile is LabelProfile {
+  if (!profile || typeof profile !== 'object' || Array.isArray(profile)) return false
+  const p = profile as Partial<LabelProfile>
+  if (typeof p.id !== 'string' || !p.id.trim()) return false
+  if (isBuiltInProfileId(p.id.trim())) return false
+  if (typeof p.name !== 'string' || !p.name.trim() || p.name.length > MAX_CUSTOM_PROFILE_NAME_LENGTH) return false
+  if (p.printDirection !== 'top' && p.printDirection !== 'left') return false
+  if (!p.canvasSize || typeof p.canvasSize !== 'object') return false
+  const { w, h } = p.canvasSize
+  if (
+    typeof w !== 'number' ||
+    typeof h !== 'number' ||
+    !Number.isInteger(w) ||
+    !Number.isInteger(h) ||
+    w < MIN_CUSTOM_LABEL_DOTS ||
+    w > MAX_CUSTOM_LABEL_DOTS ||
+    h < MIN_CUSTOM_LABEL_DOTS ||
+    h > MAX_CUSTOM_LABEL_DOTS
+  ) {
+    return false
+  }
+  if (p.widthMm !== undefined) {
+    if (
+      typeof p.widthMm !== 'number' ||
+      !Number.isFinite(p.widthMm) ||
+      p.widthMm < MIN_CUSTOM_LABEL_MM ||
+      p.widthMm > MAX_CUSTOM_LABEL_MM
+    ) {
+      return false
+    }
+  }
+  if (p.heightMm !== undefined) {
+    if (
+      typeof p.heightMm !== 'number' ||
+      !Number.isFinite(p.heightMm) ||
+      p.heightMm < MIN_CUSTOM_LABEL_MM ||
+      p.heightMm > MAX_CUSTOM_LABEL_MM
+    ) {
+      return false
+    }
+  }
+  if (p.type !== undefined && p.type !== 'simple' && p.type !== 'double' && p.type !== 'cable') {
+    return false
+  }
+  if (
+    p.labelType !== undefined &&
+    (typeof p.labelType !== 'number' || !Number.isInteger(p.labelType) || p.labelType <= 0)
+  ) {
+    return false
+  }
+  return true
+}
+
+export function parseCustomProfilesJson(raw: string | null | undefined): unknown[] | null {
+  if (typeof raw !== 'string' || !raw) return null
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed : null
+  } catch {
+    return null
+  }
+}
+
 type CustomProfileListener = () => void
 const customProfileListeners = new Set<CustomProfileListener>()
 let cachedCustomProfiles: LabelProfile[] | null = null
@@ -227,10 +292,8 @@ function readCustomProfilesFromStorage(): LabelProfile[] {
     return cachedCustomProfiles ?? []
   }
   try {
-    const raw = localStorage.getItem(CUSTOM_PROFILES_STORAGE_KEY)
-    if (!raw) return []
-    const parsed: unknown = JSON.parse(raw)
-    if (!Array.isArray(parsed)) return []
+    const parsed = parseCustomProfilesJson(localStorage.getItem(CUSTOM_PROFILES_STORAGE_KEY))
+    if (!parsed) return []
     const seen = new Set<string>()
     const result: LabelProfile[] = []
     for (const item of parsed) {

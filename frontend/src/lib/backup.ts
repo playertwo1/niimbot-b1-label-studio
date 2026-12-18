@@ -8,7 +8,14 @@ import type {
 import type { Template } from '../types/project'
 import type { PersonalIcon } from '../types/icon'
 import type { MaterialConfig } from '../types/material'
-import type { LabelProfile } from '../types/label'
+import {
+  CUSTOM_PROFILES_SETTING_KEY,
+  LABEL_PROFILES,
+  isInlineCustomProfileId,
+  isValidCustomProfile,
+  parseCustomProfilesJson,
+  type LabelProfile,
+} from '../types/label'
 import { saveJsonFile } from './json-file-save'
 
 function isValidBackupSvg(svg: string): boolean {
@@ -22,93 +29,24 @@ function isValidBackupSvg(svg: string): boolean {
 
 export const BACKUP_FORMAT_ID = 'niimbot-b1-backup' as const
 export const BACKUP_SCHEMA_VERSION = 1 as const
-export const SUPPORTED_BACKUP_PROFILES = ['simple-50x30', 'double-30x15', 'cable-40x30'] as const
+export const SUPPORTED_BACKUP_PROFILES: readonly string[] = LABEL_PROFILES.map((p) => p.id)
 export const STARTER_FAVORITES_SETTING_KEY = 'starterTemplateFavorites' as const
 export const LEGACY_STARTER_FAVORITES_SETTING_KEY = 'starter_favorite_template_keys' as const
-export const CUSTOM_LABEL_PROFILES_SETTING_KEY = 'customLabelProfiles' as const
-
-const MIN_CUSTOM_LABEL_MM = 10
-const MAX_CUSTOM_LABEL_MM = 200
-const MIN_CUSTOM_LABEL_DOTS = 80
-const MAX_CUSTOM_LABEL_DOTS = 1600
-const INLINE_CUSTOM_PROFILE_REGEX = /^custom-(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)-(top|left)$/
-
-function isValidInlineCustomProfileId(profileId: string): boolean {
-  const match = INLINE_CUSTOM_PROFILE_REGEX.exec(profileId)
-  if (!match) return false
-  const w = Number(match[1])
-  const h = Number(match[2])
-  return (
-    Number.isFinite(w) &&
-    Number.isFinite(h) &&
-    w >= MIN_CUSTOM_LABEL_MM &&
-    w <= MAX_CUSTOM_LABEL_MM &&
-    h >= MIN_CUSTOM_LABEL_MM &&
-    h <= MAX_CUSTOM_LABEL_MM
-  )
-}
-
-function isValidBackupCustomProfile(profile: unknown): profile is LabelProfile {
-  if (!profile || typeof profile !== 'object' || Array.isArray(profile)) return false
-  const p = profile as Partial<LabelProfile>
-  if (typeof p.id !== 'string' || !p.id.trim()) return false
-  if (SUPPORTED_BACKUP_PROFILES.includes(p.id.trim() as (typeof SUPPORTED_BACKUP_PROFILES)[number])) {
-    return false
-  }
-  if (typeof p.name !== 'string' || !p.name.trim() || p.name.length > 80) return false
-  if (p.printDirection !== 'top' && p.printDirection !== 'left') return false
-  if (!p.canvasSize || typeof p.canvasSize !== 'object') return false
-  const { w, h } = p.canvasSize
-  if (
-    typeof w !== 'number' ||
-    typeof h !== 'number' ||
-    !Number.isInteger(w) ||
-    !Number.isInteger(h) ||
-    w < MIN_CUSTOM_LABEL_DOTS ||
-    w > MAX_CUSTOM_LABEL_DOTS ||
-    h < MIN_CUSTOM_LABEL_DOTS ||
-    h > MAX_CUSTOM_LABEL_DOTS
-  ) {
-    return false
-  }
-  if (p.widthMm !== undefined) {
-    if (typeof p.widthMm !== 'number' || !Number.isFinite(p.widthMm) || p.widthMm < MIN_CUSTOM_LABEL_MM || p.widthMm > MAX_CUSTOM_LABEL_MM) {
-      return false
-    }
-  }
-  if (p.heightMm !== undefined) {
-    if (typeof p.heightMm !== 'number' || !Number.isFinite(p.heightMm) || p.heightMm < MIN_CUSTOM_LABEL_MM || p.heightMm > MAX_CUSTOM_LABEL_MM) {
-      return false
-    }
-  }
-  if (p.type !== undefined && p.type !== 'simple' && p.type !== 'double' && p.type !== 'cable') {
-    return false
-  }
-  if (p.labelType !== undefined && (typeof p.labelType !== 'number' || !Number.isInteger(p.labelType) || p.labelType <= 0)) {
-    return false
-  }
-  return true
-}
+export const CUSTOM_LABEL_PROFILES_SETTING_KEY = CUSTOM_PROFILES_SETTING_KEY
 
 function isSupportedBackupProfileId(profileId: unknown, allowedProfileIds: ReadonlySet<string>): profileId is string {
   if (typeof profileId !== 'string' || !profileId.trim()) return false
-  return allowedProfileIds.has(profileId) || isValidInlineCustomProfileId(profileId)
+  return allowedProfileIds.has(profileId) || (profileId === profileId.trim() && isInlineCustomProfileId(profileId))
 }
 
 function extractCustomLabelProfiles(raw: RawDbSnapshot): LabelProfile[] {
   if (Array.isArray(raw.customLabelProfiles)) {
-    return raw.customLabelProfiles.filter((p): p is LabelProfile => isValidBackupCustomProfile(p))
+    return raw.customLabelProfiles.filter((p): p is LabelProfile => isValidCustomProfile(p))
   }
   const setting = (raw.settings ?? []).find((s) => s.key === CUSTOM_LABEL_PROFILES_SETTING_KEY)
-  if (setting && typeof setting.value === 'string') {
-    try {
-      const parsed: unknown = JSON.parse(setting.value)
-      if (Array.isArray(parsed)) {
-        return parsed.filter((p): p is LabelProfile => isValidBackupCustomProfile(p))
-      }
-    } catch {
-      // ignore malformed customLabelProfiles JSON
-    }
+  const parsed = parseCustomProfilesJson(setting?.value)
+  if (parsed) {
+    return parsed.filter((p): p is LabelProfile => isValidCustomProfile(p))
   }
   return []
 }
@@ -269,7 +207,7 @@ export function validateBackupPackage(
     }
     for (let i = 0; i < record.customLabelProfiles.length; i++) {
       const customProfile = record.customLabelProfiles[i]
-      if (!isValidBackupCustomProfile(customProfile)) {
+      if (!isValidCustomProfile(customProfile)) {
         return {
           valid: false,
           error: `Perfil de etiqueta personalizado no índice ${i} é inválido.`,

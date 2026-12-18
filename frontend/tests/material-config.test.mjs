@@ -8,20 +8,29 @@ import { fileURLToPath } from 'node:url'
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = dirname(__filename)
 
-function loadTsModule(relativePath) {
+function transpileTsToDataUrl(relativePath, replacements = {}) {
   const fullPath = resolve(__dirname, relativePath)
   const source = readFileSync(fullPath, 'utf8')
-  const { outputText } = ts.transpileModule(source, {
+  let { outputText } = ts.transpileModule(source, {
     compilerOptions: {
       module: ts.ModuleKind.ESNext,
       target: ts.ScriptTarget.ES2022,
     },
   })
+  for (const [specifier, targetUrl] of Object.entries(replacements)) {
+    const escaped = specifier.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    outputText = outputText.replace(new RegExp(`from\\s+['"]${escaped}['"]`, 'g'), `from '${targetUrl}'`)
+  }
   const base64 = Buffer.from(outputText).toString('base64')
-  return import(`data:text/javascript;base64,${base64}`)
+  return `data:text/javascript;base64,${base64}`
 }
 
-const materialMod = await loadTsModule('../src/types/material.ts')
+function loadTsModule(relativePath, replacements = {}) {
+  return import(transpileTsToDataUrl(relativePath, replacements))
+}
+
+const labelUrl = transpileTsToDataUrl('../src/types/label.ts')
+const materialMod = await loadTsModule('../src/types/material.ts', { './label': labelUrl })
 const rendererMod = await loadTsModule('../src/lib/label-renderer.ts')
 
 const {
