@@ -1,10 +1,11 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useId } from 'react'
 import { createPortal } from 'react-dom'
 import type { Template } from '../../types/project'
 import { LABEL_PROFILES, DEFAULT_PROFILE_ID } from '../../types/label'
 import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
 import { Modal } from '../ui/Modal'
+import { ToggleButtonGroup } from '../ui/ToggleButtonGroup'
 import { LazyModalBoundary } from '../ui/LazyModalBoundary'
 import { retryableLazy } from '../../lib/retryable-lazy'
 import { STARTER_TEMPLATES_COUNT } from '../../data/starter-templates-meta'
@@ -71,6 +72,8 @@ export function TemplateDropdown({
   const [renameValue, setRenameValue] = useState('')
   const [showGallery, setShowGallery] = useState(false)
 
+  const formId = useId()
+  const profileSelectId = `${formId}-profile`
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const selectedTemplate = templates.find((t) => t.id === selectedTemplateId)
@@ -201,7 +204,8 @@ export function TemplateDropdown({
         {open && createPortal(
           <div
             ref={menuRef}
-            role="menu"
+            role="dialog"
+            aria-label={ptBR.templateDropdown.selectTemplate}
             style={
               dropdownPos
                 ? {
@@ -342,16 +346,6 @@ export function TemplateDropdown({
                   <button
                     type="button"
                     onClick={() => {
-                      setShowGallery(true)
-                      closeMenuForDialog()
-                    }}
-                    className="w-full text-left px-3 py-2 text-xs text-blue-300 hover:text-white hover:bg-white/5 transition-colors font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400"
-                  >
-                    📂 Abrir galeria de modelos ({STARTER_TEMPLATES_COUNT} prontos)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
                       setShowCreate(true)
                       closeMenuForDialog()
                     }}
@@ -388,8 +382,11 @@ export function TemplateDropdown({
             />
 
             <div className="flex flex-col gap-1">
-              <label className="text-sm text-gray-300">{ptBR.templateDropdown.profileLabel}</label>
+              <label htmlFor={profileSelectId} className="text-sm text-gray-300">
+                {ptBR.templateDropdown.profileLabel}
+              </label>
               <select
+                id={profileSelectId}
                 value={newProfileId}
                 onChange={(e) => setNewProfileId(e.target.value)}
                 className="w-full bg-[#1e1e1e] border border-white/10 rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-accent"
@@ -401,23 +398,20 @@ export function TemplateDropdown({
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="text-sm text-gray-300">{ptBR.templateDropdown.modeLabel}</label>
-              <div className="flex gap-2">
-                {(['canvas', 'html'] as const).map((mode) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    onClick={() => setNewMode(mode)}
-                    className={`flex-1 py-1.5 rounded text-sm border transition-colors ${
-                      newMode === mode
-                        ? 'border-accent bg-accent/20 text-white'
-                        : 'border-white/20 text-gray-400 hover:border-white/40'
-                    }`}
-                  >
-                    {MODE_LABELS[mode]}
-                  </button>
-                ))}
-              </div>
+              <span className="text-sm text-gray-300">{ptBR.templateDropdown.modeLabel}</span>
+              <ToggleButtonGroup
+                ariaLabel={ptBR.templateDropdown.modeLabel}
+                value={newMode}
+                onChange={setNewMode}
+                className="flex gap-2"
+                buttonClassName="flex-1 py-1.5 rounded text-sm border"
+                activeClassName="border-accent bg-accent/20 text-white"
+                inactiveClassName="border-white/20 text-gray-400 hover:border-white/40 hover:text-white"
+                options={[
+                  { value: 'canvas', label: MODE_LABELS.canvas },
+                  { value: 'html', label: MODE_LABELS.html },
+                ]}
+              />
             </div>
 
             <div className="flex gap-2 justify-end">

@@ -42,12 +42,11 @@ test('PrintDialog usa barra inline de conexão e sincroniza printHalf na prévia
   assert.equal(preflightCalls.length, 2)
 })
 
-test('PrintBasketModal usa barra inline de conexão quando desconectada e bloqueia durante execução', async () => {
+test('PrintBasketModal usa barra inline de conexão/desconexão e bloqueia durante execução', async () => {
   const source = await readFile(new URL('../src/components/printer/PrintBasketModal.tsx', import.meta.url), 'utf8')
 
   assert.match(source, /import \{ PrinterPanel \} from '\.\/PrinterPanel'/)
-  assert.match(source, /\(!isPrinterReady \|\| Boolean\(printerConnectionError\)\)/)
-  assert.match(source, /<PrinterPanel[\s\S]*?variant="inline"[\s\S]*?disabled=\{isExecuting\}[\s\S]*?connectionError=\{printerConnectionError\}/)
+  assert.match(source, /<PrinterPanel[\s\S]*?variant="inline"[\s\S]*?disabled=\{isExecuting\}[\s\S]*?onDisconnect=\{onDisconnect\}[\s\S]*?connectionError=\{printerConnectionError\}/)
   assert.doesNotMatch(source, /Impressora não conectada/)
   assert.match(source, /useDialogAccessibility<HTMLDivElement>\(\{ onClose, canClose: !isExecuting \}\)/)
 })

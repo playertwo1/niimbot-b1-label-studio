@@ -6,6 +6,7 @@ import {
   LEGACY_STARTER_FAVORITES_SETTING_KEY,
   STARTER_FAVORITES_SETTING_KEY,
 } from '../../lib/backup'
+import { sanitizeHtmlDocument } from '../../lib/html-sanitizer'
 import { starterTemplates, type StarterTemplateDefinition } from '../../data/starter-templates'
 import { EXTRA_STARTER_TEMPLATES } from '../../data/starter-templates-extra'
 import { getCanvasDims, getProfileById } from '../../types/label'
@@ -86,29 +87,6 @@ function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value)
 }
 
-function safeHtmlThumbnailDocument(html: string, width: number, height: number): string {
-  const source = new DOMParser().parseFromString(html, 'text/html')
-  source.querySelectorAll('script, base, link, meta, iframe, frame, frameset, object, embed, portal, form').forEach((node) => node.remove())
-
-  source.querySelectorAll('*').forEach((element) => {
-    for (const attribute of Array.from(element.attributes)) {
-      const name = attribute.name.toLowerCase()
-      if (
-        name.startsWith('on')
-        || ['action', 'formaction', 'srcdoc', 'srcset', 'poster', 'background', 'ping', 'target', 'download', 'xlink:href'].includes(name)
-        || (name === 'href' && !attribute.value.startsWith('#'))
-        || (name === 'src' && !attribute.value.trim().toLowerCase().startsWith('data:image/'))
-      ) {
-        element.removeAttribute(attribute.name)
-      }
-    }
-  })
-
-  const inlineStyles = Array.from(source.head.querySelectorAll('style'), (style) => style.outerHTML).join('\n')
-  const policy = "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; media-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'; worker-src 'none'; manifest-src 'none'"
-  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><style>html,body{box-sizing:border-box;margin:0;width:${width}px;height:${height}px;overflow:hidden;background:#fff}*,*::before,*::after{box-sizing:border-box}</style>${inlineStyles}</head><body>${source.body.innerHTML}</body></html>`
-}
-
 function HtmlTemplateThumbnail({ template }: { template: TemplateData }) {
   const html = template.html?.trim()
   if (!html) {
@@ -117,7 +95,7 @@ function HtmlTemplateThumbnail({ template }: { template: TemplateData }) {
 
   const { w, h } = getCanvasDims(getProfileById(template.label_profile), template.display_orientation)
   const scale = Math.min(96 / h, 320 / w)
-  const srcDoc = useMemo(() => safeHtmlThumbnailDocument(html, w, h), [html, w, h])
+  const srcDoc = useMemo(() => sanitizeHtmlDocument(html, w, h), [html, w, h])
   return (
     <div className="relative flex h-24 w-full items-center justify-center overflow-hidden rounded border border-white/10 bg-white">
       <iframe

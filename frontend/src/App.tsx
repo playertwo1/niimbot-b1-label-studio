@@ -1607,6 +1607,58 @@ export function App() {
 
 
   const overflowMenuItems = useMemo<HeaderOverflowMenuItem[]>(() => {
+    const mobilePrinterAndRevertItems: HeaderOverflowMenuItem[] = isNarrowViewport
+      ? [
+          ...(printerStatus.connected
+            ? [
+                {
+                  id: 'disconnect-printer',
+                  label: ptBR.header.disconnectPrinter,
+                  onSelect: () => {
+                    void handleDisconnect()
+                  },
+                },
+              ]
+            : [
+                {
+                  id: 'connect-ble',
+                  label: ptBR.header.connectPrinterBle,
+                  title: ptBR.printer.connectBleTitle,
+                  disabled: connecting,
+                  onSelect: () => {
+                    void handleConnectBLE()
+                  },
+                },
+                {
+                  id: 'connect-serial',
+                  label: ptBR.header.connectPrinterUsb,
+                  title: ptBR.printer.connectUsbTitle,
+                  disabled: connecting,
+                  onSelect: () => {
+                    void handleConnectSerial()
+                  },
+                },
+              ]),
+          ...(selectedTemplate && isDirty
+            ? [
+                {
+                  id: 'revert-changes',
+                  label: ptBR.header.revertChanges,
+                  tone: 'warning' as const,
+                  onSelect: () => setShowRevertConfirm(true),
+                },
+              ]
+            : []),
+        ]
+      : []
+
+    if (mobilePrinterAndRevertItems.length > 0) {
+      mobilePrinterAndRevertItems[mobilePrinterAndRevertItems.length - 1] = {
+        ...mobilePrinterAndRevertItems[mobilePrinterAndRevertItems.length - 1],
+        dividerAfter: true,
+      }
+    }
+
     const mobileHeaderItems: HeaderOverflowMenuItem[] =
       isNarrowViewport && !isPreview && !isPrint
         ? [
@@ -1625,6 +1677,7 @@ export function App() {
         : []
 
     return [
+      ...mobilePrinterAndRevertItems,
       ...mobileHeaderItems,
       {
         id: 'save-file',
@@ -1664,7 +1717,19 @@ export function App() {
         onSelect: () => setShowBackup(true),
       },
     ]
-  }, [isNarrowViewport, isPreview, isPrint, selectedTemplate, handleSaveTemplateFile])
+  }, [
+    isNarrowViewport,
+    isPreview,
+    isPrint,
+    printerStatus.connected,
+    connecting,
+    handleConnectBLE,
+    handleConnectSerial,
+    handleDisconnect,
+    selectedTemplate,
+    isDirty,
+    handleSaveTemplateFile,
+  ])
 
   const sidebarContent = selectedTemplate ? (
     <>
@@ -2134,6 +2199,7 @@ export function App() {
           connecting={connecting}
           onConnectBLE={handleConnectBLE}
           onConnectSerial={handleConnectSerial}
+          onDisconnect={handleDisconnect}
           printerConnectionError={printerConnectionError}
           onDismissPrinterConnectionError={() => setPrinterConnectionError(null)}
           labelProfile={printDialogLabelProfile}
@@ -2389,6 +2455,7 @@ export function App() {
             connecting={connecting}
             onConnectBLE={handleConnectBLE}
             onConnectSerial={handleConnectSerial}
+            onDisconnect={handleDisconnect}
             printerConnectionError={printerConnectionError}
             onDismissPrinterConnectionError={() => setPrinterConnectionError(null)}
             onUpdateItems={setBasketItems}
