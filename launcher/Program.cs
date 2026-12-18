@@ -43,6 +43,7 @@ namespace NiimbotLabelStudioLauncher
             catch (Exception ex)
             {
                 StopServer();
+                StopDaemon();
                 MessageBox.Show(
                     "Não foi possível iniciar o Niimbot Label Studio.\n\n" +
                     "Confira se a pasta portátil está completa e se a porta localhost:5173 está livre.\n\n" +
@@ -82,8 +83,12 @@ namespace NiimbotLabelStudioLauncher
             builder.WebHost.ConfigureKestrel(options => options.ListenLocalhost(5173));
 
             WebApplication server = builder.Build();
-            // Tells the web app where the bundled daemon (print relay) listens; empty when it is not running.
-            server.MapGet("/launcher.json", () => Results.Json(new { backendUrl = DaemonRunning() ? DaemonUrl : "" }));
+            // Tells the web app whether the bundled daemon (print relay) is starting, ready, or unavailable.
+            server.MapGet("/launcher.json", async (CancellationToken cancellationToken) =>
+            {
+                (string status, string backendUrl) = await GetDaemonStateAsync(cancellationToken);
+                return Results.Json(new { status, backendUrl });
+            });
             server.UseDefaultFiles();
             server.UseStaticFiles();
             server.MapFallbackToFile("index.html");
@@ -91,13 +96,14 @@ namespace NiimbotLabelStudioLauncher
             webApp = server;
         }
 
-        private static bool PortInUse(int port)
+        private static async Task<bool> PortInUseAsync(int port, CancellationToken cancellationToken = default)
         {
             try
             {
                 using TcpClient client = new();
-                using CancellationTokenSource cts = new(TimeSpan.FromMilliseconds(300));
-                client.ConnectAsync("127.0.0.1", port, cts.Token).AsTask().GetAwaiter().GetResult();
+                using CancellationTokenSource cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                cts.CancelAfter(TimeSpan.FromMilliseconds(300));
+                await client.ConnectAsync("127.0.0.1", port, cts.Token);
                 return client.Connected;
             }
             catch
@@ -106,16 +112,57 @@ namespace NiimbotLabelStudioLauncher
             }
         }
 
-        private static bool DaemonRunning()
+        private static bool PortInUse(int port)
         {
-            return PortInUse(DaemonPort);
+            return PortInUseAsync(port).GetAwaiter().GetResult();
+        }
+
+        private static bool IsDaemonProcessRunning()
+        {
+            Process? process = daemon;
+            if (process is null) return false;
+
+            try
+            {
+                return !process.HasExited;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static async Task<(string Status, string BackendUrl)> GetDaemonStateAsync(CancellationToken cancellationToken = default)
+        {
+            if (await PortInUseAsync(DaemonPort, cancellationToken))
+            {
+                return ("ready", DaemonUrl);
+            }
+
+            if (IsDaemonProcessRunning())
+            {
+                return ("starting", "");
+            }
+
+            return ("unavailable", "");
+        }
+
+        private static (string Status, string BackendUrl) GetDaemonState()
+        {
+            return GetDaemonStateAsync().GetAwaiter().GetResult();
         }
 
         // The daemon is the bundled FastAPI print relay (daemon/niimbot-daemon.exe). A daemon that is already
         // listening on port 8000 (for example Docker) is reused instead of starting a second one.
         private static void StartDaemon()
         {
-            if (daemon is { HasExited: false } || PortInUse(DaemonPort)) return;
+            if (IsDaemonProcessRunning() || PortInUse(DaemonPort)) return;
+
+            if (daemon is not null)
+            {
+                try { daemon.Dispose(); } catch { }
+                daemon = null;
+            }
 
             string exe = Path.Combine(AppContext.BaseDirectory, "daemon", "niimbot-daemon.exe");
             if (!File.Exists(exe)) return;
@@ -169,6 +216,7 @@ namespace NiimbotLabelStudioLauncher
             catch (Exception ex)
             {
                 StopServer();
+                StopDaemon();
                 MessageBox.Show(
                     "Não foi possível reiniciar o servidor local.\n\nDetalhes: " + ex.Message,
                     "Niimbot B1 Label Studio",
@@ -221,7 +269,14 @@ namespace NiimbotLabelStudioLauncher
             trayMenu.Items.Add(new ToolStripMenuItem("🖨️ Daemon de impressão (porta " + DaemonPort + ")") { Enabled = false });
             trayMenu.Opening += (_, _) =>
             {
-                trayMenu.Items[3].Text = (DaemonRunning() ? "✅ Daemon ativo" : "⚠️ Daemon parado") + " (porta " + DaemonPort + ")";
+                (string status, _) = GetDaemonState();
+                string label = status switch
+                {
+                    "ready" => "✅ Daemon ativo",
+                    "starting" => "⏳ Daemon iniciando",
+                    _ => "⚠️ Daemon parado"
+                };
+                trayMenu.Items[3].Text = label + " (porta " + DaemonPort + ")";
             };
             trayMenu.Items.Add("🔄 Reiniciar Servidor e Daemon", null, (_, _) => RestartServer());
             trayMenu.Items.Add(new ToolStripSeparator());

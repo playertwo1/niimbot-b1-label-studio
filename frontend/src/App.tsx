@@ -4,7 +4,7 @@ import Icon from '@mdi/react'
 import { mdiUndo, mdiRedo } from '@mdi/js'
 import { wsClient } from './lib/ws-client'
 import type { WsEvent, WsStatus } from './lib/ws-client'
-import { fetchLauncherBackendUrl } from './lib/launcher'
+import { discoverLauncherBackendUrl } from './lib/launcher'
 import * as db from './lib/db'
 import type { Template, Variable } from './types/project'
 import {
@@ -355,6 +355,7 @@ export function App() {
   const remoteReviewReturnContextRef = useRef<RemoteReviewReturnContext | null>(null)
   const pendingRemoteReviewRestoreRef = useRef<RemoteReviewReturnContext | null>(null)
   const templateLoadRequestRef = useRef(0)
+  const launcherDiscoveryAbortRef = useRef<AbortController | null>(null)
   const persistCurrentDraftRef = useRef<() => Promise<void>>(async () => {})
   const [hydration] = useState(() => createHydrationGuard())
   const [draftQueue] = useState(() =>
@@ -418,6 +419,9 @@ export function App() {
   // Init: load templates + settings, connect WS if URL configured
   useEffect(() => {
     let cancelled = false
+    const discoveryController = new AbortController()
+    launcherDiscoveryAbortRef.current = discoveryController
+
     runStartupTemplateLoad({
       loadLocalState: async () => {
         const [tpls, lastTemplateId, storedBackendUrl] = await Promise.all([
@@ -435,9 +439,13 @@ export function App() {
         }
       },
       onLoadingChange: setLoadingTemplates,
-      // Never configured: use the daemon bundled with the Windows launcher, if there is one.
-      resolveBackendUrl: async (storedUrl) => storedUrl ?? (await fetchLauncherBackendUrl()),
+      // Never configured: poll the daemon bundled with the Windows launcher while it boots.
+      resolveBackendUrl: async (storedUrl) => {
+        if (discoveryController.signal.aborted) return null
+        return storedUrl ?? (await discoverLauncherBackendUrl({ signal: discoveryController.signal }))
+      },
       onBackendUrl: (effectiveUrl) => {
+        if (discoveryController.signal.aborted) return
         setBackendUrl(effectiveUrl)
         connectWs(effectiveUrl)
       },
@@ -449,6 +457,10 @@ export function App() {
     })
     return () => {
       cancelled = true
+      discoveryController.abort()
+      if (launcherDiscoveryAbortRef.current === discoveryController) {
+        launcherDiscoveryAbortRef.current = null
+      }
       wsClient.disconnect()
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -536,6 +548,8 @@ export function App() {
   }
 
   const handleSaveBackendUrl = useCallback(async (url: string) => {
+    launcherDiscoveryAbortRef.current?.abort()
+    launcherDiscoveryAbortRef.current = null
     setBackendUrl(url)
     await db.setSetting('backendUrl', url)
     if (url) {
