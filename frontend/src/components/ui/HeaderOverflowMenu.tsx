@@ -1,3 +1,4 @@
+import { Fragment } from 'react'
 import { createPortal } from 'react-dom'
 import { ptBR } from '../../i18n/pt-BR'
 import { usePortaledMenu } from './usePortaledMenu'
@@ -7,6 +8,8 @@ export interface HeaderOverflowMenuItem {
   label: string
   title?: string
   disabled?: boolean
+  tone?: 'default' | 'warning'
+  dividerAfter?: boolean
   onSelect: () => void
 }
 
@@ -43,23 +46,31 @@ export function HeaderOverflowMenu({ items }: HeaderOverflowMenuProps) {
       className="w-56 max-w-[calc(100vw-16px)] bg-[#2a2a2a] border border-white/15 rounded-lg shadow-2xl py-1 overflow-hidden text-white"
     >
       {items.map((item) => (
-        <button
-          key={item.id}
-          type="button"
-          role="menuitem"
-          disabled={item.disabled}
-          title={item.title}
-          onClick={() => {
-            if (item.disabled) return
-            // Focus the trigger first so a dialog opened here can return focus to it.
-            buttonRef.current?.focus()
-            setOpen(false)
-            item.onSelect()
-          }}
-          className="w-full text-left px-3 py-2 text-xs text-gray-200 hover:bg-white/10 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-        >
-          {item.label}
-        </button>
+        <Fragment key={item.id}>
+          <button
+            type="button"
+            role="menuitem"
+            disabled={item.disabled}
+            title={item.title}
+            onClick={() => {
+              if (item.disabled) return
+              // Focus the trigger first so a dialog opened here can return focus to it.
+              buttonRef.current?.focus()
+              setOpen(false)
+              item.onSelect()
+            }}
+            className={`w-full text-left px-3 py-2 text-xs hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed transition-colors ${
+              item.tone === 'warning'
+                ? 'text-amber-400 hover:text-amber-300'
+                : 'text-gray-200 hover:text-white'
+            }`}
+          >
+            {item.label}
+          </button>
+          {item.dividerAfter && (
+            <div role="separator" className="my-1 border-t border-white/10" />
+          )}
+        </Fragment>
       ))}
     </div>
   ) : null
