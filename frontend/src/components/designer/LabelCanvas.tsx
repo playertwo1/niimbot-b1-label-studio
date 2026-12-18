@@ -36,9 +36,17 @@ import { insertBackground, insertFrame, isDecorationId } from '../../lib/decorat
 import type { LabelProfile, LabelDisplayOrientation } from '../../types/label'
 import {
   applyVariables,
+  clampBarcodeFontSize,
+  DEFAULT_BARCODE_DISPLAY_VALUE,
+  DEFAULT_BARCODE_FONT_SIZE,
+  DEFAULT_BARCODE_FORMAT,
   generateQRDataURL,
   generateBarcodeDataURLAsync,
+  hasTemplatePlaceholder,
   konvaStageToCanvas,
+  normalizeBarcodeFormat,
+  validateBarcodeContent,
+  type BarcodeFormat,
 } from '../../lib/canvas-utils'
 import { canvasTo1BitBitmap } from '../../lib/label-renderer'
 import type { DitherAlgorithm, ImageDitherRegion } from '../../lib/label-renderer'
@@ -198,6 +206,9 @@ export type NodeConfig =
       rotation: number
       content: string
       src: string
+      format?: BarcodeFormat
+      displayValue?: boolean
+      fontSize?: number
     }
 
 export interface LabelCanvasHandle {
@@ -289,26 +300,45 @@ interface CanvasData {
   nodes: NodeConfig[]
 }
 
+function normalizeParsedNode(node: NodeConfig): NodeConfig {
+  if (node.type === 'barcode') {
+    return {
+      ...node,
+      format: normalizeBarcodeFormat(node.format),
+      displayValue:
+        typeof node.displayValue === 'boolean'
+          ? node.displayValue
+          : DEFAULT_BARCODE_DISPLAY_VALUE,
+      fontSize: clampBarcodeFontSize(node.fontSize),
+    }
+  }
+  return node
+}
+
 function parseCanvasJson(json: string | null): NodeConfig[] {
   if (!json) return []
   try {
     const parsed = JSON.parse(json)
     if (Array.isArray(parsed)) {
-      return parsed.filter(
-        (n): n is NodeConfig =>
-          n && typeof n === 'object' && typeof n.id === 'string' && typeof n.type === 'string'
-      )
+      return parsed
+        .filter(
+          (n): n is NodeConfig =>
+            n && typeof n === 'object' && typeof n.id === 'string' && typeof n.type === 'string'
+        )
+        .map(normalizeParsedNode)
     }
     if (parsed && typeof parsed === 'object' && parsed.version === 1) {
       const data = parsed as Partial<CanvasData>
       return Array.isArray(data.nodes)
-        ? data.nodes.filter(
-            (n): n is NodeConfig =>
-              n != null &&
-              typeof n === 'object' &&
-              typeof (n as NodeConfig).id === 'string' &&
-              typeof (n as NodeConfig).type === 'string'
-          )
+        ? data.nodes
+            .filter(
+              (n): n is NodeConfig =>
+                n != null &&
+                typeof n === 'object' &&
+                typeof (n as NodeConfig).id === 'string' &&
+                typeof (n as NodeConfig).type === 'string'
+            )
+            .map(normalizeParsedNode)
         : []
     }
     return []
@@ -536,6 +566,20 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
     if (!nodeRegenControllerRef.current) {
       nodeRegenControllerRef.current = createNodeRegenerationController<string>({
         debounceMs: 120,
+        onError: (nodeId, error) => {
+          const node = nodesRef.current.find((n) => n.id === nodeId)
+          if (
+            node?.type === 'barcode' &&
+            hasTemplatePlaceholder(node.content ?? '') &&
+            !validateBarcodeContent(node.content ?? '', normalizeBarcodeFormat(node.format)).valid
+          ) {
+            return
+          }
+          const message = error instanceof Error ? error.message : String(error)
+          if (message) {
+            onImageImportErrorRef.current(message)
+          }
+        },
       })
     }
     const cameraSchedulerRef = useRef<CameraFrameScheduler | null>(null)
@@ -797,7 +841,11 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
               loadDataUrl: () =>
                 n.type === 'qr'
                   ? generateQRDataURL(resolved, n.width, n.errorCorrectionLevel)
-                  : generateBarcodeDataURLAsync(resolved, n.width, n.height),
+                  : generateBarcodeDataURLAsync(resolved, n.width, n.height, {
+                      format: normalizeBarcodeFormat(n.format),
+                      displayValue: n.displayValue ?? DEFAULT_BARCODE_DISPLAY_VALUE,
+                      fontSize: clampBarcodeFontSize(n.fontSize),
+                    }),
               loadImage: (dataUrl) => loadImageElement(dataUrl, undefined, fallbackErrorMessage),
               applyImage: (img) => {
                 imgRestores.push({ node: konvaNode, original: konvaNode.image() as CanvasImageSource | undefined })
@@ -1018,7 +1066,11 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
         () =>
           regenSpec.type === 'qr'
             ? generateQRDataURL(regenSpec.content, regenSpec.width, regenSpec.errorCorrectionLevel)
-            : generateBarcodeDataURLAsync(regenSpec.content, regenSpec.width, regenSpec.height),
+            : generateBarcodeDataURLAsync(regenSpec.content, regenSpec.width, regenSpec.height, {
+                format: regenSpec.format,
+                displayValue: regenSpec.displayValue,
+                fontSize: regenSpec.fontSize,
+              }),
         (src) => {
           setNodes((prev) => asyncSrcHistoryRef.current!.applyAsyncSrc(prev, id, src))
         }
@@ -1234,7 +1286,14 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
       }, [])
 
     const addBarcodeAt = useCallback(async (x: number, y: number, content: string) => {
-      const dataUrl = await generateBarcodeDataURLAsync(content, 120, 40)
+      const format = DEFAULT_BARCODE_FORMAT
+      const displayValue = DEFAULT_BARCODE_DISPLAY_VALUE
+      const fontSize = DEFAULT_BARCODE_FONT_SIZE
+      const dataUrl = await generateBarcodeDataURLAsync(content, 120, 40, {
+        format,
+        displayValue,
+        fontSize,
+      })
       const id = genId()
       const newNode: NodeConfig = {
         id,
@@ -1246,6 +1305,9 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
         rotation: 0,
         content,
         src: dataUrl,
+        format,
+        displayValue,
+        fontSize,
       }
       setNodes((prev) => [...prev, newNode])
       setSelectedIds([id])
