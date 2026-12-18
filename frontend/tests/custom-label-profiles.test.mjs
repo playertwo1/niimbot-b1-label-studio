@@ -558,3 +558,361 @@ test('validateBackupPackage rejeita IDs inline com espaços extras e validateMat
   labelMod.reloadCustomProfilesFromStorage()
 })
 
+function transpileTsxToDataUrl(relativePath, replacements = {}) {
+  const fullPath = resolve(__dirname, relativePath)
+  const source = readFileSync(fullPath, 'utf8')
+  let { outputText } = ts.transpileModule(source, {
+    compilerOptions: {
+      module: ts.ModuleKind.ESNext,
+      target: ts.ScriptTarget.ES2022,
+      jsx: ts.JsxEmit.React,
+      jsxFactory: '__h',
+      jsxFragmentFactory: '__Frag',
+    },
+  })
+  for (const [specifier, targetUrl] of Object.entries(replacements)) {
+    const escaped = specifier.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    outputText = outputText.replace(new RegExp(`from\\s+['"]${escaped}['"]`, 'g'), `from '${targetUrl}'`)
+  }
+  const preamble = `
+const __Frag = Symbol.for('test.fragment');
+function __h(type, props, ...children) {
+  return { type, props: { ...(props || {}), children: children.flat(Infinity) } };
+}
+`
+  const base64 = Buffer.from(preamble + outputText).toString('base64')
+  return `data:text/javascript;base64,${base64}`
+}
+
+const reactShimSource = `
+let currentStates = null;
+let currentCursor = 0;
+let idCounter = 0;
+
+export function __beginRender(stateStore) {
+  currentStates = stateStore;
+  currentCursor = 0;
+}
+
+export function useState(initial) {
+  const store = currentStates;
+  const idx = currentCursor++;
+  if (!(idx in store.values)) {
+    store.values[idx] = typeof initial === 'function' ? initial() : initial;
+  }
+  const setState = (next) => {
+    store.values[idx] = typeof next === 'function' ? next(store.values[idx]) : next;
+  };
+  return [store.values[idx], setState];
+}
+
+export function useId() {
+  const idx = currentCursor++;
+  if (!(idx in currentStates.ids)) {
+    currentStates.ids[idx] = 'uid-' + (++idCounter);
+  }
+  return currentStates.ids[idx];
+}
+
+export function useEffect(fn, deps) {
+  const idx = currentCursor++;
+  const prev = currentStates.effects[idx];
+  const changed = !prev || !deps || deps.length !== prev.length || deps.some((d, i) => !Object.is(d, prev[i]));
+  if (changed) {
+    currentStates.effects[idx] = deps;
+    fn();
+  }
+}
+
+export function useSyncExternalStore(_subscribe, getSnapshot) {
+  return getSnapshot();
+}
+`
+const reactShimUrl = `data:text/javascript;base64,${Buffer.from(reactShimSource).toString('base64')}`
+const reactDomShimUrl = `data:text/javascript;base64,${Buffer.from('export function createPortal(node) { return node }').toString('base64')}`
+const dialogA11yShimUrl = `data:text/javascript;base64,${Buffer.from("export function useDialogAccessibility() { return { dialogRef: { current: null }, titleId: 'dialog-title' } }").toString('base64')}`
+
+const ptBrUrl = transpileTsToDataUrl('../src/i18n/pt-BR.ts')
+const useLabelProfilesUrl = transpileTsToDataUrl('../src/hooks/useLabelProfiles.ts', {
+  react: reactShimUrl,
+  '../types/label': labelUrl,
+})
+const confirmDialogUrl = transpileTsxToDataUrl('../src/components/ui/ConfirmDialog.tsx', {
+  react: reactShimUrl,
+  'react-dom': reactDomShimUrl,
+  '../../i18n/pt-BR': ptBrUrl,
+  './useDialogAccessibility': dialogA11yShimUrl,
+})
+const toggleButtonGroupUrl = transpileTsxToDataUrl('../src/components/ui/ToggleButtonGroup.tsx', {
+  react: reactShimUrl,
+})
+const customEditorUrl = transpileTsxToDataUrl('../src/components/designer/CustomLabelSizeEditor.tsx', {
+  react: reactShimUrl,
+  '../../types/label': labelUrl,
+  '../../i18n/pt-BR': ptBrUrl,
+})
+const labelSettingsUrl = transpileTsxToDataUrl('../src/components/designer/LabelSettings.tsx', {
+  react: reactShimUrl,
+  '../../types/label': labelUrl,
+  '../../hooks/useLabelProfiles': useLabelProfilesUrl,
+  '../../i18n/pt-BR': ptBrUrl,
+  '../ui/ConfirmDialog': confirmDialogUrl,
+  '../ui/ToggleButtonGroup': toggleButtonGroupUrl,
+  './CustomLabelSizeEditor': customEditorUrl,
+})
+
+const reactShim = await import(reactShimUrl)
+const { ptBR } = await import(ptBrUrl)
+const { CustomLabelSizeEditor, isValidCustomDimensionInput } = await import(customEditorUrl)
+const { LabelSettings } = await import(labelSettingsUrl)
+
+function createComponentRenderer(Component) {
+  const stores = new Map()
+  function renderTree(node, path = 'root') {
+    if (node == null || typeof node === 'boolean' || typeof node === 'string' || typeof node === 'number') {
+      return node
+    }
+    if (Array.isArray(node)) {
+      return node.map((child, i) => renderTree(child, `${path}.${i}`))
+    }
+    if (typeof node.type === 'function') {
+      const key = `${path}:${node.type.name || 'anon'}`
+      if (!stores.has(key)) {
+        stores.set(key, { values: {}, ids: {}, effects: {} })
+      }
+      reactShim.__beginRender(stores.get(key))
+      const rendered = node.type(node.props || {})
+      return renderTree(rendered, key)
+    }
+    const children = Array.isArray(node.props?.children)
+      ? node.props.children.map((child, i) => renderTree(child, `${path}.${i}`))
+      : node.props?.children
+    return { ...node, props: { ...(node.props || {}), children } }
+  }
+  return {
+    render(props) {
+      return renderTree({ type: Component, props })
+    },
+  }
+}
+
+function collectNodes(node, predicate, out = []) {
+  if (node == null || typeof node !== 'object') return out
+  if (Array.isArray(node)) {
+    for (const child of node) collectNodes(child, predicate, out)
+    return out
+  }
+  if (predicate(node)) out.push(node)
+  collectNodes(node.props?.children, predicate, out)
+  return out
+}
+
+function getTextContent(node) {
+  if (node == null || typeof node === 'boolean') return ''
+  if (typeof node === 'string' || typeof node === 'number') return String(node)
+  if (Array.isArray(node)) return node.map(getTextContent).join('')
+  return getTextContent(node.props?.children)
+}
+
+test('CustomLabelSizeEditor bloqueia envio inválido por clique e Enter e vincula aria-invalid/aria-describedby ao role="alert"', () => {
+  assert.equal(isValidCustomDimensionInput(''), false)
+  assert.equal(isValidCustomDimensionInput('   '), false)
+  assert.equal(isValidCustomDimensionInput('abc'), false)
+  assert.equal(isValidCustomDimensionInput('9'), false)
+  assert.equal(isValidCustomDimensionInput('201'), false)
+  assert.equal(isValidCustomDimensionInput('10'), true)
+  assert.equal(isValidCustomDimensionInput('200'), true)
+
+  const savedCalls = []
+  const dimChanges = []
+  const renderer = createComponentRenderer(CustomLabelSizeEditor)
+  const baseProps = {
+    widthMm: 50,
+    heightMm: 30,
+    printDirection: 'top',
+    onDimensionsChange: (w, h, dir) => dimChanges.push({ w, h, dir }),
+    onSavePreset: (input) => savedCalls.push(input),
+  }
+
+  let tree = renderer.render(baseProps)
+  const widthInput = () => collectNodes(tree, (n) => n.type === 'input' && n.props?.name === 'custom-width-mm')[0]
+  const heightInput = () => collectNodes(tree, (n) => n.type === 'input' && n.props?.name === 'custom-height-mm')[0]
+  const nameInput = () => collectNodes(tree, (n) => n.type === 'input' && n.props?.name === 'custom-preset-name')[0]
+  const saveButton = () => collectNodes(tree, (n) => n.type === 'button' && getTextContent(n) === ptBR.labelSettings.saveAsPreset)[0]
+  const rangeAlert = () => collectNodes(tree, (n) => n.props?.role === 'alert' && getTextContent(n).includes('Informe dimensões'))[0]
+
+  // Initially valid: no range alert, save enabled
+  assert.equal(widthInput().props['aria-invalid'], undefined)
+  assert.equal(heightInput().props['aria-invalid'], undefined)
+  assert.equal(rangeAlert(), undefined)
+  assert.equal(saveButton().props.disabled, false)
+
+  // Enter out-of-range width (< 10)
+  widthInput().props.onChange({ target: { value: '5' } })
+  tree = renderer.render(baseProps)
+
+  const alertNode = rangeAlert()
+  assert.ok(alertNode, 'Mensagem de erro fora do intervalo deve ter role="alert"')
+  assert.ok(alertNode.props.id, 'Mensagem de erro deve possuir id para aria-describedby')
+  assert.equal(widthInput().props['aria-invalid'], true)
+  assert.equal(widthInput().props['aria-describedby'], alertNode.props.id)
+  assert.equal(heightInput().props['aria-invalid'], undefined)
+  assert.equal(saveButton().props.disabled, true)
+
+  // Clicking Save and pressing Enter are both blocked
+  saveButton().props.onClick()
+  nameInput().props.onKeyDown({ key: 'Enter', preventDefault() {} })
+  assert.equal(savedCalls.length, 0, 'Envio com largura fora do intervalo deve ser bloqueado')
+
+  // Empty height also marks height invalid and blocks submission
+  widthInput().props.onChange({ target: { value: '40' } })
+  heightInput().props.onChange({ target: { value: '' } })
+  tree = renderer.render(baseProps)
+  const alertNode2 = rangeAlert()
+  assert.ok(alertNode2)
+  assert.equal(widthInput().props['aria-invalid'], undefined)
+  assert.equal(heightInput().props['aria-invalid'], true)
+  assert.equal(heightInput().props['aria-describedby'], alertNode2.props.id)
+  assert.equal(saveButton().props.disabled, true)
+  nameInput().props.onKeyDown({ key: 'Enter', preventDefault() {} })
+  assert.equal(savedCalls.length, 0, 'Envio com altura vazia deve ser bloqueado')
+
+  // Out-of-range height (> 200) is also blocked
+  heightInput().props.onChange({ target: { value: '250' } })
+  tree = renderer.render(baseProps)
+  assert.equal(heightInput().props['aria-invalid'], true)
+  assert.equal(saveButton().props.disabled, true)
+  saveButton().props.onClick()
+  assert.equal(savedCalls.length, 0, 'Envio com altura > 200 mm deve ser bloqueado')
+
+  // Restoring valid dimensions clears alert and allows saving via Enter
+  heightInput().props.onChange({ target: { value: '25' } })
+  nameInput().props.onChange({ target: { value: 'Envio 40x25' } })
+  tree = renderer.render(baseProps)
+  assert.equal(rangeAlert(), undefined)
+  assert.equal(saveButton().props.disabled, false)
+  nameInput().props.onKeyDown({ key: 'Enter', preventDefault() {} })
+  assert.equal(savedCalls.length, 1)
+  assert.deepEqual(savedCalls[0], {
+    name: 'Envio 40x25',
+    widthMm: 40,
+    heightMm: 25,
+    printDirection: 'top',
+  })
+})
+
+test('LabelSettings exibe status role="status" após salvar, localiza direção, exige ConfirmDialog para excluir e alterna direção no guardrail', () => {
+  mockLocalStorage.clear()
+  labelMod.reloadCustomProfilesFromStorage()
+
+  let activeProfileId = 'custom-60x30-top'
+  const customProfilesChanges = []
+  const renderer = createComponentRenderer(LabelSettings)
+
+  const renderLabelSettings = () =>
+    renderer.render({
+      labelProfile: labelMod.getProfileById(activeProfileId),
+      displayOrientation: 'landscape',
+      density: 3,
+      cornerStyle: 'rect',
+      onProfileChange: (nextId) => {
+        activeProfileId = nextId
+      },
+      onChange: () => {},
+      onCustomProfilesChanged: (profiles) => {
+        customProfilesChanges.push(profiles)
+      },
+    })
+
+  // 1. Save a custom preset (60x30 top -> exceeds 48 mm printhead in 'top' direction)
+  let tree = renderLabelSettings()
+  const nameInput = collectNodes(tree, (n) => n.type === 'input' && n.props?.name === 'custom-preset-name')[0]
+  assert.ok(nameInput, 'CustomLabelSizeEditor deve estar montado no modo inline custom')
+  nameInput.props.onChange({ target: { value: 'Caixa 60x30' } })
+  tree = renderLabelSettings()
+
+  const saveBtn = collectNodes(tree, (n) => n.type === 'button' && getTextContent(n) === ptBR.labelSettings.saveAsPreset)[0]
+  saveBtn.props.onClick()
+  tree = renderLabelSettings()
+
+  // CustomLabelSizeEditor unmounted, hoisted role="status" confirmation is visible in LabelSettings
+  const stillMountedEditorInput = collectNodes(tree, (n) => n.type === 'input' && n.props?.name === 'custom-preset-name')
+  assert.equal(stillMountedEditorInput.length, 0, 'CustomLabelSizeEditor deve desmontar após salvar')
+
+  const statusBanner = collectNodes(tree, (n) => n.props?.role === 'status')[0]
+  assert.ok(statusBanner, 'LabelSettings deve renderizar confirmação role="status" após desmontar o editor')
+  assert.equal(getTextContent(statusBanner), ptBR.labelSettings.presetSaved('Caixa 60x30'))
+
+  // 2. Saved preset card renders localized Portuguese print direction (not raw "px (top)")
+  const fullText = getTextContent(tree)
+  assert.ok(
+    fullText.includes(`px · ${ptBR.labelSettings.printDirectionTop}`),
+    'Cartão de predefinição salva deve exibir direção localizada ptBR.labelSettings.printDirectionTop',
+  )
+  assert.equal(fullText.includes('px (top)'), false, 'Cartão não deve exibir "px (top)" cru')
+
+  // 3. B1PrintheadGuardrail on saved preset card offers working switch button
+  const switchBtn = collectNodes(
+    tree,
+    (n) => n.type === 'button' && getTextContent(n) === `Trocar para ${ptBR.labelSettings.printDirectionLeft}`,
+  )[0]
+  assert.ok(switchBtn, 'Guardrail no cartão salvo deve oferecer botão para alternar direção')
+
+  const savedIdBeforeSwitch = activeProfileId
+  const changesBeforeSwitch = customProfilesChanges.length
+  switchBtn.props.onClick()
+  tree = renderLabelSettings()
+
+  assert.equal(activeProfileId, savedIdBeforeSwitch, 'Alternar direção deve atualizar a predefinição no mesmo ID')
+  assert.equal(labelMod.getProfileById(activeProfileId).printDirection, 'left')
+  assert.equal(customProfilesChanges.length, changesBeforeSwitch + 1, 'Deve notificar onCustomProfilesChanged')
+  assert.equal(
+    customProfilesChanges.at(-1).find((p) => p.id === savedIdBeforeSwitch)?.printDirection,
+    'left',
+  )
+  const textAfterSwitch = getTextContent(tree)
+  assert.ok(
+    textAfterSwitch.includes(`px · ${ptBR.labelSettings.printDirectionLeft}`),
+    'Cartão deve exibir ptBR.labelSettings.printDirectionLeft após a troca',
+  )
+  const guardrailAlertsAfterSwitch = collectNodes(tree, (n) => n.props?.role === 'alert')
+  assert.equal(guardrailAlertsAfterSwitch.length, 0, 'Aviso da cabeça B1 deve desaparecer quando a nova direção cabe')
+
+  // 4. Delete button opens ConfirmDialog (confirmVariant="danger"); cancel preserves preset, confirm deletes it
+  const deleteBtn = collectNodes(tree, (n) => n.type === 'button' && getTextContent(n) === ptBR.labelSettings.deletePreset)[0]
+  assert.ok(deleteBtn)
+  deleteBtn.props.onClick()
+  tree = renderLabelSettings()
+
+  const confirmDialog = collectNodes(tree, (n) => n.props?.role === 'alertdialog')[0]
+  assert.ok(confirmDialog, 'Clicar em excluir deve abrir ConfirmDialog (role="alertdialog")')
+  assert.ok(getTextContent(confirmDialog).includes('Caixa 60x30'), 'ConfirmDialog deve exibir o nome da predefinição')
+  assert.equal(labelMod.getCustomProfiles().length, 1, 'Predefinição não deve ser excluída antes da confirmação')
+
+  // Cancel keeps preset intact
+  const cancelBtn = collectNodes(confirmDialog, (n) => n.type === 'button' && getTextContent(n) === ptBR.common.cancel)[0]
+  assert.ok(cancelBtn)
+  cancelBtn.props.onClick()
+  tree = renderLabelSettings()
+  assert.equal(collectNodes(tree, (n) => n.props?.role === 'alertdialog').length, 0)
+  assert.equal(labelMod.getCustomProfiles().length, 1, 'Cancelar deve manter a predefinição salva intacta')
+  assert.equal(activeProfileId, savedIdBeforeSwitch)
+
+  // Re-open and confirm deletes preset and resets to DEFAULT_PROFILE_ID
+  const deleteBtnAgain = collectNodes(tree, (n) => n.type === 'button' && getTextContent(n) === ptBR.labelSettings.deletePreset)[0]
+  deleteBtnAgain.props.onClick()
+  tree = renderLabelSettings()
+  const confirmDialogAgain = collectNodes(tree, (n) => n.props?.role === 'alertdialog')[0]
+  const confirmBtn = collectNodes(
+    confirmDialogAgain,
+    (n) => n.type === 'button' && getTextContent(n) === ptBR.confirmDialogs.deleteCustomPreset.confirm,
+  )[0]
+  assert.ok(confirmBtn)
+  assert.match(confirmBtn.props.className, /bg-red-600/, 'Botão de confirmação deve usar confirmVariant="danger"')
+
+  confirmBtn.props.onClick()
+  tree = renderLabelSettings()
+
+  assert.equal(labelMod.getCustomProfiles().length, 0, 'Confirmar deve excluir a predefinição personalizada')
+  assert.equal(activeProfileId, labelMod.DEFAULT_PROFILE_ID, 'Confirmar deve voltar o modelo para DEFAULT_PROFILE_ID')
+})

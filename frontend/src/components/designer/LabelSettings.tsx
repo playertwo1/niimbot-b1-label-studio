@@ -14,6 +14,7 @@ import {
 import type { LabelDisplayOrientation, LabelPrintDirection, LabelProfile } from '../../types/label'
 import { useLabelProfiles } from '../../hooks/useLabelProfiles'
 import { ptBR } from '../../i18n/pt-BR'
+import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { ToggleButtonGroup } from '../ui/ToggleButtonGroup'
 import { B1PrintheadGuardrail, CustomLabelSizeEditor } from './CustomLabelSizeEditor'
 
@@ -51,6 +52,8 @@ export function LabelSettings({
   const materialSelectId = useId()
   const { customProfiles } = useLabelProfiles()
   const [customModeForced, setCustomModeForced] = useState(() => isInlineCustomProfileId(labelProfile.id))
+  const [savedNotice, setSavedNotice] = useState<string | null>(null)
+  const [presetPendingDelete, setPresetPendingDelete] = useState<LabelProfile | null>(null)
   const groups = ['simple', 'double', 'cable'] as const
   const activeMaterial = materials.find((m) => m.id === materialConfigId)
 
@@ -58,8 +61,13 @@ export function LabelSettings({
   const isCustomMode = customModeForced || isInlineCustom
   const isSavedCustomPreset = Boolean(labelProfile.custom) && !isInlineCustom && !isBuiltInProfileId(labelProfile.id)
   const { widthMm, heightMm } = getProfileDimensionsMm(labelProfile)
+  const printDirectionLabel =
+    labelProfile.printDirection === 'left'
+      ? ptBR.labelSettings.printDirectionLeft
+      : ptBR.labelSettings.printDirectionTop
 
   const handleSelectChange = (value: string) => {
+    setSavedNotice(null)
     if (value === CUSTOM_SIZE_OPTION_VALUE) {
       setCustomModeForced(true)
       const inlineId = formatInlineCustomProfileId(widthMm, heightMm, labelProfile.printDirection)
@@ -75,6 +83,7 @@ export function LabelSettings({
     nextHeightMm: number,
     nextDirection: LabelPrintDirection,
   ) => {
+    setSavedNotice(null)
     const inlineId = formatInlineCustomProfileId(nextWidthMm, nextHeightMm, nextDirection)
     onProfileChange(inlineId)
   }
@@ -92,12 +101,30 @@ export function LabelSettings({
     onCustomProfilesChanged?.(nextProfiles)
     setCustomModeForced(false)
     onProfileChange(saved.id)
+    setSavedNotice(ptBR.labelSettings.presetSaved(saved.name))
+  }
+
+  const handleSwitchSavedPresetDirection = (nextDirection: LabelPrintDirection) => {
+    if (!isSavedCustomPreset) return
+    const updated = saveCustomProfile({
+      id: labelProfile.id,
+      name: labelProfile.name,
+      widthMm,
+      heightMm,
+      printDirection: nextDirection,
+    })
+    const nextProfiles = customProfiles.some((p) => p.id === updated.id)
+      ? customProfiles.map((p) => (p.id === updated.id ? updated : p))
+      : [...customProfiles, updated]
+    onCustomProfilesChanged?.(nextProfiles)
+    setSavedNotice(null)
   }
 
   const handleDeleteSavedPreset = (id: string) => {
     if (isBuiltInProfileId(id)) return
     const deleted = deleteCustomProfile(id)
     if (!deleted) return
+    setSavedNotice(null)
     onCustomProfilesChanged?.(customProfiles.filter((p) => p.id !== id))
     if (labelProfile.id === id) {
       setCustomModeForced(false)
@@ -154,11 +181,11 @@ export function LabelSettings({
         <div className="flex flex-col gap-2 bg-black/20 border border-white/10 rounded p-2.5 text-[11px] text-gray-300">
           <div className="flex items-center justify-between gap-2">
             <span>
-              {widthMm}×{heightMm} mm · {labelProfile.canvasSize.w}×{labelProfile.canvasSize.h} px ({labelProfile.printDirection})
+              {widthMm}×{heightMm} mm · {labelProfile.canvasSize.w}×{labelProfile.canvasSize.h} px · {printDirectionLabel}
             </span>
             <button
               type="button"
-              onClick={() => handleDeleteSavedPreset(labelProfile.id)}
+              onClick={() => setPresetPendingDelete(labelProfile)}
               className="text-[11px] text-red-400 hover:text-red-300 underline shrink-0"
             >
               {ptBR.labelSettings.deletePreset}
@@ -168,7 +195,17 @@ export function LabelSettings({
             widthMm={widthMm}
             heightMm={heightMm}
             printDirection={labelProfile.printDirection}
+            onSwitchDirection={handleSwitchSavedPresetDirection}
           />
+        </div>
+      )}
+
+      {savedNotice && (
+        <div
+          role="status"
+          className="text-[11px] text-emerald-300 bg-emerald-950/40 border border-emerald-500/30 rounded px-2.5 py-1.5"
+        >
+          {savedNotice}
         </div>
       )}
 
@@ -267,6 +304,21 @@ export function LabelSettings({
           </div>
         )}
       </div>
+      {presetPendingDelete && (
+        <ConfirmDialog
+          title={ptBR.confirmDialogs.deleteCustomPreset.title}
+          confirmLabel={ptBR.confirmDialogs.deleteCustomPreset.confirm}
+          cancelLabel={ptBR.common.cancel}
+          confirmVariant="danger"
+          onCancel={() => setPresetPendingDelete(null)}
+          onConfirm={() => {
+            handleDeleteSavedPreset(presetPendingDelete.id)
+            setPresetPendingDelete(null)
+          }}
+        >
+          <p>{ptBR.confirmDialogs.deleteCustomPreset.message(presetPendingDelete.name)}</p>
+        </ConfirmDialog>
+      )}
     </div>
   )
 }

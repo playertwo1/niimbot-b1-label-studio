@@ -287,6 +287,9 @@ export const ptBR = {
     presetNamePlaceholder: 'Ex.: 40×20 mm Envio',
     saveAsPreset: 'Salvar predefinição',
     deletePreset: 'Excluir predefinição',
+    presetSaved: (name: string) => `Predefinição "${name}" salva.`,
+    customDimensionsRangeError: (minMm: number, maxMm: number) =>
+      `Informe dimensões entre ${minMm} mm e ${maxMm} mm.`,
     orientation: 'Orientação de exibição',
     cornerStyle: 'Estilo dos cantos',
     cornerRounded: 'Arredondado',
@@ -438,6 +441,12 @@ export const ptBR = {
       title: 'Excluir ícone pessoal',
       message: (name: string) =>
         `Excluir “${name}” da biblioteca pessoal? Etiquetas que já usam o ícone mantêm sua própria imagem.`,
+      confirm: 'Excluir',
+    },
+    deleteCustomPreset: {
+      title: 'Excluir predefinição',
+      message: (name: string) =>
+        `Deseja excluir a predefinição personalizada "${name}"? O modelo atual voltará para o perfil padrão.`,
       confirm: 'Excluir',
     },
   },
