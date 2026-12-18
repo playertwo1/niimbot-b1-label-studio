@@ -232,11 +232,15 @@ export const ptBR = {
     customWidthMm: 'Largura (mm)',
     customHeightMm: 'Altura (mm)',
     printDirection: 'Direção de impressão',
-    printDirectionTop: 'Topo (top)',
-    printDirectionLeft: 'Esquerda (left)',
+    printDirectionTop: 'Topo',
+    printDirectionLeft: 'Esquerda',
     presetNamePlaceholder: 'Ex.: 40×20 mm Envio',
     saveAsPreset: 'Salvar predefinição',
     deletePreset: 'Excluir predefinição',
+    presetSavedNotice: (name: string) => `Predefinição "${name}" salva.`,
+    presetDeletedNotice: (name: string) => `Predefinição "${name}" excluída.`,
+    presetDirectionUpdatedNotice: (name: string, directionLabel: string) =>
+      `Direção da predefinição "${name}" alterada para ${directionLabel}.`,
     orientation: 'Orientação de exibição',
     cornerStyle: 'Estilo dos cantos',
     cornerRounded: 'Arredondado',
@@ -381,6 +385,12 @@ export const ptBR = {
       title: 'Excluir ícone pessoal',
       message: (name: string) =>
         `Excluir “${name}” da biblioteca pessoal? Etiquetas que já usam o ícone mantêm sua própria imagem.`,
+      confirm: 'Excluir',
+    },
+    deleteCustomPreset: {
+      title: 'Excluir predefinição',
+      message: (name: string) =>
+        `Excluir permanentemente a predefinição "${name}"? Esta ação não pode ser desfeita e modelos que usam esta predefinição voltarão para 50×30 mm.`,
       confirm: 'Excluir',
     },
   },
