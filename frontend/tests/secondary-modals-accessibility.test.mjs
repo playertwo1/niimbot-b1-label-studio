@@ -133,6 +133,12 @@ test('Modal: supports optional portal rendering to document.body while remaining
   assert.match(src, /createPortal\(content, document\.body\)/)
   assert.match(src, /onClick=\{\(e\) => \{ if \(e\.target === e\.currentTarget && canClose\) onClose\(\) \}\}/)
   assert.match(src, /ref=\{dialogRef\}[\s\S]*?role="dialog"[\s\S]*?aria-modal="true"[\s\S]*?aria-labelledby=\{titleId\}/)
+
+  // Header close button respects canClose lock with disabled attribute, guarded click, and disabled styling
+  assert.match(
+    src,
+    /<button[\s\S]*?onClick=\{\(\) => \{ if \(canClose\) onClose\(\) \}\}[\s\S]*?disabled=\{!canClose\}[\s\S]*?aria-label=\{ptBR\.common\.close\}[\s\S]*?disabled:opacity-40 disabled:cursor-not-allowed/
+  )
 })
 
 test('QrWizard: migrates to portaled Modal, TabList, ToggleButton, 11 bound labels, and role="alert"', async () => {
@@ -228,7 +234,7 @@ test('MaterialSettingsModal: uses IconButton for all 4 icon actions, live-region
   }
 })
 
-test('TemplateVersionsModal: uses IconButton for version delete and role="alert" on error banner', async () => {
+test('TemplateVersionsModal: uses IconButton for version delete, role="alert" with retry, and canClose lock', async () => {
   const src = await readFile(
     new URL('../src/components/projects/TemplateVersionsModal.tsx', import.meta.url),
     'utf8'
@@ -238,6 +244,57 @@ test('TemplateVersionsModal: uses IconButton for version delete and role="alert"
   assert.equal((src.match(/<IconButton\b/g) ?? []).length, 1, 'TemplateVersionsModal must use IconButton for version delete')
   assert.match(src, /aria-label=\{`Excluir versão v\$\{v\.version_number\}`\}/)
   assert.match(src, /role="alert"/)
+  assert.match(src, /!loading && !error && versions\.length === 0/)
+  assert.match(src, /canClose=\{!actionBusy\}/)
+})
+
+test('TemplateDropdown: single gallery trigger, valid composite popover role, bound profile select, and ToggleButtonGroup mode selector', async () => {
+  const src = await readFile(
+    new URL('../src/components/projects/TemplateDropdown.tsx', import.meta.url),
+    'utf8'
+  )
+
+  // Exactly one gallery trigger inside the dropdown
+  assert.equal(
+    (src.match(/setShowGallery\(true\)/g) ?? []).length,
+    1,
+    'TemplateDropdown must render exactly one gallery trigger button'
+  )
+
+  // Valid composite popover role instead of invalid role="menu"
+  assert.doesNotMatch(src, /role="menu"/)
+  assert.match(src, /ref=\{menuRef\}[\s\S]*?role="dialog"[\s\S]*?aria-label=\{ptBR\.templateDropdown\.selectTemplate\}/)
+
+  // Bound profile select label via useId
+  assert.match(src, /\buseId\(\)/)
+  const { htmlForMatches, idMatches } = countLabelBindings(src)
+  assert.equal(htmlForMatches.length, 1, 'TemplateDropdown create modal must bind profile select label with htmlFor')
+  assert.ok(idMatches.includes(htmlForMatches[0]), 'TemplateDropdown profile select id must match label htmlFor')
+
+  // Mode selector uses ToggleButtonGroup (exposing aria-pressed)
+  assert.match(src, /import \{ ToggleButtonGroup \} from '\.\.\/ui\/ToggleButtonGroup'/)
+  assert.match(src, /<ToggleButtonGroup[\s\S]*?ariaLabel=\{ptBR\.templateDropdown\.modeLabel\}[\s\S]*?value=\{newMode\}/)
+})
+
+test('PrintDialog: marks main print error banner with role="alert" and binds variable, density, and quantity labels', async () => {
+  const src = await readFile(
+    new URL('../src/components/printer/PrintDialog.tsx', import.meta.url),
+    'utf8'
+  )
+
+  // Main print error banner uses role="alert"
+  assert.match(
+    src,
+    /\{\(externalPrintError \?\? internalPrintError\) && \(\s*<div[\s\S]*?role="alert"/
+  )
+
+  // Variable, density, and quantity labels bound via useId-scoped htmlFor/id
+  assert.match(src, /\buseId\(\)/)
+  const { htmlForMatches, idMatches } = countLabelBindings(src)
+  assert.equal(htmlForMatches.length, 3, 'PrintDialog must bind variable, density, and quantity labels with htmlFor')
+  for (const idExpr of htmlForMatches) {
+    assert.ok(idMatches.includes(idExpr), `PrintDialog control with id={${idExpr}} must match label htmlFor`)
+  }
 })
 
 test('LabelSettings: uses ToggleButtonGroup for corner style & orientation and binds material select label', async () => {

@@ -289,7 +289,7 @@ test('todos os diálogos usam o hook compartilhado e o gatilho é capturado ante
     'Materiais abre sobre Ajustes: precisa vir depois no DOM'
   )
   const dropdown = await readFile(new URL('../src/components/projects/TemplateDropdown.tsx', import.meta.url), 'utf8')
-  assert.equal(dropdown.match(/closeMenuForDialog\(\)\r?\n/g)?.length, 5)
+  assert.equal(dropdown.match(/closeMenuForDialog\(\)\r?\n/g)?.length, 4)
 })
 
 test('IconModal segue padrão WAI-ARIA de tablist, tabpanels, toggles e botões acessíveis', async () => {
