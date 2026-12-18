@@ -1,11 +1,11 @@
-import { useState, useEffect, useRef, useCallback, useMemo, useId, type RefObject } from 'react'
+import { useState, useEffect, useRef, useCallback, useMemo, useId, memo, type RefObject } from 'react'
 import type { Template } from '../../types/project'
 import type { PrinterStatus, PrintOptions } from '../../lib/printer-client'
 import type { LabelProfile } from '../../types/label'
 import type { MaterialConfig } from '../../types/material'
 import { getEffectivePrintDirection } from '../../types/label'
 import { bitmapToImageData, getB1PrepareOptionsFromMaterial, prepareB1PrintBitmap } from '../../lib/label-renderer'
-import { MAX_HTML_BATCH_CONCURRENCY, canPrintBatchReview, prepareBatchRows, resolveBatchRenderConcurrency } from '../../lib/batch-render'
+import { MAX_HTML_BATCH_CONCURRENCY, canPrintBatchReview, prepareBatchRows, resolveBatchRenderConcurrency, type RenderedRowBitmap } from '../../lib/batch-render'
 import { createPrintPreflightContext } from '../../lib/print-preflight'
 import { ptBR } from '../../i18n/pt-BR'
 import { formatDisplayOrientation } from '../../i18n/formatters'
@@ -52,6 +52,55 @@ interface PrintDialogProps {
 }
 
 const CAROUSEL_MAX = 20
+
+function formatBatchRowSummary(row: Record<string, string>): string {
+  return Object.entries(row)
+    .map(([k, v]) => `${k}=${v.length > 20 ? v.slice(0, 20) + '…' : v}`)
+    .join(', ')
+}
+
+interface BatchRowSelectionListProps {
+  rowSummaries: readonly string[]
+  selectedRowIndices: ReadonlySet<number>
+  carouselIndex: number
+  printing: boolean
+  onSelectRow: (index: number) => void
+  onToggleRow: (index: number) => void
+}
+
+const BatchRowSelectionList = memo(function BatchRowSelectionList({
+  rowSummaries,
+  selectedRowIndices,
+  carouselIndex,
+  printing,
+  onSelectRow,
+  onToggleRow,
+}: BatchRowSelectionListProps) {
+  return (
+    <div className="flex flex-col gap-0.5 max-h-40 overflow-y-auto border border-white/10 rounded bg-[#1a1a1a]">
+      {rowSummaries.map((summary, i) => (
+        <label
+          key={i}
+          className={`flex items-center gap-2 px-2 py-1 cursor-pointer hover:bg-white/5 text-xs ${
+            i === carouselIndex ? 'bg-white/5' : ''
+          }`}
+          onClick={() => onSelectRow(i)}
+        >
+          <input
+            type="checkbox"
+            checked={selectedRowIndices.has(i)}
+            onChange={() => onToggleRow(i)}
+            disabled={printing}
+            onClick={(e) => e.stopPropagation()}
+            className="shrink-0"
+          />
+          <span className="text-gray-400 shrink-0">Linha {i + 1}:</span>
+          <span className="text-gray-300 truncate">{summary}</span>
+        </label>
+      ))}
+    </div>
+  )
+})
 
 function sameVariableValues(left: Record<string, string>, right: Record<string, string>): boolean {
   const leftKeys = Object.keys(left).sort()
@@ -198,16 +247,31 @@ export function PrintDialog({
     () => new Set((printRows ?? []).map((_, i) => i))
   )
   const [carouselIndex, setCarouselIndex] = useState(0)
-  const [carouselBitmaps, setCarouselBitmaps] = useState<Map<number, { bitmap: Uint8Array; w: number; h: number }>>(new Map())
-  const [batchReviewBitmaps, setBatchReviewBitmaps] = useState<Map<number, { bitmap: Uint8Array; w: number; h: number }>>(new Map())
-  const batchReviewBitmapsRef = useRef(batchReviewBitmaps)
-  batchReviewBitmapsRef.current = batchReviewBitmaps
+  const carouselIndexRef = useRef(carouselIndex)
+  carouselIndexRef.current = carouselIndex
+  const [carouselBitmaps, setCarouselBitmaps] = useState<Map<number, RenderedRowBitmap>>(new Map())
+  const batchReviewBitmapsRef = useRef<Map<number, RenderedRowBitmap>>(new Map())
+  const [batchCommitVersion, setBatchCommitVersion] = useState(0)
+  const [, setActiveCarouselPreviewVersion] = useState(0)
   const [carouselLoading, setCarouselLoading] = useState(false)
   const [batchPreparing, setBatchPreparing] = useState(false)
   const [batchError, setBatchError] = useState<string | null>(null)
   const [carouselError, setCarouselError] = useState<string | null>(null)
   const [carouselRetryNonce, setCarouselRetryNonce] = useState(0)
   const carouselCanvasRef = useRef<HTMLCanvasElement>(null)
+  const prevPrintRowsRef = useRef(printRows)
+
+  useEffect(() => {
+    if (prevPrintRowsRef.current === printRows) return
+    prevPrintRowsRef.current = printRows
+    batchReviewBitmapsRef.current.clear()
+    setCarouselBitmaps(new Map())
+    setSelectedRowIndices(new Set((printRows ?? []).map((_, i) => i)))
+    setCarouselIndex(0)
+    setBatchError(null)
+    setCarouselError(null)
+    setBatchCommitVersion((v) => v + 1)
+  }, [printRows])
 
   const dismiss = useCallback(() => {
     if (printingRef.current) return
@@ -302,23 +366,8 @@ export function PrintDialog({
   // Carousel: fetch bitmap for current index if not cached
   useEffect(() => {
     if (!isBatchMode || !onRenderRow || !printRows) return
-    if (carouselBitmaps.has(carouselIndex)) {
+    if (batchReviewBitmapsRef.current.has(carouselIndex) || carouselBitmaps.has(carouselIndex)) {
       carouselRenderRequestRef.current += 1
-      setCarouselError(null)
-      setCarouselLoading(false)
-      return
-    }
-    const reviewedEntry = batchReviewBitmaps.get(carouselIndex)
-    if (reviewedEntry) {
-      carouselRenderRequestRef.current += 1
-      setCarouselBitmaps((prev) => {
-        const next = new Map(prev)
-        if (next.size >= CAROUSEL_MAX && !next.has(carouselIndex)) {
-          const oldestKey = next.keys().next().value
-          if (oldestKey !== undefined) next.delete(oldestKey)
-        }
-        return next.set(carouselIndex, reviewedEntry)
-      })
       setCarouselError(null)
       setCarouselLoading(false)
       return
@@ -337,7 +386,7 @@ export function PrintDialog({
       // Fix #4 - cap carouselBitmaps at CAROUSEL_MAX entries
       setCarouselBitmaps((prev) => {
         const next = new Map(prev)
-        if (next.size >= CAROUSEL_MAX) {
+        if (next.size >= CAROUSEL_MAX && !next.has(carouselIndex)) {
           const oldestKey = next.keys().next().value
           if (oldestKey !== undefined) next.delete(oldestKey)
         }
@@ -351,7 +400,7 @@ export function PrintDialog({
       setCarouselLoading(false)
     })
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [carouselIndex, isBatchMode, selectedRowIndices, batchReviewBitmaps, carouselRetryNonce])
+  }, [carouselIndex, isBatchMode, selectedRowIndices, carouselRetryNonce])
 
   useEffect(() => {
     if (!isBatchMode || !printRows) return
@@ -383,30 +432,30 @@ export function PrintDialog({
           concurrency: effectiveConcurrency,
           isCancelled: () => cancelled,
           onRowRendered: (index, entry) => {
-            setBatchReviewBitmaps((prev) => new Map(prev).set(index, entry))
-            setCarouselBitmaps((prev) => {
-              const next = new Map(prev)
-              if (next.size >= CAROUSEL_MAX && !next.has(index)) {
-                const oldestKey = next.keys().next().value
-                if (oldestKey !== undefined) next.delete(oldestKey)
-              }
-              return next.set(index, entry)
-            })
-            setCarouselError(null)
+            batchReviewBitmapsRef.current.set(index, entry)
+            if (index === carouselIndexRef.current) {
+              setCarouselError(null)
+              setActiveCarouselPreviewVersion((v) => v + 1)
+            }
           },
           onError: (error, index) => {
             setBatchError(formatUiError(error, ptBR.printDialog.batchRowRenderFailed(index + 1)))
           },
         })
       } finally {
-        if (!cancelled) setBatchPreparing(false)
+        if (!cancelled) {
+          setBatchCommitVersion((v) => v + 1)
+          setBatchPreparing(false)
+        }
       }
     }
     void prepareSelectedRows()
     return () => { cancelled = true }
   }, [isBatchMode, printRows, selectedRowIndices, onRenderRow, template.mode, batchRenderConcurrency])
 
-  const activeCarouselEntry = isBatchMode ? carouselBitmaps.get(carouselIndex) : undefined
+  const activeCarouselEntry = isBatchMode
+    ? (batchReviewBitmapsRef.current.get(carouselIndex) ?? carouselBitmaps.get(carouselIndex))
+    : undefined
 
   // Draw carousel bitmap onto canvas
   useEffect(() => {
@@ -427,6 +476,10 @@ export function PrintDialog({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [expanded, activeCarouselEntry, isBatchMode, prepareOptions, printHalf])
 
+  const rowSummaries = useMemo(
+    () => (printRows ?? []).map(formatBatchRowSummary),
+    [printRows],
+  )
   const selectedRows = useMemo(
     () => (printRows ?? []).map((row, index) => ({ row, index })).filter(({ index }) => selectedRowIndices.has(index)),
     [printRows, selectedRowIndices],
@@ -435,7 +488,7 @@ export function PrintDialog({
     if (!isBatchMode) return []
     const warnings = new Set<string>()
     for (const { index } of selectedRows) {
-      const rendered = batchReviewBitmaps.get(index)
+      const rendered = batchReviewBitmapsRef.current.get(index)
       if (!rendered) continue
       preflightContext.getWarnings({
         bitmap: rendered.bitmap,
@@ -444,10 +497,13 @@ export function PrintDialog({
       }).forEach((warning) => warnings.add(warning))
     }
     return [...warnings]
-  }, [isBatchMode, selectedRows, batchReviewBitmaps, preflightContext])
+  }, [isBatchMode, selectedRows, batchCommitVersion, preflightContext])
   const warningsToShow = isBatchMode ? batchPreflightWarnings : printPreflightWarnings
   const singlePreviewMatches = bitmapLocked || !onRenderRow || sameVariableValues(reviewedVariablesRef.current, variableValues)
-  const batchRowsReady = selectedRows.length > 0 && selectedRows.every(({ index }) => batchReviewBitmaps.has(index))
+  const batchRowsReady = useMemo(
+    () => selectedRows.length > 0 && selectedRows.every(({ index }) => batchReviewBitmapsRef.current.has(index)),
+    [selectedRows, batchCommitVersion],
+  )
   const canPrint = isBatchMode
     ? canPrintBatchReview({
       printerConnected: printerStatus.connected,
@@ -486,7 +542,7 @@ export function PrintDialog({
           height: number
         }> = []
         for (const { row, index } of selectedRows) {
-          const rendered = batchReviewBitmaps.get(index)
+          const rendered = batchReviewBitmapsRef.current.get(index)
           if (!rendered) throw new Error(ptBR.printDialog.batchRowMissingBitmap(index + 1))
           const rowBitmap = new Uint8Array(rendered.bitmap)
           if (rendered.w <= 0 || rendered.h <= 0 || rowBitmap.length !== rendered.w * rendered.h) {
@@ -526,16 +582,23 @@ export function PrintDialog({
     }
   }
 
-  const toggleRow = (i: number) => {
+  const toggleRow = useCallback((i: number) => {
     setSelectedRowIndices((prev) => {
       const next = new Set(prev)
       if (next.has(i)) next.delete(i); else next.add(i)
       return next
     })
-  }
+  }, [])
 
-  const selectAll = () => setSelectedRowIndices(new Set((printRows ?? []).map((_, i) => i)))
-  const selectNone = () => setSelectedRowIndices(new Set())
+  const selectCarouselRow = useCallback((i: number) => {
+    setCarouselIndex(i)
+  }, [])
+
+  const selectAll = useCallback(
+    () => setSelectedRowIndices(new Set((printRows ?? []).map((_, i) => i))),
+    [printRows],
+  )
+  const selectNone = useCallback(() => setSelectedRowIndices(new Set()), [])
   const updateVariable = (name: string, value: string) => {
     setVariableValues((prev) => ({ ...prev, [name]: value }))
     if (onRenderRow && !bitmapLocked) {
@@ -727,33 +790,14 @@ export function PrintDialog({
                     </button>
                   </div>
                 </div>
-                <div className="flex flex-col gap-0.5 max-h-40 overflow-y-auto border border-white/10 rounded bg-[#1a1a1a]">
-                  {printRows.map((row, i) => {
-                    const summary = Object.entries(row)
-                      .map(([k, v]) => `${k}=${v.length > 20 ? v.slice(0, 20) + '…' : v}`)
-                      .join(', ')
-                    return (
-                      <label
-                        key={i}
-                        className={`flex items-center gap-2 px-2 py-1 cursor-pointer hover:bg-white/5 text-xs ${
-                          i === carouselIndex ? 'bg-white/5' : ''
-                        }`}
-                        onClick={() => setCarouselIndex(i)}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={selectedRowIndices.has(i)}
-                          onChange={() => toggleRow(i)}
-                          disabled={printing}
-                          onClick={(e) => e.stopPropagation()}
-                          className="shrink-0"
-                        />
-                        <span className="text-gray-400 shrink-0">Linha {i + 1}:</span>
-                        <span className="text-gray-300 truncate">{summary}</span>
-                      </label>
-                    )
-                  })}
-                </div>
+                <BatchRowSelectionList
+                  rowSummaries={rowSummaries}
+                  selectedRowIndices={selectedRowIndices}
+                  carouselIndex={carouselIndex}
+                  printing={printing}
+                  onSelectRow={selectCarouselRow}
+                  onToggleRow={toggleRow}
+                />
               </div>
             </>
           ) : (
