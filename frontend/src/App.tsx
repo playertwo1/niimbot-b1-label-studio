@@ -7,8 +7,16 @@ import type { WsEvent, WsStatus } from './lib/ws-client'
 import { fetchLauncherBackendUrl } from './lib/launcher'
 import * as db from './lib/db'
 import type { Template, Variable } from './types/project'
-import { getProfileById, getCanvasDims, DEFAULT_PROFILE_ID } from './types/label'
+import {
+  CUSTOM_PROFILES_SETTING_KEY,
+  DEFAULT_PROFILE_ID,
+  getCanvasDims,
+  getCustomProfiles,
+  getProfileById,
+  replaceCustomProfiles,
+} from './types/label'
 import type { LabelProfile } from './types/label'
+import { useLabelProfiles } from './hooks/useLabelProfiles'
 import { defaultHtmlForProfile } from './lib/defaults'
 import { createDirectRowRenderer, resolveBatchRenderConcurrency } from './lib/batch-render'
 import { printerClient } from './lib/printer-client'
@@ -212,8 +220,27 @@ export function App() {
   const [canvasSelectedIds, setCanvasSelectedIds] = useState<string[]>([])
   const [varPaneOpen, setVarPaneOpen] = useState(false)
 
+  useLabelProfiles()
+
   useEffect(() => {
     void db.listMaterialConfigs().then(setMaterialConfigs).catch(() => {})
+    void db.getSetting(CUSTOM_PROFILES_SETTING_KEY).then((raw) => {
+      if (raw) {
+        try {
+          const parsed: unknown = JSON.parse(raw)
+          if (Array.isArray(parsed) && parsed.length > 0 && getCustomProfiles().length === 0) {
+            replaceCustomProfiles(parsed)
+          }
+        } catch {
+          // ignore malformed setting
+        }
+      } else {
+        const localProfiles = getCustomProfiles()
+        if (localProfiles.length > 0) {
+          void db.setSetting(CUSTOM_PROFILES_SETTING_KEY, JSON.stringify(localProfiles)).catch(() => {})
+        }
+      }
+    }).catch(() => {})
   }, [])
 
   // Printer state
@@ -1059,10 +1086,21 @@ export function App() {
 
   const handleRestoreSuccess = useCallback(async () => {
     await draftQueue.discard()
-    const [loadedTemplates, loadedMaterials] = await Promise.all([
+    const [loadedTemplates, loadedMaterials, rawCustomProfiles] = await Promise.all([
       db.listTemplates(),
       db.listMaterialConfigs().catch(() => [] as MaterialConfig[]),
+      db.getSetting(CUSTOM_PROFILES_SETTING_KEY).catch(() => null),
     ])
+    if (rawCustomProfiles !== null) {
+      try {
+        const parsed: unknown = JSON.parse(rawCustomProfiles)
+        if (Array.isArray(parsed)) {
+          replaceCustomProfiles(parsed)
+        }
+      } catch {
+        // ignore malformed restored custom profiles
+      }
+    }
     setTemplates(loadedTemplates)
     setMaterialConfigs(loadedMaterials)
     if (loadedTemplates.length === 0) {
@@ -2279,7 +2317,7 @@ export function App() {
         <Modal
           title={ptBR.labelSettings.title}
           onClose={() => setShowLabelSettings(false)}
-          dialogClassName="max-w-xs border border-white/10 shadow-2xl"
+          dialogClassName="max-w-sm border border-white/10 shadow-2xl"
           bodyClassName="p-0"
         >
           <LabelSettings
@@ -2292,6 +2330,9 @@ export function App() {
             onProfileChange={handleProfileChange}
             onChange={handleProjectSettingsChange}
             onOpenMaterialModal={() => setShowMaterialModal(true)}
+            onCustomProfilesChanged={(profiles) => {
+              void db.setSetting(CUSTOM_PROFILES_SETTING_KEY, JSON.stringify(profiles)).catch(() => {})
+            }}
           />
         </Modal>
       )}

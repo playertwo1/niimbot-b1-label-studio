@@ -5,6 +5,37 @@
 
 export const DEFAULT_AVAILABLE_PROFILES = ['simple-50x30', 'double-30x15', 'cable-40x30']
 
+const CUSTOM_PROFILES_STORAGE_KEY = 'niimbot-custom-label-profiles'
+const INLINE_CUSTOM_PROFILE_REGEX = /^custom-(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)-(top|left)$/
+
+function isValidInlineCustomProfileId(profileId: string): boolean {
+  const match = INLINE_CUSTOM_PROFILE_REGEX.exec(profileId)
+  if (!match) return false
+  const w = Number(match[1])
+  const h = Number(match[2])
+  return Number.isFinite(w) && Number.isFinite(h) && w >= 10 && w <= 200 && h >= 10 && h <= 200
+}
+
+function getDefaultAvailableProfileIds(): string[] {
+  const ids = [...DEFAULT_AVAILABLE_PROFILES]
+  if (typeof localStorage === 'undefined') return ids
+  try {
+    const raw = localStorage.getItem(CUSTOM_PROFILES_STORAGE_KEY)
+    if (!raw) return ids
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return ids
+    for (const item of parsed) {
+      if (item && typeof item === 'object' && typeof (item as { id?: unknown }).id === 'string') {
+        const id = (item as { id: string }).id.trim()
+        if (id && !ids.includes(id)) ids.push(id)
+      }
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return ids
+}
+
 export type MaterialTestStatus = 'untested' | 'tested_ok' | 'tested_failed'
 
 export interface MaterialConfig {
@@ -42,9 +73,11 @@ export interface MaterialValidationResult {
 
 export function validateMaterialConfig(
   input: Partial<MaterialConfig>,
-  availableProfileIds: string[] = DEFAULT_AVAILABLE_PROFILES
+  availableProfileIds?: string[]
 ): MaterialValidationResult {
   const errors: string[] = []
+  const allowedProfileIds = availableProfileIds ?? getDefaultAvailableProfileIds()
+  const allowInlineCustom = availableProfileIds === undefined
 
   // Nome
   const name = input.name?.trim() ?? ''
@@ -58,7 +91,7 @@ export function validateMaterialConfig(
   const profileId = input.profile_id?.trim() ?? ''
   if (!profileId) {
     errors.push('O perfil de etiqueta associado é obrigatório.')
-  } else if (!availableProfileIds.includes(profileId)) {
+  } else if (!allowedProfileIds.includes(profileId) && !(allowInlineCustom && isValidInlineCustomProfileId(profileId))) {
     errors.push(`Perfil de etiqueta desconhecido: "${profileId}".`)
   }
 

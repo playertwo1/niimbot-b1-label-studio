@@ -15,7 +15,12 @@ import {
   saveMaterialConfig,
   deleteMaterialConfig,
 } from '../../lib/db'
-import { LABEL_PROFILES } from '../../types/label'
+import {
+  findProfileById,
+  getProfileDimensionsMm,
+  isInlineCustomProfileId,
+} from '../../types/label'
+import { useLabelProfiles } from '../../hooks/useLabelProfiles'
 import { ptBR } from '../../i18n/pt-BR'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { IconButton } from '../ui/IconButton'
@@ -66,6 +71,14 @@ export function MaterialSettingsModal({
   const [offsetY, setOffsetY] = useState(0)
   const [notes, setNotes] = useState('')
   const [testStatus, setTestStatus] = useState<MaterialTestStatus>('untested')
+  const { builtInProfiles, customProfiles, allProfiles } = useLabelProfiles()
+
+  const activeInlineProfile =
+    isInlineCustomProfileId(profileId) ? findProfileById(profileId) : null
+  const availableProfileIds = [
+    ...allProfiles.map((p) => p.id),
+    ...(activeInlineProfile ? [activeInlineProfile.id] : []),
+  ]
 
   const loadMaterials = async () => {
     setLoading(true)
@@ -156,7 +169,7 @@ export function MaterialSettingsModal({
       test_status: testStatus,
     }
 
-    const validation = validateMaterialConfig(draft)
+    const validation = validateMaterialConfig(draft, availableProfileIds)
     if (!validation.valid) {
       setError(validation.errors.join(' '))
       return
@@ -194,7 +207,7 @@ export function MaterialSettingsModal({
     }
   }
 
-  const profileNameById = (id: string) => LABEL_PROFILES.find((p) => p.id === id)?.name ?? id
+  const profileNameById = (id: string) => findProfileById(id)?.name ?? id
 
   return (
     <div
@@ -279,11 +292,28 @@ export function MaterialSettingsModal({
                     onChange={(e) => setProfileId(e.target.value)}
                     className="w-full bg-[#111] border border-white/15 rounded px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500"
                   >
-                    {LABEL_PROFILES.map((p) => (
+                    {builtInProfiles.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name}
                       </option>
                     ))}
+                    {customProfiles.length > 0 && (
+                      <optgroup label={ptBR.labelSettings.customPresetsGroup}>
+                        {customProfiles.map((p) => {
+                          const dimsMm = getProfileDimensionsMm(p)
+                          return (
+                            <option key={p.id} value={p.id}>
+                              {p.name} ({dimsMm.widthMm}×{dimsMm.heightMm}mm)
+                            </option>
+                          )
+                        })}
+                      </optgroup>
+                    )}
+                    {activeInlineProfile && (
+                      <option value={activeInlineProfile.id}>
+                        Personalizado ({activeInlineProfile.name})
+                      </option>
+                    )}
                   </select>
                 </div>
 

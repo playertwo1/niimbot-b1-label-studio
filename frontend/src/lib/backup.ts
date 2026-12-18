@@ -8,6 +8,7 @@ import type {
 import type { Template } from '../types/project'
 import type { PersonalIcon } from '../types/icon'
 import type { MaterialConfig } from '../types/material'
+import type { LabelProfile } from '../types/label'
 import { saveJsonFile } from './json-file-save'
 
 function isValidBackupSvg(svg: string): boolean {
@@ -24,14 +25,101 @@ export const BACKUP_SCHEMA_VERSION = 1 as const
 export const SUPPORTED_BACKUP_PROFILES = ['simple-50x30', 'double-30x15', 'cable-40x30'] as const
 export const STARTER_FAVORITES_SETTING_KEY = 'starterTemplateFavorites' as const
 export const LEGACY_STARTER_FAVORITES_SETTING_KEY = 'starter_favorite_template_keys' as const
+export const CUSTOM_LABEL_PROFILES_SETTING_KEY = 'customLabelProfiles' as const
 
-function isValidBackupMaterial(mat: Partial<MaterialConfig>): boolean {
+const MIN_CUSTOM_LABEL_MM = 10
+const MAX_CUSTOM_LABEL_MM = 200
+const MIN_CUSTOM_LABEL_DOTS = 80
+const MAX_CUSTOM_LABEL_DOTS = 1600
+const INLINE_CUSTOM_PROFILE_REGEX = /^custom-(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)-(top|left)$/
+
+function isValidInlineCustomProfileId(profileId: string): boolean {
+  const match = INLINE_CUSTOM_PROFILE_REGEX.exec(profileId)
+  if (!match) return false
+  const w = Number(match[1])
+  const h = Number(match[2])
+  return (
+    Number.isFinite(w) &&
+    Number.isFinite(h) &&
+    w >= MIN_CUSTOM_LABEL_MM &&
+    w <= MAX_CUSTOM_LABEL_MM &&
+    h >= MIN_CUSTOM_LABEL_MM &&
+    h <= MAX_CUSTOM_LABEL_MM
+  )
+}
+
+function isValidBackupCustomProfile(profile: unknown): profile is LabelProfile {
+  if (!profile || typeof profile !== 'object' || Array.isArray(profile)) return false
+  const p = profile as Partial<LabelProfile>
+  if (typeof p.id !== 'string' || !p.id.trim()) return false
+  if (SUPPORTED_BACKUP_PROFILES.includes(p.id.trim() as (typeof SUPPORTED_BACKUP_PROFILES)[number])) {
+    return false
+  }
+  if (typeof p.name !== 'string' || !p.name.trim() || p.name.length > 80) return false
+  if (p.printDirection !== 'top' && p.printDirection !== 'left') return false
+  if (!p.canvasSize || typeof p.canvasSize !== 'object') return false
+  const { w, h } = p.canvasSize
+  if (
+    typeof w !== 'number' ||
+    typeof h !== 'number' ||
+    !Number.isInteger(w) ||
+    !Number.isInteger(h) ||
+    w < MIN_CUSTOM_LABEL_DOTS ||
+    w > MAX_CUSTOM_LABEL_DOTS ||
+    h < MIN_CUSTOM_LABEL_DOTS ||
+    h > MAX_CUSTOM_LABEL_DOTS
+  ) {
+    return false
+  }
+  if (p.widthMm !== undefined) {
+    if (typeof p.widthMm !== 'number' || !Number.isFinite(p.widthMm) || p.widthMm < MIN_CUSTOM_LABEL_MM || p.widthMm > MAX_CUSTOM_LABEL_MM) {
+      return false
+    }
+  }
+  if (p.heightMm !== undefined) {
+    if (typeof p.heightMm !== 'number' || !Number.isFinite(p.heightMm) || p.heightMm < MIN_CUSTOM_LABEL_MM || p.heightMm > MAX_CUSTOM_LABEL_MM) {
+      return false
+    }
+  }
+  if (p.type !== undefined && p.type !== 'simple' && p.type !== 'double' && p.type !== 'cable') {
+    return false
+  }
+  if (p.labelType !== undefined && (typeof p.labelType !== 'number' || !Number.isInteger(p.labelType) || p.labelType <= 0)) {
+    return false
+  }
+  return true
+}
+
+function isSupportedBackupProfileId(profileId: unknown, allowedProfileIds: ReadonlySet<string>): profileId is string {
+  if (typeof profileId !== 'string' || !profileId.trim()) return false
+  return allowedProfileIds.has(profileId) || isValidInlineCustomProfileId(profileId)
+}
+
+function extractCustomLabelProfiles(raw: RawDbSnapshot): LabelProfile[] {
+  if (Array.isArray(raw.customLabelProfiles)) {
+    return raw.customLabelProfiles.filter((p): p is LabelProfile => isValidBackupCustomProfile(p))
+  }
+  const setting = (raw.settings ?? []).find((s) => s.key === CUSTOM_LABEL_PROFILES_SETTING_KEY)
+  if (setting && typeof setting.value === 'string') {
+    try {
+      const parsed: unknown = JSON.parse(setting.value)
+      if (Array.isArray(parsed)) {
+        return parsed.filter((p): p is LabelProfile => isValidBackupCustomProfile(p))
+      }
+    } catch {
+      // ignore malformed customLabelProfiles JSON
+    }
+  }
+  return []
+}
+
+function isValidBackupMaterial(
+  mat: Partial<MaterialConfig>,
+  allowedProfileIds: ReadonlySet<string> = new Set(SUPPORTED_BACKUP_PROFILES),
+): boolean {
   if (!mat || typeof mat !== 'object') return false
   if (typeof mat.name !== 'string' || !mat.name.trim() || mat.name.length > 80) return false
-  if (
-    typeof mat.profile_id !== 'string' ||
-    !SUPPORTED_BACKUP_PROFILES.includes(mat.profile_id as (typeof SUPPORTED_BACKUP_PROFILES)[number])
-  ) {
+  if (!isSupportedBackupProfileId(mat.profile_id, allowedProfileIds)) {
     return false
   }
   if (typeof mat.density !== 'number' || !Number.isInteger(mat.density) || mat.density < 1 || mat.density > 5) return false
@@ -90,6 +178,8 @@ export function createBackupPackage(
     }
   }
 
+  const customLabelProfiles = extractCustomLabelProfiles(raw)
+
   const pkg: BackupPackage = {
     format: BACKUP_FORMAT_ID,
     version: BACKUP_SCHEMA_VERSION,
@@ -100,6 +190,7 @@ export function createBackupPackage(
     personalIcons: Array.isArray(raw.personalIcons) ? raw.personalIcons : [],
     templateVersions: Array.isArray(raw.templateVersions) ? raw.templateVersions : [],
     materialConfigs: Array.isArray(raw.materialConfigs) ? raw.materialConfigs : [],
+    ...(customLabelProfiles.length > 0 ? { customLabelProfiles } : {}),
     settings: settingsObj,
   }
 
@@ -129,6 +220,7 @@ export function calculateBackupSummary(
     draftsCount: (raw.drafts ?? []).length,
     versionsCount: (raw.templateVersions ?? []).length,
     materialConfigsCount: (raw.materialConfigs ?? []).length,
+    customLabelProfilesCount: (pkg.customLabelProfiles ?? []).length,
     hasRelayUrl: Boolean(relayUrl),
     relayUrl,
     printHistoryCount:
@@ -166,6 +258,27 @@ export function validateBackupPackage(
     return { valid: false, error: 'Data de exportação inválida no pacote de backup.' }
   }
 
+  const allowedProfileIds = new Set<string>(SUPPORTED_BACKUP_PROFILES)
+
+  if (record.customLabelProfiles !== undefined) {
+    if (!Array.isArray(record.customLabelProfiles)) {
+      return {
+        valid: false,
+        error: 'A coleção de perfis personalizados ("customLabelProfiles") deve ser uma lista quando presente.',
+      }
+    }
+    for (let i = 0; i < record.customLabelProfiles.length; i++) {
+      const customProfile = record.customLabelProfiles[i]
+      if (!isValidBackupCustomProfile(customProfile)) {
+        return {
+          valid: false,
+          error: `Perfil de etiqueta personalizado no índice ${i} é inválido.`,
+        }
+      }
+      allowedProfileIds.add(customProfile.id)
+    }
+  }
+
   if (!Array.isArray(record.templates)) {
     return { valid: false, error: 'A coleção de modelos ("templates") deve ser uma lista.' }
   }
@@ -185,10 +298,7 @@ export function validateBackupPackage(
       return { valid: false, error: `Modelo "${tpl.id}" possui modo de edição desconhecido.` }
     }
     const profile = tpl.label_profile
-    if (
-      typeof profile !== 'string' ||
-      !SUPPORTED_BACKUP_PROFILES.includes(profile as (typeof SUPPORTED_BACKUP_PROFILES)[number])
-    ) {
+    if (!isSupportedBackupProfileId(profile, allowedProfileIds)) {
       return {
         valid: false,
         error: `O modelo "${tpl.name}" utiliza o perfil de etiqueta não suportado "${String(profile)}".`,
@@ -241,7 +351,7 @@ export function validateBackupPackage(
     }
     for (let i = 0; i < record.materialConfigs.length; i++) {
       const mat = record.materialConfigs[i] as Partial<MaterialConfig>
-      if (!isValidBackupMaterial(mat)) {
+      if (!isValidBackupMaterial(mat, allowedProfileIds)) {
         return { valid: false, error: `Configuração de material no índice ${i} é inválida.` }
       }
     }
