@@ -4,6 +4,8 @@ import {
   getBasketSummary,
   reorderBasketItems,
   removeBasketItem,
+  clearCompletedBasketItems,
+  resetBasketItemsForReprint,
   updateBasketItemQuantity,
   updateBasketItemDensity,
   executeBasketPrint,
@@ -104,6 +106,8 @@ export function PrintBasketModal({
   const { dialogRef } = useDialogAccessibility<HTMLDivElement>({ onClose, canClose: !isExecuting })
 
   const isPrinterReady = printerStatus.connected
+  const isBatchCompleted = items.length > 0 && summary.remainingItemCount === 0
+  const isResuming = summary.completedItemCount > 0 && summary.remainingItemCount > 0
 
   const handleMoveUp = (index: number) => {
     if (isExecuting) return
@@ -130,6 +134,27 @@ export function PrintBasketModal({
     onUpdateItems(updateBasketItemDensity(items, id, density))
   }
 
+  const handleClearCompleted = () => {
+    if (isExecuting || summary.completedItemCount === 0) return
+    const remaining = clearCompletedBasketItems(items)
+    if (!remaining.some((item) => item.status === 'failed')) {
+      setExecutionError(null)
+    }
+    onUpdateItems(remaining)
+  }
+
+  const handleReprintAll = () => {
+    if (isExecuting || summary.completedItemCount === 0) return
+    setExecutionError(null)
+    onUpdateItems(resetBasketItemsForReprint(items))
+  }
+
+  const handleReprintItem = (id: string) => {
+    if (isExecuting) return
+    setExecutionError(null)
+    onUpdateItems(resetBasketItemsForReprint(items, [id]))
+  }
+
   const handleClearAll = () => {
     if (isExecuting) return
     setConfirmAction('clear')
@@ -138,12 +163,13 @@ export function PrintBasketModal({
   const handleConfirmClearAll = () => {
     setConfirmAction(null)
     if (isExecuting) return
+    setExecutionError(null)
     onUpdateItems([])
   }
 
   const handleConfirmPrint = async () => {
     setConfirmAction(null)
-    if (isExecuting || items.length === 0) return
+    if (isExecuting || summary.remainingItemCount === 0) return
     setIsExecuting(true)
     setExecutionError(null)
 
@@ -267,31 +293,31 @@ export function PrintBasketModal({
                         offsetFeedDots={item.offsetFeedDots}
                       />
                       <div className="min-w-0 space-y-1">
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-semibold text-white truncate">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-xs font-semibold text-white truncate max-w-[200px]">
                             {item.templateName}
                           </span>
-                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/10 text-gray-300 font-mono">
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/10 text-gray-300 font-mono whitespace-nowrap shrink-0">
                             {formatLabelProfileName(item.labelProfile)}
                           </span>
                           {/* Status Badge */}
                           {item.status === 'completed' && (
-                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-green-900/50 text-green-300 font-medium">
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-green-900/50 text-green-300 font-medium whitespace-nowrap shrink-0">
                               ✓ Impresso
                             </span>
                           )}
                           {item.status === 'sending' && (
-                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-900/50 text-blue-300 font-medium animate-pulse">
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-900/50 text-blue-300 font-medium animate-pulse whitespace-nowrap shrink-0">
                               ⏳ Enviando…
                             </span>
                           )}
                           {item.status === 'failed' && (
-                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-red-900/60 text-red-200 font-medium">
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-red-900/60 text-red-200 font-medium whitespace-nowrap shrink-0">
                               ✕ Falhou
                             </span>
                           )}
                           {item.status === 'pending' && (
-                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-gray-800 text-gray-400 font-medium">
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-gray-800 text-gray-400 font-medium whitespace-nowrap shrink-0">
                               Pendente
                             </span>
                           )}
@@ -320,8 +346,8 @@ export function PrintBasketModal({
                       </div>
                     </div>
 
-                    {/* Controls: Density, Quantity, Move, Remove */}
-                    <div className="flex items-center gap-3 shrink-0 self-end md:self-center">
+                    {/* Controls: Density, Quantity, Move, Reprint, Remove */}
+                    <div className="flex items-center gap-2 shrink-0 self-end md:self-center">
                       {/* Density */}
                       <label className="flex items-center gap-1 text-[11px] text-gray-400">
                         <span>Dens.:</span>
@@ -392,6 +418,20 @@ export function PrintBasketModal({
                         </IconButton>
                       </div>
 
+                      {/* Per-row Reprint Button for completed items */}
+                      {item.status === 'completed' && (
+                        <button
+                          type="button"
+                          aria-label={ptBR.printBasket.reprintItemAriaLabel(item.templateName)}
+                          title={ptBR.printBasket.reprintItemTitle}
+                          disabled={isExecuting}
+                          onClick={() => handleReprintItem(item.id)}
+                          className="px-2 py-1 rounded border border-green-500/40 bg-green-950/40 text-[11px] font-medium text-green-200 hover:bg-green-900/50 hover:text-white transition-colors disabled:opacity-30 whitespace-nowrap"
+                        >
+                          ↺ {ptBR.printBasket.reprintItem}
+                        </button>
+                      )}
+
                       {/* Remove Button */}
                       <IconButton
                         aria-label={`Remover ${item.templateName} da cesta`}
@@ -411,15 +451,59 @@ export function PrintBasketModal({
         </div>
 
         {/* Footer Summary & Actions */}
-        <div className="border-t border-white/10 bg-[#1c1c1c] p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
-          <div className="flex items-center gap-3 text-xs text-gray-400">
-            <span>
-              Modelos: <strong className="text-white">{summary.itemCount}</strong>
-            </span>
-            <span>·</span>
-            <span>
-              Total de etiquetas: <strong className="text-white">{summary.totalLabels}</strong>
-            </span>
+        <div className="border-t border-white/10 bg-[#1c1c1c] p-4 flex flex-col gap-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-400">
+            {isBatchCompleted ? (
+              <span className="text-green-300 font-medium">
+                ✓ {ptBR.printBasket.batchCompletedLabel}:{' '}
+                <strong className="text-white">
+                  {ptBR.printBasket.formatModelCount(summary.completedItemCount)}
+                </strong>{' '}
+                ({ptBR.printBasket.formatLabelCount(summary.completedLabels)})
+              </span>
+            ) : isResuming ? (
+              <>
+                <span>
+                  {ptBR.printBasket.remainingLabel}:{' '}
+                  <strong className="text-white">
+                    {ptBR.printBasket.formatModelCount(summary.remainingItemCount)}
+                  </strong>{' '}
+                  (<strong className="text-white">{ptBR.printBasket.formatLabelCount(summary.remainingLabels)}</strong>)
+                </span>
+                <span>·</span>
+                <span className="text-green-300">
+                  {ptBR.printBasket.completedLabel}: <strong>{summary.completedItemCount}</strong>
+                </span>
+                {summary.failedItemCount > 0 && (
+                  <>
+                    <span>·</span>
+                    <span className="text-red-300">
+                      {ptBR.printBasket.failedLabel}: <strong>{summary.failedItemCount}</strong>
+                    </span>
+                  </>
+                )}
+              </>
+            ) : (
+              <>
+                <span>
+                  {ptBR.printBasket.modelsLabel}:{' '}
+                  <strong className="text-white">{summary.remainingItemCount}</strong>
+                </span>
+                <span>·</span>
+                <span>
+                  {ptBR.printBasket.totalLabelsLabel}:{' '}
+                  <strong className="text-white">{summary.remainingLabels}</strong>
+                </span>
+                {summary.failedItemCount > 0 && (
+                  <>
+                    <span>·</span>
+                    <span className="text-red-300">
+                      {ptBR.printBasket.failedLabel}: <strong>{summary.failedItemCount}</strong>
+                    </span>
+                  </>
+                )}
+              </>
+            )}
             {summary.profileId && (
               <>
                 <span>·</span>
@@ -430,7 +514,27 @@ export function PrintBasketModal({
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {summary.completedItemCount > 0 && (
+              <button
+                type="button"
+                disabled={isExecuting}
+                onClick={handleClearCompleted}
+                className="px-3 py-1.5 rounded border border-green-500/30 bg-green-950/25 text-xs text-green-200 hover:bg-green-900/40 hover:text-white transition-colors disabled:opacity-30"
+              >
+                {ptBR.printBasket.clearCompleted}
+              </button>
+            )}
+            {isBatchCompleted && (
+              <button
+                type="button"
+                disabled={isExecuting}
+                onClick={handleReprintAll}
+                className="px-3 py-1.5 rounded border border-blue-500/40 bg-blue-950/35 text-xs font-medium text-blue-200 hover:bg-blue-900/50 hover:text-white transition-colors disabled:opacity-30"
+              >
+                ↺ {ptBR.printBasket.reprintAll}
+              </button>
+            )}
             {items.length > 0 && (
               <button
                 type="button"
@@ -438,7 +542,7 @@ export function PrintBasketModal({
                 onClick={handleClearAll}
                 className="px-3 py-1.5 rounded border border-white/10 text-xs text-gray-400 hover:text-red-300 hover:bg-white/5 transition-colors disabled:opacity-30"
               >
-                Limpar Cesta
+                {ptBR.printBasket.clearAll}
               </button>
             )}
             <button
@@ -447,23 +551,33 @@ export function PrintBasketModal({
               onClick={onClose}
               className="px-3 py-1.5 rounded border border-white/15 text-xs text-gray-300 hover:text-white transition-colors disabled:opacity-30"
             >
-              Fechar
+              {ptBR.printBasket.close}
             </button>
             <button
               type="button"
-              disabled={isExecuting || items.length === 0 || !isPrinterReady}
+              disabled={isExecuting || summary.remainingItemCount === 0 || !isPrinterReady}
               onClick={() => setConfirmAction('print')}
               className="px-4 py-1.5 rounded bg-green-700 hover:bg-green-600 text-xs font-semibold text-white shadow-md transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5"
             >
               {isExecuting ? (
                 <>
                   <span className="animate-spin text-sm">⏳</span>
-                  <span>Imprimindo cesta…</span>
+                  <span>{ptBR.printBasket.printing}</span>
+                </>
+              ) : isBatchCompleted ? (
+                <>
+                  <span>✓</span>
+                  <span>{ptBR.printBasket.allPrintedButton}</span>
+                </>
+              ) : isResuming ? (
+                <>
+                  <span>🖨️</span>
+                  <span>{ptBR.printBasket.resumeButton(summary.remainingLabels)}</span>
                 </>
               ) : (
                 <>
                   <span>🖨️</span>
-                  <span>Imprimir Cesta ({summary.totalLabels} etiquetas)</span>
+                  <span>{ptBR.printBasket.printButton(summary.remainingLabels)}</span>
                 </>
               )}
             </button>
@@ -471,10 +585,10 @@ export function PrintBasketModal({
         </div>
 
         {/* Print Confirmation Dialog */}
-        {confirmAction === 'print' && (
+        {confirmAction === 'print' && summary.remainingItemCount > 0 && (
           <ConfirmDialog
-            title="⚠️ Confirmar Impressão da Cesta"
-            confirmLabel="Confirmar e Imprimir"
+            title={isResuming ? ptBR.printBasket.confirmResumeTitle : ptBR.printBasket.confirmPrintTitle}
+            confirmLabel={isResuming ? ptBR.printBasket.confirmResumeAction : ptBR.printBasket.confirmPrintAction}
             cancelLabel={ptBR.common.cancel}
             confirmVariant="success"
             canClose={!isExecuting}
@@ -483,10 +597,23 @@ export function PrintBasketModal({
           >
             <p>
               Você está prestes a enviar{' '}
-              <strong className="text-white">{summary.totalLabels} etiqueta(s)</strong> divididas em{' '}
-              <strong className="text-white">{summary.itemCount} modelo(s)</strong> sequencialmente
-              para a impressora NIIMBOT B1.
+              <strong className="text-white">
+                {ptBR.printBasket.formatLabelCount(summary.remainingLabels)}
+              </strong>{' '}
+              divididas em{' '}
+              <strong className="text-white">
+                {ptBR.printBasket.formatModelCount(summary.remainingItemCount)}
+              </strong>{' '}
+              sequencialmente para a impressora NIIMBOT B1.
             </p>
+            {isResuming && (
+              <p className="text-[11px] text-green-300">
+                {ptBR.printBasket.confirmSkippedCompletedNotice(
+                  summary.completedItemCount,
+                  summary.completedLabels,
+                )}
+              </p>
+            )}
             <p className="text-[11px] text-ink-muted">
               Certifique-se de que o rolo carregado corresponde ao perfil{' '}
               <strong className="text-white">
@@ -500,15 +627,15 @@ export function PrintBasketModal({
         {/* Clear Basket Confirmation Dialog */}
         {confirmAction === 'clear' && (
           <ConfirmDialog
-            title="Limpar Cesta de Impressão"
-            confirmLabel="Limpar Cesta"
+            title={ptBR.printBasket.confirmClearTitle}
+            confirmLabel={ptBR.printBasket.clearAll}
             cancelLabel={ptBR.common.cancel}
             confirmVariant="danger"
             canClose={!isExecuting}
             onCancel={() => setConfirmAction(null)}
             onConfirm={handleConfirmClearAll}
           >
-            <p>Deseja limpar todos os modelos da cesta de impressão?</p>
+            <p>{ptBR.printBasket.confirmClearMessage}</p>
           </ConfirmDialog>
         )}
       </div>

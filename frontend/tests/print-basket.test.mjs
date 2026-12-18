@@ -14,6 +14,8 @@ const {
   getBasketSummary,
   reorderBasketItems,
   removeBasketItem,
+  clearCompletedBasketItems,
+  resetBasketItemsForReprint,
   updateBasketItemQuantity,
   updateBasketItemDensity,
   executeBasketPrint,
@@ -161,9 +163,184 @@ test('sumário calcula total de itens, rótulos e avisos', () => {
   const summary = getBasketSummary([item1, item2])
   assert.equal(summary.itemCount, 2)
   assert.equal(summary.totalLabels, 25)
+  assert.equal(summary.remainingItemCount, 2)
+  assert.equal(summary.remainingLabels, 25)
+  assert.equal(summary.completedItemCount, 0)
+  assert.equal(summary.completedLabels, 0)
+  assert.equal(summary.failedItemCount, 0)
   assert.equal(summary.profileId, 'simple-50x30')
   assert.equal(summary.hasWarnings, true)
   assert.equal(summary.allReady, true)
+})
+
+test('sumário sensível ao status separa itens e etiquetas restantes, concluídos e com falha', () => {
+  const emptySummary = getBasketSummary([])
+  assert.equal(emptySummary.itemCount, 0)
+  assert.equal(emptySummary.totalLabels, 0)
+  assert.equal(emptySummary.remainingItemCount, 0)
+  assert.equal(emptySummary.remainingLabels, 0)
+  assert.equal(emptySummary.completedItemCount, 0)
+  assert.equal(emptySummary.completedLabels, 0)
+  assert.equal(emptySummary.failedItemCount, 0)
+
+  const completedItem = {
+    ...createBasketItem({
+      template: { id: '1', name: 'A', label_profile: 'simple-50x30', display_orientation: 'top', density: 3 },
+      bitmap: new Uint8Array([0]),
+      width: 1,
+      height: 1,
+      variableValues: {},
+      quantity: 4,
+    }),
+    status: 'completed',
+  }
+
+  const failedItem = {
+    ...createBasketItem({
+      template: { id: '2', name: 'B', label_profile: 'simple-50x30', display_orientation: 'top', density: 3 },
+      bitmap: new Uint8Array([0]),
+      width: 1,
+      height: 1,
+      variableValues: {},
+      quantity: 3,
+    }),
+    status: 'failed',
+    errorMessage: 'Sem papel',
+  }
+
+  const pendingItem = createBasketItem({
+    template: { id: '3', name: 'C', label_profile: 'simple-50x30', display_orientation: 'top', density: 3 },
+    bitmap: new Uint8Array([0]),
+    width: 1,
+    height: 1,
+    variableValues: {},
+    quantity: 5,
+  })
+
+  const partialSummary = getBasketSummary([completedItem, failedItem, pendingItem])
+  assert.equal(partialSummary.itemCount, 3)
+  assert.equal(partialSummary.totalLabels, 12)
+  assert.equal(partialSummary.completedItemCount, 1)
+  assert.equal(partialSummary.completedLabels, 4)
+  assert.equal(partialSummary.remainingItemCount, 2)
+  assert.equal(partialSummary.remainingLabels, 8)
+  assert.equal(partialSummary.failedItemCount, 1)
+
+  const allCompletedSummary = getBasketSummary([
+    completedItem,
+    { ...failedItem, status: 'completed', errorMessage: undefined },
+  ])
+  assert.equal(allCompletedSummary.itemCount, 2)
+  assert.equal(allCompletedSummary.totalLabels, 7)
+  assert.equal(allCompletedSummary.completedItemCount, 2)
+  assert.equal(allCompletedSummary.completedLabels, 7)
+  assert.equal(allCompletedSummary.remainingItemCount, 0)
+  assert.equal(allCompletedSummary.remainingLabels, 0)
+  assert.equal(allCompletedSummary.failedItemCount, 0)
+})
+
+test('clearCompletedBasketItems remove apenas itens concluídos preservando pendentes e com falha', () => {
+  const completedItem = {
+    ...createBasketItem({
+      template: { id: '1', name: 'Impresso', label_profile: 'simple-50x30', display_orientation: 'top', density: 3 },
+      bitmap: new Uint8Array([0]),
+      width: 1,
+      height: 1,
+      variableValues: {},
+      quantity: 2,
+    }),
+    status: 'completed',
+  }
+  const failedItem = {
+    ...createBasketItem({
+      template: { id: '2', name: 'Falhou', label_profile: 'simple-50x30', display_orientation: 'top', density: 3 },
+      bitmap: new Uint8Array([0]),
+      width: 1,
+      height: 1,
+      variableValues: {},
+      quantity: 3,
+    }),
+    status: 'failed',
+    errorMessage: 'Erro BLE',
+  }
+  const pendingItem = createBasketItem({
+    template: { id: '3', name: 'Pendente', label_profile: 'simple-50x30', display_orientation: 'top', density: 3 },
+    bitmap: new Uint8Array([0]),
+    width: 1,
+    height: 1,
+    variableValues: {},
+    quantity: 4,
+  })
+
+  const original = [completedItem, failedItem, pendingItem]
+  const filtered = clearCompletedBasketItems(original)
+
+  assert.equal(original.length, 3)
+  assert.deepEqual(
+    filtered.map((item) => item.id),
+    [failedItem.id, pendingItem.id],
+  )
+  assert.equal(filtered[0].status, 'failed')
+  assert.equal(filtered[1].status, 'pending')
+})
+
+test('resetBasketItemsForReprint reseta itens concluídos selecionados ou todos para pending limpando errorMessage', () => {
+  const completed1 = {
+    ...createBasketItem({
+      template: { id: '1', name: 'A', label_profile: 'simple-50x30', display_orientation: 'top', density: 3 },
+      bitmap: new Uint8Array([0]),
+      width: 1,
+      height: 1,
+      variableValues: {},
+      quantity: 2,
+    }),
+    status: 'completed',
+    errorMessage: 'Erro antigo',
+  }
+  const completed2 = {
+    ...createBasketItem({
+      template: { id: '2', name: 'B', label_profile: 'simple-50x30', display_orientation: 'top', density: 3 },
+      bitmap: new Uint8Array([0]),
+      width: 1,
+      height: 1,
+      variableValues: {},
+      quantity: 5,
+    }),
+    status: 'completed',
+  }
+  const failedItem = {
+    ...createBasketItem({
+      template: { id: '3', name: 'C', label_profile: 'simple-50x30', display_orientation: 'top', density: 3 },
+      bitmap: new Uint8Array([0]),
+      width: 1,
+      height: 1,
+      variableValues: {},
+      quantity: 1,
+    }),
+    status: 'failed',
+    errorMessage: 'Tampa aberta',
+  }
+
+  // Per-row reset targets only completed1
+  const singleReset = resetBasketItemsForReprint([completed1, completed2, failedItem], [completed1.id])
+  assert.equal(singleReset[0].status, 'pending')
+  assert.equal(singleReset[0].errorMessage, undefined)
+  assert.equal(singleReset[1].status, 'completed')
+  assert.equal(singleReset[2].status, 'failed')
+  assert.equal(singleReset[2].errorMessage, 'Tampa aberta')
+
+  // Empty selection resets nothing
+  const emptyReset = resetBasketItemsForReprint([completed1, completed2], [])
+  assert.equal(emptyReset[0].status, 'completed')
+  assert.equal(emptyReset[1].status, 'completed')
+
+  // Full reset targets all completed items and leaves failed untouched
+  const allReset = resetBasketItemsForReprint([completed1, completed2, failedItem])
+  assert.equal(allReset[0].status, 'pending')
+  assert.equal(allReset[0].errorMessage, undefined)
+  assert.equal(allReset[1].status, 'pending')
+  assert.equal(allReset[2].status, 'failed')
+  assert.equal(allReset[2].errorMessage, 'Tampa aberta')
 })
 
 test('reordenar, remover e atualizar quantidade e densidade', () => {
@@ -238,6 +415,8 @@ test('execução sequencial E13: falha no 2º item interrompe envio sem afetar 1
   // Exatamente 2 tentativas de envio: o item 1 e o item 2
   assert.deepEqual(executedItems, [item1.id, item2.id])
   assert.equal(result.completedCount, 1)
+  assert.equal(result.sentItemCount, 1)
+  assert.equal(result.sentLabels, 1)
   assert.equal(result.stopped, true)
   assert.equal(result.failedItem?.id, item2.id)
 
@@ -246,6 +425,118 @@ test('execução sequencial E13: falha no 2º item interrompe envio sem afetar 1
   assert.equal(result.finalItems[1].status, 'failed')
   assert.equal(result.finalItems[1].errorMessage, 'Falha de comunicação Bluetooth no meio do lote')
   assert.equal(result.finalItems[2].status, 'pending') // 3º item NUNCA executado
+})
+
+test('retomada após falha parcial envia apenas itens falhos e pendentes e reporta contagens da execução atual', async () => {
+  const item1 = createBasketItem({
+    template: { id: '1', name: 'Modelo 1', label_profile: 'simple-50x30', display_orientation: 'top', density: 3 },
+    bitmap: new Uint8Array([0]),
+    width: 1,
+    height: 1,
+    variableValues: {},
+    quantity: 4,
+  })
+  const item2 = createBasketItem({
+    template: { id: '2', name: 'Modelo 2', label_profile: 'simple-50x30', display_orientation: 'top', density: 3 },
+    bitmap: new Uint8Array([0]),
+    width: 1,
+    height: 1,
+    variableValues: {},
+    quantity: 3,
+  })
+  const item3 = createBasketItem({
+    template: { id: '3', name: 'Modelo 3', label_profile: 'simple-50x30', display_orientation: 'top', density: 3 },
+    bitmap: new Uint8Array([0]),
+    width: 1,
+    height: 1,
+    variableValues: {},
+    quantity: 2,
+  })
+
+  // 1ª execução: item 1 conclui, item 2 falha, item 3 permanece pendente
+  const firstRun = await executeBasketPrint({
+    items: [item1, item2, item3],
+    sendLabelFn: async (item) => {
+      if (item.id === item2.id) {
+        throw new Error('Tampa aberta')
+      }
+    },
+  })
+
+  assert.equal(firstRun.stopped, true)
+  assert.equal(firstRun.sentItemCount, 1)
+  assert.equal(firstRun.sentLabels, 4)
+
+  const midSummary = getBasketSummary(firstRun.finalItems)
+  assert.equal(midSummary.completedItemCount, 1)
+  assert.equal(midSummary.completedLabels, 4)
+  assert.equal(midSummary.remainingItemCount, 2)
+  assert.equal(midSummary.remainingLabels, 5)
+  assert.equal(midSummary.failedItemCount, 1)
+
+  // 2ª execução (retomada): pula item 1, reenvia item 2 e envia item 3
+  const resumedIds = []
+  const secondRun = await executeBasketPrint({
+    items: firstRun.finalItems,
+    sendLabelFn: async (item) => {
+      resumedIds.push(item.id)
+    },
+  })
+
+  assert.deepEqual(resumedIds, [item2.id, item3.id])
+  assert.equal(secondRun.stopped, false)
+  assert.equal(secondRun.completedCount, 3)
+  assert.equal(secondRun.sentItemCount, 2)
+  assert.equal(secondRun.sentLabels, 5)
+  assert.equal(secondRun.finalItems.every((item) => item.status === 'completed'), true)
+  assert.equal(secondRun.finalItems[1].errorMessage, undefined)
+})
+
+test('executeBasketPrint retorna imediatamente sem chamar sendLabelFn ou onProgress quando zero itens restam', async () => {
+  const completed1 = {
+    ...createBasketItem({
+      template: { id: '1', name: 'Modelo 1', label_profile: 'simple-50x30', display_orientation: 'top', density: 3 },
+      bitmap: new Uint8Array([0]),
+      width: 1,
+      height: 1,
+      variableValues: {},
+      quantity: 3,
+    }),
+    status: 'completed',
+  }
+  const completed2 = {
+    ...createBasketItem({
+      template: { id: '2', name: 'Modelo 2', label_profile: 'simple-50x30', display_orientation: 'top', density: 3 },
+      bitmap: new Uint8Array([0]),
+      width: 1,
+      height: 1,
+      variableValues: {},
+      quantity: 2,
+    }),
+    status: 'completed',
+  }
+
+  let sendCalls = 0
+  let progressCalls = 0
+
+  const result = await executeBasketPrint({
+    items: [completed1, completed2],
+    sendLabelFn: async () => {
+      sendCalls++
+    },
+    onProgress: () => {
+      progressCalls++
+    },
+  })
+
+  assert.equal(sendCalls, 0)
+  assert.equal(progressCalls, 0)
+  assert.equal(result.completedCount, 2)
+  assert.equal(result.sentItemCount, 0)
+  assert.equal(result.sentLabels, 0)
+  assert.equal(result.stopped, false)
+  assert.equal(result.failedItem, undefined)
+  assert.equal(result.finalItems.length, 2)
 })
 
 test('createBasketItem congela offsets calibrados e padroniza ausentes/inválidos para 0', () => {
