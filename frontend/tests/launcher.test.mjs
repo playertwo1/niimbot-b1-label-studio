@@ -283,16 +283,21 @@ test('runStartupTemplateLoad finishes local template loading immediately while l
 test('App.tsx and launcher/Program.cs wire discovery cancellation and daemon cleanup on server errors', async () => {
   const appSrc = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8')
   const programSrc = await readFile(new URL('../../launcher/Program.cs', import.meta.url), 'utf8')
+  const daemonProbeSrc = await readFile(new URL('../../launcher/DaemonProbe.cs', import.meta.url), 'utf8')
 
   assert.match(appSrc, /discoverLauncherBackendUrl\(\{\s*signal:\s*discoveryController\.signal\s*\}\)/)
   assert.match(appSrc, /launcherDiscoveryAbortRef\.current\?\.abort\(\)/)
   assert.match(appSrc, /discoveryController\.abort\(\)/)
 
   assert.match(programSrc, /MapGet\("\/launcher\.json"/)
+  assert.match(
+    programSrc,
+    /DaemonProbe\.GetDaemonStateAsync\(\s*DaemonPort,\s*DaemonUrl,\s*IsDaemonProcessRunning,\s*cancellationToken\s*\)/,
+  )
   assert.match(programSrc, /Results\.Json\(new\s*\{\s*status,\s*backendUrl\s*\}\)/)
-  assert.match(programSrc, /return \("ready", DaemonUrl\)/)
-  assert.match(programSrc, /return \("starting", ""\)/)
-  assert.match(programSrc, /return \("unavailable", ""\)/)
+  assert.match(daemonProbeSrc, /return \("ready", daemonUrl\)/)
+  assert.match(daemonProbeSrc, /return \("starting", ""\)/)
+  assert.match(daemonProbeSrc, /return \("unavailable", ""\)/)
   const stopDaemonInCatchMatches = programSrc.match(/catch \(Exception ex\)\s*\{\s*StopServer\(\);\s*StopDaemon\(\);/g) ?? []
   assert.equal(stopDaemonInCatchMatches.length, 2, 'Main and RestartServer catch blocks must both call StopDaemon() after StopServer()')
 })
