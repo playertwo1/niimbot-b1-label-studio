@@ -597,7 +597,22 @@ export async function getBackupSnapshot(
       const printHistoryCount = historyReq ? printHistory.length : (historyCountReq?.result ?? 0)
       const settings = settingsReq.result ?? []
       let customLabelProfiles: LabelProfile[] = []
-      if (typeof localStorage !== 'undefined') {
+      let hasIndexedDbProfiles = false
+      const storedSetting = settings.find((s) => s.key === 'customLabelProfiles')
+      if (storedSetting && typeof storedSetting.value === 'string') {
+        try {
+          const parsed: unknown = JSON.parse(storedSetting.value)
+          if (Array.isArray(parsed)) {
+            customLabelProfiles = parsed.filter(
+              (item): item is LabelProfile => Boolean(item) && typeof item === 'object',
+            )
+            hasIndexedDbProfiles = true
+          }
+        } catch {
+          // ignore malformed stored setting and fall back to localStorage
+        }
+      }
+      if (!hasIndexedDbProfiles && typeof localStorage !== 'undefined') {
         try {
           const rawLocal = localStorage.getItem('niimbot-custom-label-profiles')
           if (rawLocal) {
@@ -610,21 +625,6 @@ export async function getBackupSnapshot(
           }
         } catch {
           // ignore malformed localStorage entry
-        }
-      }
-      if (customLabelProfiles.length === 0) {
-        const storedSetting = settings.find((s) => s.key === 'customLabelProfiles')
-        if (storedSetting && typeof storedSetting.value === 'string') {
-          try {
-            const parsed: unknown = JSON.parse(storedSetting.value)
-            if (Array.isArray(parsed)) {
-              customLabelProfiles = parsed.filter(
-                (item): item is LabelProfile => Boolean(item) && typeof item === 'object',
-              )
-            }
-          } catch {
-            // ignore malformed stored setting
-          }
         }
       }
       resolve({

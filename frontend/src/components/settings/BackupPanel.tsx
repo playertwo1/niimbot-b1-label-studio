@@ -20,7 +20,7 @@ import type { RestoreMode, RestorePreview } from '../../types/restore'
 
 interface BackupPanelProps {
   onClose: () => void
-  onRestoreSuccess?: () => void
+  onRestoreSuccess?: () => void | Promise<void>
 }
 
 type TabKey = 'export' | 'restore'
@@ -203,17 +203,21 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
       })
 
       const res = await executeDatabaseRestore(payload)
+      await onRestoreSuccess?.()
+      if (!mountedRef.current) return
       setRestoreSuccessInfo({
         templates: res.templatesRestored,
         icons: res.iconsRestored,
         mode: restoreMode,
       })
       await loadData(includePrintHistory)
-      onRestoreSuccess?.()
     } catch (err) {
+      if (!mountedRef.current) return
       setRestoreError(err instanceof Error ? err.message : 'Falha durante a gravação atômica da restauração.')
     } finally {
-      setBusyRestore(false)
+      if (mountedRef.current) {
+        setBusyRestore(false)
+      }
     }
   }
 

@@ -413,3 +413,37 @@ test('Backup e restauração preservam perfis personalizados, modelos e materiai
   const invalidVal = backupMod.validateBackupPackage(invalidCustomBackup)
   assert.equal(invalidVal.valid, false)
 })
+
+test('BackupPanel aguarda onRestoreSuccess antes de recarregar o snapshot com loadData', () => {
+  const backupPanelSource = readFileSync(
+    resolve(__dirname, '../src/components/settings/BackupPanel.tsx'),
+    'utf8',
+  )
+
+  assert.match(
+    backupPanelSource,
+    /onRestoreSuccess\?:\s*\(\)\s*=>\s*void\s*\|\s*Promise<void>/,
+    'BackupPanelProps.onRestoreSuccess deve aceitar retorno void | Promise<void>',
+  )
+
+  const handleRestoreMatch = backupPanelSource.match(
+    /const handleExecuteRestore = async \(\) => \{[\s\S]*?\n  \}/,
+  )
+  assert.ok(handleRestoreMatch, 'handleExecuteRestore deve existir em BackupPanel.tsx')
+  const handleRestoreBody = handleRestoreMatch[0]
+
+  const awaitCallbackIdx = handleRestoreBody.indexOf('await onRestoreSuccess?.()')
+  const mountedGuardIdx = handleRestoreBody.indexOf('if (!mountedRef.current) return', awaitCallbackIdx)
+  const awaitLoadDataIdx = handleRestoreBody.indexOf('await loadData(includePrintHistory)')
+
+  assert.ok(awaitCallbackIdx !== -1, 'handleExecuteRestore deve aguardar onRestoreSuccess?.()')
+  assert.ok(
+    mountedGuardIdx !== -1 && mountedGuardIdx > awaitCallbackIdx,
+    'handleExecuteRestore deve verificar mountedRef.current após aguardar onRestoreSuccess?.()',
+  )
+  assert.ok(awaitLoadDataIdx !== -1, 'handleExecuteRestore deve recarregar o snapshot via await loadData(includePrintHistory)')
+  assert.ok(
+    awaitCallbackIdx < awaitLoadDataIdx,
+    'await onRestoreSuccess?.() deve executar antes de await loadData(includePrintHistory)',
+  )
+})
