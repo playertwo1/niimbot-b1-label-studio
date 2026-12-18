@@ -203,6 +203,17 @@ export const ptBR = {
       `A linha ${row} não possui prévia revisada; nenhuma etiqueta foi enviada.`,
     batchRowInvalidBitmap: (row: number) =>
       `A prévia da linha ${row} é inválida; nenhuma etiqueta foi enviada.`,
+    cancelling: 'Cancelando…',
+    cancellingStatus: 'Cancelando impressão…',
+    sendingData: 'Enviando dados…',
+    printingLabel: 'Imprimindo…',
+    printingCopy: (page: number, total: number) => `Imprimindo cópia ${page} de ${total}…`,
+    batchRowProgress: (row: number, total: number) => `Linha ${row} de ${total}`,
+    printCancelled: 'Impressão cancelada pelo usuário.',
+    batchPrintCancelled: (completed: number, total: number) =>
+      completed > 0
+        ? `Impressão em lote cancelada após ${completed} de ${total} etiqueta(s).`
+        : 'Impressão em lote cancelada pelo usuário.',
   },
   history: {
     title: 'Histórico de Impressão',
@@ -298,6 +309,11 @@ export const ptBR = {
   messages: {
     printSuccess: (qty: number, device: string) => `Impressão concluída: ${qty} etiqueta(s) em ${device}.`,
     batchPrintSuccess: (total: number, device: string) => `Lote concluído: ${total} etiqueta(s) impressa(s) em ${device}.`,
+    printCancelled: 'Impressão cancelada.',
+    batchPrintCancelled: (completed: number, total: number) =>
+      completed > 0
+        ? `Lote cancelado após ${completed} de ${total} etiqueta(s).`
+        : 'Impressão em lote cancelada.',
     addedToBasket: (name: string) => `"${name}" adicionado à cesta de impressão.`,
     incompatibleMaterial: (currentProfile: string, newProfile: string) =>
       `Material incompatível: a cesta contém itens para perfil "${currentProfile}", mas o modelo usa "${newProfile}".`,
@@ -347,6 +363,7 @@ export const ptBR = {
         'A largura da etiqueta excede o limite suportado pela NIIMBOT B1.',
       deviceSelectionCancelled: 'Seleção de dispositivo cancelada.',
       connectionLost: 'Conexão com a impressora perdida. Reconecte e tente novamente.',
+      printCancelled: 'Impressão cancelada pelo usuário.',
     },
   },
   lazyModal: {

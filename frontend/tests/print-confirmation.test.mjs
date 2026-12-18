@@ -106,3 +106,80 @@ test('rota e reconexão não possuem caminho automático para a impressora', asy
   assert.equal((appSource.match(/printerClient\.print\(/g) ?? []).length, 2)
   assert.ok(appSource.indexOf('dispatchReviewedPrint(') < appSource.indexOf('printerClient.print('))
 })
+
+test('dispatchReviewedPrint respeita AbortSignal pré-abortado e encaminha controle de progresso', async () => {
+  const preAborted = new AbortController()
+  preAborted.abort()
+  let calls = 0
+  await assert.rejects(
+    () => dispatchReviewedPrint(reviewed('template-abort'), options, async () => { calls += 1 }, { signal: preAborted.signal }),
+    (err) => err && err.code === 'PRINT_CANCELLED'
+  )
+  assert.equal(calls, 0)
+
+  const receivedProgress = []
+  const controller = new AbortController()
+  await dispatchReviewedPrint(
+    reviewed('template-progress'),
+    options,
+    async (_row, _opts, control) => {
+      assert.equal(control?.signal, controller.signal)
+      control?.onProgress?.({ phase: 'sending', percent: 40, page: 1, totalPages: 2 })
+      control?.onProgress?.({ phase: 'printing', percent: 80, page: 2, totalPages: 2 })
+    },
+    {
+      signal: controller.signal,
+      onProgress: (p) => receivedProgress.push(p),
+    }
+  )
+  assert.equal(receivedProgress.length, 2)
+  assert.equal(receivedProgress[0].phase, 'sending')
+  assert.equal(receivedProgress[1].percent, 80)
+})
+
+test('dispatchReviewedBatch reporta índice da linha ativa e interrompe antes da próxima linha ao cancelar', async () => {
+  const controller = new AbortController()
+  const sentIds = []
+  const progressEvents = []
+  const rows = [
+    reviewed('template-batch', { ID: '1' }),
+    reviewed('template-batch', { ID: '2' }),
+    reviewed('template-batch', { ID: '3' }),
+  ]
+
+  await assert.rejects(
+    () => dispatchReviewedBatch(
+      rows,
+      options,
+      async (row, _rowOptions, rowControl) => {
+        sentIds.push(row.variables.ID)
+        rowControl?.onProgress?.({ phase: 'printing', percent: 50, page: 1, totalPages: 1 })
+        if (row.variables.ID === '2') {
+          controller.abort()
+        }
+      },
+      {
+        signal: controller.signal,
+        onRowProgress: (evt) => progressEvents.push(evt),
+      }
+    ),
+    (err) => err && err.code === 'PRINT_CANCELLED' && err.details?.completedRows === 2
+  )
+
+  assert.deepEqual(sentIds, ['1', '2'])
+  assert.ok(progressEvents.some((e) => e.rowIndex === 0 && e.rowNumber === 1 && e.totalRows === 3))
+  assert.ok(progressEvents.some((e) => e.rowIndex === 1 && e.rowNumber === 2 && e.totalRows === 3 && e.progress?.percent === 50))
+  assert.ok(!progressEvents.some((e) => e.rowIndex === 2))
+})
+
+test('PrintDialog e App mantêm barra de progresso ao vivo, Cancelar ativo durante impressão e bloqueio de ESC', async () => {
+  const appSource = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8')
+  const dialogSource = await readFile(new URL('../src/components/printer/PrintDialog.tsx', import.meta.url), 'utf8')
+
+  assert.match(dialogSource, /role="progressbar"/)
+  assert.match(dialogSource, /onClick=\{printing \? handleCancelPrint : dismiss\}/)
+  assert.match(dialogSource, /disabled=\{printing && cancelling\}/)
+  assert.match(dialogSource, /canClose:\s*!printing/)
+  assert.match(dialogSource, /isPrintCancelledError\(e\)/)
+  assert.match(appSource, /isPrintCancelledError\(e\)/)
+})

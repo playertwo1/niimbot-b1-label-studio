@@ -1,6 +1,11 @@
 import { useState, useEffect, useRef, useCallback, useMemo, useId, memo, type RefObject } from 'react'
 import type { Template } from '../../types/project'
-import type { PrinterStatus, PrintOptions } from '../../lib/printer-client'
+import { isPrintCancelledError, type PrinterStatus, type PrintOptions, type PrintProgress } from '../../lib/printer-client'
+import type {
+  ReviewedBatchExecutionControl,
+  ReviewedBatchProgress,
+  ReviewedPrintExecutionControl,
+} from '../../lib/print-confirmation'
 import type { LabelProfile } from '../../types/label'
 import type { MaterialConfig } from '../../types/material'
 import { getEffectivePrintDirection } from '../../types/label'
@@ -33,12 +38,14 @@ interface PrintDialogProps {
   onPrint: (
     variableValues: Record<string, string>,
     options: PrintOptions,
-    reviewedContent: { templateId: string; bitmap: Uint8Array; width: number; height: number }
+    reviewedContent: { templateId: string; bitmap: Uint8Array; width: number; height: number },
+    control?: ReviewedPrintExecutionControl
   ) => Promise<void>
   onBatchPrint?: (
     rows: Array<{ templateId: string; variables: Record<string, string>; bitmap: Uint8Array; width: number; height: number }>,
     options: PrintOptions,
-    templateId: string
+    templateId: string,
+    control?: ReviewedBatchExecutionControl
   ) => Promise<void>
   onRenderRow?: (vars: Record<string, string>) => Promise<{ bitmap: Uint8Array; w: number; h: number }>
   batchRenderConcurrency?: number
@@ -189,6 +196,10 @@ export function PrintDialog({
   const [quantity, setQuantity] = useState(1)
   const [printing, setPrinting] = useState(false)
   const [preparing, setPreparing] = useState(false)
+  const [cancelling, setCancelling] = useState(false)
+  const [printProgress, setPrintProgress] = useState<PrintProgress | null>(null)
+  const [batchProgress, setBatchProgress] = useState<ReviewedBatchProgress | null>(null)
+  const [printCancelledNotice, setPrintCancelledNotice] = useState<string | null>(null)
   const [internalPrintError, setInternalPrintError] = useState<string | null>(null)
   const [printHalf, setPrintHalf] = useState<'both' | 'top' | 'bottom'>('both')
   const [reviewBitmap, setReviewBitmap] = useState<Uint8Array | null>(() => currentBitmap ? new Uint8Array(currentBitmap) : null)
@@ -197,6 +208,8 @@ export function PrintDialog({
   const [previewLoading, setPreviewLoading] = useState(false)
   const [previewError, setPreviewError] = useState<string | null>(null)
   const printingRef = useRef(false)
+  const printAbortControllerRef = useRef<AbortController | null>(null)
+  const latestBatchProgressRef = useRef<ReviewedBatchProgress | null>(null)
   const singleRenderRequestRef = useRef(0)
   const carouselRenderRequestRef = useRef(0)
   const reviewedVariablesRef = useRef<Record<string, string>>(initialVariableValues ?? {})
@@ -278,6 +291,18 @@ export function PrintDialog({
     onCancelReview?.({ ...(cancelVariableValues ?? initialVariableValues ?? {}) })
     onClose()
   }, [cancelVariableValues, initialVariableValues, onCancelReview, onClose])
+
+  const handleCancelPrint = useCallback(() => {
+    if (!printingRef.current || cancelling) return
+    setCancelling(true)
+    printAbortControllerRef.current?.abort()
+  }, [cancelling])
+
+  useEffect(() => {
+    return () => {
+      printAbortControllerRef.current?.abort()
+    }
+  }, [])
 
   // ESC cancels the review, but cannot interrupt a send that has already started.
   const { dialogRef, titleId } = useDialogAccessibility<HTMLDivElement>({
@@ -517,10 +542,15 @@ export function PrintDialog({
   const handlePrint = async () => {
     if (!canPrint || printingRef.current) return
     printingRef.current = true
+    const controller = new AbortController()
+    printAbortControllerRef.current = controller
+    latestBatchProgressRef.current = null
     setInternalPrintError(null)
+    setPrintCancelledNotice(null)
     onPrintError?.(null)
     setPrinting(true)
     setPreparing(false)
+    setCancelling(false)
     const frozenVariables = { ...variableValues }
     const frozenOptions: PrintOptions = {
       density,
@@ -530,6 +560,13 @@ export function PrintDialog({
       printDirection: effectivePrintDirection,
       ...prepareOptions,
     }
+    setPrintProgress({
+      phase: 'sending',
+      percent: 0,
+      page: 1,
+      totalPages: frozenOptions.quantity,
+    })
+    setBatchProgress(null)
     try {
       if (isBatchMode) {
         if (!onBatchPrint) throw new Error(ptBR.printDialog.batchPrintUnavailable)
@@ -557,7 +594,16 @@ export function PrintDialog({
           })
         }
         setPreparing(false)
-        await onBatchPrint(reviewedRows, frozenOptions, template.id)
+        await onBatchPrint(reviewedRows, frozenOptions, template.id, {
+          signal: controller.signal,
+          onRowProgress: (progress) => {
+            latestBatchProgressRef.current = progress
+            setBatchProgress(progress)
+            if (progress.progress) {
+              setPrintProgress(progress.progress)
+            }
+          },
+        })
       } else {
         if (!reviewBitmap || !singlePreviewMatches) {
           throw new Error(ptBR.printDialog.previewNotReady)
@@ -568,17 +614,40 @@ export function PrintDialog({
           width: reviewBitmapWidth,
           height: reviewBitmapHeight,
         }
-        await onPrint(frozenVariables, frozenOptions, reviewedContent)
+        await onPrint(frozenVariables, frozenOptions, reviewedContent, {
+          signal: controller.signal,
+          onProgress: (progress) => {
+            setPrintProgress(progress)
+          },
+        })
       }
       onClose()
     } catch (e) {
-      const msg = formatUiError(e, ptBR.printDialog.printFailed)
-      setInternalPrintError(msg)
-      onPrintError?.(msg)
+      if (isPrintCancelledError(e)) {
+        const lastBatch = latestBatchProgressRef.current as ReviewedBatchProgress | null
+        const completedFromError =
+          typeof (e as { details?: { completedRows?: unknown } })?.details?.completedRows === 'number'
+            ? (e as { details: { completedRows: number } }).details.completedRows
+            : lastBatch?.completedRows ?? 0
+        const notice = isBatchMode
+          ? ptBR.printDialog.batchPrintCancelled(completedFromError, lastBatch?.totalRows ?? selectedRows.length)
+          : ptBR.printDialog.printCancelled
+        setPrintCancelledNotice(notice)
+      } else {
+        const msg = formatUiError(e, ptBR.printDialog.printFailed)
+        setInternalPrintError(msg)
+        onPrintError?.(msg)
+      }
     } finally {
+      if (printAbortControllerRef.current === controller) {
+        printAbortControllerRef.current = null
+      }
       printingRef.current = false
       setPrinting(false)
       setPreparing(false)
+      setCancelling(false)
+      setPrintProgress(null)
+      setBatchProgress(null)
     }
   }
 
@@ -623,6 +692,20 @@ export function PrintDialog({
   const formId = useId()
   const densityInputId = `${formId}-density`
   const quantityInputId = `${formId}-quantity`
+
+  const activePercent = printProgress?.percent ?? 0
+  const activePhaseLabel = cancelling
+    ? ptBR.printDialog.cancellingStatus
+    : preparing
+      ? 'Preparando revisão…'
+      : printProgress?.phase === 'printing'
+        ? (!isBatchMode && (printProgress.totalPages ?? quantity) > 1
+            ? ptBR.printDialog.printingCopy(printProgress.page, printProgress.totalPages)
+            : ptBR.printDialog.printingLabel)
+        : ptBR.printDialog.sendingData
+  const activeBatchRowLabel = isBatchMode && batchProgress
+    ? ptBR.printDialog.batchRowProgress(batchProgress.rowNumber, batchProgress.totalRows)
+    : null
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/60 p-2 sm:p-4">
@@ -940,25 +1023,79 @@ export function PrintDialog({
 
         </div>
 
-        <div className="flex flex-wrap items-center justify-end gap-2 px-4 sm:px-5 py-3 border-t border-white/10">
-          <button
-            onClick={dismiss}
-            disabled={printing}
-            className="text-xs px-3 py-1.5 bg-[#333] hover:bg-[#444] rounded transition-colors"
-          >
-            Cancelar
-          </button>
-          <button
-            onClick={handlePrint}
-            disabled={!canPrint}
-            className="text-xs px-4 py-1.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-40 disabled:cursor-not-allowed rounded transition-colors font-medium"
-          >
-            {printing
-              ? preparing ? 'Preparando revisão…' : 'Enviando…'
-              : isBatchMode
-                ? `Imprimir ${selectedRows.length} etiqueta${selectedRows.length !== 1 ? 's' : ''}`
-                : 'Imprimir'}
-          </button>
+        <div className="sticky bottom-0 z-10 bg-[#2a2a2a] border-t border-white/10">
+          {printing && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="mx-4 sm:mx-5 mt-3 flex flex-col gap-1.5 rounded border border-white/10 bg-[#1e1e1e] px-3 py-2.5"
+            >
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="min-w-0 truncate text-gray-200 font-medium">
+                  {activeBatchRowLabel ? `${activeBatchRowLabel} · ${activePhaseLabel}` : activePhaseLabel}
+                </span>
+                <span className="shrink-0 tabular-nums text-gray-300 font-medium">
+                  {activePercent}%
+                </span>
+              </div>
+              <div
+                role="progressbar"
+                aria-label="Progresso da impressão"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={activePercent}
+                className="h-2 w-full overflow-hidden rounded-full bg-white/10"
+              >
+                <div
+                  className={`h-full rounded-full transition-all duration-150 ${
+                    cancelling ? 'bg-amber-500' : printProgress?.phase === 'printing' ? 'bg-emerald-500' : 'bg-blue-500'
+                  }`}
+                  style={{ width: `${activePercent}%` }}
+                />
+              </div>
+            </div>
+          )}
+
+          {printCancelledNotice && !printing && !(externalPrintError ?? internalPrintError) && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="mx-4 sm:mx-5 mt-3 min-w-0 break-words px-3 py-2 rounded bg-slate-800/90 border border-white/15 text-gray-200 text-xs"
+            >
+              {printCancelledNotice}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-end gap-2 px-4 sm:px-5 py-3">
+            <button
+              type="button"
+              onClick={printing ? handleCancelPrint : dismiss}
+              disabled={printing && cancelling}
+              className={`text-xs px-3 py-1.5 rounded transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+                printing
+                  ? 'bg-red-900/60 hover:bg-red-800/70 border border-red-500/40 text-red-100'
+                  : 'bg-[#333] hover:bg-[#444]'
+              }`}
+            >
+              {printing && cancelling ? ptBR.printDialog.cancelling : 'Cancelar'}
+            </button>
+            <button
+              type="button"
+              onClick={handlePrint}
+              disabled={!canPrint}
+              className="text-xs px-4 py-1.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-40 disabled:cursor-not-allowed rounded transition-colors font-medium"
+            >
+              {printing
+                ? cancelling
+                  ? ptBR.printDialog.cancelling
+                  : preparing
+                    ? 'Preparando revisão…'
+                    : `${activePercent}%`
+                : isBatchMode
+                  ? `Imprimir ${selectedRows.length} etiqueta${selectedRows.length !== 1 ? 's' : ''}`
+                  : 'Imprimir'}
+            </button>
+          </div>
         </div>
       </div>
     </div>
