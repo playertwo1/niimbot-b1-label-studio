@@ -90,7 +90,7 @@ const MaterialSettingsModal = retryableLazy(() =>
 )
 import type { MaterialConfig } from './types/material'
 import { VariableList } from './components/designer/VariableList'
-import { hasTemplateVariablesContent } from './lib/variable-csv'
+import { hasTemplateVariablesContent, serializeRowsToCsv } from './lib/variable-csv'
 import { BitmapPreview } from './components/designer/BitmapPreview'
 import { ptBR } from './i18n/pt-BR'
 import { formatUiError } from './i18n/error-messages'
@@ -129,7 +129,7 @@ import { validateBasketCompatibility, createBasketItem } from './lib/print-baske
 import { getPrintPreflightWarnings } from './lib/print-preflight'
 import { getEffectivePrintDirection } from './types/label'
 import type { SequenceApplyMode } from './types/sequence'
-import { applySequenceToRows, serializeRowsToCsv } from './lib/sequence-generator'
+import { applySequenceToRows } from './lib/sequence-generator'
 
 const MOBILE_DRAWER_ID = 'mobile-properties-drawer'
 
