@@ -79,7 +79,27 @@ export function createBasketItem(params: {
 
 export function getBasketSummary(items: BasketItem[]): BasketSummary {
   const itemCount = items.length
-  const totalLabels = items.reduce((acc, item) => acc + item.quantity, 0)
+  let totalLabels = 0
+  let remainingItemCount = 0
+  let remainingLabels = 0
+  let completedItemCount = 0
+  let completedLabels = 0
+  let failedItemCount = 0
+
+  for (const item of items) {
+    totalLabels += item.quantity
+    if (item.status === 'completed') {
+      completedItemCount++
+      completedLabels += item.quantity
+    } else {
+      remainingItemCount++
+      remainingLabels += item.quantity
+      if (item.status === 'failed') {
+        failedItemCount++
+      }
+    }
+  }
+
   const profileId = items.length > 0 ? items[0].labelProfile : null
   const displayOrientation = items.length > 0 ? items[0].displayOrientation : null
   const hasWarnings = items.some((item) => item.preflightWarnings.length > 0)
@@ -88,6 +108,11 @@ export function getBasketSummary(items: BasketItem[]): BasketSummary {
   return {
     itemCount,
     totalLabels,
+    remainingItemCount,
+    remainingLabels,
+    completedItemCount,
+    completedLabels,
+    failedItemCount,
     profileId,
     displayOrientation,
     hasWarnings,
@@ -120,6 +145,27 @@ export function removeBasketItem(items: BasketItem[], id: string): BasketItem[] 
   return items.filter((item) => item.id !== id)
 }
 
+export function clearCompletedBasketItems(items: BasketItem[]): BasketItem[] {
+  return items.filter((item) => item.status !== 'completed')
+}
+
+export function resetBasketItemsForReprint(items: BasketItem[], itemIds?: string[]): BasketItem[] {
+  const targetIds = itemIds ? new Set(itemIds) : null
+  return items.map((item) => {
+    if (item.status !== 'completed') {
+      return item
+    }
+    if (targetIds && !targetIds.has(item.id)) {
+      return item
+    }
+    return {
+      ...item,
+      status: 'pending',
+      errorMessage: undefined,
+    }
+  })
+}
+
 export function updateBasketItemQuantity(
   items: BasketItem[],
   id: string,
@@ -144,12 +190,29 @@ export async function executeBasketPrint(params: {
   onProgress?: (updatedItems: BasketItem[]) => void
 }): Promise<{
   completedCount: number
+  sentItemCount: number
+  sentLabels: number
   failedItem?: BasketItem
   stopped: boolean
   finalItems: BasketItem[]
 }> {
   const current = params.items.map((it) => ({ ...it }))
+  const hasPrintableItems = current.some((item) => item.status !== 'completed')
+
+  if (!hasPrintableItems) {
+    return {
+      completedCount: current.length,
+      sentItemCount: 0,
+      sentLabels: 0,
+      failedItem: undefined,
+      stopped: false,
+      finalItems: current,
+    }
+  }
+
   let completedCount = 0
+  let sentItemCount = 0
+  let sentLabels = 0
   let failedItem: BasketItem | undefined
   let stopped = false
 
@@ -170,6 +233,8 @@ export async function executeBasketPrint(params: {
       item.status = 'completed'
       item.errorMessage = undefined
       completedCount++
+      sentItemCount++
+      sentLabels += item.quantity
       params.onProgress?.([...current])
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
@@ -185,6 +250,8 @@ export async function executeBasketPrint(params: {
 
   return {
     completedCount,
+    sentItemCount,
+    sentLabels,
     failedItem,
     stopped,
     finalItems: current,
