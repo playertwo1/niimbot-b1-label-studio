@@ -23,6 +23,7 @@ interface PrintDialogProps {
   connecting?: boolean
   onConnectBLE?: () => Promise<void>
   onConnectSerial?: () => Promise<void>
+  onDisconnect?: () => Promise<void>
   printerConnectionError?: string | null
   onDismissPrinterConnectionError?: () => void
   labelProfile: LabelProfile
@@ -113,6 +114,7 @@ export function PrintDialog({
   connecting = false,
   onConnectBLE,
   onConnectSerial,
+  onDisconnect,
   printerConnectionError = null,
   onDismissPrinterConnectionError,
   labelProfile,
@@ -600,6 +602,7 @@ export function PrintDialog({
             disabled={printing}
             onConnectBLE={onConnectBLE ?? (async () => {})}
             onConnectSerial={onConnectSerial ?? (async () => {})}
+            onDisconnect={onDisconnect}
             connectionError={printerConnectionError}
             onDismissError={onDismissPrinterConnectionError}
           />

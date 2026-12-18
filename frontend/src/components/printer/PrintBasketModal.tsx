@@ -25,6 +25,7 @@ interface PrintBasketModalProps {
   connecting?: boolean
   onConnectBLE?: () => Promise<void>
   onConnectSerial?: () => Promise<void>
+  onDisconnect?: () => Promise<void>
   printerConnectionError?: string | null
   onDismissPrinterConnectionError?: () => void
   onUpdateItems: (items: BasketItem[]) => void
@@ -88,6 +89,7 @@ export function PrintBasketModal({
   connecting = false,
   onConnectBLE,
   onConnectSerial,
+  onDisconnect,
   printerConnectionError = null,
   onDismissPrinterConnectionError,
   onUpdateItems,
@@ -197,21 +199,20 @@ export function PrintBasketModal({
           </IconButton>
         </div>
 
-        {/* Inline printer connection bar when disconnected or reporting a connection error */}
-        {(!isPrinterReady || Boolean(printerConnectionError)) && (
-          <div className="px-5 pt-4 shrink-0">
-            <PrinterPanel
-              variant="inline"
-              status={printerStatus}
-              connecting={connecting}
-              disabled={isExecuting}
-              onConnectBLE={onConnectBLE ?? (async () => {})}
-              onConnectSerial={onConnectSerial ?? (async () => {})}
-              connectionError={printerConnectionError}
-              onDismissError={onDismissPrinterConnectionError}
-            />
-          </div>
-        )}
+        {/* Inline printer status & connection controls */}
+        <div className="px-5 pt-4 shrink-0">
+          <PrinterPanel
+            variant="inline"
+            status={printerStatus}
+            connecting={connecting}
+            disabled={isExecuting}
+            onConnectBLE={onConnectBLE ?? (async () => {})}
+            onConnectSerial={onConnectSerial ?? (async () => {})}
+            onDisconnect={onDisconnect}
+            connectionError={printerConnectionError}
+            onDismissError={onDismissPrinterConnectionError}
+          />
+        </div>
 
         {/* Content */}
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
