@@ -68,6 +68,59 @@ interface BatchRowSelectionListProps {
   onToggleRow: (index: number) => void
 }
 
+export interface ClearableCanvas {
+  width: number
+  height: number
+  style: { width: string; height: string }
+  getContext: (contextId: '2d') => { clearRect: (x: number, y: number, w: number, h: number) => void } | null
+}
+
+export function clearCarouselCanvas(canvas: ClearableCanvas): void {
+  const ctx = canvas.getContext('2d')
+  if (ctx) {
+    ctx.clearRect(0, 0, canvas.width, canvas.height)
+  }
+  canvas.width = 0
+  canvas.height = 0
+  canvas.style.width = ''
+  canvas.style.height = ''
+}
+
+export function isActiveCarouselLoading({
+  activeCarouselEntry,
+  carouselLoading,
+  isSelectedRow,
+  batchPreparing,
+  batchError,
+}: {
+  activeCarouselEntry: unknown
+  carouselLoading: boolean
+  isSelectedRow: boolean
+  batchPreparing: boolean
+  batchError: string | null
+}): boolean {
+  return !activeCarouselEntry && (carouselLoading || (isSelectedRow && batchPreparing && !batchError))
+}
+
+export function canExpandBatchPreview(activeCarouselEntry: unknown): boolean {
+  return Boolean(activeCarouselEntry)
+}
+
+export function getNextExpandedState({
+  expanded,
+  isBatchMode,
+  activeCarouselEntry,
+  reviewBitmap,
+}: {
+  expanded: boolean
+  isBatchMode: boolean
+  activeCarouselEntry: unknown
+  reviewBitmap: unknown
+}): boolean {
+  if (expanded) return false
+  return isBatchMode ? canExpandBatchPreview(activeCarouselEntry) : Boolean(reviewBitmap)
+}
+
 const BatchRowSelectionList = memo(function BatchRowSelectionList({
   rowSummaries,
   selectedRowIndices,
@@ -79,24 +132,31 @@ const BatchRowSelectionList = memo(function BatchRowSelectionList({
   return (
     <div className="flex flex-col gap-0.5 max-h-40 overflow-y-auto border border-white/10 rounded bg-[#1a1a1a]">
       {rowSummaries.map((summary, i) => (
-        <label
+        <div
           key={i}
-          className={`flex items-center gap-2 px-2 py-1 cursor-pointer hover:bg-white/5 text-xs ${
+          className={`flex items-center gap-2 px-2 py-1 hover:bg-white/5 text-xs ${
             i === carouselIndex ? 'bg-white/5' : ''
           }`}
-          onClick={() => onSelectRow(i)}
         >
           <input
             type="checkbox"
+            aria-label={`Selecionar linha ${i + 1} para impressão`}
             checked={selectedRowIndices.has(i)}
             onChange={() => onToggleRow(i)}
             disabled={printing}
-            onClick={(e) => e.stopPropagation()}
-            className="shrink-0"
+            className="shrink-0 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
           />
-          <span className="text-gray-400 shrink-0">Linha {i + 1}:</span>
-          <span className="text-gray-300 truncate">{summary}</span>
-        </label>
+          <button
+            type="button"
+            onClick={() => onSelectRow(i)}
+            disabled={printing}
+            aria-current={i === carouselIndex ? 'true' : undefined}
+            className="flex min-w-0 flex-1 items-center gap-2 rounded px-1 py-0.5 text-left disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+          >
+            <span className="text-gray-400 shrink-0">Linha {i + 1}:</span>
+            <span className="text-gray-300 truncate">{summary}</span>
+          </button>
+        </div>
       ))}
     </div>
   )
@@ -204,7 +264,6 @@ export function PrintDialog({
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const modalCanvasRef = useRef<HTMLCanvasElement>(null)
   const [expanded, setExpanded] = useState(false)
-  const toggle = useCallback(() => setExpanded((v) => !v), [])
 
   const isBatchMode = printRows !== undefined && printRows.length > 0
   const activeOffsetX = activeMaterial?.offset_x_dots
@@ -456,10 +515,32 @@ export function PrintDialog({
   const activeCarouselEntry = isBatchMode
     ? (batchReviewBitmapsRef.current.get(carouselIndex) ?? carouselBitmaps.get(carouselIndex))
     : undefined
+  const batchPreviewReady = canExpandBatchPreview(activeCarouselEntry)
+  const activeCarouselLoading = isActiveCarouselLoading({
+    activeCarouselEntry,
+    carouselLoading,
+    isSelectedRow: selectedRowIndices.has(carouselIndex),
+    batchPreparing,
+    batchError,
+  })
+  const toggle = useCallback(() => {
+    setExpanded((v) =>
+      getNextExpandedState({
+        expanded: v,
+        isBatchMode,
+        activeCarouselEntry,
+        reviewBitmap,
+      })
+    )
+  }, [isBatchMode, activeCarouselEntry, reviewBitmap])
 
   // Draw carousel bitmap onto canvas
   useEffect(() => {
-    if (!isBatchMode || !carouselCanvasRef.current || !activeCarouselEntry) return
+    if (!isBatchMode || !carouselCanvasRef.current) return
+    if (!activeCarouselEntry) {
+      clearCarouselCanvas(carouselCanvasRef.current)
+      return
+    }
     const redraw = () => {
       if (carouselCanvasRef.current) drawOnCanvas(carouselCanvasRef.current, 440, 280, activeCarouselEntry)
     }
@@ -471,7 +552,12 @@ export function PrintDialog({
 
   // Expanded modal: carousel bitmap
   useEffect(() => {
-    if (!isBatchMode || !expanded || !modalCanvasRef.current || !activeCarouselEntry) return
+    if (!isBatchMode || !expanded) return
+    if (!activeCarouselEntry) {
+      setExpanded(false)
+      return
+    }
+    if (!modalCanvasRef.current) return
     drawOnCanvas(modalCanvasRef.current, window.innerWidth * 0.85, window.innerHeight * 0.85, activeCarouselEntry)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [expanded, activeCarouselEntry, isBatchMode, prepareOptions, printHalf])
@@ -743,7 +829,10 @@ export function PrintDialog({
               <div className="flex w-full min-w-0 flex-col items-center gap-1">
                   <button
                     type="button"
-                    className="relative block w-full max-w-full border border-white/10 cursor-zoom-in p-0 bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                    disabled={!batchPreviewReady}
+                    className={`relative block w-full max-w-full border border-white/10 p-0 bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
+                      batchPreviewReady ? 'cursor-zoom-in' : 'cursor-default'
+                    }`}
                     style={{
                       lineHeight: 0,
                       overflow: 'hidden',
@@ -752,14 +841,27 @@ export function PrintDialog({
                     }}
                     onClick={toggle}
                     aria-label={`Expandir prévia da linha ${carouselIndex + 1}`}
-                    title="Clique para expandir"
+                    title={batchPreviewReady ? 'Clique para expandir' : undefined}
                   >
-                    <canvas ref={carouselCanvasRef} style={{ imageRendering: 'pixelated', display: 'block' }} />
-                    {carouselLoading && (
-                      <div className="absolute inset-0 flex items-center justify-center bg-black/50 text-xs text-gray-300">
+                    <canvas
+                      ref={carouselCanvasRef}
+                      style={{
+                        imageRendering: 'pixelated',
+                        display: batchPreviewReady ? 'block' : 'none',
+                      }}
+                    />
+                    {activeCarouselLoading ? (
+                      <div
+                        role="status"
+                        className="flex min-h-[40px] w-full items-center justify-center bg-black/50 py-4 text-xs leading-normal text-gray-300"
+                      >
                         Gerando prévia…
                       </div>
-                    )}
+                    ) : !batchPreviewReady ? (
+                      <div className="flex min-h-[40px] w-full items-center justify-center py-4 text-xs leading-normal text-gray-500">
+                        Prévia indisponível
+                      </div>
+                    ) : null}
                   </button>
                   <p className="text-xs text-gray-500">Linha {carouselIndex + 1}: confira o bitmap antes de imprimir.</p>
                 </div>
@@ -851,7 +953,7 @@ export function PrintDialog({
             </>
           )}
 
-          {expanded && (
+          {expanded && (!isBatchMode || batchPreviewReady) && (
             <ExpandedBitmapDialog canvasRef={modalCanvasRef} onClose={toggle} />
           )}
 
