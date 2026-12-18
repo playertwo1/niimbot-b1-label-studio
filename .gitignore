@@ -4,6 +4,8 @@ frontend/dist/
 /artifacts/
 /launcher/bin/
 /launcher/obj/
+/launcher.Tests/bin/
+/launcher.Tests/obj/
 backend/__pycache__/
 backend/.venv/
 backend/data/

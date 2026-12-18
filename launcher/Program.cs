@@ -5,7 +5,6 @@ using Microsoft.Extensions.Logging;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
-using System.Net.Sockets;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -96,25 +95,14 @@ namespace NiimbotLabelStudioLauncher
             webApp = server;
         }
 
-        private static async Task<bool> PortInUseAsync(int port, CancellationToken cancellationToken = default)
+        private static Task<bool> PortInUseAsync(int port, CancellationToken cancellationToken = default)
         {
-            try
-            {
-                using TcpClient client = new();
-                using CancellationTokenSource cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                cts.CancelAfter(TimeSpan.FromMilliseconds(300));
-                await client.ConnectAsync("127.0.0.1", port, cts.Token);
-                return client.Connected;
-            }
-            catch
-            {
-                return false;
-            }
+            return DaemonProbe.PortInUseAsync(port, cancellationToken);
         }
 
         private static bool PortInUse(int port)
         {
-            return PortInUseAsync(port).GetAwaiter().GetResult();
+            return DaemonProbe.PortInUse(port);
         }
 
         private static bool IsDaemonProcessRunning()
@@ -134,7 +122,7 @@ namespace NiimbotLabelStudioLauncher
 
         private static async Task<(string Status, string BackendUrl)> GetDaemonStateAsync(CancellationToken cancellationToken = default)
         {
-            if (await PortInUseAsync(DaemonPort, cancellationToken))
+            if (await PortInUseAsync(DaemonPort, cancellationToken).ConfigureAwait(false))
             {
                 return ("ready", DaemonUrl);
             }
