@@ -286,7 +286,7 @@ test('App and LabelCanvas share shouldIgnoreGlobalShortcut and LabelCanvas is si
   assert.match(canvasSrc, /deleteSelectedInternal\(\)/)
 })
 
-test('portaled menus register in overlay stack, stop Escape propagation, and expose role="menu"', async () => {
+test('portaled menus register in overlay stack, stop Escape propagation, and expose valid popover roles', async () => {
   const overflowSrc = await readFile(new URL('../src/components/ui/HeaderOverflowMenu.tsx', import.meta.url), 'utf8')
   const dropdownSrc = await readFile(new URL('../src/components/projects/TemplateDropdown.tsx', import.meta.url), 'utf8')
   const portaledMenuSrc = await readFile(new URL('../src/components/ui/usePortaledMenu.ts', import.meta.url), 'utf8')
@@ -300,8 +300,11 @@ test('portaled menus register in overlay stack, stop Escape propagation, and exp
   assert.match(portaledMenuSrc, /isTopmostOverlay\(menuOverlayId\)/, 'usePortaledMenu deve respeitar o overlay no topo ao pressionar Escape')
   assert.match(portaledMenuSrc, /e\.stopPropagation\(\)/, 'usePortaledMenu deve chamar e.stopPropagation() no Escape')
 
+  assert.match(overflowSrc, /role="menu"/, 'HeaderOverflowMenu deve expor role="menu"')
+  assert.doesNotMatch(dropdownSrc, /role="menu"/, 'TemplateDropdown não deve usar role="menu" no popover composto')
+  assert.match(dropdownSrc, /role="dialog"[\s\S]*?aria-label=\{ptBR\.templateDropdown\.selectTemplate\}/, 'TemplateDropdown deve expor role="dialog" rotulado no popover composto')
+
   for (const [name, src] of [['HeaderOverflowMenu', overflowSrc], ['TemplateDropdown', dropdownSrc]]) {
-    assert.match(src, /role="menu"/, `${name} deve expor role="menu"`)
     assert.match(src, /usePortaledMenu\(/, `${name} deve usar o hook compartilhado usePortaledMenu`)
     assert.doesNotMatch(src, /addEventListener\('(resize|scroll|mousedown|keydown)'/, `${name} não deve duplicar listeners de menu`)
   }

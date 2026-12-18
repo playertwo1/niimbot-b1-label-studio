@@ -9,6 +9,7 @@ const compiled = transpileModule(source, {
 }).outputText
 const {
   calculateVersionsStorageBytes,
+  countCanvasJsonObjects,
   createVersionSnapshot,
   isSameVersionContent,
   reconstructTemplateFromVersion,
@@ -84,4 +85,54 @@ test('calcula uso de armazenamento em bytes para versões', () => {
 
   const bytes = calculateVersionsStorageBytes([v1, v2])
   assert.ok(bytes > 200)
+})
+
+test('countCanvasJsonObjects conta nós em snapshots { version: 1, nodes } e arrays legados sem lançar erro', () => {
+  assert.equal(
+    countCanvasJsonObjects(JSON.stringify({ version: 1, nodes: [{ id: 'n1' }, { id: 'n2' }, { id: 'n3' }] })),
+    3
+  )
+  assert.equal(countCanvasJsonObjects(JSON.stringify({ version: 1, nodes: [] })), 0)
+  assert.equal(countCanvasJsonObjects(JSON.stringify([{ id: 'legacy-1' }, { id: 'legacy-2' }])), 2)
+  assert.equal(countCanvasJsonObjects('[]'), 0)
+
+  // Invalid, empty, or unexpected shapes return 0 without throwing
+  assert.equal(countCanvasJsonObjects(null), 0)
+  assert.equal(countCanvasJsonObjects(undefined), 0)
+  assert.equal(countCanvasJsonObjects(''), 0)
+  assert.equal(countCanvasJsonObjects('{malformed json'), 0)
+  assert.equal(countCanvasJsonObjects('null'), 0)
+  assert.equal(countCanvasJsonObjects('123'), 0)
+  assert.equal(countCanvasJsonObjects(JSON.stringify({ version: 1 })), 0)
+  assert.equal(countCanvasJsonObjects(JSON.stringify({ version: 1, nodes: 'invalid' })), 0)
+})
+
+test('TemplateVersionsModal usa contagem segura, oculta estado vazio em erro, exibe retry e rótulos em pt-BR', async () => {
+  const modalSource = await readFile(
+    new URL('../src/components/projects/TemplateVersionsModal.tsx', import.meta.url),
+    'utf8'
+  )
+
+  // Safe canvas_json counting
+  assert.match(modalSource, /countCanvasJsonObjects\(v\.canvas_json\)/)
+  assert.doesNotMatch(modalSource, /JSON\.parse\(v\.canvas_json\)/)
+
+  // Error and empty state exclusivity + retry button inside role="alert"
+  assert.match(modalSource, /!loading && !error && versions\.length === 0/)
+  assert.match(
+    modalSource,
+    /role="alert"[\s\S]*?onClick=\{\(\) => void loadVersions\(\)\}[\s\S]*?\{ptBR\.history\.retry\}/
+  )
+
+  // Localized pt-BR copy, date formatting, and human-readable metadata labels
+  assert.doesNotMatch(modalSource, /<strong>Save<\/strong>/)
+  assert.match(modalSource, /<strong>\{ptBR\.common\.save\}<\/strong>/)
+  assert.match(modalSource, /toLocaleString\('pt-BR'\)/)
+  assert.match(modalSource, /formatLabelProfileName\(v\.label_profile\)/)
+  assert.match(modalSource, /MODE_LABELS\[v\.mode\]/)
+  assert.match(modalSource, /formatDisplayOrientation\(v\.display_orientation\)/)
+  assert.match(modalSource, /CORNER_STYLE_LABELS\[v\.corner_style\]/)
+
+  // Modal close lock while restore/delete is busy
+  assert.match(modalSource, /<Modal[\s\S]*?canClose=\{!actionBusy\}/)
 })

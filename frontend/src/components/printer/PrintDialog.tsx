@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback, useMemo, type RefObject } from 'react'
+import { useState, useEffect, useRef, useCallback, useMemo, useId, type RefObject } from 'react'
 import type { Template } from '../../types/project'
 import type { PrinterStatus, PrintOptions } from '../../lib/printer-client'
 import type { LabelProfile } from '../../types/label'
@@ -555,6 +555,10 @@ export function PrintDialog({
     setCarouselRetryNonce((previous) => previous + 1)
   }
 
+  const formId = useId()
+  const densityInputId = `${formId}-density`
+  const quantityInputId = `${formId}-quantity`
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/60 p-2 sm:p-4">
       <div
@@ -579,7 +583,10 @@ export function PrintDialog({
         </div>
 
         {(externalPrintError ?? internalPrintError) && (
-          <div className="mx-4 mt-3 min-w-0 break-words px-3 py-2 rounded bg-red-900/60 border border-red-500/50 text-red-300 text-sm">
+          <div
+            role="alert"
+            className="mx-4 mt-3 min-w-0 break-words px-3 py-2 rounded bg-red-900/60 border border-red-500/50 text-red-300 text-sm"
+          >
             {formatErrorMessage(externalPrintError ?? internalPrintError, ptBR.printDialog.printFailed)}
           </div>
         )}
@@ -774,20 +781,24 @@ export function PrintDialog({
               {template.variables.length > 0 && (
                 <div className="flex flex-col gap-2">
                   <span className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Variáveis</span>
-                  {template.variables.map((v) => (
-                    <div key={v.name} className="flex items-center gap-3">
-                      <label className="text-xs text-gray-300 w-24 shrink-0">{v.name}</label>
-                      <input
-                        type="text"
-                        name={v.name}
-                        autoComplete="off"
-                        value={variableValues[v.name] ?? ''}
-                        onChange={(e) => updateVariable(v.name, e.target.value)}
-                        disabled={bitmapLocked || printing}
-                        className="flex-1 bg-[#1a1a1a] border border-white/10 rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-blue-500"
-                      />
-                    </div>
-                  ))}
+                  {template.variables.map((v, index) => {
+                    const varInputId = `${formId}-var-${index}`
+                    return (
+                      <div key={v.name} className="flex items-center gap-3">
+                        <label htmlFor={varInputId} className="text-xs text-gray-300 w-24 shrink-0">{v.name}</label>
+                        <input
+                          id={varInputId}
+                          type="text"
+                          name={v.name}
+                          autoComplete="off"
+                          value={variableValues[v.name] ?? ''}
+                          onChange={(e) => updateVariable(v.name, e.target.value)}
+                          disabled={bitmapLocked || printing}
+                          className="flex-1 bg-[#1a1a1a] border border-white/10 rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-blue-500"
+                        />
+                      </div>
+                    )
+                  })}
                 </div>
               )}
             </>
@@ -821,8 +832,9 @@ export function PrintDialog({
             )}
             <span className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Opções</span>
             <div className="flex items-center gap-3">
-              <label className="text-xs text-gray-300 w-24 shrink-0">Densidade ({density})</label>
+              <label htmlFor={densityInputId} className="text-xs text-gray-300 w-24 shrink-0">Densidade ({density})</label>
               <input
+                id={densityInputId}
                 type="range"
                 name="density"
                 min={1}
@@ -862,8 +874,9 @@ export function PrintDialog({
               </div>
             ) : (
               <div className="flex items-center gap-3">
-                <label className="text-xs text-gray-300 w-24 shrink-0">Quantidade</label>
+                <label htmlFor={quantityInputId} className="text-xs text-gray-300 w-24 shrink-0">Quantidade</label>
                 <input
+                  id={quantityInputId}
                   type="number"
                   name="quantity"
                   autoComplete="off"

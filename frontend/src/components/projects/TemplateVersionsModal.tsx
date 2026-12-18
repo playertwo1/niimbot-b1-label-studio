@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import type { Template } from '../../types/project'
 import type { TemplateVersion } from '../../types/template-version'
-import { calculateVersionsStorageBytes } from '../../types/template-version'
+import { calculateVersionsStorageBytes, countCanvasJsonObjects } from '../../types/template-version'
 import { formatByteSize } from '../../lib/backup'
 import { deleteTemplateVersion, listTemplateVersions, restoreTemplateVersion } from '../../lib/db'
+import { formatDisplayOrientation, formatLabelProfileName } from '../../i18n/formatters'
 import { Modal } from '../ui/Modal'
 import { Button } from '../ui/Button'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
@@ -20,6 +21,16 @@ const REASON_LABELS: Record<string, { label: string; color: string }> = {
   save: { label: 'Gravação', color: 'bg-blue-900/40 text-blue-300 border-blue-500/30' },
   restore: { label: 'Restauração', color: 'bg-green-900/40 text-green-300 border-green-500/30' },
   manual: { label: 'Recuperação', color: 'bg-purple-900/40 text-purple-300 border-purple-500/30' },
+}
+
+const MODE_LABELS: Record<TemplateVersion['mode'], string> = {
+  canvas: 'Canvas',
+  html: 'HTML',
+}
+
+const CORNER_STYLE_LABELS: Record<TemplateVersion['corner_style'], string> = {
+  rect: ptBR.labelSettings.cornerRect,
+  rounded: ptBR.labelSettings.cornerRounded,
 }
 
 export function TemplateVersionsModal({ template, onClose, onRestore }: TemplateVersionsModalProps) {
@@ -98,6 +109,7 @@ export function TemplateVersionsModal({ template, onClose, onRestore }: Template
     <Modal
       title={`Histórico de Versões — ${template.name}`}
       onClose={onClose}
+      canClose={!actionBusy}
       size="lg"
       footer={
         <div className="flex justify-end">
@@ -122,16 +134,27 @@ export function TemplateVersionsModal({ template, onClose, onRestore }: Template
         )}
 
         {error && (
-          <div role="alert" className="rounded border border-red-500/30 bg-red-900/20 p-2.5 text-red-200">
-            {error}
+          <div
+            role="alert"
+            className="rounded border border-red-500/30 bg-red-900/20 p-2.5 text-red-200 flex flex-wrap items-center justify-between gap-2"
+          >
+            <span className="min-w-0 break-words">{error}</span>
+            <Button
+              variant="ghost"
+              className="text-xs shrink-0"
+              onClick={() => void loadVersions()}
+              disabled={loading || actionBusy}
+            >
+              {ptBR.history.retry}
+            </Button>
           </div>
         )}
 
-        {!loading && versions.length === 0 && (
+        {!loading && !error && versions.length === 0 && (
           <div className="text-center py-6 text-gray-400 space-y-1">
             <p className="font-medium text-gray-300">Nenhuma versão arquivada ainda.</p>
             <p className="text-[11px]">
-              Uma nova versão imutável é gravada automaticamente sempre que você clica em <strong>Save</strong> com alterações.
+              Uma nova versão imutável é gravada automaticamente sempre que você clica em <strong>{ptBR.common.save}</strong> com alterações.
             </p>
           </div>
         )}
@@ -161,12 +184,12 @@ export function TemplateVersionsModal({ template, onClose, onRestore }: Template
                           {reasonMeta.label}
                         </span>
                         <span className="text-[11px] text-gray-400">
-                          {new Date(v.created_at).toLocaleString()}
+                          {new Date(v.created_at).toLocaleString('pt-BR')}
                         </span>
                       </div>
                       <div className="text-[11px] text-gray-300 flex flex-wrap items-center gap-x-3 gap-y-1">
-                        <span>Perfil: <code className="text-gray-200">{v.label_profile}</code></span>
-                        <span>Modo: <code className="text-gray-200">{v.mode}</code></span>
+                        <span>Perfil: <strong className="text-gray-200 font-medium">{formatLabelProfileName(v.label_profile)}</strong></span>
+                        <span>Modo: <strong className="text-gray-200 font-medium">{MODE_LABELS[v.mode] ?? v.mode}</strong></span>
                         {v.variables && v.variables.length > 0 && (
                           <span>{v.variables.length} variável(is)</span>
                         )}
@@ -208,9 +231,9 @@ export function TemplateVersionsModal({ template, onClose, onRestore }: Template
                       <p className="font-semibold text-gray-200">Instantâneo desta versão:</p>
                       <div className="grid grid-cols-2 gap-2 text-[10px] text-gray-400">
                         <div>Densidade: <span className="text-white font-mono">{v.density}</span></div>
-                        <div>Orientação: <span className="text-white font-mono">{v.display_orientation}</span></div>
-                        <div>Cantos: <span className="text-white font-mono">{v.corner_style}</span></div>
-                        <div>Nós/Objetos: <span className="text-white font-mono">{v.canvas_json ? JSON.parse(v.canvas_json).length : 0}</span></div>
+                        <div>Orientação: <span className="text-white">{formatDisplayOrientation(v.display_orientation)}</span></div>
+                        <div>Cantos: <span className="text-white">{CORNER_STYLE_LABELS[v.corner_style] ?? v.corner_style}</span></div>
+                        <div>Nós/Objetos: <span className="text-white font-mono">{countCanvasJsonObjects(v.canvas_json)}</span></div>
                       </div>
                       {v.mode === 'html' && v.html_content && (
                         <div className="mt-1">

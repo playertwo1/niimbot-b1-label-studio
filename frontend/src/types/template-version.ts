@@ -105,3 +105,19 @@ export function calculateVersionsStorageBytes(versions: TemplateVersion[]): numb
     ? new TextEncoder().encode(json).length
     : Buffer.byteLength(json, 'utf8')
 }
+
+export function countCanvasJsonObjects(canvasJson?: string | null): number {
+  if (!canvasJson || typeof canvasJson !== 'string') return 0
+  try {
+    const parsed: unknown = JSON.parse(canvasJson)
+    if (Array.isArray(parsed)) {
+      return parsed.length
+    }
+    if (typeof parsed === 'object' && parsed !== null && Array.isArray((parsed as { nodes?: unknown }).nodes)) {
+      return (parsed as { nodes: unknown[] }).nodes.length
+    }
+    return 0
+  } catch {
+    return 0
+  }
+}
