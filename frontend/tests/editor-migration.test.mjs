@@ -3,11 +3,13 @@ import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import {
   getActivePrintRowFromSelection,
+  getCsvRowLineBounds,
   migrateTsvToCsv,
   parseCSV,
   parseFields,
   quoteField,
   serialize,
+  serializeRowsToCsv,
 } from '../src/lib/variable-csv.ts'
 
 test('getActivePrintRowFromSelection maps header and data lines to 0-based activePrintRow', () => {
@@ -71,6 +73,91 @@ test('CSV parsing, quoting, serialization, and TSV migration round-trip cleanly'
     serialize(parsed.variables, parsed.printRows),
     'nome,descricao\n"Cafe, Especial","Torra ""Media"""\nCha,Verde'
   )
+})
+
+test('parseFields handles trailing quoted fields without phantom columns while preserving trailing commas', () => {
+  assert.deepEqual(parseFields('a,"b,c"'), ['a', 'b,c'])
+  assert.deepEqual(parseFields('"only"'), ['only'])
+  assert.deepEqual(parseFields('a,"b""c"'), ['a', 'b"c'])
+  assert.deepEqual(parseFields('a,b,'), ['a', 'b', ''])
+  assert.deepEqual(parseFields('a,"b,c",'), ['a', 'b,c', ''])
+  assert.deepEqual(parseFields('""'), [''])
+  assert.deepEqual(parseFields(''), [''])
+})
+
+test('quoteField and serializeRowsToCsv quote carriage returns and round-trip multiline quoted CSV', () => {
+  assert.equal(quoteField('line1\rline2'), '"line1\rline2"')
+  assert.equal(quoteField('line1\r\nline2'), '"line1\r\nline2"')
+  assert.equal(quoteField('line1\nline2'), '"line1\nline2"')
+
+  const varNames = ['nome', 'endereco']
+  const rows = [
+    { nome: 'Cafe "A"', endereco: 'Rua 1, 100\nSala 2' },
+    { nome: 'Cha', endereco: 'Av. Central\rBloco B' },
+  ]
+  const csv = serializeRowsToCsv(varNames, rows)
+  assert.equal(
+    csv,
+    'nome,endereco\n"Cafe ""A""","Rua 1, 100\nSala 2"\nCha,"Av. Central\rBloco B"'
+  )
+
+  const parsed = parseCSV(csv)
+  assert.deepEqual(parsed.printRows, rows)
+  assert.equal(serialize(parsed.variables, parsed.printRows), csv)
+  assert.equal(serializeRowsToCsv(varNames, []), 'nome,endereco')
+})
+
+test('parseCSV handles Windows CRLF pastes, empty CRLF lines, and unclosed trailing quotes gracefully', () => {
+  const crlfWithBlanks = 'nome,descricao\r\n\r\nCafe,"Torra, Media"\r\n\r\nCha,Verde\r\n'
+  const parsed = parseCSV(crlfWithBlanks)
+  assert.deepEqual(
+    parsed.variables.map((v) => v.name),
+    ['nome', 'descricao']
+  )
+  assert.deepEqual(parsed.printRows, [
+    { nome: 'Cafe', descricao: 'Torra, Media' },
+    { nome: 'Cha', descricao: 'Verde' },
+  ])
+  assert.deepEqual(parsed.values, { nome: 'Cafe', descricao: 'Torra, Media' })
+
+  // Unclosed trailing quote during live typing should not throw or freeze
+  const liveTyping = 'nome,nota\nCafe,"Linha 1\nLinha 2'
+  const partial = parseCSV(liveTyping)
+  assert.deepEqual(partial.printRows, [{ nome: 'Cafe', nota: 'Linha 1\nLinha 2' }])
+})
+
+test('getActivePrintRowFromSelection and getCsvRowLineBounds track multiline quoted rows and blank lines', () => {
+  const csv = [
+    'nome,endereco',
+    '"Cafe","Rua 1',
+    'Sala 2',
+    'Bloco A"',
+    '',
+    'Cha,Centro',
+  ].join('\n')
+
+  // Header -> clamped to row 0
+  assert.equal(getActivePrintRowFromSelection(csv, 0), 0)
+  assert.equal(getActivePrintRowFromSelection(csv, csv.indexOf('endereco')), 0)
+
+  // Every physical line inside row 0 maps to active row 0
+  assert.equal(getActivePrintRowFromSelection(csv, csv.indexOf('"Cafe"')), 0)
+  assert.equal(getActivePrintRowFromSelection(csv, csv.indexOf('Sala 2')), 0)
+  assert.equal(getActivePrintRowFromSelection(csv, csv.indexOf('Bloco A"')), 0)
+
+  // Row 1 ("Cha,Centro") starts after the multiline row and blank line -> maps to row 1
+  assert.equal(getActivePrintRowFromSelection(csv, csv.indexOf('Cha,Centro')), 1)
+  assert.equal(getActivePrintRowFromSelection(csv, csv.length), 1)
+  assert.equal(getActivePrintRowFromSelection(csv, csv.length + 100), 1)
+
+  // Physical line bounds for highlight positioning
+  assert.deepEqual(getCsvRowLineBounds(csv, 0), { startLine: 1, lineCount: 3 })
+  assert.deepEqual(getCsvRowLineBounds(csv, 1), { startLine: 5, lineCount: 1 })
+  // Clamping out-of-range row indices
+  assert.deepEqual(getCsvRowLineBounds(csv, -1), { startLine: 1, lineCount: 3 })
+  assert.deepEqual(getCsvRowLineBounds(csv, 99), { startLine: 5, lineCount: 1 })
+  // Empty CSV fallback
+  assert.deepEqual(getCsvRowLineBounds('', 0), { startLine: 1, lineCount: 1 })
 })
 
 test('App.tsx lazy-loads HtmlEditor inside Suspense and guards .cm-editor shortcuts', async () => {

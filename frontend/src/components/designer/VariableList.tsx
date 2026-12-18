@@ -4,6 +4,7 @@ import type { Variable } from '../../types/project'
 import { ptBR } from '../../i18n/pt-BR'
 import {
   getActivePrintRowFromSelection,
+  getCsvRowLineBounds,
   migrateTsvToCsv,
   parseCSV,
   serialize,
@@ -108,21 +109,27 @@ export function VariableList({
   const clampedActiveRow = printRows.length > 0
     ? Math.max(0, Math.min(activePrintRow, printRows.length - 1))
     : -1
-  // Line 0 is the CSV header; lines 1+ correspond to printRows[0], printRows[1], ...
-  const activeHighlightTop =
-    CSV_PADDING_TOP_PX + (clampedActiveRow + 1) * CSV_LINE_HEIGHT_PX - scrollTop
+  const activeRowBounds = clampedActiveRow >= 0
+    ? getCsvRowLineBounds(text, clampedActiveRow)
+    : null
+  const activeHighlightTop = activeRowBounds
+    ? CSV_PADDING_TOP_PX + activeRowBounds.startLine * CSV_LINE_HEIGHT_PX - scrollTop
+    : 0
+  const activeHighlightHeight = activeRowBounds
+    ? activeRowBounds.lineCount * CSV_LINE_HEIGHT_PX
+    : CSV_LINE_HEIGHT_PX
 
   return (
     <div className="relative shrink-0 bg-[#1e1e1e] overflow-hidden" style={{ height: 110 }}>
-      {printRows.length > 0 && (
+      {printRows.length > 0 && activeRowBounds && (
         <div
           aria-hidden="true"
           data-testid="active-csv-row-highlight"
           data-active-row={clampedActiveRow}
-          className="pointer-events-none absolute inset-x-0 bg-blue-500/15 border-l-2 border-blue-400 transition-[top] duration-75"
+          className="pointer-events-none absolute inset-x-0 bg-blue-500/15 border-l-2 border-blue-400 transition-[top,height] duration-75"
           style={{
             top: `${activeHighlightTop}px`,
-            height: `${CSV_LINE_HEIGHT_PX}px`,
+            height: `${activeHighlightHeight}px`,
           }}
         />
       )}

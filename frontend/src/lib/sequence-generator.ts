@@ -141,24 +141,3 @@ export function applySequenceToRows(
   }))
   return [...existingRows, ...newRows]
 }
-
-function escapeCsvField(val: string): string {
-  if (val.includes(',') || val.includes('"') || val.includes('\n') || val.includes('\r')) {
-    return `"${val.replace(/"/g, '""')}"`
-  }
-  return val
-}
-
-export function serializeRowsToCsv(
-  variableNames: string[],
-  rows: Array<Record<string, string>>,
-): string {
-  const header = variableNames.map(escapeCsvField).join(',')
-  if (rows.length === 0) {
-    return header
-  }
-  const lines = rows.map((row) =>
-    variableNames.map((name) => escapeCsvField(row[name] ?? '')).join(','),
-  )
-  return `${header}\n${lines.join('\n')}`
-}

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
+import { serializeRowsToCsv } from '../src/lib/variable-csv.ts'
 
 const source = await readFile(new URL('../src/lib/sequence-generator.ts', import.meta.url), 'utf8')
 const compiled = transpileModule(source, {
@@ -14,7 +15,6 @@ const {
   formatSequenceValue,
   generateSequenceValues,
   previewSequence,
-  serializeRowsToCsv,
   validateSequenceOptions,
 } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`)
 
