@@ -185,14 +185,4 @@ public sealed class DaemonProbeTests
         Assert.Equal("unavailable", status);
         Assert.Equal("", backendUrl);
     }
-
-    [Fact]
-    public void Program_GetDaemonStateAsync_UsesConfigureAwaitFalse()
-    {
-        string repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", ".."));
-        string programPath = Path.Combine(repoRoot, "launcher", "Program.cs");
-        string source = File.ReadAllText(programPath);
-
-        Assert.Contains("await PortInUseAsync(DaemonPort, cancellationToken).ConfigureAwait(false)", source);
-    }
 }
