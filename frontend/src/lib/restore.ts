@@ -11,6 +11,7 @@ import type {
 } from '../types/restore'
 
 import {
+  CUSTOM_LABEL_PROFILES_SETTING_KEY,
   LEGACY_STARTER_FAVORITES_SETTING_KEY,
   STARTER_FAVORITES_SETTING_KEY,
   SUPPORTED_BACKUP_PROFILES,
@@ -149,6 +150,7 @@ export function analyzeRestoreConflicts(
     draftsCount: (pkg.drafts || []).length,
     versionsCount: (pkg.templateVersions || []).length,
     materialConfigsCount: (pkg.materialConfigs || []).length,
+    customLabelProfilesCount: (pkg.customLabelProfiles || []).length,
     printHistoryCount: (pkg.printHistory || []).length,
     hasRelayUrl: Boolean(relayUrl),
     relayUrl,
@@ -201,6 +203,11 @@ export function prepareRestorePayload(
     if (pkg.settings?.lastTemplateId) {
       settingsToSet.push({ key: 'lastTemplateId', value: pkg.settings.lastTemplateId })
     }
+
+    settingsToSet.push({
+      key: CUSTOM_LABEL_PROFILES_SETTING_KEY,
+      value: JSON.stringify(Array.isArray(pkg.customLabelProfiles) ? pkg.customLabelProfiles : []),
+    })
 
     return {
       mode: 'replace',
@@ -382,6 +389,43 @@ export function prepareRestorePayload(
     settingsToSet.push({
       key: STARTER_FAVORITES_SETTING_KEY,
       value: JSON.stringify(merged),
+    })
+  }
+
+  if (Array.isArray(pkg.customLabelProfiles) && pkg.customLabelProfiles.length > 0) {
+    let currentProfiles: Array<{ id: string }> = []
+    if (Array.isArray(currentSnapshot.customLabelProfiles)) {
+      currentProfiles = [...currentSnapshot.customLabelProfiles]
+    } else {
+      const existingProfilesSetting = (currentSnapshot.settings || []).find(
+        (s) => s.key === CUSTOM_LABEL_PROFILES_SETTING_KEY,
+      )
+      if (existingProfilesSetting && typeof existingProfilesSetting.value === 'string') {
+        try {
+          const parsed: unknown = JSON.parse(existingProfilesSetting.value)
+          if (Array.isArray(parsed)) {
+            currentProfiles = parsed.filter(
+              (item): item is { id: string } =>
+                Boolean(item) && typeof item === 'object' && typeof (item as { id?: unknown }).id === 'string',
+            )
+          }
+        } catch {
+          // ignore malformed existing custom profiles
+        }
+      }
+    }
+    const mergedById = new Map<string, unknown>()
+    for (const existing of currentProfiles) {
+      mergedById.set(existing.id, existing)
+    }
+    for (const incoming of pkg.customLabelProfiles) {
+      if (!mergedById.has(incoming.id)) {
+        mergedById.set(incoming.id, incoming)
+      }
+    }
+    settingsToSet.push({
+      key: CUSTOM_LABEL_PROFILES_SETTING_KEY,
+      value: JSON.stringify(Array.from(mergedById.values())),
     })
   }
 

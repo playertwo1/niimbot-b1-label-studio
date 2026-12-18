@@ -1,6 +1,7 @@
 import type { Template } from './project'
 import type { PersonalIcon } from './icon'
 import type { MaterialConfig } from './material'
+import type { LabelProfile } from './label'
 import type { DraftRecord, PrintJobRecord } from '../lib/db'
 import type { TemplateVersion } from './template-version'
 import { BACKUP_FORMAT_ID, BACKUP_SCHEMA_VERSION } from '../lib/backup'
@@ -26,6 +27,8 @@ export interface BackupPackage {
   printHistory?: PrintJobRecord[]
   /** Configurações de materiais vinculadas aos perfis (E15, G10.3) */
   materialConfigs?: MaterialConfig[]
+  /** Predefinições personalizadas de tamanho de etiqueta */
+  customLabelProfiles?: LabelProfile[]
 }
 
 export interface BackupExportOptions {
@@ -39,6 +42,7 @@ export interface BackupSummary {
   draftsCount: number
   versionsCount: number
   materialConfigsCount: number
+  customLabelProfilesCount?: number
   hasRelayUrl: boolean
   relayUrl?: string
   printHistoryCount: number

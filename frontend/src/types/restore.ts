@@ -24,6 +24,7 @@ export interface RestorePreview {
   draftsCount: number
   versionsCount: number
   materialConfigsCount?: number
+  customLabelProfilesCount?: number
   printHistoryCount: number
   hasRelayUrl: boolean
   relayUrl?: string

@@ -3,6 +3,7 @@ import type { PersonalIcon } from '../types/icon'
 import type { PreparedRestoreData } from '../types/restore'
 import type { TemplateVersion } from '../types/template-version'
 import type { MaterialConfig } from '../types/material'
+import type { LabelProfile } from '../types/label'
 import { DEFAULT_MATERIAL_CONFIGS } from '../types/material'
 import {
   createVersionSnapshot,
@@ -563,6 +564,7 @@ export interface RawDbSnapshot {
   printHistory: PrintJobRecord[]
   printHistoryCount?: number
   materialConfigs: MaterialConfig[]
+  customLabelProfiles?: LabelProfile[]
 }
 
 export interface BackupSnapshotOptions {
@@ -593,15 +595,48 @@ export async function getBackupSnapshot(
     transaction.oncomplete = () => {
       const printHistory = historyReq ? (historyReq.result ?? []) : []
       const printHistoryCount = historyReq ? printHistory.length : (historyCountReq?.result ?? 0)
+      const settings = settingsReq.result ?? []
+      let customLabelProfiles: LabelProfile[] = []
+      if (typeof localStorage !== 'undefined') {
+        try {
+          const rawLocal = localStorage.getItem('niimbot-custom-label-profiles')
+          if (rawLocal) {
+            const parsed: unknown = JSON.parse(rawLocal)
+            if (Array.isArray(parsed)) {
+              customLabelProfiles = parsed.filter(
+                (item): item is LabelProfile => Boolean(item) && typeof item === 'object',
+              )
+            }
+          }
+        } catch {
+          // ignore malformed localStorage entry
+        }
+      }
+      if (customLabelProfiles.length === 0) {
+        const storedSetting = settings.find((s) => s.key === 'customLabelProfiles')
+        if (storedSetting && typeof storedSetting.value === 'string') {
+          try {
+            const parsed: unknown = JSON.parse(storedSetting.value)
+            if (Array.isArray(parsed)) {
+              customLabelProfiles = parsed.filter(
+                (item): item is LabelProfile => Boolean(item) && typeof item === 'object',
+              )
+            }
+          } catch {
+            // ignore malformed stored setting
+          }
+        }
+      }
       resolve({
         templates: templatesReq.result ?? [],
         drafts: draftsReq.result ?? [],
         personalIcons: iconsReq.result ?? [],
         templateVersions: versionsReq.result ?? [],
-        settings: settingsReq.result ?? [],
+        settings,
         printHistory,
         printHistoryCount,
         materialConfigs: materialsReq?.result ?? [],
+        customLabelProfiles,
       })
     }
     transaction.onerror = () => reject(transaction.error ?? new Error('Falha ao ler dados do banco para o backup.'))

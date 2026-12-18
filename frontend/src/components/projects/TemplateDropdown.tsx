@@ -1,7 +1,8 @@
 import { useState, useRef, useId } from 'react'
 import { createPortal } from 'react-dom'
 import type { Template } from '../../types/project'
-import { LABEL_PROFILES, DEFAULT_PROFILE_ID } from '../../types/label'
+import { DEFAULT_PROFILE_ID, findProfileById, getProfileDimensionsMm } from '../../types/label'
+import { useLabelProfiles } from '../../hooks/useLabelProfiles'
 import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
 import { Modal } from '../ui/Modal'
@@ -75,6 +76,7 @@ export function TemplateDropdown({
   const formId = useId()
   const profileSelectId = `${formId}-profile`
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const { builtInProfiles, customProfiles } = useLabelProfiles()
 
   const selectedTemplate = templates.find((t) => t.id === selectedTemplateId)
 
@@ -170,7 +172,7 @@ export function TemplateDropdown({
     }
   }
 
-  const profileById = (id: string) => LABEL_PROFILES.find((p) => p.id === id)
+  const profileById = (id: string) => findProfileById(id)
 
   const confirmTarget = templates.find((t) => t.id === confirmDeleteId)
   const renameTarget = templates.find((t) => t.id === renamingId)
@@ -391,9 +393,21 @@ export function TemplateDropdown({
                 onChange={(e) => setNewProfileId(e.target.value)}
                 className="w-full bg-[#1e1e1e] border border-white/10 rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-accent"
               >
-                {LABEL_PROFILES.map((p) => (
+                {builtInProfiles.map((p) => (
                   <option key={p.id} value={p.id}>{p.name}</option>
                 ))}
+                {customProfiles.length > 0 && (
+                  <optgroup label={ptBR.labelSettings.customPresetsGroup}>
+                    {customProfiles.map((p) => {
+                      const dimsMm = getProfileDimensionsMm(p)
+                      return (
+                        <option key={p.id} value={p.id}>
+                          {p.name} ({dimsMm.widthMm}×{dimsMm.heightMm}mm)
+                        </option>
+                      )
+                    })}
+                  </optgroup>
+                )}
               </select>
             </div>
 

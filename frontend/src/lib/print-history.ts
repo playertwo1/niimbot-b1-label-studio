@@ -1,6 +1,6 @@
 import type { PrintJobRecord } from './db'
 import type { Template } from '../types/project'
-import { DEFAULT_PROFILE_ID, LABEL_PROFILES, getProfileById } from '../types/label'
+import { DEFAULT_PROFILE_ID, findProfileById, getProfileById } from '../types/label'
 import type { LabelDisplayOrientation, LabelProfile } from '../types/label'
 import { ptBR } from '../i18n/pt-BR'
 
@@ -26,7 +26,7 @@ export const MAX_HISTORY_VARIABLE_CHIPS = 3
 export function resolveLabelProfileLabel(profileId: string | undefined | null): string | null {
   const trimmed = typeof profileId === 'string' ? profileId.trim() : ''
   if (!trimmed) return null
-  const found = LABEL_PROFILES.find((profile) => profile.id === trimmed)
+  const found = findProfileById(trimmed)
   return found ? found.name : trimmed
 }
 

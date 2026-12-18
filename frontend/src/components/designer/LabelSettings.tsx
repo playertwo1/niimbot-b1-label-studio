@@ -1,9 +1,21 @@
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import type { MaterialConfig } from '../../types/material'
-import { LABEL_PROFILES } from '../../types/label'
-import type { LabelDisplayOrientation, LabelProfile } from '../../types/label'
+import {
+  CUSTOM_SIZE_OPTION_VALUE,
+  DEFAULT_PROFILE_ID,
+  LABEL_PROFILES,
+  deleteCustomProfile,
+  formatInlineCustomProfileId,
+  getProfileDimensionsMm,
+  isBuiltInProfileId,
+  isInlineCustomProfileId,
+  saveCustomProfile,
+} from '../../types/label'
+import type { LabelDisplayOrientation, LabelPrintDirection, LabelProfile } from '../../types/label'
+import { useLabelProfiles } from '../../hooks/useLabelProfiles'
 import { ptBR } from '../../i18n/pt-BR'
 import { ToggleButtonGroup } from '../ui/ToggleButtonGroup'
+import { B1PrintheadGuardrail, CustomLabelSizeEditor } from './CustomLabelSizeEditor'
 
 interface LabelSettingsProps {
   labelProfile: LabelProfile
@@ -15,6 +27,7 @@ interface LabelSettingsProps {
   onProfileChange: (presetId: string) => void
   onChange: (patch: Partial<Pick<{ display_orientation: LabelDisplayOrientation; density: number; corner_style: 'rect' | 'rounded'; material_config_id?: string | null }, 'display_orientation' | 'density' | 'corner_style' | 'material_config_id'>>) => void
   onOpenMaterialModal?: () => void
+  onCustomProfilesChanged?: (profiles: LabelProfile[]) => void
 }
 
 const TYPE_LABELS: Record<string, string> = {
@@ -33,10 +46,64 @@ export function LabelSettings({
   onProfileChange,
   onChange,
   onOpenMaterialModal,
+  onCustomProfilesChanged,
 }: LabelSettingsProps) {
   const materialSelectId = useId()
+  const { customProfiles } = useLabelProfiles()
+  const [customModeForced, setCustomModeForced] = useState(() => isInlineCustomProfileId(labelProfile.id))
   const groups = ['simple', 'double', 'cable'] as const
   const activeMaterial = materials.find((m) => m.id === materialConfigId)
+
+  const isInlineCustom = isInlineCustomProfileId(labelProfile.id)
+  const isCustomMode = customModeForced || isInlineCustom
+  const isSavedCustomPreset = Boolean(labelProfile.custom) && !isInlineCustom && !isBuiltInProfileId(labelProfile.id)
+  const { widthMm, heightMm } = getProfileDimensionsMm(labelProfile)
+
+  const handleSelectChange = (value: string) => {
+    if (value === CUSTOM_SIZE_OPTION_VALUE) {
+      setCustomModeForced(true)
+      const inlineId = formatInlineCustomProfileId(widthMm, heightMm, labelProfile.printDirection)
+      onProfileChange(inlineId)
+      return
+    }
+    setCustomModeForced(false)
+    onProfileChange(value)
+  }
+
+  const handleCustomDimensionsChange = (
+    nextWidthMm: number,
+    nextHeightMm: number,
+    nextDirection: LabelPrintDirection,
+  ) => {
+    const inlineId = formatInlineCustomProfileId(nextWidthMm, nextHeightMm, nextDirection)
+    onProfileChange(inlineId)
+  }
+
+  const handleSaveCustomPreset = (input: {
+    name: string
+    widthMm: number
+    heightMm: number
+    printDirection: LabelPrintDirection
+  }) => {
+    const saved = saveCustomProfile(input)
+    const nextProfiles = customProfiles.some((p) => p.id === saved.id)
+      ? customProfiles.map((p) => (p.id === saved.id ? saved : p))
+      : [...customProfiles, saved]
+    onCustomProfilesChanged?.(nextProfiles)
+    setCustomModeForced(false)
+    onProfileChange(saved.id)
+  }
+
+  const handleDeleteSavedPreset = (id: string) => {
+    if (isBuiltInProfileId(id)) return
+    const deleted = deleteCustomProfile(id)
+    if (!deleted) return
+    onCustomProfilesChanged?.(customProfiles.filter((p) => p.id !== id))
+    if (labelProfile.id === id) {
+      setCustomModeForced(false)
+      onProfileChange(DEFAULT_PROFILE_ID)
+    }
+  }
 
   return (
     <div className="flex flex-col gap-3 p-4">
@@ -45,8 +112,8 @@ export function LabelSettings({
         <select
           name="label-profile"
           className="bg-[#1a1a1a] border border-white/20 rounded px-2 py-1.5 text-xs text-white focus:outline-none focus:border-accent"
-          value={labelProfile.id}
-          onChange={(e) => onProfileChange(e.target.value)}
+          value={isCustomMode ? CUSTOM_SIZE_OPTION_VALUE : labelProfile.id}
+          onChange={(e) => handleSelectChange(e.target.value)}
         >
           {groups.map((type) => (
             <optgroup key={type} label={TYPE_LABELS[type]}>
@@ -57,8 +124,53 @@ export function LabelSettings({
               ))}
             </optgroup>
           ))}
+          {customProfiles.length > 0 && (
+            <optgroup label={ptBR.labelSettings.customPresetsGroup}>
+              {customProfiles.map((p) => {
+                const dimsMm = getProfileDimensionsMm(p)
+                return (
+                  <option key={p.id} value={p.id}>
+                    {p.name} ({dimsMm.widthMm}×{dimsMm.heightMm}mm)
+                  </option>
+                )
+              })}
+            </optgroup>
+          )}
+          <option value={CUSTOM_SIZE_OPTION_VALUE}>{ptBR.labelSettings.customSizeOption}</option>
         </select>
       </label>
+
+      {isCustomMode && (
+        <CustomLabelSizeEditor
+          widthMm={widthMm}
+          heightMm={heightMm}
+          printDirection={labelProfile.printDirection}
+          onDimensionsChange={handleCustomDimensionsChange}
+          onSavePreset={handleSaveCustomPreset}
+        />
+      )}
+
+      {isSavedCustomPreset && !isCustomMode && (
+        <div className="flex flex-col gap-2 bg-black/20 border border-white/10 rounded p-2.5 text-[11px] text-gray-300">
+          <div className="flex items-center justify-between gap-2">
+            <span>
+              {widthMm}×{heightMm} mm · {labelProfile.canvasSize.w}×{labelProfile.canvasSize.h} px ({labelProfile.printDirection})
+            </span>
+            <button
+              type="button"
+              onClick={() => handleDeleteSavedPreset(labelProfile.id)}
+              className="text-[11px] text-red-400 hover:text-red-300 underline shrink-0"
+            >
+              {ptBR.labelSettings.deletePreset}
+            </button>
+          </div>
+          <B1PrintheadGuardrail
+            widthMm={widthMm}
+            heightMm={heightMm}
+            printDirection={labelProfile.printDirection}
+          />
+        </div>
+      )}
 
       <div className="flex flex-col gap-1">
         <span className="text-xs text-gray-400">{ptBR.labelSettings.cornerStyle}</span>
