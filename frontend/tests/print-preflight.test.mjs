@@ -492,8 +492,8 @@ test('PrintDialog memoiza selectedRows, preflightContext e limita redraws do car
 
   assert.match(
     dialogSource,
-    /const activeCarouselEntry = isBatchMode \? carouselBitmaps\.get\(carouselIndex\) : undefined/,
-    'activeCarouselEntry must be derived from carouselBitmaps.get(carouselIndex)',
+    /const activeCarouselEntry = isBatchMode\s*\?\s*\(batchReviewBitmapsRef\.current\.get\(carouselIndex\) \?\? carouselBitmaps\.get\(carouselIndex\)\)\s*:\s*undefined/,
+    'activeCarouselEntry must be derived from batchReviewBitmapsRef.current.get(carouselIndex) ?? carouselBitmaps.get(carouselIndex)',
   )
 
   assert.match(
