@@ -34,6 +34,81 @@ async function loadFreshDbModule() {
   return import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`)
 }
 
+async function loadFreshDbModuleWithVersionSpy() {
+  dbModuleCounter += 1
+  const spyKey = `__isSameVersionContentCalls_${dbModuleCounter}`
+  globalThis[spyKey] = 0
+  const wrappedTemplateVersionCode = `
+    export * from '${templateVersionUrl}';
+    import { isSameVersionContent as origIsSameVersionContent } from '${templateVersionUrl}';
+    export function isSameVersionContent(a, b) {
+      globalThis['${spyKey}'] = (globalThis['${spyKey}'] ?? 0) + 1;
+      return origIsSameVersionContent(a, b);
+    }
+  `
+  const wrappedTemplateVersionUrl = `data:text/javascript;base64,${Buffer.from(wrappedTemplateVersionCode).toString('base64')}`
+  const code = `${dbCompiledBase.replace(`from '${templateVersionUrl}'`, `from '${wrappedTemplateVersionUrl}'`)}\n// spy-instance-${dbModuleCounter}\n`
+  const mod = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`)
+  return {
+    mod,
+    getCalls: () => globalThis[spyKey],
+    resetCalls: () => { globalThis[spyKey] = 0 },
+    cleanup: () => { delete globalThis[spyKey] },
+  }
+}
+
+function extractIndexKey(row, keyPath) {
+  if (Array.isArray(keyPath)) {
+    return keyPath.map((segment) => row[segment])
+  }
+  return row[keyPath]
+}
+
+function compareIdbKeys(a, b) {
+  if (Array.isArray(a) && Array.isArray(b)) {
+    const len = Math.min(a.length, b.length)
+    for (let i = 0; i < len; i++) {
+      const cmp = compareIdbKeys(a[i], b[i])
+      if (cmp !== 0) return cmp
+    }
+    return a.length - b.length
+  }
+  if (a < b) return -1
+  if (a > b) return 1
+  return 0
+}
+
+function isKeyInRange(key, range) {
+  if (range == null) return true
+  if (typeof range === 'object' && range.__isIDBKeyRange) {
+    if (range.lower !== undefined) {
+      const cmp = compareIdbKeys(key, range.lower)
+      if (cmp < 0 || (range.lowerOpen && cmp === 0)) return false
+    }
+    if (range.upper !== undefined) {
+      const cmp = compareIdbKeys(key, range.upper)
+      if (cmp > 0 || (range.upperOpen && cmp === 0)) return false
+    }
+    return true
+  }
+  return compareIdbKeys(key, range) === 0
+}
+
+const fakeIDBKeyRange = {
+  bound(lower, upper, lowerOpen = false, upperOpen = false) {
+    return { __isIDBKeyRange: true, lower, upper, lowerOpen, upperOpen }
+  },
+  only(value) {
+    return { __isIDBKeyRange: true, lower: value, upper: value, lowerOpen: false, upperOpen: false }
+  },
+  lowerBound(lower, lowerOpen = false) {
+    return { __isIDBKeyRange: true, lower, upper: undefined, lowerOpen, upperOpen: false }
+  },
+  upperBound(upper, upperOpen = false) {
+    return { __isIDBKeyRange: true, lower: undefined, upper, lowerOpen: false, upperOpen }
+  },
+}
+
 function createFakeIndexedDB({ initialVersion = 0, stores = {} } = {}) {
   let currentVersion = initialVersion
   const storeDefs = new Map()
@@ -43,6 +118,7 @@ function createFakeIndexedDB({ initialVersion = 0, stores = {} } = {}) {
     storeDefs.set(name, {
       keyPath: def.keyPath ?? 'id',
       indexes: new Map(Object.entries(def.indexes ?? {})),
+      indexOptions: new Map(),
     })
     const map = new Map()
     for (const row of def.rows ?? []) {
@@ -56,6 +132,8 @@ function createFakeIndexedDB({ initialVersion = 0, stores = {} } = {}) {
     cursorOpens: {},
     cursorUpdates: {},
     getAllCalls: {},
+    indexGetAllCalls: {},
+    indexCursorReads: {},
     countCalls: {},
     transactions: [],
   }
@@ -185,8 +263,12 @@ function createFakeIndexedDB({ initialVersion = 0, stores = {} } = {}) {
     }
 
     return {
-      createIndex(indexName, keyPath) {
+      indexNames: {
+        contains: (indexName) => def.indexes.has(indexName),
+      },
+      createIndex(indexName, keyPath, options = {}) {
         def.indexes.set(indexName, keyPath)
+        def.indexOptions.set(indexName, { unique: Boolean(options?.unique) })
         return {}
       },
       get(key) {
@@ -307,11 +389,12 @@ function createFakeIndexedDB({ initialVersion = 0, stores = {} } = {}) {
         if (!keyPath) throw new Error(`Index '${indexName}' not found on '${name}'`)
         return {
           getAll(query) {
+            metrics.indexGetAllCalls[name] = (metrics.indexGetAllCalls[name] ?? 0) + 1
             const req = makeReq()
             schedule(() => {
               const matches = []
               for (const row of data.values()) {
-                if (query === undefined || row[keyPath] === query) {
+                if (query === undefined || isKeyInRange(extractIndexKey(row, keyPath), query)) {
                   matches.push(structuredClone(row))
                 }
               }
@@ -324,7 +407,7 @@ function createFakeIndexedDB({ initialVersion = 0, stores = {} } = {}) {
             schedule(() => {
               const keys = []
               for (const [primaryKey, row] of data.entries()) {
-                if (query === undefined || row[keyPath] === query) {
+                if (query === undefined || isKeyInRange(extractIndexKey(row, keyPath), query)) {
                   keys.push(primaryKey)
                 }
               }
@@ -332,18 +415,17 @@ function createFakeIndexedDB({ initialVersion = 0, stores = {} } = {}) {
             })
             return req
           },
-          openCursor(_range = null, direction = 'next') {
+          openCursor(range = null, direction = 'next') {
             const req = makeReq()
-            const sortedEntries = Array.from(data.entries()).sort(([pkA, rowA], [pkB, rowB]) => {
-              const aVal = rowA[keyPath]
-              const bVal = rowB[keyPath]
-              let cmp = 0
-              if (aVal < bVal) cmp = -1
-              else if (aVal > bVal) cmp = 1
-              else if (pkA < pkB) cmp = -1
-              else if (pkA > pkB) cmp = 1
-              return direction === 'prev' ? -cmp : cmp
-            })
+            const sortedEntries = Array.from(data.entries())
+              .filter(([, row]) => isKeyInRange(extractIndexKey(row, keyPath), range))
+              .sort(([pkA, rowA], [pkB, rowB]) => {
+                const aVal = extractIndexKey(rowA, keyPath)
+                const bVal = extractIndexKey(rowB, keyPath)
+                let cmp = compareIdbKeys(aVal, bVal)
+                if (cmp === 0) cmp = compareIdbKeys(pkA, pkB)
+                return direction === 'prev' ? -cmp : cmp
+              })
             let idx = 0
 
             function step() {
@@ -356,9 +438,10 @@ function createFakeIndexedDB({ initialVersion = 0, stores = {} } = {}) {
                   return
                 }
                 const [primaryKey] = sortedEntries[idx]
+                metrics.indexCursorReads[name] = (metrics.indexCursorReads[name] ?? 0) + 1
                 const snapshot = structuredClone(data.get(primaryKey))
                 const cursor = {
-                  key: snapshot[keyPath],
+                  key: extractIndexKey(snapshot, keyPath),
                   primaryKey,
                   value: snapshot,
                   delete() {
@@ -381,18 +464,17 @@ function createFakeIndexedDB({ initialVersion = 0, stores = {} } = {}) {
             step()
             return req
           },
-          openKeyCursor(_range = null, direction = 'next') {
+          openKeyCursor(range = null, direction = 'next') {
             const req = makeReq()
-            const sortedEntries = Array.from(data.entries()).sort(([pkA, rowA], [pkB, rowB]) => {
-              const aVal = rowA[keyPath]
-              const bVal = rowB[keyPath]
-              let cmp = 0
-              if (aVal < bVal) cmp = -1
-              else if (aVal > bVal) cmp = 1
-              else if (pkA < pkB) cmp = -1
-              else if (pkA > pkB) cmp = 1
-              return direction === 'prev' ? -cmp : cmp
-            })
+            const sortedEntries = Array.from(data.entries())
+              .filter(([, row]) => isKeyInRange(extractIndexKey(row, keyPath), range))
+              .sort(([pkA, rowA], [pkB, rowB]) => {
+                const aVal = extractIndexKey(rowA, keyPath)
+                const bVal = extractIndexKey(rowB, keyPath)
+                let cmp = compareIdbKeys(aVal, bVal)
+                if (cmp === 0) cmp = compareIdbKeys(pkA, pkB)
+                return direction === 'prev' ? -cmp : cmp
+              })
             let idx = 0
 
             function step() {
@@ -406,7 +488,7 @@ function createFakeIndexedDB({ initialVersion = 0, stores = {} } = {}) {
                 }
                 const [primaryKey, row] = sortedEntries[idx]
                 const cursor = {
-                  key: row[keyPath],
+                  key: extractIndexKey(row, keyPath),
                   primaryKey,
                   continue() {
                     idx += 1
@@ -444,7 +526,7 @@ function createFakeIndexedDB({ initialVersion = 0, stores = {} } = {}) {
         close() {},
         createObjectStore(storeName, opts = {}) {
           if (!storeDefs.has(storeName)) {
-            storeDefs.set(storeName, { keyPath: opts.keyPath ?? 'id', indexes: new Map() })
+            storeDefs.set(storeName, { keyPath: opts.keyPath ?? 'id', indexes: new Map(), indexOptions: new Map() })
             storeData.set(storeName, new Map())
           }
           return createObjectStore(storeName, req.transaction, (fn) => fn())
@@ -483,6 +565,17 @@ function createFakeIndexedDB({ initialVersion = 0, stores = {} } = {}) {
   return {
     indexedDB: fakeIDB,
     metrics,
+    getVersion() {
+      return currentVersion
+    },
+    getIndexDef(storeName, indexName) {
+      const def = storeDefs.get(storeName)
+      if (!def || !def.indexes.has(indexName)) return null
+      return {
+        keyPath: def.indexes.get(indexName),
+        options: def.indexOptions.get(indexName) ?? { unique: false },
+      }
+    },
     getRows(storeName) {
       return Array.from(storeData.get(storeName)?.values() ?? [], (v) => structuredClone(v))
     },
@@ -491,13 +584,16 @@ function createFakeIndexedDB({ initialVersion = 0, stores = {} } = {}) {
 
 async function withFakeIndexedDB(options, fn) {
   const previous = globalThis.indexedDB
+  const previousKeyRange = globalThis.IDBKeyRange
   const env = createFakeIndexedDB(options)
   globalThis.indexedDB = env.indexedDB
+  globalThis.IDBKeyRange = fakeIDBKeyRange
   try {
     const dbMod = await loadFreshDbModule()
     await fn(dbMod, env)
   } finally {
     globalThis.indexedDB = previous
+    globalThis.IDBKeyRange = previousKeyRange
   }
 }
 
@@ -754,7 +850,7 @@ test('upgrade v9 → v10 remove rascunhos e versões órfãos preservando regist
 test('deleteTemplate remove em cascata templates, drafts e template_versions preservando print_history e outros modelos', async () => {
   await withFakeIndexedDB(
     {
-      initialVersion: 11,
+      initialVersion: 12,
       stores: {
         templates: {
           keyPath: 'id',
@@ -772,7 +868,7 @@ test('deleteTemplate remove em cascata templates, drafts e template_versions pre
         },
         template_versions: {
           keyPath: 'id',
-          indexes: { template_id: 'template_id', created_at: 'created_at' },
+          indexes: { template_id: 'template_id', created_at: 'created_at', template_id_version_number: ['template_id', 'version_number'] },
           rows: [
             { id: 'v-del-1', template_id: 'tpl-del', version_number: 1, created_at: '2026-10-26T10:00:00Z' },
             { id: 'v-del-2', template_id: 'tpl-del', version_number: 2, created_at: '2026-10-26T10:01:00Z' },
@@ -825,7 +921,7 @@ test('deleteTemplate remove em cascata templates, drafts e template_versions pre
 test('deleteTemplate trata ausência de rascunho e zero versões como no-op sem erro', async () => {
   await withFakeIndexedDB(
     {
-      initialVersion: 11,
+      initialVersion: 12,
       stores: {
         templates: {
           keyPath: 'id',
@@ -834,7 +930,7 @@ test('deleteTemplate trata ausência de rascunho e zero versões como no-op sem 
         drafts: { keyPath: 'id', rows: [] },
         template_versions: {
           keyPath: 'id',
-          indexes: { template_id: 'template_id', created_at: 'created_at' },
+          indexes: { template_id: 'template_id', created_at: 'created_at', template_id_version_number: ['template_id', 'version_number'] },
           rows: [],
         },
         print_history: { keyPath: 'id', indexes: { printed_at: 'printed_at' }, rows: [] },
@@ -854,13 +950,13 @@ test('deleteTemplate trata ausência de rascunho e zero versões como no-op sem 
 test('saveDraft executa leitura e escrita em uma única transação readwrite e funciona para rascunho novo', async () => {
   await withFakeIndexedDB(
     {
-      initialVersion: 11,
+      initialVersion: 12,
       stores: {
         templates: { keyPath: 'id', rows: [] },
         drafts: { keyPath: 'id', rows: [] },
         template_versions: {
           keyPath: 'id',
-          indexes: { template_id: 'template_id', created_at: 'created_at' },
+          indexes: { template_id: 'template_id', created_at: 'created_at', template_id_version_number: ['template_id', 'version_number'] },
           rows: [],
         },
         print_history: { keyPath: 'id', indexes: { printed_at: 'printed_at' }, rows: [] },
@@ -885,7 +981,7 @@ test('saveDraft executa leitura e escrita em uma única transação readwrite e 
 test('saveDraft preserva ambos os patches quando chamadas concorrentes ocorrem no mesmo rascunho', async () => {
   await withFakeIndexedDB(
     {
-      initialVersion: 11,
+      initialVersion: 12,
       stores: {
         templates: { keyPath: 'id', rows: [] },
         drafts: {
@@ -900,7 +996,7 @@ test('saveDraft preserva ambos os patches quando chamadas concorrentes ocorrem n
         },
         template_versions: {
           keyPath: 'id',
-          indexes: { template_id: 'template_id', created_at: 'created_at' },
+          indexes: { template_id: 'template_id', created_at: 'created_at', template_id_version_number: ['template_id', 'version_number'] },
           rows: [],
         },
         print_history: { keyPath: 'id', indexes: { printed_at: 'printed_at' }, rows: [] },
@@ -935,7 +1031,7 @@ test('saveDraft preserva ambos os patches quando chamadas concorrentes ocorrem n
 test('updateTemplate abre uma única transação readwrite e aborta rejeitando quando o modelo não existe', async () => {
   await withFakeIndexedDB(
     {
-      initialVersion: 11,
+      initialVersion: 12,
       stores: {
         templates: {
           keyPath: 'id',
@@ -952,7 +1048,7 @@ test('updateTemplate abre uma única transação readwrite e aborta rejeitando q
           ],
         },
         drafts: { keyPath: 'id', rows: [] },
-        template_versions: { keyPath: 'id', indexes: { template_id: 'template_id', created_at: 'created_at' }, rows: [] },
+        template_versions: { keyPath: 'id', indexes: { template_id: 'template_id', created_at: 'created_at', template_id_version_number: ['template_id', 'version_number'] }, rows: [] },
         print_history: { keyPath: 'id', indexes: { printed_at: 'printed_at' }, rows: [] },
         settings: { keyPath: 'key', rows: [] },
         personal_icons: { keyPath: 'id', rows: [] },
@@ -996,11 +1092,11 @@ function makePrintJobRow(index) {
 test('savePrintJob mantém exatamente os 200 registros mais recentes ordenados por printed_at na mesma transação', async () => {
   await withFakeIndexedDB(
     {
-      initialVersion: 11,
+      initialVersion: 12,
       stores: {
         templates: { keyPath: 'id', rows: [] },
         drafts: { keyPath: 'id', rows: [] },
-        template_versions: { keyPath: 'id', indexes: { template_id: 'template_id', created_at: 'created_at' }, rows: [] },
+        template_versions: { keyPath: 'id', indexes: { template_id: 'template_id', created_at: 'created_at', template_id_version_number: ['template_id', 'version_number'] }, rows: [] },
         print_history: { keyPath: 'id', indexes: { printed_at: 'printed_at' }, rows: [] },
         settings: { keyPath: 'key', rows: [] },
         personal_icons: { keyPath: 'id', rows: [] },
@@ -1037,11 +1133,11 @@ test('savePrintJob mantém exatamente os 200 registros mais recentes ordenados p
 test('deletePrintJob e clearPrintHistory removem registros sem quebrar a paginação de getPrintHistory', async () => {
   await withFakeIndexedDB(
     {
-      initialVersion: 11,
+      initialVersion: 12,
       stores: {
         templates: { keyPath: 'id', rows: [] },
         drafts: { keyPath: 'id', rows: [] },
-        template_versions: { keyPath: 'id', indexes: { template_id: 'template_id', created_at: 'created_at' }, rows: [] },
+        template_versions: { keyPath: 'id', indexes: { template_id: 'template_id', created_at: 'created_at', template_id_version_number: ['template_id', 'version_number'] }, rows: [] },
         print_history: {
           keyPath: 'id',
           indexes: { printed_at: 'printed_at' },
@@ -1116,11 +1212,11 @@ test('upgrade v10 → v11 limita print_history a 200 registros e remove recovery
 test('getBackupSnapshot com opções padrão chama count() e não chama getAll() em print_history', async () => {
   await withFakeIndexedDB(
     {
-      initialVersion: 11,
+      initialVersion: 12,
       stores: {
         templates: { keyPath: 'id', rows: [] },
         drafts: { keyPath: 'id', rows: [] },
-        template_versions: { keyPath: 'id', indexes: { template_id: 'template_id', created_at: 'created_at' }, rows: [] },
+        template_versions: { keyPath: 'id', indexes: { template_id: 'template_id', created_at: 'created_at', template_id_version_number: ['template_id', 'version_number'] }, rows: [] },
         print_history: {
           keyPath: 'id',
           indexes: { printed_at: 'printed_at' },
@@ -1152,11 +1248,11 @@ test('executeDatabaseRestore em modo add-copies respeita o teto de 200 registros
 
   await withFakeIndexedDB(
     {
-      initialVersion: 11,
+      initialVersion: 12,
       stores: {
         templates: { keyPath: 'id', rows: [] },
         drafts: { keyPath: 'id', rows: [] },
-        template_versions: { keyPath: 'id', indexes: { template_id: 'template_id', created_at: 'created_at' }, rows: [] },
+        template_versions: { keyPath: 'id', indexes: { template_id: 'template_id', created_at: 'created_at', template_id_version_number: ['template_id', 'version_number'] }, rows: [] },
         print_history: {
           keyPath: 'id',
           indexes: { printed_at: 'printed_at' },
@@ -1185,6 +1281,320 @@ test('executeDatabaseRestore em modo add-copies respeita o teto de 200 registros
       const ids = rows.map((r) => r.id).sort()
       assert.equal(ids[0], 'job-050')
       assert.equal(ids[ids.length - 1], 'job-249')
+    },
+  )
+})
+
+function makeTemplateForVersion(overrides = {}) {
+  return {
+    id: 'tpl-vtest',
+    name: 'Etiqueta Padrão',
+    label_profile: 'simple-50x30',
+    mode: 'canvas',
+    display_orientation: 'landscape',
+    density: 3,
+    corner_style: 'rect',
+    material_config_id: null,
+    canvas_json: JSON.stringify([{ id: 'n1', type: 'text', text: 'Texto base' }]),
+    html: null,
+    variables: [{ name: 'codigo', type: 'text' }],
+    variable_text: 'codigo=A1',
+    print_rows: [{ codigo: 'A1' }],
+    category: 'Armazém',
+    favorite: false,
+    created_at: '2026-10-26T10:00:00.000Z',
+    updated_at: '2026-10-26T10:00:00.000Z',
+    ...overrides,
+  }
+}
+
+function makeTemplateVersionRow(templateId, versionNumber, overrides = {}) {
+  return {
+    id: `vs-${templateId}-${String(versionNumber).padStart(3, '0')}`,
+    template_id: templateId,
+    version_number: versionNumber,
+    name: `Etiqueta v${versionNumber}`,
+    label_profile: 'simple-50x30',
+    mode: 'canvas',
+    display_orientation: 'landscape',
+    density: 3,
+    corner_style: 'rect',
+    material_config_id: null,
+    canvas_json: JSON.stringify([{ id: 'n1', type: 'text', text: `Conteúdo v${versionNumber}` }]),
+    html_content: null,
+    variables: [{ name: 'codigo', type: 'text' }],
+    variable_text: `codigo=V${versionNumber}`,
+    print_rows: [{ codigo: `V${versionNumber}` }],
+    created_at: '2026-10-26T10:00:00.000Z',
+    reason: 'save',
+    ...overrides,
+  }
+}
+
+test('upgrade v0 → v12 e v11 → v12 cria índice composto template_id_version_number sem perda de dados', async () => {
+  // Fresh DB (v0 → v12)
+  await withFakeIndexedDB(
+    { initialVersion: 0, stores: {} },
+    async (dbMod, env) => {
+      const tpl = makeTemplateForVersion()
+      const created = await dbMod.createTemplateVersion(tpl, 'save')
+      assert.ok(created)
+      assert.equal(created.version_number, 1)
+      assert.equal(env.getVersion(), 12)
+      const idx = env.getIndexDef('template_versions', 'template_id_version_number')
+      assert.deepEqual(idx, {
+        keyPath: ['template_id', 'version_number'],
+        options: { unique: false },
+      })
+    },
+  )
+
+  // Existing v11 DB → v12
+  await withFakeIndexedDB(
+    {
+      initialVersion: 11,
+      stores: {
+        templates: { keyPath: 'id', rows: [makeTemplateForVersion()] },
+        drafts: { keyPath: 'id', rows: [] },
+        template_versions: {
+          keyPath: 'id',
+          indexes: { template_id: 'template_id', created_at: 'created_at' },
+          rows: [
+            makeTemplateVersionRow('tpl-vtest', 1),
+            makeTemplateVersionRow('tpl-vtest', 2),
+          ],
+        },
+        print_history: { keyPath: 'id', indexes: { printed_at: 'printed_at' }, rows: [] },
+        settings: { keyPath: 'key', rows: [] },
+        personal_icons: { keyPath: 'id', rows: [] },
+        material_configs: { keyPath: 'id', indexes: { profile_id: 'profile_id', updated_at: 'updated_at' }, rows: [] },
+      },
+    },
+    async (dbMod, env) => {
+      const versionsBefore = await dbMod.listTemplateVersions('tpl-vtest')
+      assert.equal(versionsBefore.length, 2)
+      assert.equal(env.getVersion(), 12)
+      const idx = env.getIndexDef('template_versions', 'template_id_version_number')
+      assert.deepEqual(idx, {
+        keyPath: ['template_id', 'version_number'],
+        options: { unique: false },
+      })
+
+      const created = await dbMod.createTemplateVersion(
+        makeTemplateForVersion({ name: 'Etiqueta v3' }),
+        'save',
+      )
+      assert.ok(created)
+      assert.equal(created.version_number, 3)
+      assert.equal(env.getRows('template_versions').length, 3)
+    },
+  )
+})
+
+test('createTemplateVersion deduplica conteúdo idêntico, incrementa versão e lê apenas 1 registro com 100 versões', async () => {
+  const versions = [
+    ...Array.from({ length: 100 }, (_, i) => makeTemplateVersionRow('tpl-vtest', i + 1)),
+    makeTemplateVersionRow('tpl-other', 500),
+  ]
+
+  await withFakeIndexedDB(
+    {
+      initialVersion: 12,
+      stores: {
+        templates: { keyPath: 'id', rows: [makeTemplateForVersion({ name: 'Etiqueta v100' })] },
+        drafts: { keyPath: 'id', rows: [] },
+        template_versions: {
+          keyPath: 'id',
+          indexes: {
+            template_id: 'template_id',
+            created_at: 'created_at',
+            template_id_version_number: ['template_id', 'version_number'],
+          },
+          rows: versions,
+        },
+        print_history: { keyPath: 'id', indexes: { printed_at: 'printed_at' }, rows: [] },
+        settings: { keyPath: 'key', rows: [] },
+        personal_icons: { keyPath: 'id', rows: [] },
+        material_configs: { keyPath: 'id', indexes: { profile_id: 'profile_id', updated_at: 'updated_at' }, rows: [] },
+      },
+    },
+    async (dbMod, env) => {
+      const sameAsLatest = makeTemplateForVersion({
+        name: 'Etiqueta v100',
+        canvas_json: JSON.stringify([{ id: 'n1', type: 'text', text: 'Conteúdo v100' }]),
+        variable_text: 'codigo=V100',
+        print_rows: [{ codigo: 'V100' }],
+      })
+
+      const duplicate = await dbMod.createTemplateVersion(sameAsLatest, 'save')
+      assert.equal(duplicate, null)
+      assert.equal(env.metrics.getAllCalls.template_versions ?? 0, 0)
+      assert.equal(env.metrics.indexGetAllCalls.template_versions ?? 0, 0)
+      assert.equal(env.metrics.indexCursorReads.template_versions, 1)
+
+      env.metrics.indexCursorReads.template_versions = 0
+      const changed = makeTemplateForVersion({
+        name: 'Etiqueta v101',
+        canvas_json: JSON.stringify([{ id: 'n1', type: 'text', text: 'Conteúdo v101' }]),
+      })
+      const created = await dbMod.createTemplateVersion(changed, 'save')
+      assert.ok(created)
+      assert.equal(created.version_number, 101)
+      assert.equal(created.reason, 'save')
+      assert.equal(env.metrics.getAllCalls.template_versions ?? 0, 0)
+      assert.equal(env.metrics.indexGetAllCalls.template_versions ?? 0, 0)
+      assert.equal(env.metrics.indexCursorReads.template_versions, 1)
+    },
+  )
+})
+
+test('restoreTemplateVersion cria ou pula recuperação corretamente, avalia isSameVersionContent no máximo uma vez e lê apenas 1 registro com 100 versões', async () => {
+  const previousIDB = globalThis.indexedDB
+  const previousKeyRange = globalThis.IDBKeyRange
+  const versions = [
+    ...Array.from({ length: 100 }, (_, i) => makeTemplateVersionRow('tpl-vtest', i + 1)),
+    makeTemplateVersionRow('tpl-other', 999),
+  ]
+
+  const modifiedCurrent = makeTemplateForVersion({
+    name: 'Alteração não salva',
+    canvas_json: JSON.stringify([{ id: 'n1', type: 'text', text: 'Mudança pendente' }]),
+  })
+
+  const env = createFakeIndexedDB({
+    initialVersion: 12,
+    stores: {
+      templates: { keyPath: 'id', rows: [modifiedCurrent] },
+      drafts: {
+        keyPath: 'id',
+        rows: [{ id: 'tpl-vtest', data: { name: 'Rascunho' }, updated_at: '2026-10-26T10:05:00.000Z' }],
+      },
+      template_versions: {
+        keyPath: 'id',
+        indexes: {
+          template_id: 'template_id',
+          created_at: 'created_at',
+          template_id_version_number: ['template_id', 'version_number'],
+        },
+        rows: versions,
+      },
+      print_history: { keyPath: 'id', indexes: { printed_at: 'printed_at' }, rows: [] },
+      settings: { keyPath: 'key', rows: [] },
+      personal_icons: { keyPath: 'id', rows: [] },
+      material_configs: { keyPath: 'id', indexes: { profile_id: 'profile_id', updated_at: 'updated_at' }, rows: [] },
+    },
+  })
+
+  globalThis.indexedDB = env.indexedDB
+  globalThis.IDBKeyRange = fakeIDBKeyRange
+  const spy = await loadFreshDbModuleWithVersionSpy()
+  try {
+    // Caso 1: template atual difere da última versão → cria recuperação (101) e restauração (102)
+    const res1 = await spy.mod.restoreTemplateVersion('tpl-vtest', 'vs-tpl-vtest-001')
+    assert.equal(res1.restored.name, 'Etiqueta v1')
+    assert.equal(res1.newVersion.version_number, 102)
+    assert.equal(res1.newVersion.reason, 'restore')
+    assert.equal(spy.getCalls(), 1, 'isSameVersionContent deve ser chamado exatamente uma vez')
+    assert.equal(env.metrics.getAllCalls.template_versions ?? 0, 0)
+    assert.equal(env.metrics.indexGetAllCalls.template_versions ?? 0, 0)
+    assert.equal(env.metrics.indexCursorReads.template_versions, 1)
+
+    const allAfterFirst = env.getRows('template_versions').filter((v) => v.template_id === 'tpl-vtest')
+    const recovery = allAfterFirst.find((v) => v.version_number === 101)
+    assert.ok(recovery)
+    assert.equal(recovery.reason, 'manual')
+    assert.equal(recovery.name, 'Alteração não salva')
+    assert.equal(env.getRows('drafts').length, 0)
+
+    // Caso 2: template atual agora é igual à última versão (102) → pula recuperação e grava restauração (103)
+    spy.resetCalls()
+    env.metrics.indexCursorReads.template_versions = 0
+    const res2 = await spy.mod.restoreTemplateVersion('tpl-vtest', 'vs-tpl-vtest-002')
+    assert.equal(res2.restored.name, 'Etiqueta v2')
+    assert.equal(res2.newVersion.version_number, 103)
+    assert.equal(res2.newVersion.reason, 'restore')
+    assert.equal(spy.getCalls(), 1, 'isSameVersionContent deve ser chamado exatamente uma vez quando inalterado')
+    assert.equal(env.metrics.getAllCalls.template_versions ?? 0, 0)
+    assert.equal(env.metrics.indexGetAllCalls.template_versions ?? 0, 0)
+    assert.equal(env.metrics.indexCursorReads.template_versions, 1)
+
+    // Caso 3: versão inexistente rejeita com a mensagem esperada
+    await assert.rejects(
+      () => spy.mod.restoreTemplateVersion('tpl-vtest', 'vs-inexistente'),
+      /Versão vs-inexistente não encontrada\./,
+    )
+  } finally {
+    spy.cleanup()
+    globalThis.indexedDB = previousIDB
+    globalThis.IDBKeyRange = previousKeyRange
+  }
+})
+
+test('deleteTemplateVersion da maior versão faz o próximo save e restore usarem a maior versão restante', async () => {
+  await withFakeIndexedDB(
+    {
+      initialVersion: 12,
+      stores: {
+        templates: {
+          keyPath: 'id',
+          rows: [
+            makeTemplateForVersion({
+              name: 'Etiqueta v2',
+              canvas_json: JSON.stringify([{ id: 'n1', type: 'text', text: 'Conteúdo v2' }]),
+              variable_text: 'codigo=V2',
+              print_rows: [{ codigo: 'V2' }],
+            }),
+          ],
+        },
+        drafts: { keyPath: 'id', rows: [] },
+        template_versions: {
+          keyPath: 'id',
+          indexes: {
+            template_id: 'template_id',
+            created_at: 'created_at',
+            template_id_version_number: ['template_id', 'version_number'],
+          },
+          rows: [
+            makeTemplateVersionRow('tpl-vtest', 1),
+            makeTemplateVersionRow('tpl-vtest', 2),
+            makeTemplateVersionRow('tpl-vtest', 3),
+          ],
+        },
+        print_history: { keyPath: 'id', indexes: { printed_at: 'printed_at' }, rows: [] },
+        settings: { keyPath: 'key', rows: [] },
+        personal_icons: { keyPath: 'id', rows: [] },
+        material_configs: { keyPath: 'id', indexes: { profile_id: 'profile_id', updated_at: 'updated_at' }, rows: [] },
+      },
+    },
+    async (dbMod) => {
+      // Remove a maior versão (v3)
+      await dbMod.deleteTemplateVersion('vs-tpl-vtest-003')
+
+      // Próximo save igual à nova maior versão (v2) é deduplicado
+      const dup = await dbMod.createTemplateVersion(
+        makeTemplateForVersion({
+          name: 'Etiqueta v2',
+          canvas_json: JSON.stringify([{ id: 'n1', type: 'text', text: 'Conteúdo v2' }]),
+          variable_text: 'codigo=V2',
+          print_rows: [{ codigo: 'V2' }],
+        }),
+        'save',
+      )
+      assert.equal(dup, null)
+
+      // Próximo save alterado assume v3 (2 + 1)
+      const saved = await dbMod.createTemplateVersion(
+        makeTemplateForVersion({ name: 'Nova v3' }),
+        'save',
+      )
+      assert.ok(saved)
+      assert.equal(saved.version_number, 3)
+
+      // Remove a nova v3 e restaura v1 → usa v2 como maior restante (sem recuperação pois template atual == v2)
+      await dbMod.deleteTemplateVersion(saved.id)
+      const restored = await dbMod.restoreTemplateVersion('tpl-vtest', 'vs-tpl-vtest-001')
+      assert.equal(restored.newVersion.version_number, 3)
+      assert.equal(restored.newVersion.reason, 'restore')
     },
   )
 })

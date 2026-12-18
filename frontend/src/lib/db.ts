@@ -18,7 +18,7 @@ import {
 export { DEFAULT_PRINT_HISTORY_LIMIT }
 
 const DB_NAME = 'niimbot-designer'
-const DB_VERSION = 11
+const DB_VERSION = 12
 
 export interface PrintJobRecord {
   id: string
@@ -185,6 +185,7 @@ function openDb(): Promise<IDBDatabase> {
           const vs = db.createObjectStore('template_versions', { keyPath: 'id' })
           vs.createIndex('template_id', 'template_id', { unique: false })
           vs.createIndex('created_at', 'created_at', { unique: false })
+          vs.createIndex('template_id_version_number', ['template_id', 'version_number'], { unique: false })
         }
         // v8 → v9: add material configs store with indices for profile_id and updated_at
         if (!db.objectStoreNames.contains('material_configs')) {
@@ -246,6 +247,18 @@ function openDb(): Promise<IDBDatabase> {
         if (oldVersion > 0 && oldVersion < 11) {
           trimPrintHistoryStore(tx.objectStore('print_history'), DEFAULT_PRINT_HISTORY_LIMIT)
           tx.objectStore('settings').delete('recovery_backup_snapshot')
+        }
+
+        // v11 → v12: add compound index on template_versions for single-record latest version lookup
+        if (oldVersion < 12) {
+          const versionStore = tx.objectStore('template_versions')
+          if (!versionStore.indexNames.contains('template_id_version_number')) {
+            versionStore.createIndex(
+              'template_id_version_number',
+              ['template_id', 'version_number'],
+              { unique: false },
+            )
+          }
         }
       }
     })
@@ -613,6 +626,25 @@ export async function listTemplateVersions(templateId: string): Promise<Template
   })
 }
 
+function getLatestTemplateVersion(
+  store: IDBObjectStore,
+  templateId: string,
+  onSuccess: (latest: TemplateVersion | undefined) => void,
+  onError: (error: DOMException | null) => void,
+): void {
+  const index = store.index('template_id_version_number')
+  const range = IDBKeyRange.bound(
+    [templateId, Number.NEGATIVE_INFINITY],
+    [templateId, Number.POSITIVE_INFINITY],
+  )
+  const req = index.openCursor(range, 'prev')
+  req.onsuccess = () => {
+    const cursor = req.result
+    onSuccess(cursor ? (cursor.value as TemplateVersion) : undefined)
+  }
+  req.onerror = () => onError(req.error)
+}
+
 export async function createTemplateVersion(
   template: Template,
   reason: 'save' | 'restore' | 'manual' = 'save',
@@ -621,26 +653,24 @@ export async function createTemplateVersion(
   return new Promise((resolve, reject) => {
     const transaction = db.transaction('template_versions', 'readwrite')
     const store = transaction.objectStore('template_versions')
-    const index = store.index('template_id')
-    const req = index.getAll(template.id) as IDBRequest<TemplateVersion[]>
 
-    req.onsuccess = () => {
-      const existing = req.result ?? []
-      existing.sort((a, b) => b.version_number - a.version_number)
-      const latest = existing[0]
+    getLatestTemplateVersion(
+      store,
+      template.id,
+      (latest) => {
+        if (latest && isSameVersionContent(template, latest)) {
+          resolve(null)
+          return
+        }
 
-      if (latest && isSameVersionContent(template, latest)) {
-        resolve(null)
-        return
-      }
-
-      const nextVersionNumber = (latest?.version_number ?? 0) + 1
-      const version = createVersionSnapshot(template, nextVersionNumber, reason, genId())
-      const putReq = store.put(version)
-      putReq.onsuccess = () => resolve(version)
-      putReq.onerror = () => reject(putReq.error)
-    }
-    req.onerror = () => reject(req.error)
+        const nextVersionNumber = (latest?.version_number ?? 0) + 1
+        const version = createVersionSnapshot(template, nextVersionNumber, reason, genId())
+        const putReq = store.put(version)
+        putReq.onsuccess = () => resolve(version)
+        putReq.onerror = () => reject(putReq.error)
+      },
+      (err) => reject(err),
+    )
   })
 }
 
@@ -660,9 +690,6 @@ export async function restoreTemplateVersion(
     const vsStore = transaction.objectStore('template_versions')
 
     const vsReq = vsStore.get(versionId) as IDBRequest<TemplateVersion | undefined>
-    const curTplReq = tplStore.get(templateId) as IDBRequest<Template | undefined>
-    const vsIndex = vsStore.index('template_id')
-    const allVsReq = vsIndex.getAll(templateId) as IDBRequest<TemplateVersion[]>
 
     let restoredResult: Template | null = null
     let newVersionResult: TemplateVersion | null = null
@@ -686,35 +713,44 @@ export async function restoreTemplateVersion(
         return
       }
 
+      const curTplReq = tplStore.get(templateId) as IDBRequest<Template | undefined>
       curTplReq.onsuccess = () => {
         const currentTemplate = curTplReq.result
-        allVsReq.onsuccess = () => {
-          const allVersions = allVsReq.result ?? []
-          allVersions.sort((a, b) => b.version_number - a.version_number)
-          const latest = allVersions[0]
+        getLatestTemplateVersion(
+          vsStore,
+          templateId,
+          (latest) => {
+            const needsRecovery = Boolean(
+              currentTemplate && (!latest || !isSameVersionContent(currentTemplate, latest)),
+            )
+            const maxNum = Math.max(0, latest?.version_number ?? 0)
 
-          // Preserva versão de recuperação do estado anterior se alterado
-          if (currentTemplate && (!latest || !isSameVersionContent(currentTemplate, latest))) {
-            const recoveryNum = (latest?.version_number ?? 0) + 1
-            const recoveryVersion = createVersionSnapshot(currentTemplate, recoveryNum, 'manual', genId())
-            vsStore.put(recoveryVersion)
-          }
+            // Preserva versão de recuperação do estado anterior se alterado
+            if (needsRecovery && currentTemplate) {
+              const recoveryNum = maxNum + 1
+              const recoveryVersion = createVersionSnapshot(currentTemplate, recoveryNum, 'manual', genId())
+              vsStore.put(recoveryVersion)
+            }
 
-          // Reconstrói e grava modelo
-          const restored = reconstructTemplateFromVersion(targetVersion, currentTemplate)
-          tplStore.put(restored)
-          restoredResult = restored
+            // Reconstrói e grava modelo
+            const restored = reconstructTemplateFromVersion(targetVersion, currentTemplate)
+            tplStore.put(restored)
+            restoredResult = restored
 
-          // Limpa rascunho
-          draftStore.delete(templateId)
+            // Limpa rascunho
+            draftStore.delete(templateId)
 
-          // Grava nova versão restaurada
-          const maxNum = Math.max(0, ...allVersions.map((v) => v.version_number))
-          const nextNum = maxNum + (currentTemplate && (!latest || !isSameVersionContent(currentTemplate, latest)) ? 2 : 1)
-          const newVersion = createVersionSnapshot(restored, nextNum, 'restore', genId())
-          vsStore.put(newVersion)
-          newVersionResult = newVersion
-        }
+            // Grava nova versão restaurada
+            const nextNum = maxNum + (needsRecovery ? 2 : 1)
+            const newVersion = createVersionSnapshot(restored, nextNum, 'restore', genId())
+            vsStore.put(newVersion)
+            newVersionResult = newVersion
+          },
+          (err) => {
+            try { transaction.abort() } catch { /* ignore */ }
+            reject(err ?? new Error('Falha ao restaurar versão do modelo.'))
+          },
+        )
       }
     }
   })
