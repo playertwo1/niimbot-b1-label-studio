@@ -6,7 +6,14 @@ import {
   createNodeRegenerationController,
   getCodeNodeRegenerationSpec,
 } from '../src/lib/editor-render-lifecycle.ts'
-import { generateQRDataURL } from '../src/lib/canvas-utils.ts'
+import {
+  BARCODE_FORMATS,
+  clampBarcodeFontSize,
+  generateBarcodeDataURLAsync,
+  generateQRDataURL,
+  normalizeBarcodeFormat,
+  validateBarcodeContent,
+} from '../src/lib/canvas-utils.ts'
 
 function createDeferred() {
   let resolve
@@ -370,4 +377,230 @@ test('createAsyncSrcHistoryTracker skips history for async-only updates, refresh
   assert.equal(history.length, 4)
   assert.equal(history[3][2].text, 'again')
   assert.equal(history[3][0].src, 'src-v5')
+})
+
+function createMockSvgDom() {
+  class MockElement {
+    constructor(tagName) {
+      this.tagName = tagName
+      this.nodeName = tagName
+      this.attributes = new Map()
+      this.children = []
+      this.style = {}
+      this.textContent = ''
+    }
+    setAttribute(name, value) {
+      this.attributes.set(name, String(value))
+    }
+    setAttributeNS(_ns, name, value) {
+      this.attributes.set(name, String(value))
+    }
+    hasAttribute(name) {
+      return this.attributes.has(name)
+    }
+    getAttribute(name) {
+      return this.attributes.get(name) ?? null
+    }
+    appendChild(child) {
+      this.children.push(child)
+      return child
+    }
+    removeChild(child) {
+      const idx = this.children.indexOf(child)
+      if (idx !== -1) this.children.splice(idx, 1)
+      return child
+    }
+    get firstChild() {
+      return this.children[0] ?? null
+    }
+    toSvgString() {
+      const attrs = Array.from(this.attributes.entries())
+        .map(([k, v]) => ` ${k}="${v}"`)
+        .join('')
+      const inner =
+        this.children.map((c) => (typeof c === 'string' ? c : c.toSvgString())).join('') +
+        (this.textContent || '')
+      return `<${this.tagName}${attrs}>${inner}</${this.tagName}>`
+    }
+  }
+
+  return {
+    document: {
+      createElementNS(_ns, tagName) {
+        return new MockElement(tagName)
+      },
+      createElement(tagName) {
+        if (tagName === 'canvas') {
+          return {
+            getContext() {
+              return {
+                font: '',
+                measureText(text) {
+                  return { width: String(text).length * 8 }
+                },
+              }
+            },
+          }
+        }
+        return new MockElement(tagName)
+      },
+      createTextNode(text) {
+        return String(text)
+      },
+    },
+    XMLSerializer: class {
+      serializeToString(node) {
+        return node.toSvgString()
+      }
+    },
+  }
+}
+
+test('getCodeNodeRegenerationSpec regenerates barcode on format, displayValue, and fontSize edits while skipping unchanged defaults', () => {
+  const legacyBarcode = {
+    id: 'bc-legacy',
+    type: 'barcode',
+    x: 10,
+    y: 10,
+    width: 120,
+    height: 40,
+    rotation: 0,
+    content: '123456789012',
+    src: 'data:image/svg+xml,old',
+  }
+
+  // Legacy node receiving position patch with default values must NOT regenerate
+  assert.equal(
+    getCodeNodeRegenerationSpec(legacyBarcode, {
+      x: 25,
+      width: 120,
+      height: 40,
+      content: '123456789012',
+      format: 'CODE128',
+      displayValue: false,
+      fontSize: 12,
+    }),
+    null
+  )
+
+  // Format change triggers regeneration
+  assert.deepEqual(getCodeNodeRegenerationSpec(legacyBarcode, { format: 'EAN13' }), {
+    type: 'barcode',
+    content: '123456789012',
+    width: 120,
+    height: 40,
+    format: 'EAN13',
+  })
+
+  // displayValue change triggers regeneration
+  assert.deepEqual(getCodeNodeRegenerationSpec(legacyBarcode, { displayValue: true }), {
+    type: 'barcode',
+    content: '123456789012',
+    width: 120,
+    height: 40,
+    displayValue: true,
+  })
+
+  // fontSize change triggers regeneration
+  assert.deepEqual(getCodeNodeRegenerationSpec(legacyBarcode, { fontSize: 18 }), {
+    type: 'barcode',
+    content: '123456789012',
+    width: 120,
+    height: 40,
+    fontSize: 18,
+  })
+})
+
+test('validateBarcodeContent validates formats, rejects invalid inputs, and handles template placeholders', () => {
+  assert.ok(BARCODE_FORMATS.length >= 20, 'should expose standard JsBarcode formats')
+  assert.equal(normalizeBarcodeFormat('EAN13'), 'EAN13')
+  assert.equal(normalizeBarcodeFormat('UNKNOWN_FMT'), 'CODE128')
+  assert.equal(clampBarcodeFontSize(undefined), 12)
+  assert.equal(clampBarcodeFontSize(4), 8)
+  assert.equal(clampBarcodeFontSize(64), 32)
+  assert.equal(clampBarcodeFontSize(16), 16)
+
+  assert.equal(validateBarcodeContent('ABC-123', 'CODE128').valid, true)
+  assert.equal(validateBarcodeContent('123456789012', 'EAN13').valid, true)
+  assert.equal(validateBarcodeContent('123456789012', 'UPC').valid, true)
+  assert.equal(validateBarcodeContent('ABC123', 'CODE39').valid, true)
+  assert.equal(validateBarcodeContent('A1234B', 'codabar').valid, true)
+
+  const invalidEan = validateBarcodeContent('NOT-DIGITS', 'EAN13')
+  assert.equal(invalidEan.valid, false)
+  assert.equal(invalidEan.reason, 'invalid')
+
+  const emptyResult = validateBarcodeContent('', 'CODE128')
+  assert.equal(emptyResult.valid, false)
+  assert.equal(emptyResult.reason, 'empty')
+
+  // Template placeholders are allowed during editing when allowPlaceholders is true
+  assert.equal(
+    validateBarcodeContent('{{barcode}}', 'EAN13', { allowPlaceholders: true }).valid,
+    true
+  )
+  // Unresolved placeholders fail strict validation during preview/generation
+  assert.equal(validateBarcodeContent('{{barcode}}', 'EAN13').valid, false)
+})
+
+test('generateBarcodeDataURLAsync applies defaults and custom options and preserves prior src on invalid format input', async () => {
+  const prevDocument = globalThis.document
+  const prevXMLSerializer = globalThis.XMLSerializer
+  const mockDom = createMockSvgDom()
+  globalThis.document = mockDom.document
+  globalThis.XMLSerializer = mockDom.XMLSerializer
+
+  try {
+    // Defaults: CODE128, displayValue: false (no <text> caption)
+    const defaultUrl = await generateBarcodeDataURLAsync('ABC-123', 120, 40)
+    assert.ok(defaultUrl.startsWith('data:image/svg+xml;charset=utf-8,'))
+    const defaultSvg = decodeURIComponent(defaultUrl.replace('data:image/svg+xml;charset=utf-8,', ''))
+    assert.ok(defaultSvg.includes('shape-rendering="crispEdges"'))
+    assert.equal(defaultSvg.includes('<text'), false, 'caption should be hidden by default')
+
+    // Custom options: EAN13, displayValue: true, fontSize: 16
+    const customUrl = await generateBarcodeDataURLAsync('123456789012', 120, 40, {
+      format: 'EAN13',
+      displayValue: true,
+      fontSize: 16,
+    })
+    const customSvg = decodeURIComponent(customUrl.replace('data:image/svg+xml;charset=utf-8,', ''))
+    assert.ok(customSvg.includes('<text'), 'caption should be rendered when displayValue is true')
+    assert.ok(customSvg.includes('font-size="16"'), 'caption should apply custom fontSize')
+
+    // Font size clamping above max (32)
+    const clampedUrl = await generateBarcodeDataURLAsync('ABC-123', 120, 40, {
+      format: 'CODE128',
+      displayValue: true,
+      fontSize: 99,
+    })
+    const clampedSvg = decodeURIComponent(clampedUrl.replace('data:image/svg+xml;charset=utf-8,', ''))
+    assert.ok(clampedSvg.includes('font-size="32"'), 'fontSize should clamp to 32')
+
+    // Invalid input for EAN13 rejects and preserves prior src via regeneration controller
+    let currentSrc = customUrl
+    const errors = []
+    const controller = createNodeRegenerationController({
+      debounceMs: 0,
+      onError: (nodeId, err) => errors.push({ nodeId, message: err instanceof Error ? err.message : String(err) }),
+    })
+
+    controller.schedule(
+      'bc-1',
+      () => generateBarcodeDataURLAsync('INVALID-EAN', 120, 40, { format: 'EAN13', displayValue: true, fontSize: 14 }),
+      (src) => {
+        currentSrc = src
+      }
+    )
+
+    await new Promise((r) => setTimeout(r, 20))
+    assert.equal(currentSrc, customUrl, 'prior valid SVG src must be preserved on invalid input')
+    assert.equal(errors.length, 1)
+    assert.equal(errors[0].nodeId, 'bc-1')
+    assert.ok(errors[0].message.includes('EAN13'))
+    controller.dispose()
+  } finally {
+    globalThis.document = prevDocument
+    globalThis.XMLSerializer = prevXMLSerializer
+  }
 })

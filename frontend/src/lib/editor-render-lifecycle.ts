@@ -1,3 +1,5 @@
+import type { BarcodeFormat } from './canvas-utils'
+
 export interface LoadableImageLike {
   onload: ((...args: never[]) => unknown) | null
   onerror: ((...args: never[]) => unknown) | null
@@ -468,6 +470,9 @@ export interface RegeneratableBarcodeNodeLike {
   content: string
   width: number
   height: number
+  format?: BarcodeFormat
+  displayValue?: boolean
+  fontSize?: number
 }
 
 export type CodeNodeRegenerationSpec =
@@ -483,11 +488,15 @@ export type CodeNodeRegenerationSpec =
       content: string
       width: number
       height: number
+      format?: BarcodeFormat
+      displayValue?: boolean
+      fontSize?: number
     }
 
 /**
  * Merges `patch` with the current node and returns fresh regeneration parameters
- * only when `content`, `errorCorrectionLevel`, `width`, or `height` actually changed.
+ * only when `content`, `errorCorrectionLevel`, `format`, `displayValue`, `fontSize`,
+ * `width`, or `height` actually changed.
  */
 export function getCodeNodeRegenerationSpec(
   node: { id: string; type: string },
@@ -516,10 +525,19 @@ export function getCodeNodeRegenerationSpec(
   if (node.type === 'barcode') {
     const current = node as unknown as RegeneratableBarcodeNodeLike
     const next = { ...current, ...patch } as RegeneratableBarcodeNodeLike
+    const currentFormat = current.format ?? 'CODE128'
+    const nextFormat = next.format ?? 'CODE128'
+    const currentDisplayValue = current.displayValue ?? false
+    const nextDisplayValue = next.displayValue ?? false
+    const currentFontSize = current.fontSize ?? 12
+    const nextFontSize = next.fontSize ?? 12
     if (
       next.content === current.content &&
       next.width === current.width &&
-      next.height === current.height
+      next.height === current.height &&
+      nextFormat === currentFormat &&
+      nextDisplayValue === currentDisplayValue &&
+      nextFontSize === currentFontSize
     ) {
       return null
     }
@@ -528,6 +546,9 @@ export function getCodeNodeRegenerationSpec(
       content: next.content,
       width: next.width,
       height: next.height,
+      ...(next.format !== undefined ? { format: next.format } : {}),
+      ...(next.displayValue !== undefined ? { displayValue: next.displayValue } : {}),
+      ...(next.fontSize !== undefined ? { fontSize: next.fontSize } : {}),
     }
   }
 
