@@ -14,11 +14,13 @@ async function transpileToDataUrl(relativePath, replacements = []) {
   return `data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`
 }
 
+const labelUrl = await transpileToDataUrl('../src/types/label.ts')
 const jsonFileSaveUrl = await transpileToDataUrl('../src/lib/json-file-save.ts')
 const { downloadJsonFile, saveJsonFile } = await import(jsonFileSaveUrl)
 
 const backupUrl = await transpileToDataUrl('../src/lib/backup.ts', [
   [/from\s+['"]\.\/json-file-save['"]/g, `from '${jsonFileSaveUrl}'`],
+  [/from\s+['"]\.\.\/types\/label['"]/g, `from '${labelUrl}'`],
 ])
 const { downloadBackupPackage } = await import(backupUrl)
 

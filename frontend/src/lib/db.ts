@@ -3,7 +3,12 @@ import type { PersonalIcon } from '../types/icon'
 import type { PreparedRestoreData } from '../types/restore'
 import type { TemplateVersion } from '../types/template-version'
 import type { MaterialConfig } from '../types/material'
-import type { LabelProfile } from '../types/label'
+import {
+  CUSTOM_PROFILES_SETTING_KEY,
+  CUSTOM_PROFILES_STORAGE_KEY,
+  parseCustomProfilesJson,
+  type LabelProfile,
+} from '../types/label'
 import { DEFAULT_MATERIAL_CONFIGS } from '../types/material'
 import {
   createVersionSnapshot,
@@ -598,30 +603,21 @@ export async function getBackupSnapshot(
       const settings = settingsReq.result ?? []
       let customLabelProfiles: LabelProfile[] = []
       let hasIndexedDbProfiles = false
-      const storedSetting = settings.find((s) => s.key === 'customLabelProfiles')
-      if (storedSetting && typeof storedSetting.value === 'string') {
-        try {
-          const parsed: unknown = JSON.parse(storedSetting.value)
-          if (Array.isArray(parsed)) {
-            customLabelProfiles = parsed.filter(
-              (item): item is LabelProfile => Boolean(item) && typeof item === 'object',
-            )
-            hasIndexedDbProfiles = true
-          }
-        } catch {
-          // ignore malformed stored setting and fall back to localStorage
-        }
+      const storedSetting = settings.find((s) => s.key === CUSTOM_PROFILES_SETTING_KEY)
+      const parsedStored = parseCustomProfilesJson(storedSetting?.value)
+      if (parsedStored) {
+        customLabelProfiles = parsedStored.filter(
+          (item): item is LabelProfile => Boolean(item) && typeof item === 'object',
+        )
+        hasIndexedDbProfiles = true
       }
       if (!hasIndexedDbProfiles && typeof localStorage !== 'undefined') {
         try {
-          const rawLocal = localStorage.getItem('niimbot-custom-label-profiles')
-          if (rawLocal) {
-            const parsed: unknown = JSON.parse(rawLocal)
-            if (Array.isArray(parsed)) {
-              customLabelProfiles = parsed.filter(
-                (item): item is LabelProfile => Boolean(item) && typeof item === 'object',
-              )
-            }
+          const parsedLocal = parseCustomProfilesJson(localStorage.getItem(CUSTOM_PROFILES_STORAGE_KEY))
+          if (parsedLocal) {
+            customLabelProfiles = parsedLocal.filter(
+              (item): item is LabelProfile => Boolean(item) && typeof item === 'object',
+            )
           }
         } catch {
           // ignore malformed localStorage entry

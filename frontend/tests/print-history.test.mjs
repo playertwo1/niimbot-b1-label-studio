@@ -27,6 +27,7 @@ const printHistoryUrl = await transpileToDataUrl('../src/lib/print-history.ts', 
 const jsonFileSaveUrl = await transpileToDataUrl('../src/lib/json-file-save.ts')
 const backupUrl = await transpileToDataUrl('../src/lib/backup.ts', [
   ["from './json-file-save'", `from '${jsonFileSaveUrl}'`],
+  [/from\s+['"]\.\.\/types\/label['"]/g, `from '${labelTypesUrl}'`],
 ])
 const restoreUrl = await transpileToDataUrl('../src/lib/restore.ts', [
   ["from './backup'", `from '${backupUrl}'`],

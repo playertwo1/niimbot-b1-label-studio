@@ -29,13 +29,17 @@ function loadTsModule(relativePath, replacements = {}) {
   return import(transpileTsToDataUrl(relativePath, replacements))
 }
 
-const materialMod = await loadTsModule('../src/types/material.ts')
+const labelUrl = transpileTsToDataUrl('../src/types/label.ts')
+const materialMod = await loadTsModule('../src/types/material.ts', { './label': labelUrl })
 const svgMod = await loadTsModule('../src/lib/svg-icon.ts')
 const rendererMod = await loadTsModule('../src/lib/label-renderer.ts')
 const basketMod = await loadTsModule('../src/lib/print-basket.ts')
 const versionMod = await loadTsModule('../src/types/template-version.ts')
 const jsonFileSaveUrl = transpileTsToDataUrl('../src/lib/json-file-save.ts')
-const backupUrl = transpileTsToDataUrl('../src/lib/backup.ts', { './json-file-save': jsonFileSaveUrl })
+const backupUrl = transpileTsToDataUrl('../src/lib/backup.ts', {
+  './json-file-save': jsonFileSaveUrl,
+  '../types/label': labelUrl,
+})
 const backupMod = await import(backupUrl)
 const restoreMod = await loadTsModule('../src/lib/restore.ts', { './backup': backupUrl })
 const i18nMod = await loadTsModule('../src/i18n/pt-BR.ts')

@@ -14,15 +14,22 @@ async function transpileToDataUrl(relativePath, replacements = []) {
   return `data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`
 }
 
-const materialUrl = await transpileToDataUrl('../src/types/material.ts')
+const labelUrl = await transpileToDataUrl('../src/types/label.ts')
+const materialUrl = await transpileToDataUrl('../src/types/material.ts', [
+  [/from\s+['"]\.\/label['"]/g, `from '${labelUrl}'`],
+])
 const templateVersionUrl = await transpileToDataUrl('../src/types/template-version.ts')
 const jsonFileSaveUrl = await transpileToDataUrl('../src/lib/json-file-save.ts')
-const backupUrl = await transpileToDataUrl('../src/lib/backup.ts', [["from './json-file-save'", `from '${jsonFileSaveUrl}'`]])
+const backupUrl = await transpileToDataUrl('../src/lib/backup.ts', [
+  ["from './json-file-save'", `from '${jsonFileSaveUrl}'`],
+  [/from\s+['"]\.\.\/types\/label['"]/g, `from '${labelUrl}'`],
+])
 const restoreUrl = await transpileToDataUrl('../src/lib/restore.ts', [["from './backup'", `from '${backupUrl}'`]])
 const dbSource = await readFile(new URL('../src/lib/db.ts', import.meta.url), 'utf8')
 const dbCompiledBase = transpileModule(dbSource, {
   compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 },
 }).outputText
+  .replace(/from\s+['"]\.\.\/types\/label['"]/g, `from '${labelUrl}'`)
   .replace("from '../types/material'", `from '${materialUrl}'`)
   .replace("from '../types/template-version'", `from '${templateVersionUrl}'`)
   .replace("from './restore'", `from '${restoreUrl}'`)
