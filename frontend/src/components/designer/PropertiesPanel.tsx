@@ -7,6 +7,18 @@ import type { TextFitResult } from '../../lib/text-fit'
 import { ptBR } from '../../i18n/pt-BR'
 import { CURATED_FONTS } from '../../data/font-families'
 import { ToggleButton, ToggleButtonGroup } from '../ui/ToggleButtonGroup'
+import {
+  BARCODE_FORMATS,
+  clampBarcodeFontSize,
+  DEFAULT_BARCODE_DISPLAY_VALUE,
+  DEFAULT_BARCODE_FONT_SIZE,
+  DEFAULT_BARCODE_FORMAT,
+  MAX_BARCODE_FONT_SIZE,
+  MIN_BARCODE_FONT_SIZE,
+  normalizeBarcodeFormat,
+  validateBarcodeContent,
+  type BarcodeFormat,
+} from '../../lib/canvas-utils'
 
 declare global {
   interface Window {
@@ -52,6 +64,9 @@ interface ObjState {
   // qr / barcode
   content: string
   errorCorrectionLevel: 'L' | 'M' | 'Q' | 'H'
+  barcodeFormat: BarcodeFormat
+  barcodeDisplayValue: boolean
+  barcodeFontSize: number
 }
 
 function parseFontStyle(style: string): { bold: boolean; italic: boolean } {
@@ -95,6 +110,9 @@ function readState(node: NodeConfig | null): ObjState {
     lineAngle: 0,
     content: '',
     errorCorrectionLevel: 'M' as const,
+    barcodeFormat: DEFAULT_BARCODE_FORMAT,
+    barcodeDisplayValue: DEFAULT_BARCODE_DISPLAY_VALUE,
+    barcodeFontSize: DEFAULT_BARCODE_FONT_SIZE,
   }
   if (!node) return defaults
 
@@ -165,6 +183,15 @@ function readState(node: NodeConfig | null): ObjState {
       height: Math.round(node.height ?? 0),
       content: node.content ?? '',
       errorCorrectionLevel: node.type === 'qr' ? (node.errorCorrectionLevel ?? 'M') : 'M',
+      barcodeFormat: node.type === 'barcode' ? normalizeBarcodeFormat(node.format) : DEFAULT_BARCODE_FORMAT,
+      barcodeDisplayValue:
+        node.type === 'barcode'
+          ? (node.displayValue ?? DEFAULT_BARCODE_DISPLAY_VALUE)
+          : DEFAULT_BARCODE_DISPLAY_VALUE,
+      barcodeFontSize:
+        node.type === 'barcode'
+          ? clampBarcodeFontSize(node.fontSize)
+          : DEFAULT_BARCODE_FONT_SIZE,
     }
   }
 
@@ -289,6 +316,11 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
         nodePatch.height = next.height
         nodePatch.content = next.content
         if (single.type === 'qr') nodePatch.errorCorrectionLevel = next.errorCorrectionLevel
+        if (single.type === 'barcode') {
+          nodePatch.format = next.barcodeFormat
+          nodePatch.displayValue = next.barcodeDisplayValue
+          nodePatch.fontSize = clampBarcodeFontSize(next.barcodeFontSize)
+        }
       }
 
       onUpdate(nodePatch as Partial<NodeConfig>)
@@ -363,6 +395,15 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
   const isImage = node.type === 'image'
   const isQR = node.type === 'qr'
   const isBarcode = node.type === 'barcode'
+  const barcodeValidation = isBarcode
+    ? validateBarcodeContent(state.content, state.barcodeFormat, { allowPlaceholders: true })
+    : null
+  const barcodeValidationMessage =
+    barcodeValidation && !barcodeValidation.valid
+      ? barcodeValidation.reason === 'empty'
+        ? ptBR.properties.qrBarcode.barcodeEmptyError
+        : ptBR.properties.qrBarcode.barcodeInvalidFormatError(state.barcodeFormat)
+      : null
 
   return (
     <div className="flex flex-col gap-4 p-4">
@@ -600,6 +641,61 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
                   ]}
                 />
               </div>
+            </>
+          )}
+          {isBarcode && (
+            <>
+              <label className="flex flex-col gap-1">
+                <span className="text-xs text-ink-secondary">{ptBR.properties.qrBarcode.barcodeFormat}</span>
+                <select
+                  name="barcode-format"
+                  className="bg-[#1a1a1a] border border-white/20 rounded px-2 py-1.5 text-xs text-white w-full focus:outline-none focus:border-accent"
+                  value={state.barcodeFormat}
+                  onChange={(e) => apply({ barcodeFormat: normalizeBarcodeFormat(e.target.value) })}
+                >
+                  {BARCODE_FORMATS.map((fmt) => (
+                    <option key={fmt.value} value={fmt.value} className="bg-[#1a1a1a] text-white">
+                      {fmt.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="flex items-center gap-2 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  name="barcode-display-value"
+                  className="h-3.5 w-3.5 rounded border-white/20 bg-[#1a1a1a] accent-blue-500"
+                  checked={state.barcodeDisplayValue}
+                  onChange={(e) => apply({ barcodeDisplayValue: e.target.checked })}
+                />
+                <span className="text-xs text-ink-secondary">{ptBR.properties.qrBarcode.showCaption}</span>
+              </label>
+
+              <label className="flex flex-col gap-1">
+                <span className="text-xs text-ink-secondary">{ptBR.properties.qrBarcode.captionFontSize}</span>
+                <input
+                  type="number"
+                  name="barcode-font-size"
+                  autoComplete="off"
+                  className="bg-[#1a1a1a] border border-white/20 rounded px-2 py-1 text-xs text-white w-full focus:outline-none focus:border-accent disabled:opacity-50"
+                  value={state.barcodeFontSize}
+                  min={MIN_BARCODE_FONT_SIZE}
+                  max={MAX_BARCODE_FONT_SIZE}
+                  onChange={(e) => {
+                    const parsed = Number(e.target.value)
+                    if (Number.isFinite(parsed)) {
+                      apply({ barcodeFontSize: clampBarcodeFontSize(parsed) })
+                    }
+                  }}
+                />
+              </label>
+
+              {barcodeValidationMessage && (
+                <p role="alert" className="text-[11px] text-amber-200 leading-snug">
+                  {barcodeValidationMessage}
+                </p>
+              )}
             </>
           )}
         </section>
