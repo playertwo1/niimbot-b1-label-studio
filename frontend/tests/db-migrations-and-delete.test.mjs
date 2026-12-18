@@ -1285,6 +1285,153 @@ test('executeDatabaseRestore em modo add-copies respeita o teto de 200 registros
   )
 })
 
+test('getBackupSnapshot prioriza customLabelProfiles do IndexedDB sobre localStorage obsoleto (incluindo [] após replace) e faz fallback quando ausente ou malformado', async () => {
+  const staleProfile = {
+    id: 'custom-preset-stale',
+    name: 'Stale 30x20',
+    type: 'simple',
+    canvasSize: { w: 240, h: 160 },
+    labelType: 1,
+    printDirection: 'top',
+    custom: true,
+    widthMm: 30,
+    heightMm: 20,
+  }
+  const restoredProfile = {
+    id: 'custom-preset-restored',
+    name: 'Restored 40x20',
+    type: 'simple',
+    canvasSize: { w: 320, h: 160 },
+    labelType: 1,
+    printDirection: 'top',
+    custom: true,
+    widthMm: 40,
+    heightMm: 20,
+  }
+
+  const storageMap = new Map([
+    ['niimbot-custom-label-profiles', JSON.stringify([staleProfile])],
+  ])
+  const prevLocalStorage = globalThis.localStorage
+  globalThis.localStorage = {
+    getItem(key) {
+      return storageMap.has(key) ? storageMap.get(key) : null
+    },
+    setItem(key, value) {
+      storageMap.set(key, String(value))
+    },
+    removeItem(key) {
+      storageMap.delete(key)
+    },
+    clear() {
+      storageMap.clear()
+    },
+  }
+
+  const baseStores = (settingsRows) => ({
+    templates: { keyPath: 'id', rows: [] },
+    drafts: { keyPath: 'id', rows: [] },
+    template_versions: {
+      keyPath: 'id',
+      indexes: {
+        template_id: 'template_id',
+        created_at: 'created_at',
+        template_id_version_number: ['template_id', 'version_number'],
+      },
+      rows: [],
+    },
+    print_history: { keyPath: 'id', indexes: { printed_at: 'printed_at' }, rows: [] },
+    settings: { keyPath: 'key', rows: settingsRows },
+    personal_icons: { keyPath: 'id', rows: [] },
+    material_configs: { keyPath: 'id', indexes: { profile_id: 'profile_id', updated_at: 'updated_at' }, rows: [] },
+  })
+
+  try {
+    // 1. IndexedDB has restored profiles while localStorage still has stale pre-restore profiles
+    await withFakeIndexedDB(
+      {
+        initialVersion: 12,
+        stores: baseStores([
+          { key: 'customLabelProfiles', value: JSON.stringify([restoredProfile]) },
+        ]),
+      },
+      async (dbMod) => {
+        const snap = await dbMod.getBackupSnapshot()
+        assert.equal(snap.customLabelProfiles.length, 1)
+        assert.equal(snap.customLabelProfiles[0].id, restoredProfile.id)
+      },
+    )
+
+    // 2. Replace restore writes '[]' to IndexedDB settings; snapshot must return [] despite stale localStorage
+    await withFakeIndexedDB(
+      {
+        initialVersion: 12,
+        stores: baseStores([
+          { key: 'customLabelProfiles', value: JSON.stringify([restoredProfile]) },
+        ]),
+      },
+      async (dbMod) => {
+        await dbMod.executeDatabaseRestore({
+          mode: 'replace',
+          templates: [],
+          drafts: [],
+          personalIcons: [],
+          templateVersions: [],
+          materialConfigs: [],
+          settingsToSet: [{ key: 'customLabelProfiles', value: '[]' }],
+          idRemapping: { templates: {}, personalIcons: {}, materialConfigs: {} },
+        })
+        const snap = await dbMod.getBackupSnapshot()
+        assert.deepEqual(snap.customLabelProfiles, [])
+      },
+    )
+
+    // 3. Fallback to localStorage when IndexedDB has no customLabelProfiles row
+    await withFakeIndexedDB(
+      {
+        initialVersion: 12,
+        stores: baseStores([]),
+      },
+      async (dbMod) => {
+        const snap = await dbMod.getBackupSnapshot()
+        assert.equal(snap.customLabelProfiles.length, 1)
+        assert.equal(snap.customLabelProfiles[0].id, staleProfile.id)
+      },
+    )
+
+    // 4. Fallback to localStorage when IndexedDB customLabelProfiles is malformed JSON or non-array
+    await withFakeIndexedDB(
+      {
+        initialVersion: 12,
+        stores: baseStores([{ key: 'customLabelProfiles', value: '{not-valid-json' }]),
+      },
+      async (dbMod) => {
+        const snap = await dbMod.getBackupSnapshot()
+        assert.equal(snap.customLabelProfiles.length, 1)
+        assert.equal(snap.customLabelProfiles[0].id, staleProfile.id)
+      },
+    )
+
+    await withFakeIndexedDB(
+      {
+        initialVersion: 12,
+        stores: baseStores([{ key: 'customLabelProfiles', value: '{"not":"an-array"}' }]),
+      },
+      async (dbMod) => {
+        const snap = await dbMod.getBackupSnapshot()
+        assert.equal(snap.customLabelProfiles.length, 1)
+        assert.equal(snap.customLabelProfiles[0].id, staleProfile.id)
+      },
+    )
+  } finally {
+    if (prevLocalStorage === undefined) {
+      delete globalThis.localStorage
+    } else {
+      globalThis.localStorage = prevLocalStorage
+    }
+  }
+})
+
 function makeTemplateForVersion(overrides = {}) {
   return {
     id: 'tpl-vtest',
