@@ -1,6 +1,7 @@
 import html2canvas from 'html2canvas'
 import { canvasTo1BitBitmap } from './label-renderer'
 import { applyVariables, escapeHtml } from './canvas-utils'
+import { sanitizeHtmlDocument } from './html-sanitizer'
 
 export async function htmlTo1BitBitmap(
   html: string,
@@ -12,6 +13,7 @@ export async function htmlTo1BitBitmap(
     Object.entries(variableValues).map(([k, v]) => [k, escapeHtml(v)])
   )
   const processedHtml = applyVariables(html, escapedValues)
+  const safeHtml = sanitizeHtmlDocument(processedHtml, w, h)
 
   const iframe = document.createElement('iframe')
   iframe.style.position = 'fixed'
@@ -21,7 +23,9 @@ export async function htmlTo1BitBitmap(
   iframe.style.height = `${h}px`
   iframe.style.border = 'none'
   iframe.style.visibility = 'hidden'
-  iframe.srcdoc = processedHtml
+  iframe.setAttribute('sandbox', 'allow-same-origin')
+  iframe.referrerPolicy = 'no-referrer'
+  iframe.srcdoc = safeHtml
 
   document.body.appendChild(iframe)
 
@@ -31,10 +35,15 @@ export async function htmlTo1BitBitmap(
       iframe.addEventListener('error', () => reject(new Error('iframe failed to load')))
     })
 
-    const canvas = await html2canvas(iframe.contentDocument!.body, {
+    const iframeBody = iframe.contentDocument?.body
+    if (!iframeBody) {
+      throw new Error('iframe document body is unavailable')
+    }
+
+    const canvas = await html2canvas(iframeBody, {
       width: w,
       height: h,
-      useCORS: true,
+      useCORS: false,
       backgroundColor: '#ffffff',
       scale: 1,
     } as Parameters<typeof html2canvas>[1])
