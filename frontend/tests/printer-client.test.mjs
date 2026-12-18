@@ -45,10 +45,19 @@ class MockTransportClient {
     this.listeners.set(event, list)
   }
 
-  emit(event) {
-    for (const listener of this.listeners.get(event) ?? []) {
-      listener()
+  off(event, listener) {
+    const list = this.listeners.get(event) ?? []
+    this.listeners.set(event, list.filter((fn) => fn !== listener))
+  }
+
+  emit(event, payload) {
+    for (const listener of [...(this.listeners.get(event) ?? [])]) {
+      listener(payload)
     }
+  }
+
+  listenerCount(event) {
+    return (this.listeners.get(event) ?? []).length
   }
 
   isConnected() {
@@ -344,4 +353,199 @@ test('PrinterClient throws typed PrinterClientError codes for disconnected, widt
     () => firstSerialPromise,
     (err) => err instanceof PrinterClientError && err.code === 'SERIAL_CONNECTION_SUPERSEDED'
   )
+})
+
+test('PrinterClient.print forwards printpacketprogress and printprogress events and cleans up listeners across runs', async () => {
+  const transport = new MockTransportClient('BLE-Progress')
+  let printEndCalls = 0
+  transport.abstraction = {
+    newPrintTask: () => ({
+      printInit: async () => {},
+      printPage: async () => {
+        transport.emit('printpacketprogress', { current: 5, total: 10 })
+        transport.emit('printpacketprogress', { progress: 100 })
+      },
+      waitForPageFinished: async () => {},
+      waitForFinished: async () => {
+        transport.emit('printprogress', { page: 1, pagesTotal: 2, pagePrintProgress: 50, pageFeedProgress: 50 })
+        transport.emit('printprogress', { page: 2, pagesTotal: 2, pagePrintProgress: 100, pageFeedProgress: 100 })
+      },
+    }),
+    printEnd: async () => {
+      printEndCalls += 1
+    },
+  }
+
+  const client = new PrinterClient({
+    createBluetoothClient: () => transport,
+  })
+  await client.connectBluetooth()
+
+  const baselineDisconnectListeners = transport.listenerCount('disconnect')
+  const eventsRun1 = []
+  await client.print(new Uint8Array(4).fill(255), 2, 2, { density: 3, quantity: 2 }, {
+    onProgress: (progress) => eventsRun1.push(progress),
+  })
+
+  assert.equal(printEndCalls, 1)
+  assert.ok(eventsRun1.some((e) => e.phase === 'sending' && e.percent === 50))
+  assert.ok(eventsRun1.some((e) => e.phase === 'sending' && e.percent === 100))
+  assert.ok(eventsRun1.some((e) => e.phase === 'printing' && e.page === 1 && e.totalPages === 2 && e.percent === 25))
+  assert.ok(eventsRun1.some((e) => e.phase === 'printing' && e.page === 2 && e.totalPages === 2 && e.percent === 100))
+
+  // All temporary listeners must be removed in finally
+  assert.equal(transport.listenerCount('printpacketprogress'), 0)
+  assert.equal(transport.listenerCount('printprogress'), 0)
+  assert.equal(transport.listenerCount('packetsent'), 0)
+  assert.equal(transport.listenerCount('disconnect'), baselineDisconnectListeners)
+
+  // Second run must not emit duplicate events
+  const eventsRun2 = []
+  await client.print(new Uint8Array(4).fill(255), 2, 2, { density: 3, quantity: 2 }, {
+    onProgress: (progress) => eventsRun2.push(progress),
+  })
+  assert.equal(eventsRun2.length, eventsRun1.length)
+  assert.equal(transport.listenerCount('printpacketprogress'), 0)
+  assert.equal(transport.listenerCount('printprogress'), 0)
+})
+
+test('PrinterClient.print falls back to packetsent progress when printpacketprogress is not emitted', async () => {
+  const transport = new MockTransportClient('BLE-PacketFallback')
+  transport.abstraction = {
+    newPrintTask: () => ({
+      printInit: async () => {},
+      printPage: async () => {
+        transport.emit('packetsent', {})
+        transport.emit('packetsent', {})
+      },
+      waitForPageFinished: async () => {},
+      waitForFinished: async () => {
+        transport.emit('printprogress', { page: 1, pagesTotal: 1, pagePrintProgress: 60, pageFeedProgress: 40 })
+      },
+    }),
+    printEnd: async () => {},
+  }
+
+  const client = new PrinterClient({
+    createBluetoothClient: () => transport,
+  })
+  await client.connectBluetooth()
+
+  const events = []
+  await client.print(new Uint8Array(4).fill(255), 2, 2, { density: 3, quantity: 1 }, {
+    onProgress: (progress) => events.push(progress),
+  })
+
+  assert.ok(events.some((e) => e.phase === 'sending' && e.percent > 0))
+  assert.ok(events.some((e) => e.phase === 'printing' && e.percent === 50))
+  assert.equal(transport.listenerCount('packetsent'), 0)
+})
+
+test('PrinterClient supports pre-abort, mid-job AbortSignal cancel, and cancelPrint() invoking printEnd()', async () => {
+  const transport = new MockTransportClient('BLE-Cancel')
+  let printInitCalls = 0
+  let printEndCalls = 0
+  let releaseWaitForFinished
+
+  transport.abstraction = {
+    newPrintTask: () => ({
+      printInit: async () => { printInitCalls += 1 },
+      printPage: async () => {},
+      waitForPageFinished: async () => {},
+      waitForFinished: () => new Promise((resolve) => { releaseWaitForFinished = resolve }),
+    }),
+    printEnd: async () => {
+      printEndCalls += 1
+    },
+  }
+
+  const client = new PrinterClient({
+    createBluetoothClient: () => transport,
+  })
+  await client.connectBluetooth()
+
+  // 1. Pre-aborted signal rejects immediately without touching printTask
+  const preAborted = new AbortController()
+  preAborted.abort()
+  await assert.rejects(
+    () => client.print(new Uint8Array(4).fill(255), 2, 2, { density: 3, quantity: 1 }, { signal: preAborted.signal }),
+    (err) => err instanceof PrinterClientError && err.code === 'PRINT_CANCELLED'
+  )
+  assert.equal(printInitCalls, 0)
+  assert.equal(printEndCalls, 0)
+
+  // 2. Mid-job AbortSignal invokes printEnd() once and rejects with PRINT_CANCELLED
+  const controller = new AbortController()
+  const activePrint = client.print(new Uint8Array(4).fill(255), 2, 2, { density: 3, quantity: 5 }, {
+    signal: controller.signal,
+  })
+  await new Promise((r) => setTimeout(r, 10))
+  controller.abort()
+  await assert.rejects(
+    () => activePrint,
+    (err) => err instanceof PrinterClientError && err.code === 'PRINT_CANCELLED'
+  )
+  assert.equal(printEndCalls, 1)
+  assert.equal(transport.listenerCount('printprogress'), 0)
+  assert.equal(transport.listenerCount('printpacketprogress'), 0)
+  releaseWaitForFinished?.()
+
+  // 3. Direct cancelPrint() invokes printEnd() and rejects active print with PRINT_CANCELLED
+  const activePrint2 = client.print(new Uint8Array(4).fill(255), 2, 2, { density: 3, quantity: 5 })
+  await new Promise((r) => setTimeout(r, 10))
+  await client.cancelPrint()
+  await assert.rejects(
+    () => activePrint2,
+    (err) => err instanceof PrinterClientError && err.code === 'PRINT_CANCELLED'
+  )
+  assert.equal(printEndCalls, 2)
+  assert.equal(transport.listenerCount('printprogress'), 0)
+  releaseWaitForFinished?.()
+})
+
+test('PrinterClient propagates errors when printer disconnects mid-job or printEnd fails during cancellation', async () => {
+  const transport = new MockTransportClient('BLE-Failure')
+  transport.abstraction = {
+    newPrintTask: () => ({
+      printInit: async () => {},
+      printPage: async () => {},
+      waitForPageFinished: async () => {},
+      waitForFinished: () => new Promise(() => {}),
+    }),
+    printEnd: async () => {
+      throw new Error('GATT Server is disconnected')
+    },
+  }
+
+  const client = new PrinterClient({
+    createBluetoothClient: () => transport,
+  })
+  await client.connectBluetooth()
+
+  // 1. Cancellation failure surfaces actionable error instead of PRINT_CANCELLED
+  const controller = new AbortController()
+  const printPromise = client.print(new Uint8Array(4).fill(255), 2, 2, { density: 3, quantity: 3 }, {
+    signal: controller.signal,
+  })
+  await new Promise((r) => setTimeout(r, 10))
+  controller.abort()
+  await assert.rejects(
+    () => printPromise,
+    /GATT Server is disconnected/
+  )
+  assert.equal(transport.listenerCount('printprogress'), 0)
+  assert.equal(transport.listenerCount('printpacketprogress'), 0)
+
+  // 2. Mid-job disconnect rejects with PRINTER_NOT_CONNECTED and cleans up listeners
+  const baselineDisconnect = transport.listenerCount('disconnect')
+  const printPromise2 = client.print(new Uint8Array(4).fill(255), 2, 2, { density: 3, quantity: 3 })
+  await new Promise((r) => setTimeout(r, 10))
+  transport.connected = false
+  transport.emit('disconnect')
+  await assert.rejects(
+    () => printPromise2,
+    (err) => err instanceof PrinterClientError && err.code === 'PRINTER_NOT_CONNECTED'
+  )
+  assert.equal(transport.listenerCount('printprogress'), 0)
+  assert.equal(transport.listenerCount('disconnect'), baselineDisconnect)
 })

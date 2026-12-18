@@ -19,14 +19,19 @@ import type { LabelProfile } from './types/label'
 import { useLabelProfiles } from './hooks/useLabelProfiles'
 import { defaultHtmlForProfile } from './lib/defaults'
 import { createDirectRowRenderer, resolveBatchRenderConcurrency } from './lib/batch-render'
-import { printerClient } from './lib/printer-client'
+import { isPrintCancelledError, printerClient } from './lib/printer-client'
 import type { PrinterStatus, PrintOptions } from './lib/printer-client'
 import { createHydrationGuard } from './lib/hydration-guard'
 import { createDraftSaveQueue } from './lib/draft-save-queue'
 import { bitmapToPngBase64, pngBase64To1BitBitmap } from './lib/bitmap-utils'
 import { buildFallbackTemplateForPrintJob } from './lib/print-history'
 import { saveJsonFile } from './lib/json-file-save'
-import { dispatchReviewedBatch, dispatchReviewedPrint } from './lib/print-confirmation'
+import {
+  dispatchReviewedBatch,
+  dispatchReviewedPrint,
+  type ReviewedBatchExecutionControl,
+  type ReviewedPrintExecutionControl,
+} from './lib/print-confirmation'
 import type { ReviewedLabelBitmap } from './lib/print-confirmation'
 import { getB1PrepareOptionsFromMaterial, prepareB1PrintBitmap, resolveB1CalibrationOffsets } from './lib/label-renderer'
 import { TemplateDropdown } from './components/projects/TemplateDropdown'
@@ -1179,7 +1184,8 @@ export function App() {
   const handlePrint = useCallback(async (
     printVariables: Record<string, string>,
     options: PrintOptions,
-    reviewedContent?: ReviewedBitmap
+    reviewedContent?: ReviewedBitmap,
+    control?: ReviewedPrintExecutionControl
   ) => {
     const templateId = reviewedContent?.templateId ?? selectedTemplate?.id
     const activeReview = remotePrintReviewRef.current
@@ -1201,6 +1207,8 @@ export function App() {
     const frozenOptions = { ...options }
 
     let printError: string | undefined
+    let printCancelled = false
+    let sentToPrinter = false
     try {
       await dispatchReviewedPrint({
         templateId: template.id,
@@ -1208,41 +1216,51 @@ export function App() {
         bitmap: reviewedBitmap,
         width: w,
         height: h,
-      }, frozenOptions, (reviewed, sendOptions) =>
-        printerClient.print(reviewed.bitmap, reviewed.width, reviewed.height, sendOptions)
-      )
+      }, frozenOptions, (reviewed, sendOptions, sendControl) => {
+        sentToPrinter = true
+        return printerClient.print(reviewed.bitmap, reviewed.width, reviewed.height, sendOptions, sendControl)
+      }, control)
     } catch (e) {
-      printError = formatUiError(e, ptBR.printDialog.printFailed)
+      if (isPrintCancelledError(e)) {
+        printCancelled = true
+        printError = ptBR.printDialog.printCancelled
+        showToast(ptBR.messages.printCancelled)
+      } else {
+        printError = formatUiError(e, ptBR.printDialog.printFailed)
+      }
       throw e
     } finally {
-      try {
-        const historyBitmap = prepareBitmapForPrintHistory(reviewedBitmap, w, h, frozenOptions)
-        const pngB64 = await bitmapToPngBase64(historyBitmap.bitmap, historyBitmap.width, historyBitmap.height)
-        await db.savePrintJob({
-          template_id: template.id,
-          template_name: template.name,
-          label_profile: template.label_profile,
-          bitmap_width: historyBitmap.width,
-          bitmap_height: historyBitmap.height,
-          variables_used: { ...printVariables },
-          bitmap_png_b64: pngB64,
-          printer_name: printerName,
-          printed_at: new Date().toISOString(),
-          success: printError === undefined,
-          error: printError ?? null,
-        })
-      } catch {
-        // history save failure is non-fatal
+      if (sentToPrinter || !printCancelled) {
+        try {
+          const historyBitmap = prepareBitmapForPrintHistory(reviewedBitmap, w, h, frozenOptions)
+          const pngB64 = await bitmapToPngBase64(historyBitmap.bitmap, historyBitmap.width, historyBitmap.height)
+          await db.savePrintJob({
+            template_id: template.id,
+            template_name: template.name,
+            label_profile: template.label_profile,
+            bitmap_width: historyBitmap.width,
+            bitmap_height: historyBitmap.height,
+            variables_used: { ...printVariables },
+            bitmap_png_b64: pngB64,
+            printer_name: printerName,
+            printed_at: new Date().toISOString(),
+            success: printError === undefined,
+            error: printError ?? null,
+          })
+        } catch {
+          // history save failure is non-fatal
+        }
       }
     }
 
     showPrintSuccess(ptBR.messages.printSuccess(frozenOptions.quantity, printerName))
-  }, [bitmap, bitmapDims, selectedTemplate, templates, printerStatus, dims, showPrintSuccess])
+  }, [bitmap, bitmapDims, selectedTemplate, templates, printerStatus, dims, showPrintSuccess, showToast])
 
   const handleBatchPrint = useCallback(async (
     rows: ReviewedBatchRow[],
     options: PrintOptions,
-    templateId: string
+    templateId: string,
+    control?: ReviewedBatchExecutionControl
   ) => {
     const template = templates.find((candidate) => candidate.id === templateId)
     if (!template) throw new Error(ptBR.messages.reviewedTemplateUnavailable)
@@ -1256,26 +1274,14 @@ export function App() {
     })
     const printerName = printerStatus.deviceName ?? ptBR.printer.unknownDevice
     const frozenOptions = { ...options }
+    let completedRows = 0
 
-    await dispatchReviewedBatch(frozenRows, frozenOptions, async (row, rowOptions) => {
-      const historyBitmap = prepareBitmapForPrintHistory(row.bitmap, row.width, row.height, rowOptions)
-      try {
-        await printerClient.print(row.bitmap, row.width, row.height, rowOptions)
-        await db.savePrintJob({
-          template_id: template.id,
-          template_name: template.name,
-          label_profile: template.label_profile,
-          bitmap_width: historyBitmap.width,
-          bitmap_height: historyBitmap.height,
-          variables_used: row.variables ?? {},
-          bitmap_png_b64: await bitmapToPngBase64(historyBitmap.bitmap, historyBitmap.width, historyBitmap.height),
-          printer_name: printerName,
-          printed_at: new Date().toISOString(),
-          success: true,
-          error: null,
-        })
-      } catch (e) {
+    try {
+      await dispatchReviewedBatch(frozenRows, frozenOptions, async (row, rowOptions, rowControl) => {
+        const historyBitmap = prepareBitmapForPrintHistory(row.bitmap, row.width, row.height, rowOptions)
         try {
+          await printerClient.print(row.bitmap, row.width, row.height, rowOptions, rowControl)
+          completedRows += 1
           await db.savePrintJob({
             template_id: template.id,
             template_name: template.name,
@@ -1286,16 +1292,38 @@ export function App() {
             bitmap_png_b64: await bitmapToPngBase64(historyBitmap.bitmap, historyBitmap.width, historyBitmap.height),
             printer_name: printerName,
             printed_at: new Date().toISOString(),
-            success: false,
-            error: formatUiError(e, ptBR.printDialog.printFailed),
+            success: true,
+            error: null,
           })
-        } catch { /* non-fatal */ }
-        throw e
+        } catch (e) {
+          const cancelled = isPrintCancelledError(e)
+          try {
+            await db.savePrintJob({
+              template_id: template.id,
+              template_name: template.name,
+              label_profile: template.label_profile,
+              bitmap_width: historyBitmap.width,
+              bitmap_height: historyBitmap.height,
+              variables_used: row.variables ?? {},
+              bitmap_png_b64: await bitmapToPngBase64(historyBitmap.bitmap, historyBitmap.width, historyBitmap.height),
+              printer_name: printerName,
+              printed_at: new Date().toISOString(),
+              success: false,
+              error: cancelled ? ptBR.printDialog.printCancelled : formatUiError(e, ptBR.printDialog.printFailed),
+            })
+          } catch { /* non-fatal */ }
+          throw e
+        }
+      }, control)
+    } catch (e) {
+      if (isPrintCancelledError(e)) {
+        showToast(ptBR.messages.batchPrintCancelled(completedRows, frozenRows.length))
       }
-    })
+      throw e
+    }
 
     showPrintSuccess(ptBR.messages.batchPrintSuccess(frozenRows.length, printerName))
-  }, [templates, printerStatus, showPrintSuccess])
+  }, [templates, printerStatus, showPrintSuccess, showToast])
 
   const handleReprintHistoryJob = useCallback(async (job: db.PrintJobRecord) => {
     const liveTemplate =

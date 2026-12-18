@@ -11,6 +11,7 @@ const KNOWN_PRINTER_CODES: ReadonlySet<PrinterClientErrorCode> = new Set([
   'SERIAL_CONNECTION_SUPERSEDED',
   'PRINTER_NOT_CONNECTED',
   'PRINT_WIDTH_EXCEEDED',
+  'PRINT_CANCELLED',
 ])
 
 function isCodedPrinterError(error: unknown): error is CodedPrinterError {
@@ -40,6 +41,8 @@ function mapPrinterErrorCode(
         return ptBR.errors.printer.printWidthExceeded(details.widthDots, details.maxWidthDots)
       }
       return ptBR.errors.printer.printWidthExceededGeneric
+    case 'PRINT_CANCELLED':
+      return ptBR.errors.printer.printCancelled
   }
 }
 
