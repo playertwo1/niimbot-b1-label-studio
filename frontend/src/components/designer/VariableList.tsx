@@ -1,13 +1,15 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ChangeEvent, SyntheticEvent, UIEvent } from 'react'
 import type { Variable } from '../../types/project'
 import { ptBR } from '../../i18n/pt-BR'
 import {
+  getActivePrintRowFromIndex,
   getActivePrintRowFromSelection,
-  getCsvRowLineBounds,
+  getCsvRowLineBoundsFromIndex,
   migrateTsvToCsv,
-  parseCSV,
+  parseCsvWithIndex,
   serialize,
+  type ParsedCsvIndex,
 } from '../../lib/variable-csv'
 
 const CSV_LINE_HEIGHT_PX = 18
@@ -48,6 +50,19 @@ export function VariableList({
   const prevSyncKeyRef = useRef(syncKey)
   const dataRef = useRef({ variables, values, printRows })
   dataRef.current = { variables, values, printRows }
+  const parsedCacheRef = useRef<{ text: string; index: ParsedCsvIndex } | null>(null)
+
+  const getOrParseIndex = (csvText: string): ParsedCsvIndex => {
+    const cached = parsedCacheRef.current
+    if (cached && cached.text === csvText) {
+      return cached.index
+    }
+    const index = parseCsvWithIndex(csvText)
+    parsedCacheRef.current = { text: csvText, index }
+    return index
+  }
+
+  const parsedIndex = useMemo(() => getOrParseIndex(text), [text])
 
   // Keep handler refs current so the mount effect never captures stale closures
   const onChangeRef = useRef(onChange)
@@ -66,10 +81,9 @@ export function VariableList({
   useEffect(() => {
     const { variables: latestVars, printRows: latestRows } = dataRef.current
     if (!text.trim() && latestVars.length === 0 && latestRows.length === 0) return
-    const parsed = parseCSV(text)
-    onChangeRef.current(parsed.variables)
-    onValuesChangeRef.current(parsed.values)
-    onPrintRowsChangeRef.current(parsed.printRows)
+    onChangeRef.current(parsedIndex.variables)
+    onValuesChangeRef.current(parsedIndex.values)
+    onPrintRowsChangeRef.current(parsedIndex.printRows)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -83,15 +97,19 @@ export function VariableList({
   }, [syncKey])
 
   const updateActiveRowFromTarget = (el: HTMLTextAreaElement) => {
-    const row = getActivePrintRowFromSelection(el.value, el.selectionStart ?? 0)
+    const selectionStart = el.selectionStart ?? 0
+    const cached = parsedCacheRef.current
+    const row = cached && cached.text === el.value
+      ? getActivePrintRowFromIndex(cached.index, selectionStart)
+      : getActivePrintRowFromSelection(el.value, selectionStart)
     onActivePrintRowChangeRef.current(row)
   }
 
   const handleChange = (e: ChangeEvent<HTMLTextAreaElement>) => {
     const nextText = e.target.value
+    const parsed = getOrParseIndex(nextText)
     setText(nextText)
     onTextChangeRef.current(nextText)
-    const parsed = parseCSV(nextText)
     onChangeRef.current(parsed.variables)
     onValuesChangeRef.current(parsed.values)
     onPrintRowsChangeRef.current(parsed.printRows)
@@ -110,7 +128,7 @@ export function VariableList({
     ? Math.max(0, Math.min(activePrintRow, printRows.length - 1))
     : -1
   const activeRowBounds = clampedActiveRow >= 0
-    ? getCsvRowLineBounds(text, clampedActiveRow)
+    ? getCsvRowLineBoundsFromIndex(parsedIndex, clampedActiveRow)
     : null
   const activeHighlightTop = activeRowBounds
     ? CSV_PADDING_TOP_PX + activeRowBounds.startLine * CSV_LINE_HEIGHT_PX - scrollTop

@@ -2,10 +2,13 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import {
+  getActivePrintRowFromIndex,
   getActivePrintRowFromSelection,
   getCsvRowLineBounds,
+  getCsvRowLineBoundsFromIndex,
   migrateTsvToCsv,
   parseCSV,
+  parseCsvWithIndex,
   parseFields,
   quoteField,
   serialize,
@@ -204,4 +207,123 @@ test('LabelCanvas, VariableList, and HtmlEditor have zero Monaco references and 
   assert.match(htmlEditorSource, /@codemirror\/theme-one-dark/)
   assert.match(htmlEditorSource, /EditorView\.lineWrapping/)
   assert.doesNotMatch(htmlEditorSource, /monaco-editor/)
+})
+
+test('parseCsvWithIndex, getActivePrintRowFromIndex, and getCsvRowLineBoundsFromIndex match legacy helpers across edge cases', () => {
+  const cases = [
+    '',
+    'nome,preco',
+    'nome,preco\n',
+    'nome,preco\r\n\r\n',
+    'nome,descricao\r\n\r\nCafe,"Torra, ""Media"""\r\n\r\nCha,Verde\r\n',
+    'nome,nota\nCafe,"Linha 1\nLinha 2',
+    'nome,obs\n"A"stray,"B""C"tail\nD,E',
+    [
+      'nome,endereco',
+      '"Cafe","Rua 1',
+      'Sala 2',
+      'Bloco A"',
+      '',
+      '',
+      'Cha,"Av. Central\rBloco B"',
+      '',
+      'Bolo,"Sem, aspas ""extra"""',
+    ].join('\n'),
+  ]
+
+  for (const csv of cases) {
+    const indexed = parseCsvWithIndex(csv)
+    const legacy = parseCSV(csv)
+
+    assert.deepEqual(indexed.variables, legacy.variables)
+    assert.deepEqual(indexed.values, legacy.values)
+    assert.deepEqual(indexed.printRows, legacy.printRows)
+    assert.equal(indexed.dataRows.length, legacy.printRows.length)
+
+    // Independent linear-scan reference matching the original algorithm
+    const linearActiveRow = (offset) => {
+      if (indexed.dataRows.length === 0) return 0
+      const clamped = Math.max(0, Math.min(offset, csv.length))
+      let activeIndex = 0
+      for (let i = 0; i < indexed.dataRows.length; i++) {
+        if (clamped >= indexed.dataRows[i].startOffset) {
+          activeIndex = i
+        } else {
+          break
+        }
+      }
+      return activeIndex
+    }
+
+    // Verify every offset from -2 to csv.length + 2 (including header, blank lines, and EOF)
+    for (let offset = -2; offset <= csv.length + 2; offset++) {
+      const expected = linearActiveRow(offset)
+      assert.equal(
+        getActivePrintRowFromIndex(indexed, offset),
+        expected,
+        `Binary search mismatch at offset ${offset} for CSV: ${JSON.stringify(csv)}`
+      )
+      assert.equal(
+        getActivePrintRowFromSelection(csv, offset),
+        expected,
+        `Legacy helper mismatch at offset ${offset} for CSV: ${JSON.stringify(csv)}`
+      )
+    }
+
+    // Verify line bounds for out-of-range and in-range row indices
+    for (let rowIndex = -2; rowIndex <= indexed.dataRows.length + 2; rowIndex++) {
+      assert.deepEqual(
+        getCsvRowLineBoundsFromIndex(indexed, rowIndex),
+        getCsvRowLineBounds(csv, rowIndex),
+        `Bounds mismatch at rowIndex ${rowIndex}`
+      )
+    }
+  }
+})
+
+test('getActivePrintRowFromIndex binary search matches every boundary across a multi-row CSV with blank lines', () => {
+  const lines = ['id,nome,obs']
+  for (let i = 0; i < 64; i++) {
+    if (i % 7 === 0) {
+      lines.push('')
+    }
+    lines.push(`${i},"Item ""${i}""","Linha A\nLinha B ${i}"`)
+  }
+  const csv = lines.join('\n')
+  const indexed = parseCsvWithIndex(csv)
+
+  assert.equal(indexed.dataRows.length, 64)
+  assert.equal(indexed.printRows[0].nome, 'Item "0"')
+  assert.equal(indexed.printRows[0].obs, 'Linha A\nLinha B 0')
+  assert.equal(getActivePrintRowFromIndex(indexed, -100), 0)
+  assert.equal(getActivePrintRowFromIndex(indexed, 0), 0)
+  assert.equal(getActivePrintRowFromIndex(indexed, csv.length + 50), 63)
+
+  for (let i = 0; i < indexed.dataRows.length; i++) {
+    const row = indexed.dataRows[i]
+    const midOffset = Math.floor((row.startOffset + row.endOffset) / 2)
+    assert.equal(getActivePrintRowFromIndex(indexed, row.startOffset), i)
+    assert.equal(getActivePrintRowFromIndex(indexed, midOffset), i)
+    assert.equal(getActivePrintRowFromIndex(indexed, row.endOffset), i)
+    if (i > 0) {
+      assert.equal(getActivePrintRowFromIndex(indexed, row.startOffset - 1), i - 1)
+    }
+    assert.deepEqual(getCsvRowLineBoundsFromIndex(indexed, i), {
+      startLine: row.startLine,
+      lineCount: row.lineCount,
+    })
+  }
+})
+
+test('VariableList memoizes the parsed CSV index with useMemo instead of reparsing in render', async () => {
+  const variableListSource = await readFile(
+    new URL('../src/components/designer/VariableList.tsx', import.meta.url),
+    'utf8'
+  )
+
+  assert.match(variableListSource, /useMemo\(\(\)\s*=>\s*getOrParseIndex\(text\),\s*\[text\]\)/)
+  assert.match(variableListSource, /parseCsvWithIndex\(/)
+  assert.match(variableListSource, /getActivePrintRowFromIndex\(/)
+  assert.match(variableListSource, /getCsvRowLineBoundsFromIndex\(parsedIndex,\s*clampedActiveRow\)/)
+  assert.doesNotMatch(variableListSource, /getCsvRowLineBounds\(/)
 })
