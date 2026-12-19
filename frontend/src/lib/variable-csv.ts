@@ -46,6 +46,18 @@ export interface CsvRowLineBounds {
   lineCount: number
 }
 
+export interface CsvDataRowIndexEntry extends CsvRowLineBounds {
+  startOffset: number
+  endOffset: number
+}
+
+export interface ParsedCsvIndex {
+  variables: Variable[]
+  values: Record<string, string>
+  printRows: Record<string, string>[]
+  dataRows: CsvDataRowIndexEntry[]
+}
+
 function scanCsvRecords(text: string): CsvRecord[] {
   if (text.length === 0) {
     return []
@@ -84,39 +96,48 @@ function scanCsvRecords(text: string): CsvRecord[] {
       if (i < text.length && text[i] === '"') {
         // Quoted field
         i += 1 // skip opening quote
+        let segmentStart = i
         let field = ''
+        let closed = false
         while (i < text.length) {
           const ch = text[i]
           if (ch === '"') {
             if (text[i + 1] === '"') {
-              field += '"'
+              field += text.slice(segmentStart, i + 1)
               i += 2
+              segmentStart = i
             } else {
+              const segment = text.slice(segmentStart, i)
+              field = field.length > 0 ? field + segment : segment
               i += 1 // skip closing quote
+              closed = true
               break
             }
           } else if (ch === '\r') {
             if (text[i + 1] === '\n') {
-              field += '\r\n'
               i += 2
             } else {
-              field += '\r'
               i += 1
             }
             line += 1
           } else if (ch === '\n') {
-            field += '\n'
             i += 1
             line += 1
           } else {
-            field += ch
             i += 1
           }
         }
+        if (!closed) {
+          const segment = text.slice(segmentStart, i)
+          field = field.length > 0 ? field + segment : segment
+        }
         // Tolerantly consume any stray characters after closing quote until delimiter or line break
-        while (i < text.length && text[i] !== ',' && text[i] !== '\r' && text[i] !== '\n') {
-          field += text[i]
-          i += 1
+        if (i < text.length && text[i] !== ',' && text[i] !== '\r' && text[i] !== '\n') {
+          const strayStart = i
+          while (i < text.length && text[i] !== ',' && text[i] !== '\r' && text[i] !== '\n') {
+            i += 1
+          }
+          field += text.slice(strayStart, i)
         }
         fields.push(field)
       } else {
@@ -175,21 +196,85 @@ export function migrateTsvToCsv(text: string): string {
   return text
 }
 
+/**
+ * Parses CSV text in a single pass, returning variables, preview values, printRows,
+ * and an index of non-empty data row offsets and physical line bounds.
+ */
+export function parseCsvWithIndex(text: string): ParsedCsvIndex {
+  const records = scanCsvRecords(text)
+  const headerRecord = records[0]
+  const varNames = (headerRecord?.fields ?? []).map((s) => s.trim()).filter(Boolean)
+  const variables: Variable[] = varNames.map((name) => ({ name, type: 'text' as const, default: '' }))
+  const printRows: Record<string, string>[] = []
+  const dataRows: CsvDataRowIndexEntry[] = []
+
+  for (let r = 1; r < records.length; r++) {
+    const record = records[r]
+    if (record.isEmpty) {
+      continue
+    }
+    const row: Record<string, string> = {}
+    for (let c = 0; c < varNames.length; c++) {
+      row[varNames[c]] = record.fields[c] ?? ''
+    }
+    printRows.push(row)
+    dataRows.push({
+      startOffset: record.startOffset,
+      endOffset: record.endOffset,
+      startLine: record.startLine,
+      lineCount: record.lineCount,
+    })
+  }
+
+  const firstRow = printRows[0] ?? {}
+  const values: Record<string, string> = {}
+  for (let c = 0; c < varNames.length; c++) {
+    const name = varNames[c]
+    values[name] = firstRow[name] ?? ''
+  }
+
+  return { variables, values, printRows, dataRows }
+}
+
 export function parseCSV(text: string): {
   variables: Variable[]
   values: Record<string, string>
   printRows: Record<string, string>[]
 } {
-  const records = scanCsvRecords(text)
-  const [headerRecord, ...rowRecords] = records
-  const varNames = (headerRecord?.fields ?? []).map((s) => s.trim()).filter(Boolean)
-  const variables: Variable[] = varNames.map((name) => ({ name, type: 'text' as const, default: '' }))
-  const printRows = rowRecords
-    .filter((record) => !record.isEmpty)
-    .map((record) => Object.fromEntries(varNames.map((n, i) => [n, record.fields[i] ?? ''])))
-  const firstRow = printRows[0] ?? {}
-  const values = Object.fromEntries(varNames.map((n) => [n, firstRow[n] ?? '']))
+  const { variables, values, printRows } = parseCsvWithIndex(text)
   return { variables, values, printRows }
+}
+
+/**
+ * Computes the 0-based active print row index from a precomputed CSV index in O(log N) time.
+ */
+export function getActivePrintRowFromIndex(
+  index: Pick<ParsedCsvIndex, 'dataRows'>,
+  selectionStart: number,
+): number {
+  const { dataRows } = index
+  if (dataRows.length === 0) {
+    return 0
+  }
+  if (selectionStart <= dataRows[0].startOffset) {
+    return 0
+  }
+  const lastIndex = dataRows.length - 1
+  if (selectionStart >= dataRows[lastIndex].startOffset) {
+    return lastIndex
+  }
+
+  let lo = 0
+  let hi = lastIndex
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >>> 1
+    if (dataRows[mid].startOffset <= selectionStart) {
+      lo = mid
+    } else {
+      hi = mid - 1
+    }
+  }
+  return lo
 }
 
 /**
@@ -197,22 +282,27 @@ export function parseCSV(text: string): {
  * Maps selectionStart to the containing parsed CSV data record (skipping empty unquoted lines).
  */
 export function getActivePrintRowFromSelection(text: string, selectionStart: number): number {
-  const records = scanCsvRecords(text)
-  const dataRecords = records.slice(1).filter((record) => !record.isEmpty)
-  if (dataRecords.length === 0) {
-    return 0
-  }
+  return getActivePrintRowFromIndex(parseCsvWithIndex(text), selectionStart)
+}
 
-  const clamped = Math.max(0, Math.min(selectionStart, text.length))
-  let activeIndex = 0
-  for (let i = 0; i < dataRecords.length; i++) {
-    if (clamped >= dataRecords[i].startOffset) {
-      activeIndex = i
-    } else {
-      break
-    }
+/**
+ * Returns the 0-based physical startLine and physical lineCount of a parsed data row
+ * from a precomputed CSV index in O(1) time.
+ */
+export function getCsvRowLineBoundsFromIndex(
+  index: Pick<ParsedCsvIndex, 'dataRows'>,
+  rowIndex: number,
+): CsvRowLineBounds {
+  const { dataRows } = index
+  if (dataRows.length === 0) {
+    return { startLine: 1, lineCount: 1 }
   }
-  return activeIndex
+  const clampedIndex = Math.max(0, Math.min(rowIndex, dataRows.length - 1))
+  const row = dataRows[clampedIndex]
+  return {
+    startLine: row.startLine,
+    lineCount: row.lineCount,
+  }
 }
 
 /**
@@ -220,17 +310,7 @@ export function getActivePrintRowFromSelection(text: string, selectionStart: num
  * (excluding the header record and empty unquoted lines).
  */
 export function getCsvRowLineBounds(text: string, rowIndex: number): CsvRowLineBounds {
-  const records = scanCsvRecords(text)
-  const dataRecords = records.slice(1).filter((record) => !record.isEmpty)
-  if (dataRecords.length === 0) {
-    return { startLine: 1, lineCount: 1 }
-  }
-  const clampedIndex = Math.max(0, Math.min(rowIndex, dataRecords.length - 1))
-  const record = dataRecords[clampedIndex]
-  return {
-    startLine: record.startLine,
-    lineCount: record.lineCount,
-  }
+  return getCsvRowLineBoundsFromIndex(parseCsvWithIndex(text), rowIndex)
 }
 
 /**
