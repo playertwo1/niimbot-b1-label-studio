@@ -113,6 +113,12 @@ export const ptBR = {
       content: 'Conteúdo',
       errorCorrection: 'Correção de erro',
       wizardBtn: '📱 Assistente QR (URL, Wi-Fi, Contato)',
+      barcodeFormat: 'Formato',
+      showCaption: 'Exibir legenda legível',
+      captionFontSize: 'Tamanho da fonte da legenda',
+      barcodeEmptyError: 'Informe um conteúdo para o código de barras.',
+      barcodeInvalidFormatError: (format: string) =>
+        `Conteúdo inválido para o formato ${format}. O último código válido foi mantido.`,
     },
     transform: {
       title: 'Posição e Dimensões',
