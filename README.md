@@ -20,6 +20,15 @@
 
 *O editor: canvas à esquerda, **prévia do bitmap** (exatamente o que vai para a impressora) e camadas à direita, variáveis CSV embaixo.*
 
+## Novidades da v1.5.0
+
+- Impressão em lote com seleção de linhas e prévia corrigidas, progresso durante o trabalho e opção de cancelar.
+- Cesta de impressão com contagens por status e ações explícitas de recuperação.
+- Mais formatos de código de barras, controle de legenda e mensagens de validação mais claras.
+- Predefinições de etiquetas com confirmação de exclusão, feedback de salvamento e validação acessível das dimensões.
+- Restauração com confirmação, configuração do relay recarregada após substituir dados e tratamento mais cuidadoso de bitmaps remotos.
+- Busca de posições no CSV otimizada e verificação do daemon portátil separada em um componente dedicado.
+
 ## Por que existe
 
 A B1 imprime em 1 bit, 203 DPI, com janela de 384 pontos. O que parece bom na tela pode sair borrado no papel. Este projeto mostra **o bitmap final antes de imprimir**, evita dithering em ícones, letras e códigos, e exige que uma pessoa confirme cada impressão.
