@@ -47,14 +47,17 @@ const mockLocalStorage = createMemoryStorage()
 globalThis.localStorage = mockLocalStorage
 
 const labelUrl = transpileTsToDataUrl('../src/types/label.ts')
-const materialUrl = transpileTsToDataUrl('../src/types/material.ts')
+const materialUrl = transpileTsToDataUrl('../src/types/material.ts', { './label': labelUrl })
 const rendererUrl = transpileTsToDataUrl('../src/lib/label-renderer.ts')
 const preflightUrl = transpileTsToDataUrl('../src/lib/print-preflight.ts', {
   '../types/label': labelUrl,
   './label-renderer': rendererUrl,
 })
 const jsonFileSaveUrl = transpileTsToDataUrl('../src/lib/json-file-save.ts')
-const backupUrl = transpileTsToDataUrl('../src/lib/backup.ts', { './json-file-save': jsonFileSaveUrl })
+const backupUrl = transpileTsToDataUrl('../src/lib/backup.ts', {
+  './json-file-save': jsonFileSaveUrl,
+  '../types/label': labelUrl,
+})
 const restoreUrl = transpileTsToDataUrl('../src/lib/restore.ts', { './backup': backupUrl })
 
 const labelMod = await import(labelUrl)
@@ -447,3 +450,111 @@ test('BackupPanel aguarda onRestoreSuccess antes de recarregar o snapshot com lo
     'await onRestoreSuccess?.() deve executar antes de await loadData(includePrintHistory)',
   )
 })
+
+test('label.ts exporta limites em pontos, validador estrito e parser JSON compartilhados', () => {
+  assert.equal(labelMod.MIN_CUSTOM_LABEL_DOTS, 80)
+  assert.equal(labelMod.MAX_CUSTOM_LABEL_DOTS, 1600)
+  assert.equal(materialMod.B1_MAX_PRINT_WIDTH_DOTS, labelMod.B1_MAX_PRINT_WIDTH_DOTS)
+  assert.deepEqual(materialMod.DEFAULT_AVAILABLE_PROFILES, labelMod.LABEL_PROFILES.map((p) => p.id))
+  assert.deepEqual(backupMod.SUPPORTED_BACKUP_PROFILES, labelMod.LABEL_PROFILES.map((p) => p.id))
+  assert.equal(backupMod.CUSTOM_LABEL_PROFILES_SETTING_KEY, labelMod.CUSTOM_PROFILES_SETTING_KEY)
+
+  assert.equal(labelMod.parseCustomProfilesJson(null), null)
+  assert.equal(labelMod.parseCustomProfilesJson(''), null)
+  assert.equal(labelMod.parseCustomProfilesJson('{bad json'), null)
+  assert.equal(labelMod.parseCustomProfilesJson('{"not":"array"}'), null)
+  assert.deepEqual(labelMod.parseCustomProfilesJson('[]'), [])
+  assert.deepEqual(labelMod.parseCustomProfilesJson('[{"id":"p1"}]'), [{ id: 'p1' }])
+
+  assert.equal(
+    labelMod.isValidCustomProfile({
+      id: 'custom-preset-strict',
+      name: 'Etiqueta 40x20',
+      type: 'simple',
+      canvasSize: { w: 320, h: 160 },
+      labelType: 1,
+      printDirection: 'top',
+      widthMm: 40,
+      heightMm: 20,
+    }),
+    true,
+  )
+  // Built-in ID, non-integer dots, or out-of-range dimensions must fail strict validation
+  assert.equal(
+    labelMod.isValidCustomProfile({
+      id: 'simple-50x30',
+      name: 'Built-in override',
+      canvasSize: { w: 400, h: 240 },
+      printDirection: 'top',
+    }),
+    false,
+  )
+  assert.equal(
+    labelMod.isValidCustomProfile({
+      id: 'custom-float',
+      name: 'Float dots',
+      canvasSize: { w: 320.5, h: 160 },
+      printDirection: 'top',
+    }),
+    false,
+  )
+  assert.equal(
+    labelMod.isValidCustomProfile({
+      id: 'custom-small',
+      name: 'Too small',
+      canvasSize: { w: 79, h: 160 },
+      printDirection: 'top',
+    }),
+    false,
+  )
+})
+
+test('validateBackupPackage rejeita IDs inline com espaços extras e validateMaterialConfig lê localStorage atualizado', () => {
+  const pkgWithUntrimmedInline = {
+    format: 'niimbot-b1-backup',
+    version: 1,
+    exportedAt: '2026-10-26T12:00:00.000Z',
+    app: 'niimbot-b1-label-studio',
+    templates: [
+      {
+        id: 'tpl-untrimmed',
+        name: 'Inline com espaços',
+        label_profile: ' custom-40x20-top ',
+        mode: 'canvas',
+        display_orientation: 'landscape',
+        density: 3,
+        corner_style: 'rect',
+        canvas_json: '[]',
+        variables: [],
+        created_at: '2026-10-26T10:00:00.000Z',
+        updated_at: '2026-10-26T10:00:00.000Z',
+      },
+    ],
+    drafts: [],
+    personalIcons: [],
+    templateVersions: [],
+    settings: {},
+  }
+  const untrimmedResult = backupMod.validateBackupPackage(pkgWithUntrimmedInline)
+  assert.equal(untrimmedResult.valid, false)
+
+  // Warm label.ts module cache, then mutate localStorage directly without reloading label.ts cache
+  mockLocalStorage.clear()
+  labelMod.reloadCustomProfilesFromStorage()
+  mockLocalStorage.setItem(
+    labelMod.CUSTOM_PROFILES_STORAGE_KEY,
+    JSON.stringify([{ id: 'custom-fresh-storage-id' }]),
+  )
+  const matResult = materialMod.validateMaterialConfig({
+    name: 'Material fresco',
+    profile_id: 'custom-fresh-storage-id',
+    density: 3,
+    offset_x_dots: 0,
+    offset_y_dots: 0,
+    test_status: 'untested',
+  })
+  assert.equal(matResult.valid, true)
+  mockLocalStorage.clear()
+  labelMod.reloadCustomProfilesFromStorage()
+})
+
