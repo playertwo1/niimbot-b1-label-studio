@@ -189,8 +189,15 @@ export function prepareRestorePayload(
   if (mode === 'replace') {
     const settingsToSet: Array<{ key: string; value: string }> = []
 
-    if (options.includeRelayUrl && pkg.settings?.backendUrl) {
-      settingsToSet.push({ key: 'backendUrl', value: pkg.settings.backendUrl })
+    if (options.includeRelayUrl) {
+      if (pkg.settings?.backendUrl) {
+        settingsToSet.push({ key: 'backendUrl', value: pkg.settings.backendUrl })
+      }
+    } else {
+      const existingBackendUrl = (currentSnapshot.settings || []).find((s) => s.key === 'backendUrl')
+      if (existingBackendUrl && typeof existingBackendUrl.value === 'string') {
+        settingsToSet.push({ key: 'backendUrl', value: existingBackendUrl.value })
+      }
     }
 
     if (pkg.settings?.favoriteStarterKeys && Array.isArray(pkg.settings.favoriteStarterKeys)) {
@@ -490,6 +497,7 @@ export async function executeRestore(
       draftStore.clear()
       iconStore.clear()
       vsStore.clear()
+      settingsStore.clear()
       if (payload.printHistory) {
         historyStore.clear()
       }

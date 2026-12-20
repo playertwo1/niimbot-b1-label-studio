@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { WsStatus } from '../../lib/ws-client'
 import { Modal } from '../ui/Modal'
 import { Input } from '../ui/Input'
@@ -43,6 +43,10 @@ export function WsStatusDot({ status, onClick }: { status: WsStatus; onClick: ()
 
 export function SettingsPanel({ backendUrl, wsStatus, onSave, onClose, onOpenBackup }: SettingsPanelProps) {
   const [url, setUrl] = useState(backendUrl)
+
+  useEffect(() => {
+    setUrl(backendUrl)
+  }, [backendUrl])
 
   return (
     <Modal title="Configurações" onClose={onClose}>

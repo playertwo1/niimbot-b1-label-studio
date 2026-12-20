@@ -398,3 +398,154 @@ test('modo add-copies prioriza chave canônica (mesmo vazia) quando chave canôn
   assert.ok(favSetting)
   assert.deepEqual(JSON.parse(favSetting.value), ['caixa'])
 })
+
+function createMockDb(initialData = {}) {
+  const storeNames = ['templates', 'drafts', 'personal_icons', 'settings', 'print_history', 'template_versions', 'material_configs']
+  const data = {}
+  for (const name of storeNames) {
+    data[name] = new Map((initialData[name] || []).map((item) => [item.id || item.key, JSON.parse(JSON.stringify(item))]))
+  }
+
+  return {
+    data,
+    async open() {
+      return {
+        objectStoreNames: {
+          contains: (name) => storeNames.includes(name),
+        },
+        transaction(names) {
+          const tx = {
+            error: null,
+            onerror: null,
+            onabort: null,
+            oncomplete: null,
+            objectStore(storeName) {
+              const currentStore = data[storeName]
+              return {
+                put(record) {
+                  const key = record.id || record.key
+                  currentStore.set(key, JSON.parse(JSON.stringify(record)))
+                },
+                clear() {
+                  currentStore.clear()
+                },
+              }
+            },
+          }
+
+          queueMicrotask(() => {
+            if (!tx.error && tx.oncomplete) {
+              tx.oncomplete()
+            }
+          })
+
+          return tx
+        },
+      }
+    },
+  }
+}
+
+test('modo replace limpa store settings e remove chaves obsoletas omitidas no backup', async () => {
+  const pkg = makeValidPackage()
+  delete pkg.settings
+
+  const existingSettings = [
+    { key: 'lastTemplateId', value: 'tpl-old' },
+    { key: STARTER_FAVORITES_SETTING_KEY, value: JSON.stringify(['antigo']) },
+    { key: LEGACY_STARTER_FAVORITES_SETTING_KEY, value: JSON.stringify(['legado']) },
+    { key: 'backendUrl', value: 'http://192.168.1.50:8000' },
+  ]
+  const snapshot = {
+    templates: [],
+    drafts: [],
+    personalIcons: [],
+    templateVersions: [],
+    materialConfigs: [],
+    settings: existingSettings,
+    printHistory: [],
+  }
+
+  const payload = prepareRestorePayload(pkg, snapshot, {
+    mode: 'replace',
+    includePrintHistory: false,
+    includeRelayUrl: false,
+  })
+
+  const mockDb = createMockDb({ settings: existingSettings })
+  await executeRestore(payload, () => mockDb.open())
+
+  assert.equal(mockDb.data.settings.has('lastTemplateId'), false)
+  assert.equal(mockDb.data.settings.has(STARTER_FAVORITES_SETTING_KEY), false)
+  assert.equal(mockDb.data.settings.has(LEGACY_STARTER_FAVORITES_SETTING_KEY), false)
+  assert.equal(mockDb.data.settings.get('backendUrl')?.value, 'http://192.168.1.50:8000')
+})
+
+test('modo replace com includeRelayUrl desabilitado preserva backendUrl atual no payload e no IndexedDB', async () => {
+  const pkg = makeValidPackage()
+  pkg.settings.backendUrl = 'http://10.0.0.99:9000'
+
+  const existingSettings = [
+    { key: 'backendUrl', value: 'http://192.168.1.20:8000' },
+    { key: 'lastTemplateId', value: 'tpl-stale' },
+  ]
+  const snapshot = {
+    templates: [],
+    drafts: [],
+    personalIcons: [],
+    templateVersions: [],
+    materialConfigs: [],
+    settings: existingSettings,
+    printHistory: [],
+  }
+
+  const payload = prepareRestorePayload(pkg, snapshot, {
+    mode: 'replace',
+    includePrintHistory: false,
+    includeRelayUrl: false,
+  })
+
+  const relaySetting = payload.settingsToSet.find((s) => s.key === 'backendUrl')
+  assert.equal(relaySetting?.value, 'http://192.168.1.20:8000')
+
+  const mockDb = createMockDb({ settings: existingSettings })
+  await executeRestore(payload, () => mockDb.open())
+
+  assert.equal(mockDb.data.settings.get('backendUrl')?.value, 'http://192.168.1.20:8000')
+  assert.equal(mockDb.data.settings.has('lastTemplateId'), false)
+})
+
+test('modo replace com includeRelayUrl habilitado substitui backendUrl pelo valor do backup', async () => {
+  const pkg = makeValidPackage()
+  pkg.settings.backendUrl = 'http://10.0.0.99:9000'
+
+  const existingSettings = [
+    { key: 'backendUrl', value: 'http://192.168.1.20:8000' },
+    { key: 'lastTemplateId', value: 'tpl-stale' },
+  ]
+  const snapshot = {
+    templates: [],
+    drafts: [],
+    personalIcons: [],
+    templateVersions: [],
+    materialConfigs: [],
+    settings: existingSettings,
+    printHistory: [],
+  }
+
+  const payload = prepareRestorePayload(pkg, snapshot, {
+    mode: 'replace',
+    includePrintHistory: false,
+    includeRelayUrl: true,
+  })
+
+  const relaySetting = payload.settingsToSet.find((s) => s.key === 'backendUrl')
+  assert.equal(relaySetting?.value, 'http://10.0.0.99:9000')
+
+  const mockDb = createMockDb({ settings: existingSettings })
+  await executeRestore(payload, () => mockDb.open())
+
+  assert.equal(mockDb.data.settings.get('backendUrl')?.value, 'http://10.0.0.99:9000')
+  assert.equal(mockDb.data.settings.has('lastTemplateId'), false)
+})
+
