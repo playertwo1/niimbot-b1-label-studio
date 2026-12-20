@@ -191,6 +191,39 @@ export const ptBR = {
     title: 'Cesta com Vários Modelos',
     subtitle: 'Agrupe e imprima diferentes etiquetas no mesmo rolo com aprovação explícita.',
     profileLabel: 'Perfil',
+    modelsLabel: 'Modelos',
+    totalLabelsLabel: 'Total de etiquetas',
+    remainingLabel: 'Restantes',
+    completedLabel: 'Impressos',
+    failedLabel: 'Falharam',
+    batchCompletedLabel: 'Lote concluído',
+    formatModelCount: (count: number) => (count === 1 ? '1 modelo' : `${count} modelos`),
+    formatLabelCount: (count: number) => (count === 1 ? '1 etiqueta' : `${count} etiquetas`),
+    clearAll: 'Limpar Cesta',
+    clearCompleted: 'Limpar Impressos',
+    reprintAll: 'Reimprimir Tudo',
+    reprintItem: 'Reimprimir',
+    reprintItemAriaLabel: (templateName: string) => `Reimprimir ${templateName}`,
+    reprintItemTitle: 'Voltar para pendente para ajustar e reimprimir',
+    close: 'Fechar',
+    printing: 'Imprimindo cesta…',
+    allPrintedButton: 'Tudo Impresso',
+    printButton: (labels: number) =>
+      `Imprimir Cesta (${labels === 1 ? '1 etiqueta' : `${labels} etiquetas`})`,
+    resumeButton: (labels: number) =>
+      `Retomar (${labels === 1 ? '1 etiqueta' : `${labels} etiquetas`})`,
+    confirmPrintTitle: '⚠️ Confirmar Impressão da Cesta',
+    confirmPrintAction: 'Confirmar e Imprimir',
+    confirmResumeTitle: '⚠️ Retomar Impressão da Cesta',
+    confirmResumeAction: 'Confirmar e Retomar',
+    confirmSkippedCompletedNotice: (completedItems: number, completedLabels: number) => {
+      const labelsText = completedLabels === 1 ? '1 etiqueta' : `${completedLabels} etiquetas`
+      return completedItems === 1
+        ? `1 modelo já impresso (${labelsText}) será ignorado e não será reimpresso.`
+        : `${completedItems} modelos já impressos (${labelsText}) serão ignorados e não serão reimpressos.`
+    },
+    confirmClearTitle: 'Limpar Cesta de Impressão',
+    confirmClearMessage: 'Deseja limpar todos os modelos da cesta de impressão?',
     interruptedError: (templateName: string, reason: string) =>
       `Envio interrompido na etiqueta "${templateName}": ${reason}. As etiquetas seguintes não foram enviadas.`,
   },

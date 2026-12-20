@@ -126,7 +126,7 @@ import { FeedbackOverlay } from './components/ui/FeedbackOverlay'
 import { HeaderOverflowMenu } from './components/ui/HeaderOverflowMenu'
 import type { HeaderOverflowMenuItem } from './components/ui/HeaderOverflowMenu'
 import type { BasketItem } from './types/print-basket'
-import { validateBasketCompatibility, createBasketItem } from './lib/print-basket'
+import { validateBasketCompatibility, createBasketItem, getBasketSummary } from './lib/print-basket'
 import { getPrintPreflightWarnings } from './lib/print-preflight'
 import { getEffectivePrintDirection } from './types/label'
 import type { SequenceApplyMode } from './types/sequence'
@@ -282,6 +282,7 @@ export function App() {
   const [showSequenceModal, setShowSequenceModal] = useState(false)
   const [showDateFieldsModal, setShowDateFieldsModal] = useState(false)
   const [basketItems, setBasketItems] = useState<BasketItem[]>([])
+  const basketSummary = useMemo(() => getBasketSummary(basketItems), [basketItems])
   const [showPrintBasket, setShowPrintBasket] = useState(false)
   const [varSyncNonce, setVarSyncNonce] = useState(0)
   const [canvasSyncNonce, setCanvasSyncNonce] = useState(0)
@@ -1922,8 +1923,10 @@ export function App() {
           type="button"
           onClick={() => setShowPrintBasket(true)}
           className={`text-xs px-2 sm:px-2.5 py-1.5 rounded transition-colors border flex items-center gap-1 sm:gap-1.5 shrink-0 ${
-            basketItems.length > 0
+            basketSummary.remainingItemCount > 0
               ? 'bg-blue-900/40 hover:bg-blue-800/40 border-blue-500/50 text-blue-200'
+              : basketSummary.completedItemCount > 0
+              ? 'bg-green-900/30 hover:bg-green-800/35 border-green-500/40 text-green-200'
               : 'bg-[#333] hover:bg-[#444] border-white/10 text-gray-300'
           }`}
           title={ptBR.header.basketTitle}
@@ -1931,11 +1934,18 @@ export function App() {
         >
           <span aria-hidden="true">🧺</span>
           <span className="hidden sm:inline">{ptBR.header.basket}</span>
-          {basketItems.length > 0 && (
+          {basketSummary.remainingLabels > 0 ? (
             <span className="px-1.5 py-0.2 text-[10px] rounded-full bg-blue-600 text-white font-bold">
-              {basketItems.reduce((acc, it) => acc + it.quantity, 0)}
+              {basketSummary.remainingLabels}
             </span>
-          )}
+          ) : basketSummary.completedItemCount > 0 ? (
+            <span
+              className="px-1.5 py-0.2 text-[10px] rounded-full bg-green-700 text-white font-bold"
+              aria-label={ptBR.printBasket.allPrintedButton}
+            >
+              ✓
+            </span>
+          ) : null}
         </button>
         <HeaderOverflowMenu items={overflowMenuItems} />
       </header>

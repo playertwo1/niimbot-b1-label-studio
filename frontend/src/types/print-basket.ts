@@ -25,6 +25,11 @@ export interface BasketItem {
 export interface BasketSummary {
   itemCount: number
   totalLabels: number
+  remainingItemCount: number
+  remainingLabels: number
+  completedItemCount: number
+  completedLabels: number
+  failedItemCount: number
   profileId: string | null
   displayOrientation: LabelDisplayOrientation | null
   hasWarnings: boolean
