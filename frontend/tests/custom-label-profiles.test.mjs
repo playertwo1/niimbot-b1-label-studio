@@ -451,113 +451,6 @@ test('BackupPanel aguarda onRestoreSuccess antes de recarregar o snapshot com lo
   )
 })
 
-test('label.ts exporta limites em pontos, validador estrito e parser JSON compartilhados', () => {
-  assert.equal(labelMod.MIN_CUSTOM_LABEL_DOTS, 80)
-  assert.equal(labelMod.MAX_CUSTOM_LABEL_DOTS, 1600)
-  assert.equal(materialMod.B1_MAX_PRINT_WIDTH_DOTS, labelMod.B1_MAX_PRINT_WIDTH_DOTS)
-  assert.deepEqual(materialMod.DEFAULT_AVAILABLE_PROFILES, labelMod.LABEL_PROFILES.map((p) => p.id))
-  assert.deepEqual(backupMod.SUPPORTED_BACKUP_PROFILES, labelMod.LABEL_PROFILES.map((p) => p.id))
-  assert.equal(backupMod.CUSTOM_LABEL_PROFILES_SETTING_KEY, labelMod.CUSTOM_PROFILES_SETTING_KEY)
-
-  assert.equal(labelMod.parseCustomProfilesJson(null), null)
-  assert.equal(labelMod.parseCustomProfilesJson(''), null)
-  assert.equal(labelMod.parseCustomProfilesJson('{bad json'), null)
-  assert.equal(labelMod.parseCustomProfilesJson('{"not":"array"}'), null)
-  assert.deepEqual(labelMod.parseCustomProfilesJson('[]'), [])
-  assert.deepEqual(labelMod.parseCustomProfilesJson('[{"id":"p1"}]'), [{ id: 'p1' }])
-
-  assert.equal(
-    labelMod.isValidCustomProfile({
-      id: 'custom-preset-strict',
-      name: 'Etiqueta 40x20',
-      type: 'simple',
-      canvasSize: { w: 320, h: 160 },
-      labelType: 1,
-      printDirection: 'top',
-      widthMm: 40,
-      heightMm: 20,
-    }),
-    true,
-  )
-  // Built-in ID, non-integer dots, or out-of-range dimensions must fail strict validation
-  assert.equal(
-    labelMod.isValidCustomProfile({
-      id: 'simple-50x30',
-      name: 'Built-in override',
-      canvasSize: { w: 400, h: 240 },
-      printDirection: 'top',
-    }),
-    false,
-  )
-  assert.equal(
-    labelMod.isValidCustomProfile({
-      id: 'custom-float',
-      name: 'Float dots',
-      canvasSize: { w: 320.5, h: 160 },
-      printDirection: 'top',
-    }),
-    false,
-  )
-  assert.equal(
-    labelMod.isValidCustomProfile({
-      id: 'custom-small',
-      name: 'Too small',
-      canvasSize: { w: 79, h: 160 },
-      printDirection: 'top',
-    }),
-    false,
-  )
-})
-
-test('validateBackupPackage rejeita IDs inline com espaços extras e validateMaterialConfig lê localStorage atualizado', () => {
-  const pkgWithUntrimmedInline = {
-    format: 'niimbot-b1-backup',
-    version: 1,
-    exportedAt: '2026-10-26T12:00:00.000Z',
-    app: 'niimbot-b1-label-studio',
-    templates: [
-      {
-        id: 'tpl-untrimmed',
-        name: 'Inline com espaços',
-        label_profile: ' custom-40x20-top ',
-        mode: 'canvas',
-        display_orientation: 'landscape',
-        density: 3,
-        corner_style: 'rect',
-        canvas_json: '[]',
-        variables: [],
-        created_at: '2026-10-26T10:00:00.000Z',
-        updated_at: '2026-10-26T10:00:00.000Z',
-      },
-    ],
-    drafts: [],
-    personalIcons: [],
-    templateVersions: [],
-    settings: {},
-  }
-  const untrimmedResult = backupMod.validateBackupPackage(pkgWithUntrimmedInline)
-  assert.equal(untrimmedResult.valid, false)
-
-  // Warm label.ts module cache, then mutate localStorage directly without reloading label.ts cache
-  mockLocalStorage.clear()
-  labelMod.reloadCustomProfilesFromStorage()
-  mockLocalStorage.setItem(
-    labelMod.CUSTOM_PROFILES_STORAGE_KEY,
-    JSON.stringify([{ id: 'custom-fresh-storage-id' }]),
-  )
-  const matResult = materialMod.validateMaterialConfig({
-    name: 'Material fresco',
-    profile_id: 'custom-fresh-storage-id',
-    density: 3,
-    offset_x_dots: 0,
-    offset_y_dots: 0,
-    test_status: 'untested',
-  })
-  assert.equal(matResult.valid, true)
-  mockLocalStorage.clear()
-  labelMod.reloadCustomProfilesFromStorage()
-})
-
 function transpileTsxToDataUrl(relativePath, replacements = {}) {
   const fullPath = resolve(__dirname, relativePath)
   const source = readFileSync(fullPath, 'utf8')
@@ -742,8 +635,8 @@ test('CustomLabelSizeEditor bloqueia envio inválido por clique e Enter e vincul
   const rangeAlert = () => collectNodes(tree, (n) => n.props?.role === 'alert' && getTextContent(n).includes('Informe dimensões'))[0]
 
   // Initially valid: no range alert, save enabled
-  assert.equal(widthInput().props['aria-invalid'], undefined)
-  assert.equal(heightInput().props['aria-invalid'], undefined)
+  assert.equal(widthInput().props['aria-invalid'], false)
+  assert.equal(heightInput().props['aria-invalid'], false)
   assert.equal(rangeAlert(), undefined)
   assert.equal(saveButton().props.disabled, false)
 
@@ -756,7 +649,7 @@ test('CustomLabelSizeEditor bloqueia envio inválido por clique e Enter e vincul
   assert.ok(alertNode.props.id, 'Mensagem de erro deve possuir id para aria-describedby')
   assert.equal(widthInput().props['aria-invalid'], true)
   assert.equal(widthInput().props['aria-describedby'], alertNode.props.id)
-  assert.equal(heightInput().props['aria-invalid'], undefined)
+  assert.equal(heightInput().props['aria-invalid'], false)
   assert.equal(saveButton().props.disabled, true)
 
   // Clicking Save and pressing Enter are both blocked
@@ -770,7 +663,7 @@ test('CustomLabelSizeEditor bloqueia envio inválido por clique e Enter e vincul
   tree = renderer.render(baseProps)
   const alertNode2 = rangeAlert()
   assert.ok(alertNode2)
-  assert.equal(widthInput().props['aria-invalid'], undefined)
+  assert.equal(widthInput().props['aria-invalid'], false)
   assert.equal(heightInput().props['aria-invalid'], true)
   assert.equal(heightInput().props['aria-describedby'], alertNode2.props.id)
   assert.equal(saveButton().props.disabled, true)
@@ -841,12 +734,12 @@ test('LabelSettings exibe status role="status" após salvar, localiza direção,
 
   const statusBanner = collectNodes(tree, (n) => n.props?.role === 'status')[0]
   assert.ok(statusBanner, 'LabelSettings deve renderizar confirmação role="status" após desmontar o editor')
-  assert.equal(getTextContent(statusBanner), ptBR.labelSettings.presetSaved('Caixa 60x30'))
+  assert.equal(getTextContent(statusBanner), ptBR.labelSettings.presetSavedNotice('Caixa 60x30'))
 
   // 2. Saved preset card renders localized Portuguese print direction (not raw "px (top)")
   const fullText = getTextContent(tree)
   assert.ok(
-    fullText.includes(`px · ${ptBR.labelSettings.printDirectionTop}`),
+    fullText.includes(`px (${ptBR.labelSettings.printDirectionTop})`),
     'Cartão de predefinição salva deve exibir direção localizada ptBR.labelSettings.printDirectionTop',
   )
   assert.equal(fullText.includes('px (top)'), false, 'Cartão não deve exibir "px (top)" cru')
@@ -872,7 +765,7 @@ test('LabelSettings exibe status role="status" após salvar, localiza direção,
   )
   const textAfterSwitch = getTextContent(tree)
   assert.ok(
-    textAfterSwitch.includes(`px · ${ptBR.labelSettings.printDirectionLeft}`),
+    textAfterSwitch.includes(`px (${ptBR.labelSettings.printDirectionLeft})`),
     'Cartão deve exibir ptBR.labelSettings.printDirectionLeft após a troca',
   )
   const guardrailAlertsAfterSwitch = collectNodes(tree, (n) => n.props?.role === 'alert')
@@ -915,4 +808,111 @@ test('LabelSettings exibe status role="status" após salvar, localiza direção,
 
   assert.equal(labelMod.getCustomProfiles().length, 0, 'Confirmar deve excluir a predefinição personalizada')
   assert.equal(activeProfileId, labelMod.DEFAULT_PROFILE_ID, 'Confirmar deve voltar o modelo para DEFAULT_PROFILE_ID')
+})
+
+test('label.ts exporta limites em pontos, validador estrito e parser JSON compartilhados', () => {
+  assert.equal(labelMod.MIN_CUSTOM_LABEL_DOTS, 80)
+  assert.equal(labelMod.MAX_CUSTOM_LABEL_DOTS, 1600)
+  assert.equal(materialMod.B1_MAX_PRINT_WIDTH_DOTS, labelMod.B1_MAX_PRINT_WIDTH_DOTS)
+  assert.deepEqual(materialMod.DEFAULT_AVAILABLE_PROFILES, labelMod.LABEL_PROFILES.map((p) => p.id))
+  assert.deepEqual(backupMod.SUPPORTED_BACKUP_PROFILES, labelMod.LABEL_PROFILES.map((p) => p.id))
+  assert.equal(backupMod.CUSTOM_LABEL_PROFILES_SETTING_KEY, labelMod.CUSTOM_PROFILES_SETTING_KEY)
+
+  assert.equal(labelMod.parseCustomProfilesJson(null), null)
+  assert.equal(labelMod.parseCustomProfilesJson(''), null)
+  assert.equal(labelMod.parseCustomProfilesJson('{bad json'), null)
+  assert.equal(labelMod.parseCustomProfilesJson('{"not":"array"}'), null)
+  assert.deepEqual(labelMod.parseCustomProfilesJson('[]'), [])
+  assert.deepEqual(labelMod.parseCustomProfilesJson('[{"id":"p1"}]'), [{ id: 'p1' }])
+
+  assert.equal(
+    labelMod.isValidCustomProfile({
+      id: 'custom-preset-strict',
+      name: 'Etiqueta 40x20',
+      type: 'simple',
+      canvasSize: { w: 320, h: 160 },
+      labelType: 1,
+      printDirection: 'top',
+      widthMm: 40,
+      heightMm: 20,
+    }),
+    true,
+  )
+  // Built-in ID, non-integer dots, or out-of-range dimensions must fail strict validation
+  assert.equal(
+    labelMod.isValidCustomProfile({
+      id: 'simple-50x30',
+      name: 'Built-in override',
+      canvasSize: { w: 400, h: 240 },
+      printDirection: 'top',
+    }),
+    false,
+  )
+  assert.equal(
+    labelMod.isValidCustomProfile({
+      id: 'custom-float',
+      name: 'Float dots',
+      canvasSize: { w: 320.5, h: 160 },
+      printDirection: 'top',
+    }),
+    false,
+  )
+  assert.equal(
+    labelMod.isValidCustomProfile({
+      id: 'custom-small',
+      name: 'Too small',
+      canvasSize: { w: 79, h: 160 },
+      printDirection: 'top',
+    }),
+    false,
+  )
+})
+
+test('validateBackupPackage rejeita IDs inline com espaços extras e validateMaterialConfig lê localStorage atualizado', () => {
+  const pkgWithUntrimmedInline = {
+    format: 'niimbot-b1-backup',
+    version: 1,
+    exportedAt: '2026-10-26T12:00:00.000Z',
+    app: 'niimbot-b1-label-studio',
+    templates: [
+      {
+        id: 'tpl-untrimmed',
+        name: 'Inline com espaços',
+        label_profile: ' custom-40x20-top ',
+        mode: 'canvas',
+        display_orientation: 'landscape',
+        density: 3,
+        corner_style: 'rect',
+        canvas_json: '[]',
+        variables: [],
+        created_at: '2026-10-26T10:00:00.000Z',
+        updated_at: '2026-10-26T10:00:00.000Z',
+      },
+    ],
+    drafts: [],
+    personalIcons: [],
+    templateVersions: [],
+    settings: {},
+  }
+  const untrimmedResult = backupMod.validateBackupPackage(pkgWithUntrimmedInline)
+  assert.equal(untrimmedResult.valid, false)
+
+  // Warm label.ts module cache, then mutate localStorage directly without reloading label.ts cache
+  mockLocalStorage.clear()
+  labelMod.reloadCustomProfilesFromStorage()
+  mockLocalStorage.setItem(
+    labelMod.CUSTOM_PROFILES_STORAGE_KEY,
+    JSON.stringify([{ id: 'custom-fresh-storage-id' }]),
+  )
+  const matResult = materialMod.validateMaterialConfig({
+    name: 'Material fresco',
+    profile_id: 'custom-fresh-storage-id',
+    density: 3,
+    offset_x_dots: 0,
+    offset_y_dots: 0,
+    test_status: 'untested',
+  })
+  assert.equal(matResult.valid, true)
+  mockLocalStorage.clear()
+  labelMod.reloadCustomProfilesFromStorage()
 })

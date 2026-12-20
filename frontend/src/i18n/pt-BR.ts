@@ -282,14 +282,17 @@ export const ptBR = {
     customWidthMm: 'Largura (mm)',
     customHeightMm: 'Altura (mm)',
     printDirection: 'Direção de impressão',
-    printDirectionTop: 'Topo (top)',
-    printDirectionLeft: 'Esquerda (left)',
+    printDirectionTop: 'Topo',
+    printDirectionLeft: 'Esquerda',
     presetNamePlaceholder: 'Ex.: 40×20 mm Envio',
     saveAsPreset: 'Salvar predefinição',
     deletePreset: 'Excluir predefinição',
-    presetSaved: (name: string) => `Predefinição "${name}" salva.`,
     customDimensionsRangeError: (minMm: number, maxMm: number) =>
       `Informe dimensões entre ${minMm} mm e ${maxMm} mm.`,
+    presetSavedNotice: (name: string) => `Predefinição "${name}" salva.`,
+    presetDeletedNotice: (name: string) => `Predefinição "${name}" excluída.`,
+    presetDirectionUpdatedNotice: (name: string, directionLabel: string) =>
+      `Direção da predefinição "${name}" alterada para ${directionLabel}.`,
     orientation: 'Orientação de exibição',
     cornerStyle: 'Estilo dos cantos',
     cornerRounded: 'Arredondado',
@@ -446,7 +449,7 @@ export const ptBR = {
     deleteCustomPreset: {
       title: 'Excluir predefinição',
       message: (name: string) =>
-        `Deseja excluir a predefinição personalizada "${name}"? O modelo atual voltará para o perfil padrão.`,
+        `Excluir permanentemente a predefinição "${name}"? Esta ação não pode ser desfeita e modelos que usam esta predefinição voltarão para 50×30 mm.`,
       confirm: 'Excluir',
     },
   },
