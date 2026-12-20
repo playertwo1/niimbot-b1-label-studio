@@ -1100,11 +1100,17 @@ export function App() {
 
   const handleRestoreSuccess = useCallback(async () => {
     await draftQueue.discard()
-    const [loadedTemplates, loadedMaterials, rawCustomProfiles] = await Promise.all([
+    const [loadedTemplates, loadedMaterials, rawCustomProfiles, storedBackendUrl] = await Promise.all([
       db.listTemplates(),
       db.listMaterialConfigs().catch(() => [] as MaterialConfig[]),
       db.getSetting(CUSTOM_PROFILES_SETTING_KEY).catch(() => null),
+      db.getSetting('backendUrl').catch(() => undefined),
     ])
+    if (storedBackendUrl !== undefined) {
+      launcherDiscoveryAbortRef.current?.abort()
+      launcherDiscoveryAbortRef.current = null
+      setBackendUrl(storedBackendUrl ?? '')
+    }
     if (rawCustomProfiles !== null) {
       try {
         const parsed: unknown = JSON.parse(rawCustomProfiles)
