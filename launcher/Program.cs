@@ -85,7 +85,11 @@ namespace NiimbotLabelStudioLauncher
             // Tells the web app whether the bundled daemon (print relay) is starting, ready, or unavailable.
             server.MapGet("/launcher.json", async (CancellationToken cancellationToken) =>
             {
-                (string status, string backendUrl) = await GetDaemonStateAsync(cancellationToken);
+                (string status, string backendUrl) = await DaemonProbe.GetDaemonStateAsync(
+                    DaemonPort,
+                    DaemonUrl,
+                    IsDaemonProcessRunning,
+                    cancellationToken);
                 return Results.Json(new { status, backendUrl });
             });
             server.UseDefaultFiles();
@@ -93,16 +97,6 @@ namespace NiimbotLabelStudioLauncher
             server.MapFallbackToFile("index.html");
             server.StartAsync().GetAwaiter().GetResult();
             webApp = server;
-        }
-
-        private static Task<bool> PortInUseAsync(int port, CancellationToken cancellationToken = default)
-        {
-            return DaemonProbe.PortInUseAsync(port, cancellationToken);
-        }
-
-        private static bool PortInUse(int port)
-        {
-            return DaemonProbe.PortInUse(port);
         }
 
         private static bool IsDaemonProcessRunning()
@@ -120,31 +114,11 @@ namespace NiimbotLabelStudioLauncher
             }
         }
 
-        private static async Task<(string Status, string BackendUrl)> GetDaemonStateAsync(CancellationToken cancellationToken = default)
-        {
-            if (await PortInUseAsync(DaemonPort, cancellationToken).ConfigureAwait(false))
-            {
-                return ("ready", DaemonUrl);
-            }
-
-            if (IsDaemonProcessRunning())
-            {
-                return ("starting", "");
-            }
-
-            return ("unavailable", "");
-        }
-
-        private static (string Status, string BackendUrl) GetDaemonState()
-        {
-            return GetDaemonStateAsync().GetAwaiter().GetResult();
-        }
-
         // The daemon is the bundled FastAPI print relay (daemon/niimbot-daemon.exe). A daemon that is already
         // listening on port 8000 (for example Docker) is reused instead of starting a second one.
         private static void StartDaemon()
         {
-            if (IsDaemonProcessRunning() || PortInUse(DaemonPort)) return;
+            if (IsDaemonProcessRunning() || DaemonProbe.PortInUse(DaemonPort)) return;
 
             if (daemon is not null)
             {
@@ -257,7 +231,7 @@ namespace NiimbotLabelStudioLauncher
             trayMenu.Items.Add(new ToolStripMenuItem("🖨️ Daemon de impressão (porta " + DaemonPort + ")") { Enabled = false });
             trayMenu.Opening += (_, _) =>
             {
-                (string status, _) = GetDaemonState();
+                (string status, _) = DaemonProbe.GetDaemonState(DaemonPort, DaemonUrl, IsDaemonProcessRunning);
                 string label = status switch
                 {
                     "ready" => "✅ Daemon ativo",
