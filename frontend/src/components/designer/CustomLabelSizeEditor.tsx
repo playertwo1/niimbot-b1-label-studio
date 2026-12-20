@@ -14,6 +14,12 @@ import {
 } from '../../types/label'
 import { ptBR } from '../../i18n/pt-BR'
 
+export function isValidCustomDimensionInput(raw: string): boolean {
+  if (raw.trim() === '') return false
+  const num = Number(raw)
+  return Number.isFinite(num) && num >= MIN_CUSTOM_LABEL_MM && num <= MAX_CUSTOM_LABEL_MM
+}
+
 interface CustomLabelSizeEditorProps {
   widthMm: number
   heightMm: number
@@ -112,10 +118,8 @@ export function CustomLabelSizeEditor({
 
   const parsedW = Number(widthInput)
   const parsedH = Number(heightInput)
-  const isWidthInRange =
-    widthInput.trim() !== '' && Number.isFinite(parsedW) && parsedW >= MIN_CUSTOM_LABEL_MM && parsedW <= MAX_CUSTOM_LABEL_MM
-  const isHeightInRange =
-    heightInput.trim() !== '' && Number.isFinite(parsedH) && parsedH >= MIN_CUSTOM_LABEL_MM && parsedH <= MAX_CUSTOM_LABEL_MM
+  const isWidthInRange = isValidCustomDimensionInput(widthInput)
+  const isHeightInRange = isValidCustomDimensionInput(heightInput)
   const areDimensionsValid = isWidthInRange && isHeightInRange
 
   const effectiveW = isWidthInRange ? clampLabelMm(parsedW) : widthMm
@@ -126,18 +130,16 @@ export function CustomLabelSizeEditor({
   const handleWidthChange = (raw: string) => {
     setWidthInput(raw)
     onInteraction?.()
-    const num = Number(raw)
-    if (raw.trim() !== '' && Number.isFinite(num) && num >= MIN_CUSTOM_LABEL_MM && num <= MAX_CUSTOM_LABEL_MM) {
-      onDimensionsChange(clampLabelMm(num), effectiveH, printDirection)
+    if (isValidCustomDimensionInput(raw)) {
+      onDimensionsChange(clampLabelMm(Number(raw)), effectiveH, printDirection)
     }
   }
 
   const handleHeightChange = (raw: string) => {
     setHeightInput(raw)
     onInteraction?.()
-    const num = Number(raw)
-    if (raw.trim() !== '' && Number.isFinite(num) && num >= MIN_CUSTOM_LABEL_MM && num <= MAX_CUSTOM_LABEL_MM) {
-      onDimensionsChange(effectiveW, clampLabelMm(num), printDirection)
+    if (isValidCustomDimensionInput(raw)) {
+      onDimensionsChange(effectiveW, clampLabelMm(Number(raw)), printDirection)
     }
   }
 
@@ -175,8 +177,10 @@ export function CustomLabelSizeEditor({
             aria-invalid={!isWidthInRange}
             aria-describedby={!isWidthInRange ? rangeHintId : undefined}
             onChange={(e) => handleWidthChange(e.target.value)}
-            className={`bg-[#1a1a1a] border rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-blue-500 ${
-              isWidthInRange ? 'border-white/20' : 'border-amber-400'
+            className={`bg-[#1a1a1a] border rounded px-2 py-1 text-xs text-white focus:outline-none ${
+              isWidthInRange
+                ? 'border-white/20 focus:border-blue-500'
+                : 'border-amber-400 focus:border-amber-300'
             }`}
           />
         </label>
@@ -193,16 +197,18 @@ export function CustomLabelSizeEditor({
             aria-invalid={!isHeightInRange}
             aria-describedby={!isHeightInRange ? rangeHintId : undefined}
             onChange={(e) => handleHeightChange(e.target.value)}
-            className={`bg-[#1a1a1a] border rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-blue-500 ${
-              isHeightInRange ? 'border-white/20' : 'border-amber-400'
+            className={`bg-[#1a1a1a] border rounded px-2 py-1 text-xs text-white focus:outline-none ${
+              isHeightInRange
+                ? 'border-white/20 focus:border-blue-500'
+                : 'border-amber-400 focus:border-amber-300'
             }`}
           />
         </label>
       </div>
 
       {!areDimensionsValid && (
-        <div id={rangeHintId} className="text-[10px] text-amber-300">
-          Informe dimensões entre {MIN_CUSTOM_LABEL_MM} mm e {MAX_CUSTOM_LABEL_MM} mm.
+        <div id={rangeHintId} role="alert" className="text-[10px] text-amber-300">
+          {ptBR.labelSettings.customDimensionsRangeError(MIN_CUSTOM_LABEL_MM, MAX_CUSTOM_LABEL_MM)}
         </div>
       )}
 

@@ -287,6 +287,8 @@ export const ptBR = {
     presetNamePlaceholder: 'Ex.: 40×20 mm Envio',
     saveAsPreset: 'Salvar predefinição',
     deletePreset: 'Excluir predefinição',
+    customDimensionsRangeError: (minMm: number, maxMm: number) =>
+      `Informe dimensões entre ${minMm} mm e ${maxMm} mm.`,
     presetSavedNotice: (name: string) => `Predefinição "${name}" salva.`,
     presetDeletedNotice: (name: string) => `Predefinição "${name}" excluída.`,
     presetDirectionUpdatedNotice: (name: string, directionLabel: string) =>
