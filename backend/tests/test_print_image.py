@@ -3,6 +3,8 @@ import base64
 import io
 import threading
 import unittest
+from collections.abc import MutableMapping
+from typing import Any
 from unittest.mock import AsyncMock, patch
 
 from fastapi import HTTPException, UploadFile
@@ -11,7 +13,10 @@ from PIL import Image
 from app.main import (
     MAX_CONCURRENT_IMAGE_JOBS,
     MAX_IMAGE_DIMENSION,
+    MAX_PRINT_DENSITY,
+    MIN_PRINT_DENSITY,
     _decode_and_encode_bitmap,
+    app,
     queue_print_image,
     status,
 )
@@ -187,6 +192,98 @@ class QueuePrintImageTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(HTTPException) as raised_zero:
             await queue_print_image(file=tall_upload, width=None, height=1)
         self.assertEqual(raised_zero.exception.status_code, 422)
+
+    async def test_returns_422_on_invalid_density_direct_invocation(self) -> None:
+        invalid_densities = [MIN_PRINT_DENSITY - 1, -5, MAX_PRINT_DENSITY + 1, 99]
+        for density in invalid_densities:
+            with self.subTest(density=density):
+                upload = make_png_upload()
+                self.addAsyncCleanup(upload.close)
+                with (
+                    patch(
+                        "app.main.terminal.send",
+                        new_callable=AsyncMock,
+                        return_value=True,
+                    ) as send,
+                    self.assertRaises(HTTPException) as raised,
+                ):
+                    await queue_print_image(file=upload, density=density)
+                self.assertEqual(raised.exception.status_code, 422)
+                send.assert_not_awaited()
+
+    async def test_returns_422_on_invalid_density_over_http_routing(self) -> None:
+        image = Image.new("L", (2, 2))
+        image.putdata((0, 255, 255, 0))
+        png_buffer = io.BytesIO()
+        image.save(png_buffer, format="PNG")
+        png_bytes = png_buffer.getvalue()
+
+        boundary = "----niimbot-test-boundary"
+        body = (
+            f"--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="file"; filename="test.png"\r\n'
+            f"Content-Type: image/png\r\n\r\n"
+        ).encode() + png_bytes + f"\r\n--{boundary}--\r\n".encode()
+
+        async def post_with_density(density: int) -> int:
+            sent_messages: list[MutableMapping[str, Any]] = []
+            body_sent = False
+
+            async def receive() -> dict[str, Any]:
+                nonlocal body_sent
+                if not body_sent:
+                    body_sent = True
+                    return {
+                        "type": "http.request",
+                        "body": body,
+                        "more_body": False,
+                    }
+                return {
+                    "type": "http.request",
+                    "body": b"",
+                    "more_body": False,
+                }
+
+            async def send_asgi(message: MutableMapping[str, Any]) -> None:
+                sent_messages.append(message)
+
+            scope = {
+                "type": "http",
+                "asgi": {"version": "3.0"},
+                "http_version": "1.1",
+                "method": "POST",
+                "scheme": "http",
+                "path": "/api/print/image",
+                "raw_path": b"/api/print/image",
+                "query_string": f"density={density}".encode("ascii"),
+                "headers": [
+                    (
+                        b"content-type",
+                        f"multipart/form-data; boundary={boundary}".encode("ascii"),
+                    ),
+                    (b"content-length", str(len(body)).encode("ascii")),
+                ],
+                "client": ("127.0.0.1", 12345),
+                "server": ("127.0.0.1", 8000),
+            }
+
+            await app(scope, receive, send_asgi)
+            start_event = next(
+                msg for msg in sent_messages if msg["type"] == "http.response.start"
+            )
+            return int(start_event["status"])
+
+        for density in (0, -1, 6, 42):
+            with self.subTest(density=density):
+                with patch(
+                    "app.main.terminal.send",
+                    new_callable=AsyncMock,
+                    return_value=True,
+                ) as ws_send:
+                    status_code = await post_with_density(density)
+
+                self.assertEqual(status_code, 422)
+                ws_send.assert_not_awaited()
 
     async def test_decodes_off_event_loop_so_status_stays_responsive(self) -> None:
         upload = make_png_upload()

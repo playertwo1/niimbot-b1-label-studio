@@ -6,11 +6,13 @@ export type WsStatus = 'disconnected' | 'connecting' | 'connected'
 
 type Handler = (event: WsEvent) => void
 type StatusHandler = (status: WsStatus) => void
+type ErrorHandler = (error: unknown, event: WsEvent) => void
 
 export class WsClient {
   private ws: WebSocket | null = null
   private handler: Handler | null = null
   private statusHandler: StatusHandler | null = null
+  private errorHandler: ErrorHandler | null = null
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null
   private url: string | null = null
   private _status: WsStatus = 'disconnected'
@@ -45,13 +47,14 @@ export class WsClient {
     return this._status
   }
 
-  connect(url: string, handler: Handler, statusHandler?: StatusHandler) {
+  connect(url: string, handler: Handler, statusHandler?: StatusHandler, errorHandler?: ErrorHandler) {
     this.intentionalClose = false
     this._clearReconnectTimer()
     this._closeActiveSocket()
     this.url = url
     this.handler = handler
     if (statusHandler) this.statusHandler = statusHandler
+    if (errorHandler !== undefined) this.errorHandler = errorHandler
     this._open()
   }
 
@@ -77,11 +80,18 @@ export class WsClient {
 
     ws.onmessage = (e) => {
       if (this.ws !== ws) return
+      let event: WsEvent
       try {
-        const event = JSON.parse(e.data as string) as WsEvent
-        this.handler?.(event)
+        event = JSON.parse(e.data as string) as WsEvent
       } catch {
-        // ignore malformed
+        // ignore malformed JSON frames
+        return
+      }
+      try {
+        this.handler?.(event)
+      } catch (error) {
+        console.error('WsClient handler error:', error)
+        this.errorHandler?.(error, event)
       }
     }
 
@@ -116,13 +126,15 @@ export class WsClient {
     this.setStatus('disconnected')
     this.handler = null
     this.statusHandler = null
+    this.errorHandler = null
   }
 
   reconnectTo(url: string) {
     const h = this.handler
     const sh = this.statusHandler
+    const eh = this.errorHandler
     this.disconnect()
-    if (h) this.connect(url, h, sh ?? undefined)
+    if (h) this.connect(url, h, sh ?? undefined, eh ?? undefined)
   }
 }
 

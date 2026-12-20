@@ -102,7 +102,7 @@ class TerminalLifecycleTests(unittest.IsolatedAsyncioTestCase):
 
         bitmap_result = await queue_print_bitmap(
             BitmapPrintRequest(
-                bitmap_b64="AAAA",
+                bitmap_b64="AAAAAA==",
                 width=2,
                 height=2,
                 density=3,
@@ -125,7 +125,7 @@ class TerminalLifecycleTests(unittest.IsolatedAsyncioTestCase):
 
         with self.assertRaises(HTTPException) as raised:
             await queue_print_bitmap(
-                BitmapPrintRequest(bitmap_b64="AAAA", width=2, height=2, density=3)
+                BitmapPrintRequest(bitmap_b64="AAAAAA==", width=2, height=2, density=3)
             )
         self.assertEqual(raised.exception.status_code, 503)
 
