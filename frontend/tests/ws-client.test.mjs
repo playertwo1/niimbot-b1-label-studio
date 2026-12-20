@@ -166,3 +166,68 @@ test('WsClient auto-reconnects after unexpected close and ignores late callbacks
     globalThis.clearTimeout = originalClearTimeout
   }
 })
+
+test('WsClient.onmessage ignores malformed JSON but reports handler exceptions without disconnecting', () => {
+  const originalWebSocket = globalThis.WebSocket
+  const originalConsoleError = console.error
+  MockWebSocket.instances = []
+  globalThis.WebSocket = MockWebSocket
+
+  const consoleErrors = []
+  console.error = (...args) => {
+    consoleErrors.push(args)
+  }
+
+  try {
+    const client = new WsClient()
+    const received = []
+    const handlerErrors = []
+    const statuses = []
+
+    client.connect(
+      'ws://localhost:8000/ws/terminal',
+      (event) => {
+        if (event.type === 'queue:bitmap' && event.bitmap_b64 === 'THROW') {
+          throw new Error('boom in handler')
+        }
+        received.push(event)
+      },
+      (status) => statuses.push(status),
+      (err, event) => handlerErrors.push({ err, event })
+    )
+
+    const ws = MockWebSocket.instances[0]
+    ws.onopen?.()
+    assert.equal(client.getStatus(), 'connected')
+
+    // Malformed JSON frame is silently ignored
+    ws.onmessage?.({ data: '{not valid json' })
+    assert.equal(received.length, 0)
+    assert.equal(handlerErrors.length, 0)
+    assert.equal(consoleErrors.length, 0)
+    assert.equal(client.getStatus(), 'connected')
+
+    // Runtime exception thrown by handler is logged and forwarded, not swallowed
+    ws.onmessage?.({
+      data: JSON.stringify({ type: 'queue:bitmap', bitmap_b64: 'THROW', width: 1, height: 1, density: 3 }),
+    })
+    assert.equal(consoleErrors.length, 1)
+    assert.equal(handlerErrors.length, 1)
+    assert.match(String(handlerErrors[0].err), /boom in handler/)
+    assert.equal(handlerErrors[0].event.type, 'queue:bitmap')
+    assert.equal(ws.closed, false)
+    assert.equal(client.getStatus(), 'connected')
+
+    // Subsequent valid messages still work on the same open socket
+    ws.onmessage?.({
+      data: JSON.stringify({ type: 'queue:bitmap', bitmap_b64: 'AA==', width: 1, height: 1, density: 5 }),
+    })
+    assert.equal(received.length, 1)
+    assert.equal(received[0].density, 5)
+
+    client.disconnect()
+  } finally {
+    globalThis.WebSocket = originalWebSocket
+    console.error = originalConsoleError
+  }
+})

@@ -4,6 +4,7 @@ import Icon from '@mdi/react'
 import { mdiUndo, mdiRedo } from '@mdi/js'
 import { wsClient } from './lib/ws-client'
 import type { WsEvent, WsStatus } from './lib/ws-client'
+import { normalizeRemoteDensity } from './lib/remote-bitmap'
 import { discoverLauncherBackendUrl } from './lib/launcher'
 import * as db from './lib/db'
 import type { Template, Variable } from './types/project'
@@ -174,6 +175,7 @@ type RemotePrintReview =
       bitmap: Uint8Array
       width: number
       height: number
+      density?: number
       ready: boolean
       source?: string
       fallbackTemplate?: Template
@@ -516,7 +518,16 @@ export function App() {
             setPrintError(formatUiError(e, ptBR.messages.remotePrintPrepareFailed))
           })
         } else if (event.type === 'queue:bitmap') {
-          const binary = atob(event.bitmap_b64)
+          let binary: string
+          try {
+            if (typeof event.bitmap_b64 !== 'string') {
+              throw new Error('Invalid bitmap_b64')
+            }
+            binary = atob(event.bitmap_b64)
+          } catch {
+            setError(ptBR.messages.remoteBitmapInvalidBase64)
+            return
+          }
           const bytes = new Uint8Array(binary.length)
           for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
           if (event.width <= 0 || event.height <= 0 || bytes.length !== event.width * event.height) {
@@ -535,6 +546,7 @@ export function App() {
             bitmap: bytes,
             width: event.width,
             height: event.height,
+            density: normalizeRemoteDensity(event.density),
             ready: true,
           }
           cancelBitmapRendersRef.current()
@@ -2244,6 +2256,7 @@ export function App() {
           <PrintDialog
           key={remotePrintReview?.id ?? `editor-${printDialogTemplate.id}`}
           template={printDialogTemplate}
+          initialDensity={remotePrintReview?.kind === 'bitmap' ? remotePrintReview.density : undefined}
           currentBitmap={remotePrintReview?.kind === 'bitmap' ? remotePrintReview.bitmap : bitmap}
           bitmapWidth={remotePrintReview?.kind === 'bitmap' ? remotePrintReview.width : (bitmapDims.w || dims.w)}
           bitmapHeight={remotePrintReview?.kind === 'bitmap' ? remotePrintReview.height : (bitmapDims.h || dims.h)}

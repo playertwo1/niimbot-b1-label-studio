@@ -7,6 +7,7 @@ import { getEffectivePrintDirection } from '../../types/label'
 import { bitmapToImageData, getB1PrepareOptionsFromMaterial, prepareB1PrintBitmap } from '../../lib/label-renderer'
 import { MAX_HTML_BATCH_CONCURRENCY, canPrintBatchReview, prepareBatchRows, resolveBatchRenderConcurrency, type RenderedRowBitmap } from '../../lib/batch-render'
 import { createPrintPreflightContext } from '../../lib/print-preflight'
+import { resolveInitialPrintDensity } from '../../lib/remote-bitmap'
 import { ptBR } from '../../i18n/pt-BR'
 import { formatDisplayOrientation } from '../../i18n/formatters'
 import { formatErrorMessage, formatUiError } from '../../i18n/error-messages'
@@ -29,6 +30,7 @@ interface PrintDialogProps {
   labelProfile: LabelProfile
   activeMaterial?: MaterialConfig | null
   printRows?: Record<string, string>[]
+  initialDensity?: number
   initialVariableValues?: Record<string, string>
   onPrint: (
     variableValues: Record<string, string>,
@@ -169,6 +171,7 @@ export function PrintDialog({
   labelProfile,
   activeMaterial,
   printRows,
+  initialDensity,
   initialVariableValues,
   onPrint,
   onBatchPrint,
@@ -185,7 +188,7 @@ export function PrintDialog({
   const [variableValues, setVariableValues] = useState<Record<string, string>>(
     () => initialVariableValues ?? Object.fromEntries(template.variables.map((v) => [v.name, v.default]))
   )
-  const [density, setDensity] = useState(template.density)
+  const [density, setDensity] = useState(() => resolveInitialPrintDensity(initialDensity, template.density))
   const [quantity, setQuantity] = useState(1)
   const [printing, setPrinting] = useState(false)
   const [preparing, setPreparing] = useState(false)

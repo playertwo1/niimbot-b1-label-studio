@@ -327,6 +327,7 @@ export const ptBR = {
     remotePrintTemplateSwitched:
       'Modelo alternado por solicitação remota de impressão; revise antes de imprimir.',
     remotePrintPrepareFailed: 'Não foi possível preparar a revisão da impressão remota.',
+    remoteBitmapInvalidBase64: 'O bitmap remoto recebido possui base64 inválido.',
     remoteBitmapSizeMismatch: (actual: number, expected: number) =>
       `O bitmap remoto tem ${actual} bytes, mas eram esperados ${expected} (1 byte por pixel).`,
     remoteBitmapSelectTemplate: 'Selecione um modelo antes de revisar um bitmap remoto.',

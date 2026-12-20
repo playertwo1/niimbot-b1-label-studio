@@ -1,5 +1,6 @@
 import asyncio
 import base64
+import binascii
 import contextlib
 import io
 import json
@@ -17,7 +18,7 @@ from fastapi import (
 )
 from fastapi.middleware.cors import CORSMiddleware
 from PIL import Image, UnidentifiedImageError
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, model_validator
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +28,8 @@ MIN_IMAGE_DIMENSION = 1
 MAX_IMAGE_DIMENSION = 4096
 MAX_SOURCE_PIXELS = 25_000_000
 MAX_CONCURRENT_IMAGE_JOBS = 2
+MIN_PRINT_DENSITY = 1
+MAX_PRINT_DENSITY = 5
 
 _image_decode_semaphore = asyncio.Semaphore(MAX_CONCURRENT_IMAGE_JOBS)
 
@@ -102,9 +105,40 @@ async def status() -> dict[str, bool]:
 
 class BitmapPrintRequest(BaseModel):
     bitmap_b64: str
-    width: int
-    height: int
-    density: int = 3
+    width: int = Field(ge=MIN_IMAGE_DIMENSION, le=MAX_IMAGE_DIMENSION)
+    height: int = Field(ge=MIN_IMAGE_DIMENSION, le=MAX_IMAGE_DIMENSION)
+    density: int = Field(default=3, ge=MIN_PRINT_DENSITY, le=MAX_PRINT_DENSITY)
+
+    @model_validator(mode="after")
+    def validate_bitmap_payload(self) -> "BitmapPrintRequest":
+        expected_bytes = self.width * self.height
+        if expected_bytes > MAX_SOURCE_PIXELS:
+            raise ValueError(
+                f"Bitmap size ({expected_bytes} pixels) exceeds limit of "
+                f"{MAX_SOURCE_PIXELS} pixels"
+            )
+
+        max_encoded_length = ((expected_bytes + 2) // 3) * 4
+        if len(self.bitmap_b64) > max_encoded_length:
+            raise ValueError(
+                f"bitmap_b64 length ({len(self.bitmap_b64)}) exceeds maximum "
+                f"expected length ({max_encoded_length}) for "
+                f"{self.width}x{self.height} bitmap"
+            )
+
+        try:
+            raw_ascii = self.bitmap_b64.encode("ascii")
+            decoded = base64.b64decode(raw_ascii, validate=True)
+        except (binascii.Error, UnicodeEncodeError, ValueError) as exc:
+            raise ValueError("bitmap_b64 must be valid base64") from exc
+
+        if len(decoded) != expected_bytes:
+            raise ValueError(
+                f"Decoded bitmap length ({len(decoded)} bytes) does not match "
+                f"{self.width}x{self.height} ({expected_bytes} bytes)"
+            )
+
+        return self
 
 
 @app.post("/api/{template_id}/print", status_code=202)
@@ -149,6 +183,17 @@ def _validate_dimension(name: str, value: int | None) -> None:
             detail=(
                 f"{name} must be between {MIN_IMAGE_DIMENSION} and "
                 f"{MAX_IMAGE_DIMENSION} pixels"
+            ),
+        )
+
+
+def _validate_density(value: int) -> None:
+    if not (MIN_PRINT_DENSITY <= value <= MAX_PRINT_DENSITY):
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f"density must be between {MIN_PRINT_DENSITY} and "
+                f"{MAX_PRINT_DENSITY}"
             ),
         )
 
@@ -234,10 +279,13 @@ async def queue_print_image(
     height: Annotated[
         int | None, Query(ge=MIN_IMAGE_DIMENSION, le=MAX_IMAGE_DIMENSION)
     ] = None,
-    density: int = 3,
+    density: Annotated[
+        int, Query(ge=MIN_PRINT_DENSITY, le=MAX_PRINT_DENSITY)
+    ] = 3,
 ) -> dict[str, int]:
     _validate_dimension("width", width)
     _validate_dimension("height", height)
+    _validate_density(density)
     data = await _read_upload_bytes(file, MAX_IMAGE_UPLOAD_BYTES)
 
     try:
