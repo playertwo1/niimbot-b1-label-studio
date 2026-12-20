@@ -1,7 +1,9 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Modal } from '../ui/Modal'
 import { Button } from '../ui/Button'
+import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { TabList } from '../ui/TabList'
+import { ptBR } from '../../i18n/pt-BR'
 import {
   calculateBackupSummary,
   createBackupPackage,
@@ -24,6 +26,12 @@ interface BackupPanelProps {
 }
 
 type TabKey = 'export' | 'restore'
+
+function formatCollisionIdPreview(ids: readonly string[], limit = 3): string {
+  const visible = ids.slice(0, limit).join(', ')
+  const remaining = ids.length - limit
+  return remaining > 0 ? `${visible} (+${remaining})` : visible
+}
 
 export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
   const tabIdPrefix = useId()
@@ -51,21 +59,26 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
 
   // Restore state
   const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const [restoreFilename, setRestoreFilename] = useState<string | null>(null)
   const [restorePackage, setRestorePackage] = useState<BackupPackage | null>(null)
   const [restorePreview, setRestorePreview] = useState<RestorePreview | null>(null)
   const [restoreParseError, setRestoreParseError] = useState<string | null>(null)
   const [restoreMode, setRestoreMode] = useState<RestoreMode>('add-copies')
   const [restoreIncludeHistory, setRestoreIncludeHistory] = useState(true)
   const [restoreIncludeRelay, setRestoreIncludeRelay] = useState(false)
+  const [confirmReplaceOpen, setConfirmReplaceOpen] = useState(false)
   const [busyRestore, setBusyRestore] = useState(false)
   const [restoreError, setRestoreError] = useState<string | null>(null)
   const [restoreSuccessInfo, setRestoreSuccessInfo] = useState<{ templates: number; icons: number; mode: RestoreMode } | null>(null)
 
-  const loadData = async (withPrintHistory = false) => {
+  const loadData = async (withPrintHistory = false, options?: { silent?: boolean }) => {
+    const silent = options?.silent ?? false
     const requestId = ++historyRequestIdRef.current
-    setLoading(true)
+    if (!silent) {
+      setLoading(true)
+      setLoadError(null)
+    }
     setLoadingPrintHistory(false)
-    setLoadError(null)
     try {
       const snap = await getBackupSnapshot({ includePrintHistory: withPrintHistory })
       if (!mountedRef.current || requestId !== historyRequestIdRef.current) return
@@ -73,9 +86,11 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
       setPrintHistoryLoaded(withPrintHistory)
     } catch (e) {
       if (!mountedRef.current || requestId !== historyRequestIdRef.current) return
-      setLoadError(e instanceof Error ? e.message : 'Falha ao carregar os dados locais para backup.')
+      if (!silent) {
+        setLoadError(e instanceof Error ? e.message : 'Falha ao carregar os dados locais para backup.')
+      }
     } finally {
-      if (mountedRef.current && requestId === historyRequestIdRef.current) {
+      if (!silent && mountedRef.current && requestId === historyRequestIdRef.current) {
         setLoading(false)
       }
     }
@@ -152,10 +167,12 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
     if (!file) return
 
     setRestoreParseError(null)
+    setRestoreFilename(null)
     setRestorePackage(null)
     setRestorePreview(null)
     setRestoreSuccessInfo(null)
     setRestoreError(null)
+    setConfirmReplaceOpen(false)
 
     try {
       const text = await file.text()
@@ -176,9 +193,11 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
       }
 
       const preview = analyzeRestoreConflicts(validation.package, snapshot)
+      setRestoreFilename(file.name)
       setRestorePackage(validation.package)
       setRestorePreview(preview)
       setRestoreIncludeHistory(Boolean(preview.printHistoryCount > 0))
+      setRestoreIncludeRelay(false)
     } catch (err) {
       setRestoreParseError(err instanceof Error ? err.message : 'Erro ao processar o arquivo de backup.')
     } finally {
@@ -186,6 +205,15 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
         fileInputRef.current.value = ''
       }
     }
+  }
+
+  const handleRequestRestore = () => {
+    if (!restorePackage || !snapshot || busyRestore) return
+    if (restoreMode === 'replace') {
+      setConfirmReplaceOpen(true)
+      return
+    }
+    void handleExecuteRestore()
   }
 
   const handleExecuteRestore = async () => {
@@ -210,44 +238,58 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
         icons: res.iconsRestored,
         mode: restoreMode,
       })
-      await loadData(includePrintHistory)
+      setRestorePackage(null)
+      setRestorePreview(null)
+      setRestoreFilename(null)
+      setRestoreMode('add-copies')
+      setRestoreIncludeHistory(true)
+      setRestoreIncludeRelay(false)
+      await loadData(includePrintHistory, { silent: true })
     } catch (err) {
       if (!mountedRef.current) return
       setRestoreError(err instanceof Error ? err.message : 'Falha durante a gravação atômica da restauração.')
     } finally {
       if (mountedRef.current) {
+        setConfirmReplaceOpen(false)
         setBusyRestore(false)
       }
     }
   }
 
+  const isBusy = busyRestore || busyExport
+
   const modalFooter = (
     <div className="flex flex-wrap items-center justify-end gap-2">
       {!loading && snapshot && activeTab === 'export' && exportSummary ? (
         <>
-          <Button variant="ghost" onClick={onClose} disabled={busyExport}>
+          <Button variant="ghost" onClick={onClose} disabled={isBusy}>
             Fechar
           </Button>
-          <Button onClick={() => void handleDownload()} disabled={busyExport || loadingPrintHistory}>
+          <Button onClick={() => void handleDownload()} disabled={isBusy || loadingPrintHistory}>
             {busyExport ? 'Gerando backup...' : 'Baixar backup (.json)'}
           </Button>
         </>
       ) : !loading && snapshot && activeTab === 'restore' ? (
         <>
-          <Button variant="ghost" onClick={onClose} disabled={busyRestore}>
+          <Button variant="ghost" onClick={onClose} disabled={isBusy}>
             Fechar
           </Button>
           {restorePackage && (
             <Button
-              onClick={() => void handleExecuteRestore()}
-              disabled={busyRestore}
+              variant={restoreMode === 'replace' ? 'danger' : 'primary'}
+              onClick={handleRequestRestore}
+              disabled={isBusy}
             >
-              {busyRestore ? 'Restaurando dados...' : 'Restaurar Dados Agora'}
+              {busyRestore
+                ? 'Restaurando dados...'
+                : restoreMode === 'replace'
+                  ? 'Substituir dados atuais'
+                  : 'Restaurar Dados Agora'}
             </Button>
           )}
         </>
       ) : (
-        <Button variant="ghost" onClick={onClose}>
+        <Button variant="ghost" onClick={onClose} disabled={isBusy}>
           Fechar
         </Button>
       )}
@@ -255,17 +297,19 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
   )
 
   return (
-    <Modal title="Backup e Restauração" onClose={onClose} size="lg" footer={modalFooter}>
+    <Modal title="Backup e Restauração" onClose={onClose} size="lg" footer={modalFooter} canClose={!busyRestore && !busyExport}>
       <div className="flex flex-col gap-3 text-xs w-full">
         {/* Navigation Tabs */}
         <TabList
           ariaLabel="Modo de backup e restauração"
           idPrefix={tabIdPrefix}
           value={activeTab}
-          onChange={setActiveTab}
+          onChange={(nextTab) => {
+            if (!isBusy) setActiveTab(nextTab)
+          }}
           tabs={[
-            { value: 'export', label: 'Exportar backup', id: exportTabId, panelId: exportPanelId },
-            { value: 'restore', label: 'Restaurar backup', id: restoreTabId, panelId: restorePanelId },
+            { value: 'export', label: 'Exportar backup', id: exportTabId, panelId: exportPanelId, disabled: isBusy },
+            { value: 'restore', label: 'Restaurar backup', id: restoreTabId, panelId: restorePanelId, disabled: isBusy },
           ]}
         />
 
@@ -296,7 +340,7 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
               <span className="font-semibold text-gray-200 block border-b border-white/10 pb-1">
                 Conteúdo do pacote
               </span>
-              <div className="grid grid-cols-2 gap-2 text-gray-300">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-gray-300">
                 <div className="flex justify-between bg-[#1a1a1a] px-2 py-1.5 rounded">
                   <span className="text-gray-400">Modelos:</span>
                   <span className="font-mono font-bold text-white">{exportSummary.templatesCount}</span>
@@ -313,6 +357,14 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
                   <span className="text-gray-400">Versões:</span>
                   <span className="font-mono font-bold text-white">{exportSummary.versionsCount}</span>
                 </div>
+                <div className="flex justify-between bg-[#1a1a1a] px-2 py-1.5 rounded">
+                  <span className="text-gray-400">Materiais:</span>
+                  <span className="font-mono font-bold text-white">{exportSummary.materialConfigsCount}</span>
+                </div>
+                <div className="flex justify-between bg-[#1a1a1a] px-2 py-1.5 rounded">
+                  <span className="text-gray-400">Perfis personalizados:</span>
+                  <span className="font-mono font-bold text-white">{exportSummary.customLabelProfilesCount ?? 0}</span>
+                </div>
               </div>
             </div>
 
@@ -326,6 +378,7 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
                 <input
                   type="checkbox"
                   checked={includePrintHistory}
+                  disabled={busyExport}
                   onChange={(e) => void handleToggleIncludePrintHistory(e.target.checked)}
                   className="mt-0.5 rounded border-white/20 bg-[#1a1a1a] text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
                 />
@@ -343,6 +396,7 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
                 <input
                   type="checkbox"
                   checked={includeRelayUrl}
+                  disabled={busyExport}
                   onChange={(e) => setIncludeRelayUrl(e.target.checked)}
                   className="mt-0.5 rounded border-white/20 bg-[#1a1a1a] text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
                 />
@@ -401,11 +455,25 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
               />
               <button
                 type="button"
+                disabled={busyRestore}
                 onClick={() => fileInputRef.current?.click()}
-                className="w-full flex flex-col items-center justify-center border-2 border-dashed border-white/20 hover:border-white/40 bg-[#222] p-4 rounded-lg cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                className="w-full flex flex-col items-center justify-center border-2 border-dashed border-white/20 hover:border-white/40 bg-[#222] p-4 rounded-lg cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                <span className="text-gray-200 font-medium">Selecionar arquivo de backup (.json)</span>
-                <span className="text-[11px] text-gray-400 mt-1">Clique para escolher o arquivo local</span>
+                {restoreFilename ? (
+                  <div className="flex w-full items-center justify-between gap-3">
+                    <span className="min-w-0 truncate font-mono text-gray-100" title={restoreFilename}>
+                      {restoreFilename}
+                    </span>
+                    <span className="shrink-0 text-[11px] font-medium text-gray-300">
+                      Trocar arquivo
+                    </span>
+                  </div>
+                ) : (
+                  <>
+                    <span className="text-gray-200 font-medium">Selecionar arquivo de backup (.json)</span>
+                    <span className="text-[11px] text-gray-400 mt-1">Clique para escolher o arquivo local</span>
+                  </>
+                )}
               </button>
             </div>
 
@@ -421,9 +489,16 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
                 {/* Prévia do conteúdo a restaurar */}
                 <div className="rounded border border-white/10 bg-[#222] p-3 space-y-2">
                   <div className="flex flex-wrap justify-between items-center gap-1 border-b border-white/10 pb-1">
-                    <span className="font-semibold text-gray-200">Prévia do Backup</span>
+                    <div className="min-w-0 flex flex-wrap items-center gap-2">
+                      <span className="font-semibold text-gray-200">Prévia do Backup</span>
+                      {restoreFilename && (
+                        <span className="font-mono text-[11px] text-gray-300 truncate max-w-[260px]" title={restoreFilename}>
+                          {restoreFilename}
+                        </span>
+                      )}
+                    </div>
                     <span className="text-[10px] text-gray-400">
-                      Exportado em: {new Date(restorePreview.exportedAt).toLocaleDateString()}
+                      Exportado em: {new Date(restorePreview.exportedAt).toLocaleString('pt-BR')}
                     </span>
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-gray-300">
@@ -444,16 +519,27 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
                       <span className="font-mono font-bold text-white">{restorePreview.versionsCount}</span>
                     </div>
                     <div className="flex justify-between bg-[#1a1a1a] px-2 py-1.5 rounded">
-                      <span className="text-gray-400">Histórico:</span>
-                      <span className="font-mono font-bold text-white">{restorePreview.printHistoryCount}</span>
+                      <span className="text-gray-400">Materiais:</span>
+                      <span className="font-mono font-bold text-white">{restorePreview.materialConfigsCount ?? 0}</span>
                     </div>
+                    <div className="flex justify-between bg-[#1a1a1a] px-2 py-1.5 rounded">
+                      <span className="text-gray-400">Perfis personalizados:</span>
+                      <span className="font-mono font-bold text-white">{restorePreview.customLabelProfilesCount ?? 0}</span>
+                    </div>
+                    {restorePreview.printHistoryCount > 0 && (
+                      <div className="flex justify-between bg-[#1a1a1a] px-2 py-1.5 rounded">
+                        <span className="text-gray-400">Histórico:</span>
+                        <span className="font-mono font-bold text-white">{restorePreview.printHistoryCount}</span>
+                      </div>
+                    )}
                   </div>
                 </div>
 
                 {/* Relatório de Conflitos */}
                 {(restorePreview.conflicts.templateNameCollisions.length > 0 ||
                   restorePreview.conflicts.templateIdCollisions.length > 0 ||
-                  restorePreview.conflicts.personalIconNameCollisions.length > 0) && (
+                  restorePreview.conflicts.personalIconNameCollisions.length > 0 ||
+                  restorePreview.conflicts.personalIconIdCollisions.length > 0) && (
                   <div className="rounded border border-yellow-500/30 bg-yellow-900/20 p-2.5 text-yellow-200 text-[11px] space-y-1">
                     <p className="font-semibold">Conflitos de nomes/IDs detectados:</p>
                     {restorePreview.conflicts.templateNameCollisions.length > 0 && (
@@ -461,9 +547,27 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
                         • {restorePreview.conflicts.templateNameCollisions.length} modelo(s) possuem nomes já existentes no banco.
                       </p>
                     )}
+                    {restorePreview.conflicts.templateIdCollisions.length > 0 && (
+                      <p>
+                        • {restorePreview.conflicts.templateIdCollisions.length} modelo(s) possuem IDs já existentes no banco:{' '}
+                        <span className="font-mono">
+                          {formatCollisionIdPreview(restorePreview.conflicts.templateIdCollisions)}
+                        </span>
+                        .
+                      </p>
+                    )}
                     {restorePreview.conflicts.personalIconNameCollisions.length > 0 && (
                       <p>
                         • {restorePreview.conflicts.personalIconNameCollisions.length} ícone(s) possuem nomes já existentes na biblioteca.
+                      </p>
+                    )}
+                    {restorePreview.conflicts.personalIconIdCollisions.length > 0 && (
+                      <p>
+                        • {restorePreview.conflicts.personalIconIdCollisions.length} ícone(s) possuem IDs já existentes na biblioteca:{' '}
+                        <span className="font-mono">
+                          {formatCollisionIdPreview(restorePreview.conflicts.personalIconIdCollisions)}
+                        </span>
+                        .
                       </p>
                     )}
                   </div>
@@ -481,6 +585,7 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
                         name="restore-mode"
                         value="add-copies"
                         checked={restoreMode === 'add-copies'}
+                        disabled={busyRestore}
                         onChange={() => setRestoreMode('add-copies')}
                         className="mt-0.5 text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
                       />
@@ -498,6 +603,7 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
                         name="restore-mode"
                         value="replace"
                         checked={restoreMode === 'replace'}
+                        disabled={busyRestore}
                         onChange={() => setRestoreMode('replace')}
                         className="mt-0.5 text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
                       />
@@ -512,42 +618,46 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
                 </div>
 
                 {/* Opções de inclusão na restauração */}
-                <div className="rounded border border-white/10 bg-[#222] p-3 space-y-2">
-                  <span className="font-semibold text-gray-200 block border-b border-white/10 pb-1">
-                    Opções opcionais
-                  </span>
-                  {restorePreview.printHistoryCount > 0 && (
-                    <label className="flex items-start gap-2.5 cursor-pointer select-none">
-                      <input
-                        type="checkbox"
-                        checked={restoreIncludeHistory}
-                        onChange={(e) => setRestoreIncludeHistory(e.target.checked)}
-                        className="mt-0.5 rounded border-white/20 bg-[#1a1a1a] text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-                      />
-                      <span className="text-gray-200">
-                        Restaurar histórico de impressão ({restorePreview.printHistoryCount} registros)
-                      </span>
-                    </label>
-                  )}
-                  {restorePreview.hasRelayUrl && (
-                    <label className="flex items-start gap-2.5 cursor-pointer select-none">
-                      <input
-                        type="checkbox"
-                        checked={restoreIncludeRelay}
-                        onChange={(e) => setRestoreIncludeRelay(e.target.checked)}
-                        className="mt-0.5 rounded border-white/20 bg-[#1a1a1a] text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-                      />
-                      <div className="min-w-0 space-y-0.5 break-words">
+                {(restorePreview.printHistoryCount > 0 || restorePreview.hasRelayUrl) && (
+                  <div className="rounded border border-white/10 bg-[#222] p-3 space-y-2">
+                    <span className="font-semibold text-gray-200 block border-b border-white/10 pb-1">
+                      Opções opcionais
+                    </span>
+                    {restorePreview.printHistoryCount > 0 && (
+                      <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={restoreIncludeHistory}
+                          disabled={busyRestore}
+                          onChange={(e) => setRestoreIncludeHistory(e.target.checked)}
+                          className="mt-0.5 rounded border-white/20 bg-[#1a1a1a] text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                        />
                         <span className="text-gray-200">
-                          Restaurar endereço do relay ({restorePreview.relayUrl})
+                          Restaurar histórico de impressão ({restorePreview.printHistoryCount} registros)
                         </span>
-                        <p className="text-[10px] text-gray-400">
-                          Apenas salva a URL configurada; não conecta nem imprime automaticamente.
-                        </p>
-                      </div>
-                    </label>
-                  )}
-                </div>
+                      </label>
+                    )}
+                    {restorePreview.hasRelayUrl && (
+                      <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={restoreIncludeRelay}
+                          disabled={busyRestore}
+                          onChange={(e) => setRestoreIncludeRelay(e.target.checked)}
+                          className="mt-0.5 rounded border-white/20 bg-[#1a1a1a] text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                        />
+                        <div className="min-w-0 space-y-0.5 break-words">
+                          <span className="text-gray-200">
+                            Restaurar endereço do relay ({restorePreview.relayUrl})
+                          </span>
+                          <p className="text-[10px] text-gray-400">
+                            Apenas salva a URL configurada; não conecta nem imprime automaticamente.
+                          </p>
+                        </div>
+                      </label>
+                    )}
+                  </div>
+                )}
               </div>
             )}
 
@@ -571,6 +681,34 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
           </div>
         )}
       </div>
+      {confirmReplaceOpen && restorePackage && exportSummary && (
+        <ConfirmDialog
+          title="Confirmar substituição total"
+          confirmLabel={busyRestore ? 'Restaurando dados...' : 'Confirmar substituição'}
+          cancelLabel={ptBR.common.cancel}
+          confirmVariant="danger"
+          canClose={!busyRestore}
+          onCancel={() => setConfirmReplaceOpen(false)}
+          onConfirm={() => void handleExecuteRestore()}
+        >
+          <p>
+            Esta ação substituirá permanentemente{' '}
+            <span className="font-mono text-white">{exportSummary.templatesCount}</span> modelos locais,{' '}
+            <span className="font-mono text-white">{exportSummary.personalIconsCount}</span> ícones,{' '}
+            <span className="font-mono text-white">{exportSummary.draftsCount}</span> rascunhos,{' '}
+            <span className="font-mono text-white">{exportSummary.versionsCount}</span> versões,{' '}
+            <span className="font-mono text-white">{exportSummary.materialConfigsCount}</span> materiais e{' '}
+            <span className="font-mono text-white">{exportSummary.customLabelProfilesCount ?? 0}</span> perfis personalizados
+            {restoreFilename ? (
+              <>
+                {' '}pelo conteúdo de{' '}
+                <span className="font-mono text-white [overflow-wrap:anywhere]">{restoreFilename}</span>
+              </>
+            ) : null}
+            .
+          </p>
+        </ConfirmDialog>
+      )}
     </Modal>
   )
 }

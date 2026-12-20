@@ -437,17 +437,17 @@ test('BackupPanel aguarda onRestoreSuccess antes de recarregar o snapshot com lo
 
   const awaitCallbackIdx = handleRestoreBody.indexOf('await onRestoreSuccess?.()')
   const mountedGuardIdx = handleRestoreBody.indexOf('if (!mountedRef.current) return', awaitCallbackIdx)
-  const awaitLoadDataIdx = handleRestoreBody.indexOf('await loadData(includePrintHistory)')
+  const awaitLoadDataIdx = handleRestoreBody.indexOf('await loadData(includePrintHistory, { silent: true })')
 
   assert.ok(awaitCallbackIdx !== -1, 'handleExecuteRestore deve aguardar onRestoreSuccess?.()')
   assert.ok(
     mountedGuardIdx !== -1 && mountedGuardIdx > awaitCallbackIdx,
     'handleExecuteRestore deve verificar mountedRef.current após aguardar onRestoreSuccess?.()',
   )
-  assert.ok(awaitLoadDataIdx !== -1, 'handleExecuteRestore deve recarregar o snapshot via await loadData(includePrintHistory)')
+  assert.ok(awaitLoadDataIdx !== -1, 'handleExecuteRestore deve recarregar o snapshot silenciosamente via await loadData(includePrintHistory, { silent: true })')
   assert.ok(
     awaitCallbackIdx < awaitLoadDataIdx,
-    'await onRestoreSuccess?.() deve executar antes de await loadData(includePrintHistory)',
+    'await onRestoreSuccess?.() deve executar antes de await loadData(includePrintHistory, { silent: true })',
   )
 })
 
