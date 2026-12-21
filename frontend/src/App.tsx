@@ -22,7 +22,8 @@ import { useLabelProfiles } from './hooks/useLabelProfiles'
 import { defaultHtmlForProfile } from './lib/defaults'
 import { createDirectRowRenderer, resolveBatchRenderConcurrency } from './lib/batch-render'
 import { isPrintCancelledError, printerClient } from './lib/printer-client'
-import type { PrinterStatus, PrintOptions } from './lib/printer-client'
+import type { PrinterStatus, PrinterTelemetry, PrintOptions } from './lib/printer-client'
+import { resolveRfidProfileMatch } from './lib/printer-telemetry'
 import { createHydrationGuard } from './lib/hydration-guard'
 import { createDraftSaveQueue } from './lib/draft-save-queue'
 import { bitmapToPngBase64, pngBase64To1BitBitmap } from './lib/bitmap-utils'
@@ -261,6 +262,9 @@ export function App() {
     deviceName: null,
     type: null,
   })
+  const [printerTelemetry, setPrinterTelemetry] = useState<PrinterTelemetry>(() =>
+    printerClient.getTelemetry()
+  )
   const [connecting, setConnecting] = useState(false)
   const [printerConnectionError, setPrinterConnectionError] = useState<string | null>(null)
   const connectingRef = useRef(false)
@@ -404,11 +408,17 @@ export function App() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // Wire up disconnect callback
+  // Wire up disconnect and telemetry callbacks
   useEffect(() => {
     printerClient.setDisconnectCallback(() => {
       setPrinterStatus(printerClient.getStatus())
     })
+    const unsubscribeTelemetry = printerClient.subscribeTelemetry((telemetry) => {
+      setPrinterTelemetry(telemetry)
+    })
+    return () => {
+      unsubscribeTelemetry()
+    }
   }, [])
 
   // Persist selected template
@@ -1206,6 +1216,29 @@ export function App() {
     setPrinterConnectionError(null)
   }, [])
 
+  const handleRefreshRfid = useCallback(async () => {
+    await printerClient.refreshRfidInfo()
+  }, [])
+
+  const handleApplyRfidDimensions = useCallback((widthMm: number, heightMm: number) => {
+    const activeTemplate = selectedTemplateRef.current
+    if (!activeTemplate) return
+    const currentProfile = getProfileById(activeTemplate.label_profile)
+    const resolution = resolveRfidProfileMatch(
+      widthMm,
+      heightMm,
+      getCustomProfiles(),
+      currentProfile.printDirection,
+    )
+    void handleProfileChange(resolution.profileId)
+    if (resolution.exceedsPrinthead) {
+      showToast(ptBR.printer.rfidAppliedGuardrailToast(resolution.widthMm, resolution.heightMm))
+      setShowLabelSettings(true)
+    } else {
+      showToast(ptBR.printer.rfidAppliedToast(resolution.matchedName))
+    }
+  }, [handleProfileChange, showToast])
+
   const handlePrint = useCallback(async (
     printVariables: Record<string, string>,
     options: PrintOptions,
@@ -1958,10 +1991,13 @@ export function App() {
         <WsStatusDot status={wsStatus} onClick={() => setShowSettings(true)} />
         <PrinterPanel
           status={printerStatus}
+          telemetry={printerTelemetry}
           connecting={connecting}
           onConnectBLE={handleConnectBLE}
           onConnectSerial={handleConnectSerial}
           onDisconnect={handleDisconnect}
+          onRefreshRfid={handleRefreshRfid}
+          onApplyRfidDimensions={selectedTemplate ? handleApplyRfidDimensions : undefined}
         />
         <button
           type="button"
@@ -2321,6 +2357,7 @@ export function App() {
           bitmapWidth={remotePrintReview?.kind === 'bitmap' ? remotePrintReview.width : (bitmapDims.w || dims.w)}
           bitmapHeight={remotePrintReview?.kind === 'bitmap' ? remotePrintReview.height : (bitmapDims.h || dims.h)}
           printerStatus={printerStatus}
+          printerTelemetry={printerTelemetry}
           connecting={connecting}
           onConnectBLE={handleConnectBLE}
           onConnectSerial={handleConnectSerial}
@@ -2486,6 +2523,9 @@ export function App() {
             onCustomProfilesChanged={(profiles) => {
               void db.setSetting(CUSTOM_PROFILES_SETTING_KEY, JSON.stringify(profiles)).catch(() => {})
             }}
+            printerConnected={printerStatus.connected}
+            printerTelemetry={printerTelemetry}
+            onRefreshRfid={handleRefreshRfid}
           />
         </Modal>
       )}
@@ -2580,6 +2620,7 @@ export function App() {
           <PrintBasketModal
             items={basketItems}
             printerStatus={printerStatus}
+            printerTelemetry={printerTelemetry}
             connecting={connecting}
             onConnectBLE={handleConnectBLE}
             onConnectSerial={handleConnectSerial}

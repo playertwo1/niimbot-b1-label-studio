@@ -13,6 +13,8 @@ import {
   saveCustomProfile,
 } from '../../types/label'
 import type { B1LabelType, LabelDisplayOrientation, LabelPrintDirection, LabelProfile } from '../../types/label'
+import type { PrinterTelemetry } from '../../lib/printer-client'
+import { getConsumablesTypeLabel, resolveRfidProfileMatch } from '../../lib/printer-telemetry'
 import { useLabelProfiles } from '../../hooks/useLabelProfiles'
 import { ptBR } from '../../i18n/pt-BR'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
@@ -30,6 +32,9 @@ interface LabelSettingsProps {
   onChange: (patch: Partial<Pick<{ display_orientation: LabelDisplayOrientation; density: number; corner_style: 'rect' | 'rounded'; material_config_id?: string | null }, 'display_orientation' | 'density' | 'corner_style' | 'material_config_id'>>) => void
   onOpenMaterialModal?: () => void
   onCustomProfilesChanged?: (profiles: LabelProfile[]) => void
+  printerConnected?: boolean
+  printerTelemetry?: PrinterTelemetry
+  onRefreshRfid?: () => Promise<void>
 }
 
 const TYPE_LABELS: Record<string, string> = {
@@ -49,6 +54,9 @@ export function LabelSettings({
   onChange,
   onOpenMaterialModal,
   onCustomProfilesChanged,
+  printerConnected = false,
+  printerTelemetry,
+  onRefreshRfid,
 }: LabelSettingsProps) {
   const materialSelectId = useId()
   const { customProfiles } = useLabelProfiles()
@@ -142,8 +150,80 @@ export function LabelSettings({
     setPresetNotice(ptBR.labelSettings.presetDeletedNotice(name))
   }
 
+  const rfid = printerConnected ? (printerTelemetry?.rfid ?? null) : null
+  const hasRfidDimensions = Boolean(
+    rfid?.tagPresent &&
+      typeof rfid.paperWidthMm === 'number' &&
+      typeof rfid.paperHeightMm === 'number'
+  )
+
+  const handleApplyRfidSize = () => {
+    if (!hasRfidDimensions || !rfid) return
+    const resolution = resolveRfidProfileMatch(
+      rfid.paperWidthMm!,
+      rfid.paperHeightMm!,
+      customProfiles,
+      labelProfile.printDirection,
+    )
+    setCustomModeForced(!resolution.matchedExisting)
+    onProfileChange(resolution.profileId)
+    setPresetNotice(
+      resolution.matchedExisting
+        ? ptBR.labelSettings.rfidAppliedMatchedNotice(resolution.matchedName)
+        : ptBR.labelSettings.rfidAppliedCustomNotice(resolution.widthMm, resolution.heightMm)
+    )
+  }
+
   return (
     <div className="flex flex-col gap-3 p-4">
+      {printerConnected && (
+        <div
+          data-testid="label-settings-rfid-card"
+          className="flex flex-col gap-2 rounded-md border border-white/10 bg-black/25 p-2.5 text-[11px]"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-medium text-gray-200">{ptBR.labelSettings.rfidDetectedTitle}</span>
+            {onRefreshRfid && (
+              <button
+                type="button"
+                onClick={() => void onRefreshRfid()}
+                disabled={Boolean(printerTelemetry?.rfidLoading)}
+                className="text-[10px] text-blue-400 hover:text-blue-300 underline disabled:opacity-50"
+              >
+                {printerTelemetry?.rfidLoading ? ptBR.printer.rfidRefreshing : ptBR.printer.rfidRefresh}
+              </button>
+            )}
+          </div>
+          {hasRfidDimensions && rfid ? (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-1 text-gray-300">
+                <span className="font-mono font-semibold text-white">
+                  {ptBR.labelSettings.rfidDetectedDimensions(rfid.paperWidthMm!, rfid.paperHeightMm!)}
+                </span>
+                <span className="text-gray-400">
+                  {getConsumablesTypeLabel(rfid.consumablesType)}
+                  {typeof rfid.remainingPaper === 'number' && typeof rfid.allPaper === 'number'
+                    ? ` · ${ptBR.printer.rfidRemaining(rfid.remainingPaper, rfid.allPaper)}`
+                    : ''}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleApplyRfidSize}
+                data-testid="apply-rfid-dimensions-btn"
+                className="w-full rounded bg-blue-600 hover:bg-blue-500 px-2.5 py-1.5 text-xs font-medium text-white transition-colors"
+              >
+                {ptBR.labelSettings.rfidApplyButton(rfid.paperWidthMm!, rfid.paperHeightMm!)}
+              </button>
+            </>
+          ) : (
+            <p className="text-[11px] text-gray-400 leading-relaxed">
+              {printerTelemetry?.rfidError ? ptBR.printer.rfidReadFailed : ptBR.labelSettings.rfidNoTagNotice}
+            </p>
+          )}
+        </div>
+      )}
+
       <label className="flex flex-col gap-1">
         <span className="text-xs text-gray-400">{ptBR.labelSettings.profile}</span>
         <select

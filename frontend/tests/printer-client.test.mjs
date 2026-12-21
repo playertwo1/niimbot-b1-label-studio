@@ -868,24 +868,29 @@ test('PrinterClient propagates errors when printer disconnects mid-job or printE
   assert.equal(transport.listenerCount('disconnect'), baselineDisconnect)
 })
 
-test('PrinterClient.print forwards options.labelType (1, 2, 5) to abstraction.newPrintTask and omits when undefined', async () => {
-  const capturedPrintTasks = []
+test('PrinterClient.print forwards options.labelType (1, 2, 5) to PacketGenerator.setLabelType and defaults to WithGaps (1) when undefined', async () => {
+  const capturedInitPackets = []
+  let currentInitPackets = null
   const transport = new MockTransportClient('BLE-MediaType')
   transport.abstraction = {
-    newPrintTask: (model, options) => {
-      capturedPrintTasks.push({ model, options })
-      return {
-        printInit: async () => {},
-        printPage: async () => {},
-        waitForPageFinished: async () => {},
-        waitForFinished: async () => {},
+    send: async (packet) => {
+      if (packet.kind === 'setDensity') {
+        currentInitPackets = [packet]
+        capturedInitPackets.push(currentInitPackets)
+      } else if (currentInitPackets && (packet.kind === 'setLabelType' || packet.kind === 'printStart7b')) {
+        currentInitPackets.push(packet)
       }
+      return {}
     },
-    printEnd: async () => {},
+    getPrintStatus: async () => ({ page: 2, pagePrintProgress: 100, pageFeedProgress: 100 }),
+    setPacketTimeout: () => {},
+    setDefaultPacketTimeout: () => {},
+    printEnd: async () => true,
   }
 
   const client = new PrinterClient({
     createBluetoothClient: () => transport,
+    statusPollIntervalMs: 5,
   })
   await client.connectBluetooth()
 
@@ -902,10 +907,25 @@ test('PrinterClient.print forwards options.labelType (1, 2, 5) to abstraction.ne
     quantity: 1,
   })
 
-  assert.equal(capturedPrintTasks.length, 4)
-  assert.deepEqual(capturedPrintTasks[0], { model: 'B1', options: { totalPages: 2, density: 4, labelType: 1 } })
-  assert.deepEqual(capturedPrintTasks[1], { model: 'B1', options: { totalPages: 2, density: 4, labelType: 2 } })
-  assert.deepEqual(capturedPrintTasks[2], { model: 'B1', options: { totalPages: 2, density: 4, labelType: 5 } })
-  assert.deepEqual(capturedPrintTasks[3], { model: 'B1', options: { totalPages: 1, density: 3 } })
-  assert.equal('labelType' in capturedPrintTasks[3].options, false)
+  assert.equal(capturedInitPackets.length, 4)
+  assert.deepEqual(capturedInitPackets[0], [
+    { kind: 'setDensity', density: 4 },
+    { kind: 'setLabelType', labelType: 1 },
+    { kind: 'printStart7b', totalPages: 2, color: 0 },
+  ])
+  assert.deepEqual(capturedInitPackets[1], [
+    { kind: 'setDensity', density: 4 },
+    { kind: 'setLabelType', labelType: 2 },
+    { kind: 'printStart7b', totalPages: 2, color: 0 },
+  ])
+  assert.deepEqual(capturedInitPackets[2], [
+    { kind: 'setDensity', density: 4 },
+    { kind: 'setLabelType', labelType: 5 },
+    { kind: 'printStart7b', totalPages: 2, color: 0 },
+  ])
+  assert.deepEqual(capturedInitPackets[3], [
+    { kind: 'setDensity', density: 3 },
+    { kind: 'setLabelType', labelType: 1 },
+    { kind: 'printStart7b', totalPages: 1, color: 0 },
+  ])
 })
