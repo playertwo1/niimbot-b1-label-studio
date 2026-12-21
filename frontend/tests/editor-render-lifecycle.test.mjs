@@ -543,3 +543,144 @@ test('createHtmlRenderController uses updated displayOrientation via getCanvasDi
 
   controller.dispose()
 })
+
+test('applyDynamicImageSwap rethrows caught Error or fallbackErrorMessage when throwOnError is true', async () => {
+  const errors = []
+  const explicitError = new Error('Conteúdo inválido para o formato EAN13.')
+
+  await assert.rejects(
+    applyDynamicImageSwap({
+      loadDataUrl: async () => {
+        throw explicitError
+      },
+      loadImage: async () => ({ tag: 'never' }),
+      applyImage: () => {
+        assert.fail('applyImage must not run when loadDataUrl rejects')
+      },
+      isMounted: () => true,
+      onError: (msg) => errors.push(msg),
+      fallbackErrorMessage: 'Falha padrão no código de barras.',
+      throwOnError: true,
+    }),
+    (err) => err === explicitError
+  )
+  assert.deepEqual(errors, ['Conteúdo inválido para o formato EAN13.'])
+
+  // Non-Error throw wraps fallbackErrorMessage in an Error
+  await assert.rejects(
+    applyDynamicImageSwap({
+      loadDataUrl: async () => {
+        throw 'unexpected-string-error'
+      },
+      loadImage: async () => ({ tag: 'never' }),
+      applyImage: () => {
+        assert.fail('applyImage must not run on non-Error throw')
+      },
+      isMounted: () => true,
+      onError: (msg) => errors.push(msg),
+      fallbackErrorMessage: 'Não foi possível atualizar o código de barras para a prévia.',
+      throwOnError: true,
+    }),
+    {
+      name: 'Error',
+      message: 'Não foi possível atualizar o código de barras para a prévia.',
+    }
+  )
+  assert.equal(errors[1], 'Não foi possível atualizar o código de barras para a prévia.')
+
+  // loadImage rejection also propagates when throwOnError is true
+  await assert.rejects(
+    applyDynamicImageSwap({
+      loadDataUrl: async () => 'data:image/svg+xml;charset=utf-8,corrupt',
+      loadImage: (dataUrl) =>
+        loadImageElement(
+          dataUrl,
+          () => ({
+            onload: null,
+            onerror: null,
+            set src(_) {
+              queueMicrotask(() => this.onerror?.())
+            },
+            get src() {
+              return ''
+            },
+          }),
+          'Não foi possível atualizar o código de barras para a prévia.'
+        ),
+      applyImage: () => {
+        assert.fail('applyImage must not run when loadImage rejects')
+      },
+      isMounted: () => true,
+      onError: (msg) => errors.push(msg),
+      fallbackErrorMessage: 'Não foi possível atualizar o código de barras para a prévia.',
+      throwOnError: true,
+    }),
+    /Não foi possível atualizar o código de barras para a prévia\./
+  )
+})
+
+test('strict barcode swap rejection waits for slower sibling swap via Promise.allSettled so finally restores all nodes cleanly', async () => {
+  const originalQrImg = { tag: 'original-qr' }
+  const originalBarcodeImg = { tag: 'original-barcode' }
+  const nextQrImg = { tag: 'next-qr' }
+
+  const qrKonvaNode = { image: originalQrImg }
+  const barcodeKonvaNode = { image: originalBarcodeImg }
+  const imgRestores = []
+  const slowQrDeferred = createDeferred()
+  let finallyRan = false
+
+  const barcodeSwap = applyDynamicImageSwap({
+    loadDataUrl: async () => {
+      throw new Error('Conteúdo inválido para o formato EAN13.')
+    },
+    loadImage: async () => ({ tag: 'never' }),
+    applyImage: () => {},
+    isMounted: () => true,
+    onError: () => {},
+    fallbackErrorMessage: 'fallback',
+    throwOnError: true,
+  })
+
+  const qrSwap = applyDynamicImageSwap({
+    loadDataUrl: () => slowQrDeferred.promise,
+    loadImage: async () => nextQrImg,
+    applyImage: (img) => {
+      imgRestores.push({ node: qrKonvaNode, original: qrKonvaNode.image })
+      qrKonvaNode.image = img
+    },
+    isMounted: () => true,
+    onError: () => {},
+    fallbackErrorMessage: 'fallback-qr',
+    throwOnError: false,
+  })
+
+  // Resolve the slower sibling QR swap after the barcode swap has already rejected
+  setTimeout(() => {
+    assert.equal(finallyRan, false, 'finally must not run before slower sibling swaps settle')
+    slowQrDeferred.resolve('data:image/png;base64,slow-qr')
+  }, 15)
+
+  await assert.rejects(
+    (async () => {
+      try {
+        const results = await Promise.allSettled([barcodeSwap, qrSwap])
+        const firstRejection = results.find((r) => r.status === 'rejected')
+        if (firstRejection) {
+          throw firstRejection.reason
+        }
+      } finally {
+        imgRestores.forEach(({ node, original }) => {
+          node.image = original
+        })
+        finallyRan = true
+      }
+    })(),
+    /Conteúdo inválido para o formato EAN13\./
+  )
+
+  assert.equal(finallyRan, true)
+  assert.equal(imgRestores.length, 1, 'slow sibling swap must have completed before restore')
+  assert.equal(qrKonvaNode.image, originalQrImg, 'slow sibling QR node must be restored to original image')
+  assert.equal(barcodeKonvaNode.image, originalBarcodeImg, 'failed barcode node keeps original image')
+})
