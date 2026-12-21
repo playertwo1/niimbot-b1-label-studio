@@ -8,7 +8,9 @@ import {
   CUSTOM_PROFILES_STORAGE_KEY,
   LABEL_PROFILES,
   isInlineCustomProfileId,
+  isValidB1LabelType,
   parseCustomProfilesJson,
+  type B1LabelType,
 } from './label'
 
 export const DEFAULT_AVAILABLE_PROFILES: string[] = LABEL_PROFILES.map((p) => p.id)
@@ -37,6 +39,7 @@ export interface MaterialConfig {
   id: string
   name: string
   profile_id: string
+  label_type?: B1LabelType
   density: number
   offset_x_dots: number
   offset_y_dots: number
@@ -88,6 +91,11 @@ export function validateMaterialConfig(
     errors.push('O perfil de etiqueta associado é obrigatório.')
   } else if (!allowedProfileIds.includes(profileId) && !(allowInlineCustom && isInlineCustomProfileId(profileId))) {
     errors.push(`Perfil de etiqueta desconhecido: "${profileId}".`)
+  }
+
+  // Tipo de mídia B1 (opcional para compatibilidade com dados legados)
+  if (input.label_type !== undefined && !isValidB1LabelType(input.label_type)) {
+    errors.push('O tipo de mídia B1 deve ser 1 (Com espaço), 2 (Marca preta) ou 5 (Transparente).')
   }
 
   // Densidade (1 a 5)

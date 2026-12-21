@@ -549,3 +549,45 @@ test('PrinterClient propagates errors when printer disconnects mid-job or printE
   assert.equal(transport.listenerCount('printprogress'), 0)
   assert.equal(transport.listenerCount('disconnect'), baselineDisconnect)
 })
+
+test('PrinterClient.print forwards options.labelType (1, 2, 5) to abstraction.newPrintTask and omits when undefined', async () => {
+  const capturedPrintTasks = []
+  const transport = new MockTransportClient('BLE-MediaType')
+  transport.abstraction = {
+    newPrintTask: (model, options) => {
+      capturedPrintTasks.push({ model, options })
+      return {
+        printInit: async () => {},
+        printPage: async () => {},
+        waitForPageFinished: async () => {},
+        waitForFinished: async () => {},
+      }
+    },
+    printEnd: async () => {},
+  }
+
+  const client = new PrinterClient({
+    createBluetoothClient: () => transport,
+  })
+  await client.connectBluetooth()
+
+  const bitmap = new Uint8Array(40 * 20).fill(255)
+  for (const labelType of [1, 2, 5]) {
+    await client.print(bitmap, 40, 20, {
+      density: 4,
+      quantity: 2,
+      labelType,
+    })
+  }
+  await client.print(bitmap, 40, 20, {
+    density: 3,
+    quantity: 1,
+  })
+
+  assert.equal(capturedPrintTasks.length, 4)
+  assert.deepEqual(capturedPrintTasks[0], { model: 'B1', options: { totalPages: 2, density: 4, labelType: 1 } })
+  assert.deepEqual(capturedPrintTasks[1], { model: 'B1', options: { totalPages: 2, density: 4, labelType: 2 } })
+  assert.deepEqual(capturedPrintTasks[2], { model: 'B1', options: { totalPages: 2, density: 4, labelType: 5 } })
+  assert.deepEqual(capturedPrintTasks[3], { model: 'B1', options: { totalPages: 1, density: 3 } })
+  assert.equal('labelType' in capturedPrintTasks[3].options, false)
+})
