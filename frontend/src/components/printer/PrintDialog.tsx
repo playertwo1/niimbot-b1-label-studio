@@ -6,9 +6,9 @@ import type {
   ReviewedBatchProgress,
   ReviewedPrintExecutionControl,
 } from '../../lib/print-confirmation'
-import type { LabelProfile } from '../../types/label'
+import type { B1LabelType, LabelProfile } from '../../types/label'
 import type { MaterialConfig } from '../../types/material'
-import { getEffectivePrintDirection } from '../../types/label'
+import { B1_SUPPORTED_LABEL_TYPES, getEffectivePrintDirection, normalizeB1LabelType } from '../../types/label'
 import { bitmapToImageData, getB1PrepareOptionsFromMaterial, prepareB1PrintBitmap } from '../../lib/label-renderer'
 import { MAX_HTML_BATCH_CONCURRENCY, canPrintBatchReview, prepareBatchRows, resolveBatchRenderConcurrency, type RenderedRowBitmap } from '../../lib/batch-render'
 import { createPrintPreflightContext } from '../../lib/print-preflight'
@@ -256,6 +256,9 @@ export function PrintDialog({
     () => initialVariableValues ?? Object.fromEntries(template.variables.map((v) => [v.name, v.default]))
   )
   const [density, setDensity] = useState(() => resolveInitialPrintDensity(initialDensity, template.density))
+  const [labelType, setLabelType] = useState<B1LabelType>(() =>
+    normalizeB1LabelType(activeMaterial?.label_type ?? labelProfile.labelType)
+  )
   const [quantity, setQuantity] = useState(1)
   const [printing, setPrinting] = useState(false)
   const [preparing, setPreparing] = useState(false)
@@ -644,7 +647,7 @@ export function PrintDialog({
     const frozenOptions: PrintOptions = {
       density,
       quantity: isBatchMode ? 1 : quantity,
-      labelType: labelProfile.labelType,
+      labelType,
       printHalf,
       printDirection: effectivePrintDirection,
       ...prepareOptions,
@@ -780,6 +783,7 @@ export function PrintDialog({
 
   const formId = useId()
   const densityInputId = `${formId}-density`
+  const labelTypeSelectId = `${formId}-label-type`
   const quantityInputId = `${formId}-quantity`
 
   const activePercent = printProgress?.percent ?? 0
@@ -1079,6 +1083,25 @@ export function PrintDialog({
                 disabled={printing}
                 className="flex-1"
               />
+            </div>
+            <div className="flex items-center gap-3">
+              <label htmlFor={labelTypeSelectId} className="text-xs text-gray-300 w-24 shrink-0">
+                {ptBR.mediaType.shortLabel}
+              </label>
+              <select
+                id={labelTypeSelectId}
+                name="labelType"
+                value={labelType}
+                onChange={(e) => setLabelType(normalizeB1LabelType(Number(e.target.value)))}
+                disabled={printing}
+                className="flex-1 bg-[#1a1a1a] border border-white/10 rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-blue-500 disabled:opacity-50"
+              >
+                {B1_SUPPORTED_LABEL_TYPES.map((typeValue) => (
+                  <option key={typeValue} value={typeValue}>
+                    {ptBR.mediaType.options[typeValue]}
+                  </option>
+                ))}
+              </select>
             </div>
             {(labelProfile.type === 'double' || labelProfile.type === 'cable') && (
               <div className="flex items-center gap-3">

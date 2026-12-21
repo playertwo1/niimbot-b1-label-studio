@@ -1,10 +1,14 @@
 import type { Template } from '../types/project'
-import type { LabelDisplayOrientation } from '../types/label'
+import type { B1LabelType, LabelDisplayOrientation } from '../types/label'
 import type { BasketItem, BasketSummary } from '../types/print-basket'
+
+function normalizeBasketLabelType(value: unknown): B1LabelType {
+  return value === 1 || value === 2 || value === 5 ? value : 1
+}
 
 export function validateBasketCompatibility(
   existingItems: BasketItem[],
-  newItem: { labelProfile: string; displayOrientation: LabelDisplayOrientation },
+  newItem: { labelProfile: string; displayOrientation: LabelDisplayOrientation; labelType?: number },
 ): { compatible: boolean; error?: string } {
   if (existingItems.length === 0) {
     return { compatible: true }
@@ -25,6 +29,15 @@ export function validateBasketCompatibility(
     }
   }
 
+  const baseLabelType = normalizeBasketLabelType(base.labelType)
+  const newLabelType = normalizeBasketLabelType(newItem.labelType)
+  if (newLabelType !== baseLabelType) {
+    return {
+      compatible: false,
+      error: `Tipo de mídia incompatível: a cesta contém modelos com tipo de mídia ${baseLabelType}, mas o modelo selecionado usa ${newLabelType}. Imprima ou limpe a cesta antes de trocar o rolo.`,
+    }
+  }
+
   return { compatible: true }
 }
 
@@ -34,6 +47,7 @@ export function createBasketItem(params: {
   width: number
   height: number
   variableValues: Record<string, string>
+  labelType?: number
   density?: number
   quantity?: number
   offsetTransverseDots?: number
@@ -42,6 +56,7 @@ export function createBasketItem(params: {
 }): BasketItem {
   const quantity = Math.max(1, Math.min(1000, Math.floor(params.quantity ?? 1)))
   const density = Math.max(1, Math.min(5, Math.floor(params.density ?? params.template.density ?? 3)))
+  const labelType = normalizeBasketLabelType(params.labelType)
   const offsetTransverseDots =
     typeof params.offsetTransverseDots === 'number' && Number.isFinite(params.offsetTransverseDots)
       ? Math.round(params.offsetTransverseDots) || 0
@@ -63,6 +78,7 @@ export function createBasketItem(params: {
     templateName: params.template.name,
     labelProfile: params.template.label_profile,
     displayOrientation: params.template.display_orientation,
+    labelType,
     density,
     quantity,
     offsetTransverseDots,

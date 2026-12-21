@@ -116,7 +116,7 @@ test('LabelSettings: renders localized direction label and wires onSwitchDirecti
   )
   assert.match(
     labelSettingsSrc,
-    /saveCustomProfile\(\{\s*id: labelProfile\.id,\s*name: labelProfile\.name,\s*widthMm,\s*heightMm,\s*printDirection: nextDirection,\s*\}\)/,
+    /saveCustomProfile\(\{\s*id: labelProfile\.id,\s*name: labelProfile\.name,\s*widthMm,\s*heightMm,\s*printDirection: nextDirection,\s*labelType: normalizeB1LabelType\(labelProfile\.labelType\),\s*\}\)/,
   )
   assert.match(
     labelSettingsSrc,
