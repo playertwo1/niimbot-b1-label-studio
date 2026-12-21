@@ -49,6 +49,7 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
   // Export state
   const [includePrintHistory, setIncludePrintHistory] = useState(false)
   const [printHistoryLoaded, setPrintHistoryLoaded] = useState(false)
+  const [templateVersionsLoaded, setTemplateVersionsLoaded] = useState(false)
   const [loadingPrintHistory, setLoadingPrintHistory] = useState(false)
   const [includeRelayUrl, setIncludeRelayUrl] = useState(false)
   const [busyExport, setBusyExport] = useState(false)
@@ -80,10 +81,14 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
     }
     setLoadingPrintHistory(false)
     try {
-      const snap = await getBackupSnapshot({ includePrintHistory: withPrintHistory })
+      const snap = await getBackupSnapshot({
+        includePrintHistory: withPrintHistory,
+        includeTemplateVersions: false,
+      })
       if (!mountedRef.current || requestId !== historyRequestIdRef.current) return
       setSnapshot(snap)
       setPrintHistoryLoaded(withPrintHistory)
+      setTemplateVersionsLoaded(false)
     } catch (e) {
       if (!mountedRef.current || requestId !== historyRequestIdRef.current) return
       if (!silent) {
@@ -112,7 +117,10 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
     const requestId = ++historyRequestIdRef.current
     setLoadingPrintHistory(true)
     try {
-      const fullSnap = await getBackupSnapshot({ includePrintHistory: true })
+      const fullSnap = await getBackupSnapshot({
+        includePrintHistory: true,
+        includeTemplateVersions: templateVersionsLoaded,
+      })
       if (!mountedRef.current || requestId !== historyRequestIdRef.current) return
       setSnapshot(fullSnap)
       setPrintHistoryLoaded(true)
@@ -144,11 +152,19 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
     setExportSuccessInfo(null)
     try {
       let activeSnapshot = snapshot
-      if (includePrintHistory && !printHistoryLoaded) {
-        activeSnapshot = await getBackupSnapshot({ includePrintHistory: true })
+      const needsPrintHistory = includePrintHistory && !printHistoryLoaded
+      const needsTemplateVersions = !templateVersionsLoaded
+      if (needsPrintHistory || needsTemplateVersions) {
+        activeSnapshot = await getBackupSnapshot({
+          includePrintHistory: includePrintHistory || printHistoryLoaded,
+          includeTemplateVersions: true,
+        })
         if (!mountedRef.current) return
         setSnapshot(activeSnapshot)
-        setPrintHistoryLoaded(true)
+        if (includePrintHistory) {
+          setPrintHistoryLoaded(true)
+        }
+        setTemplateVersionsLoaded(true)
       }
       const pkg = createBackupPackage(activeSnapshot, exportOptions)
       const filename = getBackupFilename()

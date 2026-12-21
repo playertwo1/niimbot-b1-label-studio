@@ -158,7 +158,10 @@ export function calculateBackupSummary(
     templatesCount: (raw.templates ?? []).length,
     personalIconsCount: (raw.personalIcons ?? []).length,
     draftsCount: (raw.drafts ?? []).length,
-    versionsCount: (raw.templateVersions ?? []).length,
+    versionsCount:
+      typeof raw.templateVersionsCount === 'number'
+        ? raw.templateVersionsCount
+        : (raw.templateVersions ?? []).length,
     materialConfigsCount: (raw.materialConfigs ?? []).length,
     customLabelProfilesCount: (pkg.customLabelProfiles ?? []).length,
     hasRelayUrl: Boolean(relayUrl),

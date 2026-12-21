@@ -1234,6 +1234,11 @@ test('getBackupSnapshot com opções padrão chama count() e não chama getAll()
       assert.equal(fullSnap.printHistoryCount, 3)
       assert.equal(fullSnap.printHistory.length, 3)
       assert.equal(env.metrics.getAllCalls.print_history, 1)
+
+      const deferredVersionsSnap = await dbMod.getBackupSnapshot({ includeTemplateVersions: false })
+      assert.equal(deferredVersionsSnap.templateVersionsCount, 0)
+      assert.deepEqual(deferredVersionsSnap.templateVersions, [])
+      assert.equal(env.metrics.countCalls.template_versions, 1)
     },
   )
 })
@@ -1643,6 +1648,10 @@ test('restoreTemplateVersion cria ou pula recuperação corretamente, avalia isS
     assert.equal(env.metrics.indexCursorReads.template_versions, 1)
 
     const allAfterFirst = env.getRows('template_versions').filter((v) => v.template_id === 'tpl-vtest')
+    assert.equal(allAfterFirst.length, spy.mod.DEFAULT_TEMPLATE_VERSIONS_PER_TEMPLATE_LIMIT)
+    assert.equal(Math.min(...allAfterFirst.map((v) => v.version_number)), 73)
+    assert.equal(Math.max(...allAfterFirst.map((v) => v.version_number)), 102)
+    assert.equal(env.getRows('template_versions').filter((v) => v.template_id === 'tpl-other').length, 1)
     const recovery = allAfterFirst.find((v) => v.version_number === 101)
     assert.ok(recovery)
     assert.equal(recovery.reason, 'manual')
@@ -1652,14 +1661,18 @@ test('restoreTemplateVersion cria ou pula recuperação corretamente, avalia isS
     // Caso 2: template atual agora é igual à última versão (102) → pula recuperação e grava restauração (103)
     spy.resetCalls()
     env.metrics.indexCursorReads.template_versions = 0
-    const res2 = await spy.mod.restoreTemplateVersion('tpl-vtest', 'vs-tpl-vtest-002')
-    assert.equal(res2.restored.name, 'Etiqueta v2')
+    const res2 = await spy.mod.restoreTemplateVersion('tpl-vtest', 'vs-tpl-vtest-099')
+    assert.equal(res2.restored.name, 'Etiqueta v99')
     assert.equal(res2.newVersion.version_number, 103)
     assert.equal(res2.newVersion.reason, 'restore')
     assert.equal(spy.getCalls(), 1, 'isSameVersionContent deve ser chamado exatamente uma vez quando inalterado')
     assert.equal(env.metrics.getAllCalls.template_versions ?? 0, 0)
     assert.equal(env.metrics.indexGetAllCalls.template_versions ?? 0, 0)
     assert.equal(env.metrics.indexCursorReads.template_versions, 1)
+    const allAfterSecond = env.getRows('template_versions').filter((v) => v.template_id === 'tpl-vtest')
+    assert.equal(allAfterSecond.length, spy.mod.DEFAULT_TEMPLATE_VERSIONS_PER_TEMPLATE_LIMIT)
+    assert.equal(Math.min(...allAfterSecond.map((v) => v.version_number)), 74)
+    assert.equal(Math.max(...allAfterSecond.map((v) => v.version_number)), 103)
 
     // Caso 3: versão inexistente rejeita com a mensagem esperada
     await assert.rejects(

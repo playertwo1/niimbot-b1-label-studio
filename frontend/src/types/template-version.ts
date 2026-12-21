@@ -43,6 +43,10 @@ export function isSameVersionContent(
 
   if ((a.variable_text ?? null) !== (b.variable_text ?? null)) return false
 
+  const rowsA = JSON.stringify(a.print_rows ?? [])
+  const rowsB = JSON.stringify(b.print_rows ?? [])
+  if (rowsA !== rowsB) return false
+
   return true
 }
 

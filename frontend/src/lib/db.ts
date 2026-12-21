@@ -17,11 +17,13 @@ import {
 } from '../types/template-version'
 import {
   DEFAULT_PRINT_HISTORY_LIMIT,
+  DEFAULT_TEMPLATE_VERSIONS_PER_TEMPLATE_LIMIT,
   executeRestore,
   trimPrintHistoryStore,
+  trimTemplateVersionsStore,
 } from './restore'
 
-export { DEFAULT_PRINT_HISTORY_LIMIT }
+export { DEFAULT_PRINT_HISTORY_LIMIT, DEFAULT_TEMPLATE_VERSIONS_PER_TEMPLATE_LIMIT }
 
 const DB_NAME = 'niimbot-designer'
 const DB_VERSION = 12
@@ -565,6 +567,7 @@ export interface RawDbSnapshot {
   drafts: DraftRecord[]
   personalIcons: PersonalIcon[]
   templateVersions: TemplateVersion[]
+  templateVersionsCount?: number
   settings: Array<{ key: string; value: string }>
   printHistory: PrintJobRecord[]
   printHistoryCount?: number
@@ -574,12 +577,14 @@ export interface RawDbSnapshot {
 
 export interface BackupSnapshotOptions {
   includePrintHistory?: boolean
+  includeTemplateVersions?: boolean
 }
 
 export async function getBackupSnapshot(
   options: BackupSnapshotOptions = {},
 ): Promise<RawDbSnapshot> {
   const includePrintHistory = options.includePrintHistory ?? false
+  const includeTemplateVersions = options.includeTemplateVersions ?? true
   const db = await openDb()
   return new Promise((resolve, reject) => {
     const stores = ['templates', 'drafts', 'personal_icons', 'settings', 'print_history', 'template_versions']
@@ -590,7 +595,11 @@ export async function getBackupSnapshot(
     const templatesReq = transaction.objectStore('templates').getAll() as IDBRequest<Template[]>
     const draftsReq = transaction.objectStore('drafts').getAll() as IDBRequest<DraftRecord[]>
     const iconsReq = transaction.objectStore('personal_icons').getAll() as IDBRequest<PersonalIcon[]>
-    const versionsReq = transaction.objectStore('template_versions').getAll() as IDBRequest<TemplateVersion[]>
+    const versionsStore = transaction.objectStore('template_versions')
+    const versionsReq = includeTemplateVersions
+      ? (versionsStore.getAll() as IDBRequest<TemplateVersion[]>)
+      : null
+    const versionsCountReq = includeTemplateVersions ? null : versionsStore.count()
     const settingsReq = transaction.objectStore('settings').getAll() as IDBRequest<Array<{ key: string; value: string }>>
     const historyStore = transaction.objectStore('print_history')
     const historyReq = includePrintHistory ? (historyStore.getAll() as IDBRequest<PrintJobRecord[]>) : null
@@ -598,6 +607,10 @@ export async function getBackupSnapshot(
     const materialsReq = hasMaterials ? (transaction.objectStore('material_configs').getAll() as IDBRequest<MaterialConfig[]>) : null
 
     transaction.oncomplete = () => {
+      const templateVersions = versionsReq ? (versionsReq.result ?? []) : []
+      const templateVersionsCount = versionsReq
+        ? templateVersions.length
+        : (versionsCountReq?.result ?? 0)
       const printHistory = historyReq ? (historyReq.result ?? []) : []
       const printHistoryCount = historyReq ? printHistory.length : (historyCountReq?.result ?? 0)
       const settings = settingsReq.result ?? []
@@ -627,7 +640,8 @@ export async function getBackupSnapshot(
         templates: templatesReq.result ?? [],
         drafts: draftsReq.result ?? [],
         personalIcons: iconsReq.result ?? [],
-        templateVersions: versionsReq.result ?? [],
+        templateVersions,
+        templateVersionsCount,
         settings,
         printHistory,
         printHistoryCount,
@@ -679,28 +693,59 @@ function getLatestTemplateVersion(
 export async function createTemplateVersion(
   template: Template,
   reason: 'save' | 'restore' | 'manual' = 'save',
+  maxPerTemplate: number = DEFAULT_TEMPLATE_VERSIONS_PER_TEMPLATE_LIMIT,
 ): Promise<TemplateVersion | null> {
   const db = await openDb()
   return new Promise((resolve, reject) => {
+    let settled = false
+    let createdVersion: TemplateVersion | null = null
+    let writeError: Error | null = null
+
+    const settleResolve = (value: TemplateVersion | null) => {
+      if (settled) return
+      settled = true
+      resolve(value)
+    }
+    const settleReject = (error: unknown) => {
+      if (settled) return
+      settled = true
+      reject(error)
+    }
+
     const transaction = db.transaction('template_versions', 'readwrite')
     const store = transaction.objectStore('template_versions')
+
+    transaction.oncomplete = () => settleResolve(createdVersion)
+    transaction.onerror = () =>
+      settleReject(writeError ?? transaction.error ?? new Error('Falha ao salvar versão do modelo.'))
+    transaction.onabort = () =>
+      settleReject(writeError ?? transaction.error ?? new Error('A gravação da versão do modelo foi abortada.'))
 
     getLatestTemplateVersion(
       store,
       template.id,
       (latest) => {
         if (latest && isSameVersionContent(template, latest)) {
-          resolve(null)
           return
         }
 
         const nextVersionNumber = (latest?.version_number ?? 0) + 1
         const version = createVersionSnapshot(template, nextVersionNumber, reason, genId())
+        createdVersion = version
         const putReq = store.put(version)
-        putReq.onsuccess = () => resolve(version)
-        putReq.onerror = () => reject(putReq.error)
+        putReq.onerror = () => {
+          writeError = putReq.error ?? new Error('Falha ao salvar versão do modelo.')
+        }
+        trimTemplateVersionsStore(store, template.id, maxPerTemplate)
       },
-      (err) => reject(err),
+      (err) => {
+        writeError = err ?? new Error('Falha ao ler versões do modelo.')
+        try {
+          transaction.abort()
+        } catch {
+          settleReject(writeError)
+        }
+      },
     )
   })
 }
@@ -712,6 +757,7 @@ export async function deleteTemplateVersion(id: string): Promise<void> {
 export async function restoreTemplateVersion(
   templateId: string,
   versionId: string,
+  maxPerTemplate: number = DEFAULT_TEMPLATE_VERSIONS_PER_TEMPLATE_LIMIT,
 ): Promise<{ restored: Template; newVersion: TemplateVersion }> {
   const db = await openDb()
   return new Promise((resolve, reject) => {
@@ -776,6 +822,7 @@ export async function restoreTemplateVersion(
             const newVersion = createVersionSnapshot(restored, nextNum, 'restore', genId())
             vsStore.put(newVersion)
             newVersionResult = newVersion
+            trimTemplateVersionsStore(vsStore, templateId, maxPerTemplate)
           },
           (err) => {
             try { transaction.abort() } catch { /* ignore */ }

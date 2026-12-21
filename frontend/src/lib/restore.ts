@@ -21,6 +21,135 @@ import {
 export { SUPPORTED_BACKUP_PROFILES }
 
 export const DEFAULT_PRINT_HISTORY_LIMIT = 200
+export const DEFAULT_TEMPLATE_VERSIONS_PER_TEMPLATE_LIMIT = 30
+
+export function capTemplateVersionRecords(
+  records: TemplateVersion[],
+  maxPerTemplate: number = DEFAULT_TEMPLATE_VERSIONS_PER_TEMPLATE_LIMIT,
+): TemplateVersion[] {
+  const limit = Math.max(0, Math.floor(maxPerTemplate))
+  if (limit === 0 || records.length === 0) return []
+
+  const grouped = new Map<string, TemplateVersion[]>()
+  for (const record of records) {
+    const key = typeof record.template_id === 'string' ? record.template_id : ''
+    const list = grouped.get(key)
+    if (list) list.push(record)
+    else grouped.set(key, [record])
+  }
+
+  const kept: TemplateVersion[] = []
+  for (const group of grouped.values()) {
+    if (group.length <= limit) {
+      kept.push(...group)
+      continue
+    }
+    const sorted = [...group].sort((a, b) => {
+      const aNum =
+        typeof a.version_number === 'number' && Number.isFinite(a.version_number)
+          ? a.version_number
+          : Number.NEGATIVE_INFINITY
+      const bNum =
+        typeof b.version_number === 'number' && Number.isFinite(b.version_number)
+          ? b.version_number
+          : Number.NEGATIVE_INFINITY
+      if (aNum !== bNum) return bNum - aNum
+      const aTime = typeof a.created_at === 'string' ? a.created_at : ''
+      const bTime = typeof b.created_at === 'string' ? b.created_at : ''
+      if (aTime < bTime) return 1
+      if (aTime > bTime) return -1
+      return 0
+    })
+    kept.push(...sorted.slice(0, limit))
+  }
+  return kept
+}
+
+export function trimTemplateVersionsStore(
+  store: IDBObjectStore,
+  templateId: string,
+  maxPerTemplate: number = DEFAULT_TEMPLATE_VERSIONS_PER_TEMPLATE_LIMIT,
+): void {
+  const limit = Math.max(0, Math.floor(maxPerTemplate))
+  if (
+    typeof store.index !== 'function' ||
+    typeof IDBKeyRange === 'undefined' ||
+    typeof IDBKeyRange.bound !== 'function'
+  ) {
+    return
+  }
+
+  const index = store.index('template_id_version_number')
+  const range = IDBKeyRange.bound(
+    [templateId, Number.NEGATIVE_INFINITY],
+    [templateId, Number.POSITIVE_INFINITY],
+  )
+
+  if (typeof index.count === 'function') {
+    const countReq = index.count(range)
+    countReq.onsuccess = () => {
+      const excess = (countReq.result ?? 0) - limit
+      if (excess <= 0) return
+
+      let deleted = 0
+      if (typeof index.openKeyCursor === 'function') {
+        const cursorReq = index.openKeyCursor(range, 'next')
+        cursorReq.onsuccess = (e) => {
+          const cursor = (e.target as IDBRequest<IDBCursor | null>).result
+          if (!cursor || deleted >= excess) return
+          store.delete(cursor.primaryKey)
+          deleted += 1
+          if (deleted < excess) cursor.continue()
+        }
+      } else if (typeof index.openCursor === 'function') {
+        const cursorReq = index.openCursor(range, 'next')
+        cursorReq.onsuccess = (e) => {
+          const cursor = (e.target as IDBRequest<IDBCursorWithValue | null>).result
+          if (!cursor || deleted >= excess) return
+          cursor.delete()
+          deleted += 1
+          if (deleted < excess) cursor.continue()
+        }
+      }
+    }
+    return
+  }
+
+  const trimDescending = () => {
+    let seen = 0
+    if (typeof index.openKeyCursor === 'function') {
+      const cursorReq = index.openKeyCursor(range, 'prev')
+      cursorReq.onsuccess = (e) => {
+        const cursor = (e.target as IDBRequest<IDBCursor | null>).result
+        if (!cursor) return
+        seen += 1
+        if (seen > limit) {
+          store.delete(cursor.primaryKey)
+        }
+        cursor.continue()
+      }
+    } else if (typeof index.openCursor === 'function') {
+      const cursorReq = index.openCursor(range, 'prev')
+      cursorReq.onsuccess = (e) => {
+        const cursor = (e.target as IDBRequest<IDBCursorWithValue | null>).result
+        if (!cursor) return
+        seen += 1
+        if (seen > limit) {
+          cursor.delete()
+        }
+        cursor.continue()
+      }
+    }
+  }
+
+  // Defer cursor open behind queued put() requests in minimal IndexedDB mocks without index.count()
+  if (typeof store.count === 'function') {
+    const barrierReq = store.count()
+    barrierReq.onsuccess = () => trimDescending()
+  } else {
+    trimDescending()
+  }
+}
 
 export function capPrintHistoryRecords(
   records: PrintJobRecord[],
@@ -221,7 +350,7 @@ export function prepareRestorePayload(
       templates: pkg.templates || [],
       drafts: pkg.drafts || [],
       personalIcons: pkg.personalIcons || [],
-      templateVersions: pkg.templateVersions || [],
+      templateVersions: capTemplateVersionRecords(pkg.templateVersions || []),
       materialConfigs: (pkg.materialConfigs || []).map((m) => ({
         ...m,
         origin: 'imported_package' as const,
@@ -441,7 +570,7 @@ export function prepareRestorePayload(
     templates: newTemplates,
     drafts: newDrafts,
     personalIcons: newIcons,
-    templateVersions: newVersions,
+    templateVersions: capTemplateVersionRecords(newVersions),
     materialConfigs: newMaterials,
     printHistory: newPrintHistory,
     settingsToSet,
@@ -519,8 +648,23 @@ export async function executeRestore(
     }
 
     if (payload.templateVersions) {
-      for (const vs of payload.templateVersions) {
+      const cappedVersions = capTemplateVersionRecords(payload.templateVersions)
+      const restoredTemplateIds = new Set<string>()
+      for (const vs of cappedVersions) {
         vsStore.put(vs)
+        if (vs.template_id) {
+          restoredTemplateIds.add(vs.template_id)
+        }
+      }
+      if (
+        restoredTemplateIds.size > 0 &&
+        typeof vsStore.index === 'function' &&
+        typeof IDBKeyRange !== 'undefined' &&
+        typeof IDBKeyRange.bound === 'function'
+      ) {
+        for (const templateId of restoredTemplateIds) {
+          trimTemplateVersionsStore(vsStore, templateId, DEFAULT_TEMPLATE_VERSIONS_PER_TEMPLATE_LIMIT)
+        }
       }
     }
 

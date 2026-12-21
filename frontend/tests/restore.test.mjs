@@ -5,11 +5,14 @@ import {
   STARTER_FAVORITES_SETTING_KEY,
 } from '../src/lib/backup.ts'
 import {
+  DEFAULT_TEMPLATE_VERSIONS_PER_TEMPLATE_LIMIT,
   SUPPORTED_BACKUP_PROFILES,
   analyzeRestoreConflicts,
+  capTemplateVersionRecords,
   executeRestore,
   genRestoreId,
   prepareRestorePayload,
+  trimTemplateVersionsStore,
   validateBackupForRestore,
 } from '../src/lib/restore.ts'
 import { syncRestoredBackendUrl } from '../src/lib/workspace-state.ts'
@@ -595,5 +598,165 @@ test('syncRestoredBackendUrl preserva URL e socket atuais quando leitura do Inde
   assert.deepEqual(result, { action: 'preserve', nextBackendUrl: 'http://192.168.1.20:8000' })
   assert.deepEqual(connected, [])
   assert.equal(disconnected, 0)
+})
+
+function makeVersionRecord(templateId, versionNumber) {
+  return {
+    id: `vs-${templateId}-${String(versionNumber).padStart(3, '0')}`,
+    template_id: templateId,
+    version_number: versionNumber,
+    name: `Modelo ${templateId} v${versionNumber}`,
+    label_profile: 'simple-50x30',
+    mode: 'canvas',
+    display_orientation: 'landscape',
+    density: 3,
+    corner_style: 'rect',
+    canvas_json: '[]',
+    html_content: null,
+    variables: [],
+    variable_text: null,
+    print_rows: [],
+    created_at: `2026-10-26T10:${String(versionNumber % 60).padStart(2, '0')}:00.000Z`,
+    reason: 'save',
+  }
+}
+
+test('capTemplateVersionRecords aplica teto por modelo mantendo os maiores version_number', () => {
+  assert.equal(DEFAULT_TEMPLATE_VERSIONS_PER_TEMPLATE_LIMIT, 30)
+
+  const records = [
+    ...Array.from({ length: 40 }, (_, i) => makeVersionRecord('tpl-a', i + 1)),
+    ...Array.from({ length: 12 }, (_, i) => makeVersionRecord('tpl-b', i + 1)),
+  ]
+
+  const capped = capTemplateVersionRecords(records)
+  const tplA = capped.filter((v) => v.template_id === 'tpl-a')
+  const tplB = capped.filter((v) => v.template_id === 'tpl-b')
+
+  assert.equal(tplA.length, 30)
+  assert.equal(Math.min(...tplA.map((v) => v.version_number)), 11)
+  assert.equal(Math.max(...tplA.map((v) => v.version_number)), 40)
+  assert.equal(tplB.length, 12)
+
+  assert.deepEqual(capTemplateVersionRecords(records, 0), [])
+})
+
+test('trimTemplateVersionsStore faz fallback de openKeyCursor para openCursor e preserva versões mais recentes', async () => {
+  const prevKeyRange = globalThis.IDBKeyRange
+  globalThis.IDBKeyRange = {
+    bound(lower, upper) {
+      return { lower, upper }
+    },
+  }
+
+  try {
+    const rows = new Map([
+      ...Array.from({ length: 5 }, (_, i) => {
+        const row = makeVersionRecord('tpl-a', i + 1)
+        return [row.id, row]
+      }),
+      ['vs-tpl-b-001', makeVersionRecord('tpl-b', 1)],
+    ])
+
+    const store = {
+      delete(key) {
+        rows.delete(key)
+      },
+      index(name) {
+        assert.equal(name, 'template_id_version_number')
+        return {
+          count(range) {
+            const req = { result: 0, onsuccess: null }
+            queueMicrotask(() => {
+              req.result = Array.from(rows.values()).filter((r) => r.template_id === range.lower[0]).length
+              req.onsuccess?.({ target: req })
+            })
+            return req
+          },
+          // Intentionally omit openKeyCursor to verify openCursor fallback
+          openCursor(range, direction = 'next') {
+            const req = { result: null, onsuccess: null }
+            const matching = Array.from(rows.entries())
+              .filter(([, r]) => r.template_id === range.lower[0])
+              .sort(([, a], [, b]) => (direction === 'prev' ? b.version_number - a.version_number : a.version_number - b.version_number))
+            let idx = 0
+            const step = () => {
+              queueMicrotask(() => {
+                if (idx >= matching.length) {
+                  req.result = null
+                  req.onsuccess?.({ target: req })
+                  return
+                }
+                const [pk, value] = matching[idx]
+                req.result = {
+                  primaryKey: pk,
+                  value,
+                  delete() {
+                    rows.delete(pk)
+                  },
+                  continue() {
+                    idx += 1
+                    step()
+                  },
+                }
+                req.onsuccess?.({ target: req })
+              })
+            }
+            step()
+            return req
+          },
+        }
+      },
+    }
+
+    trimTemplateVersionsStore(store, 'tpl-a', 3)
+    await new Promise((r) => setTimeout(r, 20))
+
+    const remainingA = Array.from(rows.values())
+      .filter((r) => r.template_id === 'tpl-a')
+      .map((r) => r.version_number)
+      .sort((a, b) => a - b)
+    assert.deepEqual(remainingA, [3, 4, 5])
+    assert.equal(rows.has('vs-tpl-b-001'), true)
+  } finally {
+    globalThis.IDBKeyRange = prevKeyRange
+  }
+})
+
+test('executeRestore limita templateVersions importadas por modelo e preserva os maiores version_number', async () => {
+  const pkg = makeValidPackage()
+  pkg.templateVersions = Array.from({ length: 45 }, (_, i) => makeVersionRecord('tpl-1', i + 1))
+
+  const snapshot = {
+    templates: [],
+    drafts: [],
+    personalIcons: [],
+    templateVersions: [],
+    materialConfigs: [],
+    settings: [],
+    printHistory: [],
+  }
+
+  const payload = prepareRestorePayload(pkg, snapshot, {
+    mode: 'replace',
+    includePrintHistory: false,
+    includeRelayUrl: false,
+  })
+  assert.equal(payload.templateVersions.length, 30)
+
+  const mockDb = createMockDb()
+  // Pass an uncapped payload directly to verify executeRestore also enforces the cap
+  await executeRestore(
+    {
+      ...payload,
+      templateVersions: Array.from({ length: 45 }, (_, i) => makeVersionRecord('tpl-1', i + 1)),
+    },
+    () => mockDb.open(),
+  )
+
+  const stored = Array.from(mockDb.data.template_versions.values())
+  assert.equal(stored.length, 30)
+  assert.equal(Math.min(...stored.map((v) => v.version_number)), 16)
+  assert.equal(Math.max(...stored.map((v) => v.version_number)), 45)
 })
 

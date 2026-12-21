@@ -201,10 +201,29 @@ test('calcula resumo e estimativa de tamanho para a interface', () => {
     ...rawData,
     printHistory: [],
     printHistoryCount: 42,
+    templateVersions: [],
+    templateVersionsCount: 17,
   }
   const summaryLazy = calculateBackupSummary(lazySnapshot, { includePrintHistory: false, includeRelayUrl: false })
   assert.equal(summaryLazy.printHistoryCount, 42)
+  assert.equal(summaryLazy.versionsCount, 17)
   assert.equal(summaryLazy.estimatedBytes, summaryWithout.estimatedBytes)
+})
+
+test('BackupPanel adia carregamento de template_versions até o download e preserva assinatura de loadData', async () => {
+  const backupPanelSource = await readFile(
+    new URL('../src/components/settings/BackupPanel.tsx', import.meta.url),
+    'utf8',
+  )
+
+  assert.match(
+    backupPanelSource,
+    /getBackupSnapshot\(\{\s*includePrintHistory:\s*withPrintHistory,\s*includeTemplateVersions:\s*false,\s*\}\)/,
+  )
+  assert.match(
+    backupPanelSource,
+    /const handleDownload = async \(\) => \{[\s\S]*?includeTemplateVersions:\s*true[\s\S]*?createBackupPackage\(activeSnapshot,\s*exportOptions\)/,
+  )
 })
 
 test('rejeita pacotes com formato ou versão inválidos', () => {

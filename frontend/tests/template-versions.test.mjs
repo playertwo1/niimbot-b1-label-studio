@@ -33,7 +33,7 @@ test('isSameVersionContent detecta igualdade estrita de conteúdo', () => {
   assert.equal(isSameVersionContent(baseTemplate, { ...baseTemplate, name: '  Etiqueta Caixa  ' }), true)
 })
 
-test('isSameVersionContent detecta alterações em nome, perfil, modo, canvas e variáveis', () => {
+test('isSameVersionContent detecta alterações em nome, perfil, modo, canvas, variáveis e print_rows', () => {
   assert.equal(isSameVersionContent(baseTemplate, { ...baseTemplate, name: 'Outro Nome' }), false)
   assert.equal(isSameVersionContent(baseTemplate, { ...baseTemplate, label_profile: 'double-30x15' }), false)
   assert.equal(isSameVersionContent(baseTemplate, { ...baseTemplate, mode: 'html' }), false)
@@ -41,6 +41,15 @@ test('isSameVersionContent detecta alterações em nome, perfil, modo, canvas e 
   assert.equal(isSameVersionContent(baseTemplate, { ...baseTemplate, corner_style: 'rounded' }), false)
   assert.equal(isSameVersionContent(baseTemplate, { ...baseTemplate, canvas_json: '[]' }), false)
   assert.equal(isSameVersionContent(baseTemplate, { ...baseTemplate, variables: [] }), false)
+  assert.equal(isSameVersionContent(baseTemplate, { ...baseTemplate, print_rows: [{ codigo: 'CX-99' }] }), false)
+  assert.equal(isSameVersionContent(baseTemplate, { ...baseTemplate, print_rows: [] }), false)
+  assert.equal(
+    isSameVersionContent(
+      { ...baseTemplate, print_rows: undefined },
+      { ...baseTemplate, print_rows: [] },
+    ),
+    true,
+  )
 })
 
 test('createVersionSnapshot cria versão imutável e isolada do modelo', () => {
@@ -129,4 +138,185 @@ test('TemplateVersionsModal usa contagem segura, oculta estado vazio em erro, ex
 
   // Modal close lock while restore/delete is busy
   assert.match(modalSource, /<Modal[\s\S]*?canClose=\{!actionBusy\}/)
+
+  // Memoized storage calculation and active per-template retention limit label
+  assert.match(modalSource, /useMemo\(\(\) => calculateVersionsStorageBytes\(versions\), \[versions\]\)/)
+  assert.match(modalSource, /DEFAULT_TEMPLATE_VERSIONS_PER_TEMPLATE_LIMIT/)
+  assert.doesNotMatch(modalSource, /Sem descarte automático/)
+})
+
+test('createTemplateVersion aguarda transaction.oncomplete e rejeita em QuotaExceededError/abort sem pendurar', async () => {
+  const prevIDB = globalThis.indexedDB
+  const prevKeyRange = globalThis.IDBKeyRange
+  const fakeKeyRange = {
+    bound(lower, upper) {
+      return { lower, upper }
+    },
+  }
+
+  let dbInstanceCounter = 0
+  async function loadFreshDb() {
+    dbInstanceCounter += 1
+    return import(`../src/lib/db.ts?tv-tx-test=${dbInstanceCounter}`)
+  }
+
+  // Case 1: resolves only after transaction.oncomplete, not on putReq.onsuccess
+  try {
+    let releaseCommit
+    const commitGate = new Promise((resolve) => {
+      releaseCommit = resolve
+    })
+    let putSucceeded = false
+    let txCompleted = false
+
+    globalThis.IDBKeyRange = fakeKeyRange
+    globalThis.indexedDB = {
+      open() {
+        const openReq = { result: null, error: null, onsuccess: null, onerror: null, onupgradeneeded: null, onblocked: null }
+        const db = {
+          objectStoreNames: { contains: () => true },
+          onversionchange: null,
+          close() {},
+          transaction() {
+            const tx = {
+              error: null,
+              oncomplete: null,
+              onerror: null,
+              onabort: null,
+              abort() {
+                queueMicrotask(() => tx.onabort?.())
+              },
+              objectStore() {
+                return {
+                  put() {
+                    const req = { result: 'v1', error: null, onsuccess: null, onerror: null }
+                    queueMicrotask(() => {
+                      putSucceeded = true
+                      req.onsuccess?.({ target: req })
+                      commitGate.then(() => {
+                        txCompleted = true
+                        tx.oncomplete?.()
+                      })
+                    })
+                    return req
+                  },
+                  index() {
+                    return {
+                      count() {
+                        const req = { result: 1, error: null, onsuccess: null, onerror: null }
+                        queueMicrotask(() => req.onsuccess?.({ target: req }))
+                        return req
+                      },
+                      openCursor() {
+                        const req = { result: null, error: null, onsuccess: null, onerror: null }
+                        queueMicrotask(() => req.onsuccess?.({ target: req }))
+                        return req
+                      },
+                    }
+                  },
+                }
+              },
+            }
+            return tx
+          },
+        }
+        queueMicrotask(() => {
+          openReq.result = db
+          openReq.onsuccess?.({ target: openReq })
+        })
+        return openReq
+      },
+    }
+
+    const dbMod = await loadFreshDb()
+    let settled = false
+    const pending = dbMod.createTemplateVersion(baseTemplate, 'save').then((res) => {
+      settled = true
+      return res
+    })
+
+    // Wait a few microtasks so putReq.onsuccess fires while transaction.oncomplete is still gated
+    await new Promise((r) => setTimeout(r, 15))
+    assert.equal(putSucceeded, true)
+    assert.equal(txCompleted, false)
+    assert.equal(settled, false, 'createTemplateVersion não deve resolver antes de transaction.oncomplete')
+
+    releaseCommit()
+    const created = await pending
+    assert.equal(txCompleted, true)
+    assert.ok(created)
+    assert.equal(created.version_number, 1)
+  } finally {
+    globalThis.indexedDB = prevIDB
+    globalThis.IDBKeyRange = prevKeyRange
+  }
+
+  // Case 2: rejects cleanly when transaction aborts with QuotaExceededError
+  try {
+    const quotaError = new DOMException('Quota exceeded', 'QuotaExceededError')
+    globalThis.IDBKeyRange = fakeKeyRange
+    globalThis.indexedDB = {
+      open() {
+        const openReq = { result: null, error: null, onsuccess: null, onerror: null, onupgradeneeded: null, onblocked: null }
+        const db = {
+          objectStoreNames: { contains: () => true },
+          onversionchange: null,
+          close() {},
+          transaction() {
+            const tx = {
+              error: null,
+              oncomplete: null,
+              onerror: null,
+              onabort: null,
+              abort() {
+                queueMicrotask(() => tx.onabort?.())
+              },
+              objectStore() {
+                return {
+                  put() {
+                    const req = { result: undefined, error: quotaError, onsuccess: null, onerror: null }
+                    queueMicrotask(() => {
+                      tx.error = quotaError
+                      req.onerror?.({ target: req })
+                      tx.onabort?.()
+                    })
+                    return req
+                  },
+                  index() {
+                    return {
+                      count() {
+                        const req = { result: 1, error: null, onsuccess: null, onerror: null }
+                        queueMicrotask(() => req.onsuccess?.({ target: req }))
+                        return req
+                      },
+                      openCursor() {
+                        const req = { result: null, error: null, onsuccess: null, onerror: null }
+                        queueMicrotask(() => req.onsuccess?.({ target: req }))
+                        return req
+                      },
+                    }
+                  },
+                }
+              },
+            }
+            return tx
+          },
+        }
+        queueMicrotask(() => {
+          openReq.result = db
+          openReq.onsuccess?.({ target: openReq })
+        })
+        return openReq
+      },
+    }
+
+    const dbMod = await loadFreshDb()
+    await assert.rejects(
+      () => dbMod.createTemplateVersion(baseTemplate, 'save'),
+      (err) => err?.name === 'QuotaExceededError',
+    )
+  } finally {
+    globalThis.indexedDB = prevIDB
+    globalThis.IDBKeyRange = prevKeyRange
+  }
 })

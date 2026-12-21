@@ -1,9 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { Template } from '../../types/project'
 import type { TemplateVersion } from '../../types/template-version'
 import { calculateVersionsStorageBytes, countCanvasJsonObjects } from '../../types/template-version'
 import { formatByteSize } from '../../lib/backup'
-import { deleteTemplateVersion, listTemplateVersions, restoreTemplateVersion } from '../../lib/db'
+import {
+  DEFAULT_TEMPLATE_VERSIONS_PER_TEMPLATE_LIMIT,
+  deleteTemplateVersion,
+  listTemplateVersions,
+  restoreTemplateVersion,
+} from '../../lib/db'
 import { formatDisplayOrientation, formatLabelProfileName } from '../../i18n/formatters'
 import { Modal } from '../ui/Modal'
 import { Button } from '../ui/Button'
@@ -62,7 +67,7 @@ export function TemplateVersionsModal({ template, onClose, onRestore }: Template
     void loadVersions()
   }, [template.id])
 
-  const storageBytes = calculateVersionsStorageBytes(versions)
+  const storageBytes = useMemo(() => calculateVersionsStorageBytes(versions), [versions])
 
   const handleRestoreClick = (version: TemplateVersion) => {
     setPendingConfirm({ action: 'restore', version })
@@ -124,7 +129,9 @@ export function TemplateVersionsModal({ template, onClose, onRestore }: Template
           <span>
             {versions.length} versão(ões) armazenada(s) ({formatByteSize(storageBytes)})
           </span>
-          <span className="text-[11px] text-gray-500">Sem descarte automático</span>
+          <span className="text-[11px] text-gray-500">
+            Retenção de até {DEFAULT_TEMPLATE_VERSIONS_PER_TEMPLATE_LIMIT} versões por modelo
+          </span>
         </div>
 
         {loading && (
