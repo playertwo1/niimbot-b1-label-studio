@@ -179,6 +179,19 @@ function sameVariableValues(left: Record<string, string>, right: Record<string, 
   )
 }
 
+export function formatBatchRowError(error: unknown, rowIndex: number): string {
+  const rowNumber = rowIndex + 1
+  const fallback = ptBR.printDialog.batchRowRenderFailed(rowNumber)
+  const reason = formatUiError(error, '')
+  if (!reason) {
+    return fallback
+  }
+  if (new RegExp(`\\blinha\\s+${rowNumber}\\b`, 'i').test(reason)) {
+    return reason
+  }
+  return `Linha ${rowNumber}: ${reason}`
+}
+
 function ExpandedBitmapDialog({
   canvasRef,
   onClose,
@@ -526,7 +539,7 @@ export function PrintDialog({
             }
           },
           onError: (error, index) => {
-            setBatchError(formatUiError(error, ptBR.printDialog.batchRowRenderFailed(index + 1)))
+            setBatchError(formatBatchRowError(error, index))
           },
         })
       } finally {
@@ -626,7 +639,7 @@ export function PrintDialog({
       batchError,
       printing,
     })
-    : printerStatus.connected && reviewBitmap !== null && singlePreviewMatches && !previewLoading && !printing
+    : printerStatus.connected && reviewBitmap !== null && singlePreviewMatches && !previewLoading && !previewError && !printing
 
   const handlePrint = async () => {
     if (!canPrint || printingRef.current) return

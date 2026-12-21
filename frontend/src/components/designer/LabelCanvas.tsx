@@ -782,10 +782,14 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
     }, [selectedIds, nodes])
 
     const renderStageWithVariables = useCallback(
-      async (vars: Record<string, string>): Promise<{ bitmap: Uint8Array; w: number; h: number } | null> => {
+      async (
+        vars: Record<string, string>,
+        options?: { strictBarcodes?: boolean }
+      ): Promise<{ bitmap: Uint8Array; w: number; h: number } | null> => {
         if (!mountedRef.current) return null
         const stage = stageRef.current
         if (!stage) return null
+        const strictBarcodes = options?.strictBarcodes ?? true
         const w = dims.w
         const h = dims.h
 
@@ -824,60 +828,77 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
 
         // Temporarily substitute variables in QR/barcode nodes (mirror text pattern)
         const imgRestores: Array<{ node: Konva.Image; original: CanvasImageSource | undefined }> = []
-        const qrBarcodeSwaps = nodesRef.current
-          .filter((n): n is Extract<NodeConfig, { type: 'qr' }> | Extract<NodeConfig, { type: 'barcode' }> =>
-            n.type === 'qr' || n.type === 'barcode'
-          )
-          .map(async (n) => {
-            const resolved = applyVariables(n.content ?? '', vars)
-            if (resolved === (n.content ?? '')) return
-            const konvaNode = nodeRefs.current.get(n.id)
-            if (!(konvaNode instanceof Konva.Image)) return
-            const fallbackErrorMessage =
-              n.type === 'qr'
-                ? 'Não foi possível atualizar o QR code para a prévia.'
-                : 'Não foi possível atualizar o código de barras para a prévia.'
-            await applyDynamicImageSwap({
-              loadDataUrl: () =>
-                n.type === 'qr'
-                  ? generateQRDataURL(resolved, n.width, n.errorCorrectionLevel)
-                  : generateBarcodeDataURLAsync(resolved, n.width, n.height, {
-                      format: normalizeBarcodeFormat(n.format),
-                      displayValue: n.displayValue ?? DEFAULT_BARCODE_DISPLAY_VALUE,
-                      fontSize: clampBarcodeFontSize(n.fontSize),
-                    }),
-              loadImage: (dataUrl) => loadImageElement(dataUrl, undefined, fallbackErrorMessage),
-              applyImage: (img) => {
-                imgRestores.push({ node: konvaNode, original: konvaNode.image() as CanvasImageSource | undefined })
-                konvaNode.image(img)
-              },
-              isMounted: () => mountedRef.current,
-              onError: (message) => onImageImportErrorRef.current(message),
-              fallbackErrorMessage,
-            })
-          })
-        const preparedImageSwaps = nodesRef.current
-          .filter(
-            (n): n is Extract<NodeConfig, { type: 'image' }> & { b1Preparation: ImageB1Preparation } =>
-              n.type === 'image' && !!n.b1Preparation
-          )
-          .map(async (n) => {
-            const konvaNode = nodeRefs.current.get(n.id)
-            if (!(konvaNode instanceof Konva.Image)) return
-            try {
-              const processed = await b1PreparedImageCacheRef.current!.getOrCreate(n)
-              if (!mountedRef.current) return
-              imgRestores.push({ node: konvaNode, original: konvaNode.image() as CanvasImageSource | undefined })
-              konvaNode.image(processed)
-            } catch (error) {
-              if (mountedRef.current) {
-                onImageImportErrorRef.current(error instanceof Error ? error.message : 'Não foi possível preparar a imagem para a prévia B1.')
-              }
-            }
-          })
 
         try {
-          await Promise.all([...qrBarcodeSwaps, ...preparedImageSwaps])
+          const qrBarcodeSwaps = nodesRef.current
+            .filter((n): n is Extract<NodeConfig, { type: 'qr' }> | Extract<NodeConfig, { type: 'barcode' }> =>
+              n.type === 'qr' || n.type === 'barcode'
+            )
+            .map(async (n) => {
+              const resolved = applyVariables(n.content ?? '', vars)
+              if (n.type === 'barcode' && strictBarcodes) {
+                if (hasTemplatePlaceholder(resolved)) {
+                  throw new Error(`Código de barras contém variável não preenchida: ${resolved}`)
+                }
+                const validation = validateBarcodeContent(resolved, normalizeBarcodeFormat(n.format))
+                if (!validation.valid) {
+                  throw new Error(validation.message)
+                }
+              }
+              if (resolved === (n.content ?? '')) return
+              const konvaNode = nodeRefs.current.get(n.id)
+              if (!(konvaNode instanceof Konva.Image)) return
+              const fallbackErrorMessage =
+                n.type === 'qr'
+                  ? 'Não foi possível atualizar o QR code para a prévia.'
+                  : 'Não foi possível atualizar o código de barras para a prévia.'
+              await applyDynamicImageSwap({
+                loadDataUrl: () =>
+                  n.type === 'qr'
+                    ? generateQRDataURL(resolved, n.width, n.errorCorrectionLevel)
+                    : generateBarcodeDataURLAsync(resolved, n.width, n.height, {
+                        format: normalizeBarcodeFormat(n.format),
+                        displayValue: n.displayValue ?? DEFAULT_BARCODE_DISPLAY_VALUE,
+                        fontSize: clampBarcodeFontSize(n.fontSize),
+                      }),
+                loadImage: (dataUrl) => loadImageElement(dataUrl, undefined, fallbackErrorMessage),
+                applyImage: (img) => {
+                  imgRestores.push({ node: konvaNode, original: konvaNode.image() as CanvasImageSource | undefined })
+                  konvaNode.image(img)
+                },
+                isMounted: () => mountedRef.current,
+                onError: (message) => onImageImportErrorRef.current(message),
+                fallbackErrorMessage,
+                throwOnError: n.type === 'barcode' && strictBarcodes,
+              })
+            })
+          const preparedImageSwaps = nodesRef.current
+            .filter(
+              (n): n is Extract<NodeConfig, { type: 'image' }> & { b1Preparation: ImageB1Preparation } =>
+                n.type === 'image' && !!n.b1Preparation
+            )
+            .map(async (n) => {
+              const konvaNode = nodeRefs.current.get(n.id)
+              if (!(konvaNode instanceof Konva.Image)) return
+              try {
+                const processed = await b1PreparedImageCacheRef.current!.getOrCreate(n)
+                if (!mountedRef.current) return
+                imgRestores.push({ node: konvaNode, original: konvaNode.image() as CanvasImageSource | undefined })
+                konvaNode.image(processed)
+              } catch (error) {
+                if (mountedRef.current) {
+                  onImageImportErrorRef.current(error instanceof Error ? error.message : 'Não foi possível preparar a imagem para a prévia B1.')
+                }
+              }
+            })
+
+          const swapResults = await Promise.allSettled([...qrBarcodeSwaps, ...preparedImageSwaps])
+          const firstRejection = swapResults.find(
+            (result): result is PromiseRejectedResult => result.status === 'rejected'
+          )
+          if (firstRejection) {
+            throw firstRejection.reason
+          }
           if (!mountedRef.current) return null
           stage.batchDraw()
           const srcCanvas = await konvaStageToCanvas(stage, w, h, 0, 0)
@@ -930,7 +951,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
         const result = await stageLockRef.current(async () => {
           if (!mountedRef.current) return null
           const vars = { ...variableValuesRef.current }
-          const rendered = await renderStageWithVariables(vars)
+          const rendered = await renderStageWithVariables(vars, { strictBarcodes: false })
           if (!rendered || !mountedRef.current) return null
           return { ...rendered, vars }
         })
