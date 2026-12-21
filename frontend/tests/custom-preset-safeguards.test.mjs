@@ -3,26 +3,10 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import ts from 'typescript'
+import { ptBR } from '../src/i18n/pt-BR.ts'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = dirname(__filename)
-
-function transpileTsToDataUrl(relativePath, replacements = {}) {
-  const fullPath = resolve(__dirname, relativePath)
-  const source = readFileSync(fullPath, 'utf8')
-  let { outputText } = ts.transpileModule(source, {
-    compilerOptions: {
-      module: ts.ModuleKind.ESNext,
-      target: ts.ScriptTarget.ES2022,
-    },
-  })
-  for (const [specifier, targetUrl] of Object.entries(replacements)) {
-    const escaped = specifier.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    outputText = outputText.replace(new RegExp(`from\\s+['"]${escaped}['"]`, 'g'), `from '${targetUrl}'`)
-  }
-  return `data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`
-}
 
 function createMemoryStorage() {
   const map = new Map()
@@ -45,10 +29,7 @@ function createMemoryStorage() {
 const mockLocalStorage = createMemoryStorage()
 globalThis.localStorage = mockLocalStorage
 
-const ptBrUrl = transpileTsToDataUrl('../src/i18n/pt-BR.ts')
-const labelUrl = transpileTsToDataUrl('../src/types/label.ts')
-const { ptBR } = await import(ptBrUrl)
-const labelMod = await import(labelUrl)
+const labelMod = await import('../src/types/label.ts')
 
 const labelSettingsSrc = readFileSync(
   resolve(__dirname, '../src/components/designer/LabelSettings.tsx'),

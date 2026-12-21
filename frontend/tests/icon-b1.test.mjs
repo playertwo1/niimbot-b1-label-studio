@@ -4,15 +4,8 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import zlib from 'node:zlib'
-import ts from 'typescript'
 import { PNG_SIGNATURE, decodePng, encodePng } from '../scripts/png.mjs'
-
-const here = dirname(fileURLToPath(import.meta.url))
-const source = await readFile(resolve(here, '../src/lib/icon-b1.ts'), 'utf8')
-const js = ts.transpileModule(source, {
-  compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
-}).outputText
-const {
+import {
   detectSourceHasAlpha,
   iconToB1Bitmap,
   processIconForB1,
@@ -20,7 +13,10 @@ const {
   rasterizeIconForB1,
   rasterizeSampledIconForB1,
   sampleIconForB1,
-} = await import(`data:text/javascript;base64,${Buffer.from(js).toString('base64')}`)
+} from '../src/lib/icon-b1.ts'
+
+const here = dirname(fileURLToPath(import.meta.url))
+const source = await readFile(resolve(here, '../src/lib/icon-b1.ts'), 'utf8')
 
 const WIDTH = 400
 const HEIGHT = 240

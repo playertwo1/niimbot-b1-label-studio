@@ -1,27 +1,17 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
-import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
+import {
+  pushActiveDialog,
+  removeActiveDialog,
+  isTopmostDialog,
+  handleDialogKeyDown,
+} from '../src/components/ui/useDialogAccessibility.ts'
 
 const hookSource = await readFile(
   new URL('../src/components/ui/useDialogAccessibility.ts', import.meta.url),
   'utf8'
 )
-// Strip react import so pure helpers can be evaluated directly in node:test without JSX/React runtime overhead
-const pureHookSource = hookSource
-  .replace(/^import\s+.*from\s+'react'\s*$/m, '')
-  .replace(/export function useDialogAccessibility[\s\S]*$/, '')
-
-const hookJs = transpileModule(pureHookSource, {
-  compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 },
-}).outputText
-
-const {
-  pushActiveDialog,
-  removeActiveDialog,
-  isTopmostDialog,
-  handleDialogKeyDown,
-} = await import(`data:text/javascript;base64,${Buffer.from(hookJs).toString('base64')}`)
 
 function makeFakeElement(name) {
   let focused = false

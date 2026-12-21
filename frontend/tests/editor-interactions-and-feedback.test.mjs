@@ -1,24 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import ts from 'typescript'
-
-async function loadPtBrModule() {
-  const source = await readFile(new URL('../src/i18n/pt-BR.ts', import.meta.url), 'utf8')
-  const transpiled = ts.transpileModule(source, {
-    compilerOptions: {
-      module: ts.ModuleKind.ES2022,
-      target: ts.ScriptTarget.ES2022,
-    },
-  }).outputText
-  return import(`data:text/javascript;base64,${Buffer.from(transpiled).toString('base64')}`)
-}
+import { ptBR } from '../src/i18n/pt-BR.ts'
 
 test('mode switching is idempotent, accessible, localized, and cleans up timers', async () => {
-  const [appSource, { ptBR }] = await Promise.all([
-    readFile(new URL('../src/App.tsx', import.meta.url), 'utf8'),
-    loadPtBrModule(),
-  ])
+  const appSource = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8')
 
   // Localized mode switch notices exist in pt-BR dictionary
   assert.equal(typeof ptBR.messages.modeSwitchToHtml, 'string')
@@ -135,10 +121,7 @@ test('layer reordering inverts indices only once in LayerPanel and guards bounds
 })
 
 test('failed template save retains draft, keeps isDirty true, and uses localized saved toast on success', async () => {
-  const [appSource, { ptBR }] = await Promise.all([
-    readFile(new URL('../src/App.tsx', import.meta.url), 'utf8'),
-    loadPtBrModule(),
-  ])
+  const appSource = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8')
 
   const saveMatch = appSource.match(/const handleSaveTemplate = useCallback\(async \(\) => \{([\s\S]*?)\n  \}, \[selectedTemplateId, selectedTemplate, showToast\]\)/)
   assert.ok(saveMatch, 'Expected handleSaveTemplate callback in App.tsx')
@@ -160,10 +143,9 @@ test('failed template save retains draft, keeps isDirty true, and uses localized
 })
 
 test('TemplateDropdown reports localized import errors and App.tsx wires onImportError to setError', async () => {
-  const [dropdownSource, appSource, { ptBR }] = await Promise.all([
+  const [dropdownSource, appSource] = await Promise.all([
     readFile(new URL('../src/components/projects/TemplateDropdown.tsx', import.meta.url), 'utf8'),
     readFile(new URL('../src/App.tsx', import.meta.url), 'utf8'),
-    loadPtBrModule(),
   ])
 
   // Localized import error messages exist
@@ -183,10 +165,7 @@ test('TemplateDropdown reports localized import errors and App.tsx wires onImpor
 })
 
 test('template loading state renders a centered role="status" indicator with localized loading text', async () => {
-  const [appSource, { ptBR }] = await Promise.all([
-    readFile(new URL('../src/App.tsx', import.meta.url), 'utf8'),
-    loadPtBrModule(),
-  ])
+  const appSource = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8')
 
   assert.match(
     appSource,

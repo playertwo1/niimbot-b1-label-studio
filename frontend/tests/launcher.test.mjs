@@ -1,20 +1,12 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
-import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
 import { runStartupTemplateLoad } from '../src/lib/workspace-state.ts'
-
-const source = await readFile(new URL('../src/lib/launcher.ts', import.meta.url), 'utf8')
-const compiled = transpileModule(source, {
-  compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 },
-}).outputText
-const {
+import {
   discoverLauncherBackendUrl,
   fetchLauncherBackendUrl,
   fetchLauncherStatus,
-} = await import(
-  'data:text/javascript;base64,' + Buffer.from(compiled).toString('base64')
-)
+} from '../src/lib/launcher.ts'
 
 const reply = (body, { ok = true, type = 'application/json' } = {}) => async () => ({
   ok,

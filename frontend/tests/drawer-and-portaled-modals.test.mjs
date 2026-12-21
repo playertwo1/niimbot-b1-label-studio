@@ -1,30 +1,14 @@
 import assert from 'node:assert/strict'
 import { readdir, readFile } from 'node:fs/promises'
 import { test } from 'node:test'
-import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
-
-async function loadPureDialogHelpers() {
-  const source = await readFile(
-    new URL('../src/components/ui/useDialogAccessibility.ts', import.meta.url),
-    'utf8'
-  )
-  const pureSource = source
-    .replace(/^import\s+.*from\s+['"][^'"]+['"]\s*$/gm, '')
-    .replace(/export function useDialogAccessibility[\s\S]*$/, '')
-  const js = transpileModule(pureSource, {
-    compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 },
-  }).outputText
-  return import(`data:text/javascript;base64,${Buffer.from(js).toString('base64')}`)
-}
-
-const {
+import {
   pushActiveDialog,
   removeActiveDialog,
   isTopmostDialog,
   hasActiveOverlay,
   shouldIgnoreGlobalShortcut,
   handleDialogKeyDown,
-} = await loadPureDialogHelpers()
+} from '../src/components/ui/useDialogAccessibility.ts'
 
 function makeFakeElement(name, tagName = 'BUTTON') {
   let focused = false

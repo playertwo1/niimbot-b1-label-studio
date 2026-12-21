@@ -1,29 +1,14 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
-import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
-
-// Transpile and load required modules
-async function loadTsModule(relativePath) {
-  let source = await readFile(new URL(relativePath, import.meta.url), 'utf8')
-  if (relativePath.includes('qr-payload')) {
-    source = source.replace(/import QRCode from 'qrcode'/, 'let QRCode = null')
-  }
-  const compiled = transpileModule(source, {
-    compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 },
-  }).outputText
-  return import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`)
-}
-
-const { previewSequence, generateSequenceValues, applySequenceToRows } = await loadTsModule('../src/lib/sequence-generator.ts')
-const { calculateDateFields, formatCalendarDate } = await loadTsModule('../src/lib/label-dates.ts')
-const { buildQrPayload, analyzeQrViability } = await loadTsModule('../src/lib/qr-payload.ts')
-const {
+import { previewSequence, generateSequenceValues, applySequenceToRows } from '../src/lib/sequence-generator.ts'
+import { calculateDateFields, formatCalendarDate } from '../src/lib/label-dates.ts'
+import { buildQrPayload, analyzeQrViability } from '../src/lib/qr-payload.ts'
+import {
   validateBasketCompatibility,
   createBasketItem,
   getBasketSummary,
   executeBasketPrint,
-} = await loadTsModule('../src/lib/print-basket.ts')
+} from '../src/lib/print-basket.ts'
 
 test('G8.5 integração completa: sequência (E10) + datas (E11) + QR (E12) na cesta (E13)', async () => {
   // 1. Modelo 1: Numeração sequencial (E10)

@@ -1,30 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { dirname, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import ts from 'typescript'
-
-const here = dirname(fileURLToPath(import.meta.url))
-const loadTs = async (file) => {
-  const source = await readFile(resolve(here, '../src/lib', file), 'utf8')
-  const js = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
-  }).outputText
-  return import(`data:text/javascript;base64,${Buffer.from(js).toString('base64')}`)
-}
-
-async function loadTsModule(relativePath) {
-  const fileUrl = new URL(relativePath, import.meta.url)
-  const source = await readFile(fileUrl, 'utf8')
-  const js = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
-  }).outputText
-  return import(`data:text/javascript;base64,${Buffer.from(js).toString('base64')}`)
-}
+import { ptBR } from '../src/i18n/pt-BR.ts'
+import * as renderer from '../src/lib/label-renderer.ts'
 
 test('G9.3 - Integração da Fase G9: dicionário pt-BR completo e sem chaves indefinidas', async () => {
-  const { ptBR } = await loadTsModule('../src/i18n/pt-BR.ts')
 
   // Testa namespaces de topo
   const expectedNamespaces = [
@@ -62,7 +42,6 @@ test('G9.3 - Integração da Fase G9: dicionário pt-BR completo e sem chaves in
 })
 
 test('G9.3 - Invariância de bitmap entre Mobile e Desktop: zoom não afeta renderização física', async () => {
-  const renderer = await loadTs('label-renderer.ts')
 
   // Cria bitmap 400x240 simulando uma etiqueta 50x30
   const width = 400

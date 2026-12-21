@@ -1,28 +1,7 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
-import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
-
-async function transpileToDataUrl(relativePath, replacements = []) {
-  const source = await readFile(new URL(relativePath, import.meta.url), 'utf8')
-  let compiled = transpileModule(source, {
-    compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 },
-  }).outputText
-  for (const [pattern, replacement] of replacements) {
-    compiled = compiled.replace(pattern, replacement)
-  }
-  return `data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`
-}
-
-const labelUrl = await transpileToDataUrl('../src/types/label.ts')
-const jsonFileSaveUrl = await transpileToDataUrl('../src/lib/json-file-save.ts')
-const { downloadJsonFile, saveJsonFile } = await import(jsonFileSaveUrl)
-
-const backupUrl = await transpileToDataUrl('../src/lib/backup.ts', [
-  [/from\s+['"]\.\/json-file-save['"]/g, `from '${jsonFileSaveUrl}'`],
-  [/from\s+['"]\.\.\/types\/label['"]/g, `from '${labelUrl}'`],
-])
-const { downloadBackupPackage } = await import(backupUrl)
+import { downloadJsonFile, saveJsonFile } from '../src/lib/json-file-save.ts'
+import { downloadBackupPackage } from '../src/lib/backup.ts'
 
 async function withMockBrowserEnv({ hasWindow = true, showSaveFilePicker } = {}, fn) {
   const originalWindow = globalThis.window

@@ -1,13 +1,6 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
-import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
-
-const source = await readFile(new URL('../src/lib/icon-prompt.ts', import.meta.url), 'utf8')
-const compiled = transpileModule(source, {
-  compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 },
-}).outputText
-const { attachIconGenerationMetadata, buildIconPrompt, createIconGenerationMetadata } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`)
+import { attachIconGenerationMetadata, buildIconPrompt, createIconGenerationMetadata } from '../src/lib/icon-prompt.ts'
 
 const baseOptions = {
   description: 'uma caixa de ferramentas',

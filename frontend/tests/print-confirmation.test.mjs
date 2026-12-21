@@ -1,15 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
-import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
-
-const helperSource = await readFile(new URL('../src/lib/print-confirmation.ts', import.meta.url), 'utf8')
-const helperJs = transpileModule(helperSource, {
-  compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 },
-}).outputText
-const { dispatchReviewedBatch, dispatchReviewedPrint } = await import(
-  `data:text/javascript;base64,${Buffer.from(helperJs).toString('base64')}`
-)
+import { dispatchReviewedBatch, dispatchReviewedPrint } from '../src/lib/print-confirmation.ts'
 
 const options = {
   density: 3,

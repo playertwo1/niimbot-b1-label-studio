@@ -1,31 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readdir, readFile } from 'node:fs/promises'
-import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
-
-async function loadTsModule(relativePath) {
-  const fileUrl = new URL(relativePath, import.meta.url)
-  let raw = await readFile(fileUrl, 'utf8')
-  // Strip TypeScript annotations for Node execution
-  raw = raw
-    .replace(/^import type\s+.*$/gm, '')
-    .replace(/\bas const\b/g, '')
-    .replace(/:\s*[A-Za-z0-9_<>\[\]|&?\s]+(\s*[,=)])/g, '$1')
-  const base64 = Buffer.from(raw).toString('base64')
-  return import(`data:text/javascript;base64,${base64}`)
-}
-
-async function transpileToDataUrl(relativePath, rewrites = []) {
-  const fileUrl = new URL(relativePath, import.meta.url)
-  let raw = await readFile(fileUrl, 'utf8')
-  for (const [pattern, replacement] of rewrites) {
-    raw = raw.replace(pattern, replacement)
-  }
-  const compiled = transpileModule(raw, {
-    compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 },
-  }).outputText
-  return `data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`
-}
+import { ptBR } from '../src/i18n/pt-BR.ts'
+import {
+  formatLabelProfileName,
+  formatDisplayOrientation,
+  formatProfileSummary,
+} from '../src/i18n/formatters.ts'
+import { formatUiError, formatErrorMessage } from '../src/i18n/error-messages.ts'
 
 async function collectTsFiles(dirUrl) {
   const entries = await readdir(dirUrl, { withFileTypes: true })
@@ -48,7 +30,6 @@ function stripComments(source) {
 }
 
 test('G9.1 - Dicionário pt-BR: estrutura, chaves e namespaces obrigatórios', async () => {
-  const { ptBR } = await loadTsModule('../src/i18n/pt-BR.ts')
 
   assert.ok(ptBR, 'ptBR deve estar definido')
   assert.equal(typeof ptBR.common.save, 'string')
@@ -93,7 +74,6 @@ test('G9.1 - Dicionário pt-BR: estrutura, chaves e namespaces obrigatórios', a
 })
 
 test('G9.1 - Dicionário pt-BR: mensagens formatadas e funções auxiliares', async () => {
-  const { ptBR } = await loadTsModule('../src/i18n/pt-BR.ts')
 
   assert.equal(ptBR.messages.printSuccess(2, 'B1-1234'), 'Impressão concluída: 2 etiqueta(s) em B1-1234.')
   assert.equal(ptBR.messages.batchPrintSuccess(10, 'B1-1234'), 'Lote concluído: 10 etiqueta(s) impressa(s) em B1-1234.')
@@ -146,17 +126,6 @@ test('Copy guard: nenhum código interno (E\\d+) ou wizardTag aparece na UI ou n
 })
 
 test('Formatadores pt-BR: perfis de etiqueta e orientações são convertidos para rótulos legíveis', async () => {
-  const labelUrl = await transpileToDataUrl('../src/types/label.ts')
-  const ptBrUrl = await transpileToDataUrl('../src/i18n/pt-BR.ts')
-  const formattersUrl = await transpileToDataUrl('../src/i18n/formatters.ts', [
-    [/from '\.\.\/types\/label'/g, `from '${labelUrl}'`],
-    [/from '\.\/pt-BR'/g, `from '${ptBrUrl}'`],
-  ])
-  const {
-    formatLabelProfileName,
-    formatDisplayOrientation,
-    formatProfileSummary,
-  } = await import(formattersUrl)
 
   assert.equal(formatLabelProfileName('simple-50x30'), '50×30mm')
   assert.equal(formatLabelProfileName('double-30x15'), '2× 30×15mm')
@@ -172,12 +141,6 @@ test('Formatadores pt-BR: perfis de etiqueta e orientações são convertidos pa
 })
 
 test('Mapeamento de erros pt-BR: códigos do printer-client e falhas inesperadas retornam mensagens em português', async () => {
-  const ptBrUrl = await transpileToDataUrl('../src/i18n/pt-BR.ts')
-  const errorMessagesUrl = await transpileToDataUrl('../src/i18n/error-messages.ts', [
-    [/from '\.\/pt-BR'/g, `from '${ptBrUrl}'`],
-  ])
-  const { formatUiError, formatErrorMessage } = await import(errorMessagesUrl)
-  const { ptBR } = await import(ptBrUrl)
 
   // Typed printer-client error codes
   assert.equal(

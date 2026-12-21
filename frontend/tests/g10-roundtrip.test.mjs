@@ -1,57 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import ts from 'typescript'
-import { readFileSync } from 'node:fs'
-import { resolve, dirname } from 'node:path'
-import { fileURLToPath } from 'node:url'
-
-const __filename = fileURLToPath(import.meta.url)
-const __dirname = dirname(__filename)
-
-function transpileTsToDataUrl(relativePath, replacements = {}) {
-  const fullPath = resolve(__dirname, relativePath)
-  const source = readFileSync(fullPath, 'utf8')
-  let { outputText } = ts.transpileModule(source, {
-    compilerOptions: {
-      module: ts.ModuleKind.ESNext,
-      target: ts.ScriptTarget.ES2022,
-    },
-  })
-  for (const [specifier, targetUrl] of Object.entries(replacements)) {
-    const escaped = specifier.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    outputText = outputText.replace(new RegExp(`from\\s+['"]${escaped}['"]`, 'g'), `from '${targetUrl}'`)
-  }
-  const base64 = Buffer.from(outputText).toString('base64')
-  return `data:text/javascript;base64,${base64}`
-}
-
-function loadTsModule(relativePath, replacements = {}) {
-  return import(transpileTsToDataUrl(relativePath, replacements))
-}
-
-const labelUrl = transpileTsToDataUrl('../src/types/label.ts')
-const materialMod = await loadTsModule('../src/types/material.ts', { './label': labelUrl })
-const svgMod = await loadTsModule('../src/lib/svg-icon.ts')
-const rendererMod = await loadTsModule('../src/lib/label-renderer.ts')
-const basketMod = await loadTsModule('../src/lib/print-basket.ts')
-const versionMod = await loadTsModule('../src/types/template-version.ts')
-const jsonFileSaveUrl = transpileTsToDataUrl('../src/lib/json-file-save.ts')
-const backupUrl = transpileTsToDataUrl('../src/lib/backup.ts', {
-  './json-file-save': jsonFileSaveUrl,
-  '../types/label': labelUrl,
-})
-const backupMod = await import(backupUrl)
-const restoreMod = await loadTsModule('../src/lib/restore.ts', { './backup': backupUrl })
-const i18nMod = await loadTsModule('../src/i18n/pt-BR.ts')
-
-const { validateMaterialConfig, cloneMaterialConfig, DEFAULT_MATERIAL_CONFIGS, B1_MAX_PRINT_WIDTH_DOTS } = materialMod
-const { sanitizeSvgIcon, rasterizeSvgToPng } = svgMod
-const { prepareBitmapForB1 } = rendererMod
-const { createBasketItem, validateBasketCompatibility } = basketMod
-const { createVersionSnapshot, reconstructTemplateFromVersion } = versionMod
-const { createBackupPackage, validateBackupPackage } = backupMod
-const { validateBackupForRestore, prepareRestorePayload } = restoreMod
-const { ptBR } = i18nMod
+import { validateMaterialConfig, cloneMaterialConfig, DEFAULT_MATERIAL_CONFIGS, B1_MAX_PRINT_WIDTH_DOTS } from '../src/types/material.ts'
+import { sanitizeSvgIcon, rasterizeSvgToPng } from '../src/lib/svg-icon.ts'
+import { prepareBitmapForB1 } from '../src/lib/label-renderer.ts'
+import { createBasketItem, validateBasketCompatibility } from '../src/lib/print-basket.ts'
+import { createVersionSnapshot, reconstructTemplateFromVersion } from '../src/types/template-version.ts'
+import { createBackupPackage, validateBackupPackage } from '../src/lib/backup.ts'
+import { validateBackupForRestore, prepareRestorePayload } from '../src/lib/restore.ts'
+import { ptBR } from '../src/i18n/pt-BR.ts'
 
 test('G10.4 - Integração de ponta a ponta: Material, SVG, Sequência, Data e QR em Cesta e Backup', async () => {
   // 1. Sanitização e validação de ícone SVG
