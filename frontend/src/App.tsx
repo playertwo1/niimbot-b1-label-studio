@@ -37,7 +37,11 @@ import type { ReviewedLabelBitmap } from './lib/print-confirmation'
 import { getB1PrepareOptionsFromMaterial, prepareB1PrintBitmap, resolveB1CalibrationOffsets } from './lib/label-renderer'
 import { TemplateDropdown } from './components/projects/TemplateDropdown'
 import { EmptyWorkspace } from './components/projects/EmptyWorkspace'
-import { resolveNextSelectedTemplateId, runStartupTemplateLoad } from './lib/workspace-state'
+import {
+  resolveNextSelectedTemplateId,
+  runStartupTemplateLoad,
+  syncRestoredBackendUrl,
+} from './lib/workspace-state'
 import { retryableLazy } from './lib/retryable-lazy'
 const TemplateGallery = retryableLazy(() =>
   import('./components/projects/TemplateGallery').then((module) => ({
@@ -279,6 +283,8 @@ export function App() {
   // Backend / WS state
   const [wsStatus, setWsStatus] = useState<WsStatus>('disconnected')
   const [backendUrl, setBackendUrl] = useState('')
+  const backendUrlRef = useRef(backendUrl)
+  backendUrlRef.current = backendUrl
   const [showSettings, setShowSettings] = useState(false)
   const [showBackup, setShowBackup] = useState(false)
   const [showVersionsModal, setShowVersionsModal] = useState(false)
@@ -1119,7 +1125,13 @@ export function App() {
     if (storedBackendUrl !== undefined) {
       launcherDiscoveryAbortRef.current?.abort()
       launcherDiscoveryAbortRef.current = null
-      setBackendUrl(storedBackendUrl ?? '')
+      const { nextBackendUrl } = syncRestoredBackendUrl({
+        currentBackendUrl: backendUrlRef.current,
+        storedBackendUrl,
+        connect: connectWs,
+        disconnect: () => wsClient.disconnect(),
+      })
+      setBackendUrl(nextBackendUrl)
     }
     if (rawCustomProfiles !== null) {
       try {
@@ -1145,6 +1157,7 @@ export function App() {
       setSelectedTemplateId(loadedTemplates[0].id)
     }
     showToast('Restauração concluída. Modelos e biblioteca atualizados.')
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedTemplateId, syncEditorToTemplate, showToast])
 
   // Printer handlers
