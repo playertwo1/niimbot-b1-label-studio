@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo, useId, memo, type RefObject } from 'react'
 import type { Template } from '../../types/project'
-import { isPrintCancelledError, type PrinterStatus, type PrintOptions, type PrintProgress } from '../../lib/printer-client'
+import { isPrintCancelledError, type PrinterStatus, type PrinterTelemetry, type PrintOptions, type PrintProgress } from '../../lib/printer-client'
+import { LABEL_TYPE_OPTIONS, getConsumablesTypeLabel, resolveEffectiveLabelType } from '../../lib/printer-telemetry'
 import type {
   ReviewedBatchExecutionControl,
   ReviewedBatchProgress,
@@ -26,6 +27,7 @@ interface PrintDialogProps {
   bitmapWidth: number
   bitmapHeight: number
   printerStatus: PrinterStatus
+  printerTelemetry?: PrinterTelemetry
   connecting?: boolean
   onConnectBLE?: () => Promise<void>
   onConnectSerial?: () => Promise<void>
@@ -229,6 +231,7 @@ export function PrintDialog({
   bitmapWidth,
   bitmapHeight,
   printerStatus,
+  printerTelemetry,
   connecting = false,
   onConnectBLE,
   onConnectSerial,
@@ -257,6 +260,7 @@ export function PrintDialog({
   )
   const [density, setDensity] = useState(() => resolveInitialPrintDensity(initialDensity, template.density))
   const [quantity, setQuantity] = useState(1)
+  const [manualLabelType, setManualLabelType] = useState<number | null>(null)
   const [printing, setPrinting] = useState(false)
   const [preparing, setPreparing] = useState(false)
   const [cancelling, setCancelling] = useState(false)
@@ -641,10 +645,19 @@ export function PrintDialog({
     setPreparing(false)
     setCancelling(false)
     const frozenVariables = { ...variableValues }
+    const rfidConsumablesType =
+      printerStatus.connected && printerTelemetry?.rfid?.tagPresent
+        ? printerTelemetry.rfid.consumablesType
+        : undefined
+    const effectiveLabelType = resolveEffectiveLabelType({
+      manualOverride: manualLabelType,
+      rfidConsumablesType,
+      profileLabelType: labelProfile.labelType,
+    })
     const frozenOptions: PrintOptions = {
       density,
       quantity: isBatchMode ? 1 : quantity,
-      labelType: labelProfile.labelType,
+      labelType: effectiveLabelType,
       printHalf,
       printDirection: effectivePrintDirection,
       ...prepareOptions,
@@ -833,6 +846,7 @@ export function PrintDialog({
           <PrinterPanel
             variant="inline"
             status={printerStatus}
+            telemetry={printerTelemetry}
             connecting={connecting}
             disabled={printing}
             onConnectBLE={onConnectBLE ?? (async () => {})}
@@ -1080,6 +1094,54 @@ export function PrintDialog({
                 className="flex-1"
               />
             </div>
+            {(() => {
+              const rfidConsumablesType =
+                printerStatus.connected && printerTelemetry?.rfid?.tagPresent
+                  ? printerTelemetry.rfid.consumablesType
+                  : undefined
+              const selectedLabelType = resolveEffectiveLabelType({
+                manualOverride: manualLabelType,
+                rfidConsumablesType,
+                profileLabelType: labelProfile.labelType,
+              })
+              const isFromRfid =
+                manualLabelType === null &&
+                typeof rfidConsumablesType === 'number' &&
+                rfidConsumablesType > 0
+              const hasOption = LABEL_TYPE_OPTIONS.some((opt) => opt.value === selectedLabelType)
+              return (
+                <label className="flex items-center gap-3">
+                  <span className="text-xs text-gray-300 w-24 shrink-0 flex items-center gap-1">
+                    <span>{ptBR.printDialog.labelTypeLabel}</span>
+                    {isFromRfid && (
+                      <span className="rounded bg-blue-900/60 border border-blue-500/40 px-1 py-0.2 text-[9px] font-semibold text-blue-200">
+                        {ptBR.printDialog.labelTypeRfidBadge}
+                      </span>
+                    )}
+                  </span>
+                  <select
+                    name="label-type"
+                    aria-label={ptBR.printDialog.labelTypeLabel}
+                    value={selectedLabelType}
+                    onChange={(e) => setManualLabelType(Number(e.target.value))}
+                    disabled={printing}
+                    data-testid="print-dialog-label-type"
+                    className="flex-1 bg-[#1a1a1a] border border-white/15 rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-blue-500 disabled:opacity-50"
+                  >
+                    {LABEL_TYPE_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                    {!hasOption && (
+                      <option value={selectedLabelType}>
+                        {getConsumablesTypeLabel(selectedLabelType)}
+                      </option>
+                    )}
+                  </select>
+                </label>
+              )
+            })()}
             {(labelProfile.type === 'double' || labelProfile.type === 'cable') && (
               <div className="flex items-center gap-3">
                 <span className="text-xs text-gray-300 w-24 shrink-0">Imprimir</span>

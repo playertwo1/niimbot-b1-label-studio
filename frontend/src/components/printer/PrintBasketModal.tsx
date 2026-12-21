@@ -12,7 +12,7 @@ import {
 } from '../../lib/print-basket'
 import { bitmapToImageData, prepareB1PrintBitmap, resolveB1CalibrationOffsets } from '../../lib/label-renderer'
 import { getEffectivePrintDirection, getProfileById, type LabelDisplayOrientation } from '../../types/label'
-import type { PrinterStatus } from '../../lib/printer-client'
+import type { PrinterStatus, PrinterTelemetry } from '../../lib/printer-client'
 import { ptBR } from '../../i18n/pt-BR'
 import { formatLabelProfileName, formatProfileSummary } from '../../i18n/formatters'
 import { formatErrorMessage, formatUiError } from '../../i18n/error-messages'
@@ -24,6 +24,7 @@ import { PrinterPanel } from './PrinterPanel'
 interface PrintBasketModalProps {
   items: BasketItem[]
   printerStatus: PrinterStatus
+  printerTelemetry?: PrinterTelemetry
   connecting?: boolean
   onConnectBLE?: () => Promise<void>
   onConnectSerial?: () => Promise<void>
@@ -88,6 +89,7 @@ function BasketItemPreview({
 export function PrintBasketModal({
   items,
   printerStatus,
+  printerTelemetry,
   connecting = false,
   onConnectBLE,
   onConnectSerial,
@@ -230,6 +232,7 @@ export function PrintBasketModal({
           <PrinterPanel
             variant="inline"
             status={printerStatus}
+            telemetry={printerTelemetry}
             connecting={connecting}
             disabled={isExecuting}
             onConnectBLE={onConnectBLE ?? (async () => {})}

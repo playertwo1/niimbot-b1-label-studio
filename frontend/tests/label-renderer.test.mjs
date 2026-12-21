@@ -13,7 +13,7 @@ const rendererJs = ts.transpileModule(rendererSource, {
 }).outputText
 const renderer = await import(`data:text/javascript;base64,${Buffer.from(rendererJs).toString('base64')}`)
 const require = createRequire(import.meta.url)
-const { ImageEncoder } = require('@mmote/niimbluelib')
+const { ImageEncoder, PageColorType } = require('@mmote/niimbluelib')
 const QRCode = require('qrcode')
 
 const WIDTH = 400
@@ -143,7 +143,7 @@ test('400x240 fixtures crop to the centered 384x240 area and encode at no more t
       const values = [...new Set(prepared.bitmap)]
       assert.equal(values.length, 2)
       assert.ok(values.includes(0) && values.includes(255))
-      const encoded = ImageEncoder.encodeCanvas(canvasFromBitmap(prepared.bitmap, prepared.width, prepared.height), 'top')
+      const encoded = ImageEncoder.encodeCanvas(canvasFromBitmap(prepared.bitmap, prepared.width, prepared.height), PageColorType.SingleColor, 'top')
       assert.equal(encoded.cols, 384)
       assert.ok(encoded.cols <= renderer.B1_MAX_PRINT_WIDTH)
     })
@@ -194,7 +194,7 @@ test('portrait orientation crops the transverse height before the encoder rotate
   const prepared = renderer.prepareBitmapForB1(fixture, width, height, 'left')
   assert.equal(prepared.width, 240)
   assert.equal(prepared.height, 384)
-  const encoded = ImageEncoder.encodeCanvas(canvasFromBitmap(prepared.bitmap, prepared.width, prepared.height), 'left')
+  const encoded = ImageEncoder.encodeCanvas(canvasFromBitmap(prepared.bitmap, prepared.width, prepared.height), PageColorType.SingleColor, 'left')
   assert.equal(encoded.cols, 384)
   assert.equal(encoded.rows, 240)
 })

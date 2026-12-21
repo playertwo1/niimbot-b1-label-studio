@@ -544,9 +544,18 @@ const customEditorUrl = transpileTsxToDataUrl('../src/components/designer/Custom
   '../../types/label': labelUrl,
   '../../i18n/pt-BR': ptBrUrl,
 })
+const mdiStubUrl = `data:text/javascript;base64,${Buffer.from(
+  'export const mdiBattery = ""; export const mdiBattery10 = ""; export const mdiBattery30 = ""; export const mdiBattery50 = ""; export const mdiBattery70 = ""; export const mdiBattery90 = ""; export const mdiBatteryAlertVariantOutline = ""; export const mdiBatteryUnknown = "";',
+).toString('base64')}`
+const printerTelemetryUrl = transpileTsToDataUrl('../src/lib/printer-telemetry.ts', {
+  '@mdi/js': mdiStubUrl,
+  '../types/label': labelUrl,
+  '../i18n/pt-BR': ptBrUrl,
+})
 const labelSettingsUrl = transpileTsxToDataUrl('../src/components/designer/LabelSettings.tsx', {
   react: reactShimUrl,
   '../../types/label': labelUrl,
+  '../../lib/printer-telemetry': printerTelemetryUrl,
   '../../hooks/useLabelProfiles': useLabelProfilesUrl,
   '../../i18n/pt-BR': ptBrUrl,
   '../ui/ConfirmDialog': confirmDialogUrl,

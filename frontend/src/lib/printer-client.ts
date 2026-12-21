@@ -1,7 +1,197 @@
 import { NiimbotBluetoothClient, NiimbotSerialClient, ImageEncoder } from '@mmote/niimbluelib'
+import type { CombinedRfidInfo, HeartbeatData, PaperInfo, PrinterInfo, RfidInfo } from '@mmote/niimbluelib'
 import { B1_MAX_PRINT_WIDTH, bitmapToCanvas, prepareB1PrintBitmap, resolveB1CalibrationOffsets } from './label-renderer'
 
 export type ConnectionType = 'bluetooth' | 'serial'
+
+export interface PrinterRfidSummary {
+  tagPresent: boolean
+  uuid?: string
+  barCode?: string
+  serialNumber?: string
+  allPaper?: number
+  usedPaper?: number
+  remainingPaper?: number
+  consumablesType?: number
+  paperWidthMm?: number
+  paperHeightMm?: number
+  paperDirection?: number
+}
+
+export interface PrinterTelemetry {
+  batteryPercent: number | null
+  heartbeatHealthy: boolean
+  heartbeatFailedAttempts: number
+  paperInserted: boolean | null
+  lidClosed: boolean | null
+  hardwareVersion: string | null
+  softwareVersion: string | null
+  serialNumber: string | null
+  modelId: number | null
+  rfid: PrinterRfidSummary | null
+  rfidLoading: boolean
+  rfidError: boolean
+  lastHeartbeatAt: number | null
+}
+
+export function createEmptyPrinterTelemetry(): PrinterTelemetry {
+  return {
+    batteryPercent: null,
+    heartbeatHealthy: true,
+    heartbeatFailedAttempts: 0,
+    paperInserted: null,
+    lidClosed: null,
+    hardwareVersion: null,
+    softwareVersion: null,
+    serialNumber: null,
+    modelId: null,
+    rfid: null,
+    rfidLoading: false,
+    rfidError: false,
+    lastHeartbeatAt: null,
+  }
+}
+
+interface BatterySourceLike {
+  batteryPercents?: number
+  chargeLevel?: number
+  charge?: number
+}
+
+export function normalizeBatteryPercent(source: BatterySourceLike | null | undefined): number | null {
+  if (!source || typeof source !== 'object') return null
+  if (typeof source.batteryPercents === 'number' && Number.isFinite(source.batteryPercents)) {
+    return Math.max(0, Math.min(100, Math.round(source.batteryPercents)))
+  }
+  const legacyLevel =
+    typeof source.chargeLevel === 'number' && Number.isFinite(source.chargeLevel)
+      ? source.chargeLevel
+      : typeof source.charge === 'number' && Number.isFinite(source.charge)
+      ? source.charge
+      : null
+  if (legacyLevel === null) return null
+  if (legacyLevel >= 0 && legacyLevel <= 4) {
+    return Math.max(0, Math.min(100, Math.round(legacyLevel * 25)))
+  }
+  return Math.max(0, Math.min(100, Math.round(legacyLevel)))
+}
+
+function isPositiveFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0
+}
+
+function isNonNegativeInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0
+}
+
+export function normalizeCombinedRfidInfo(
+  raw: CombinedRfidInfo | RfidInfo | null | undefined,
+): PrinterRfidSummary | null {
+  if (!raw || typeof raw !== 'object') return null
+  const combined = raw as CombinedRfidInfo & Partial<RfidInfo>
+  const labelInfo: Partial<RfidInfo> | undefined =
+    combined.labelRfidInfo ??
+    ('tagPresent' in combined ? (combined as Partial<RfidInfo>) : undefined)
+  const paperInfo: Partial<PaperInfo> | undefined = combined.paperInfo
+
+  if (!labelInfo && !paperInfo) return null
+
+  const tagPresent = Boolean(labelInfo?.tagPresent)
+  if (!tagPresent) {
+    return { tagPresent: false }
+  }
+
+  const allPaper = isNonNegativeInteger(labelInfo?.allPaper) ? labelInfo.allPaper : undefined
+  const usedPaper = isNonNegativeInteger(labelInfo?.usedPaper) ? labelInfo.usedPaper : undefined
+  const remainingPaper =
+    allPaper !== undefined && usedPaper !== undefined
+      ? Math.max(0, allPaper - usedPaper)
+      : undefined
+
+  const rawConsumables =
+    isPositiveFiniteNumber(labelInfo?.consumablesType)
+      ? Math.round(labelInfo.consumablesType)
+      : isPositiveFiniteNumber(paperInfo?.paperType)
+      ? Math.round(paperInfo.paperType)
+      : undefined
+
+  const validPaperInfo = paperInfo && paperInfo.valid !== false ? paperInfo : undefined
+  const paperWidthMm = isPositiveFiniteNumber(validPaperInfo?.paperWidth)
+    ? Math.round(validPaperInfo.paperWidth * 10) / 10
+    : undefined
+  const paperHeightMm = isPositiveFiniteNumber(validPaperInfo?.paperHeight)
+    ? Math.round(validPaperInfo.paperHeight * 10) / 10
+    : undefined
+
+  return {
+    tagPresent: true,
+    uuid: typeof labelInfo?.uuid === 'string' && labelInfo.uuid ? labelInfo.uuid : undefined,
+    barCode: typeof labelInfo?.barCode === 'string' && labelInfo.barCode ? labelInfo.barCode : undefined,
+    serialNumber:
+      typeof labelInfo?.serialNumber === 'string' && labelInfo.serialNumber
+        ? labelInfo.serialNumber
+        : undefined,
+    allPaper,
+    usedPaper,
+    remainingPaper,
+    consumablesType: rawConsumables,
+    paperWidthMm,
+    paperHeightMm,
+    paperDirection:
+      typeof validPaperInfo?.direction === 'number' && Number.isFinite(validPaperInfo.direction)
+        ? validPaperInfo.direction
+        : undefined,
+  }
+}
+
+interface PrintTaskLike {
+  printInit: () => Promise<void>
+  printPage: (encoded: unknown, quantity?: number) => Promise<void>
+  waitForPageFinished: () => Promise<void>
+  waitForFinished: () => Promise<void>
+}
+
+interface ProtocolLike {
+  newPrintTask: (
+    name: 'B1',
+    options?: { totalPages: number; density: number; labelType?: number },
+  ) => PrintTaskLike
+  printEnd: () => Promise<unknown>
+}
+
+interface TransportClientExtras {
+  protocol?: ProtocolLike
+  abstraction?: ProtocolLike
+  startHeartbeat?: () => void
+  stopHeartbeat?: () => void
+  isHeartbeatStarted?: () => boolean
+  fetchRfidInfo?: () => Promise<CombinedRfidInfo>
+  getPrinterInfo?: () => PrinterInfo
+  getRfidInfo?: () => CombinedRfidInfo
+}
+
+function getClientProtocol(client: NiimbotBluetoothClient | NiimbotSerialClient): ProtocolLike {
+  const extras = client as unknown as TransportClientExtras
+  const protocol = extras.protocol ?? extras.abstraction
+  if (!protocol) {
+    throw new PrinterClientError('PRINTER_NOT_CONNECTED', 'Printer protocol unavailable')
+  }
+  return protocol
+}
+
+function encodeCanvasSingleColor(
+  canvas: HTMLCanvasElement,
+  printDirection: 'top' | 'left',
+): { cols: number; rows?: number } {
+  const encodeFn = ImageEncoder.encodeCanvas as unknown as (
+    ...args: unknown[]
+  ) => { cols: number; rows?: number }
+  if (ImageEncoder.encodeCanvas.length === 2) {
+    return encodeFn(canvas, printDirection)
+  }
+  // PageColorType.SingleColor === 0 in @mmote/niimbluelib >= 0.47
+  return encodeFn(canvas, 0, printDirection)
+}
 
 export type PrinterClientErrorCode =
   | 'BLUETOOTH_CONNECTION_SUPERSEDED'
@@ -141,6 +331,10 @@ export class PrinterClient {
   private activeType: ConnectionType | null = null
   private deviceName: string | null = null
   private disconnectCallback: (() => void) | null = null
+  private telemetry: PrinterTelemetry = createEmptyPrinterTelemetry()
+  private telemetryListeners = new Set<(telemetry: PrinterTelemetry) => void>()
+  private detachBleListeners: (() => void) | null = null
+  private detachSerialListeners: (() => void) | null = null
   private activePrintCancel: (() => Promise<void>) | null = null
   private readonly createBluetoothClient: () => NiimbotBluetoothClient
   private readonly createSerialClient: () => NiimbotSerialClient
@@ -154,26 +348,230 @@ export class PrinterClient {
     this.disconnectCallback = cb
   }
 
+  getTelemetry(): PrinterTelemetry {
+    return {
+      ...this.telemetry,
+      rfid: this.telemetry.rfid ? { ...this.telemetry.rfid } : null,
+    }
+  }
+
+  subscribeTelemetry(listener: (telemetry: PrinterTelemetry) => void): () => void {
+    this.telemetryListeners.add(listener)
+    return () => {
+      this.telemetryListeners.delete(listener)
+    }
+  }
+
+  private emitTelemetry(): void {
+    const snapshot = this.getTelemetry()
+    for (const listener of this.telemetryListeners) {
+      listener(snapshot)
+    }
+  }
+
+  private updateTelemetry(patch: Partial<PrinterTelemetry>): void {
+    this.telemetry = {
+      ...this.telemetry,
+      ...patch,
+    }
+    this.emitTelemetry()
+  }
+
+  private resetTelemetry(): void {
+    this.telemetry = createEmptyPrinterTelemetry()
+    this.emitTelemetry()
+  }
+
+  private isTransportCurrent(
+    type: ConnectionType,
+    client: NiimbotBluetoothClient | NiimbotSerialClient,
+  ): boolean {
+    return type === 'bluetooth' ? this.bleClient === client : this.serialClient === client
+  }
+
+  private isActiveConnectedClient(client: NiimbotBluetoothClient | NiimbotSerialClient): boolean {
+    const active = this.activeType === 'bluetooth' ? this.bleClient : this.serialClient
+    return active === client && client.isConnected()
+  }
+
+  private applyPrinterInfo(info: PrinterInfo | undefined): void {
+    if (!info || typeof info !== 'object') return
+    const battery = normalizeBatteryPercent(info as BatterySourceLike)
+    this.updateTelemetry({
+      hardwareVersion:
+        typeof info.hardwareVersion === 'string' && info.hardwareVersion.trim()
+          ? info.hardwareVersion.trim()
+          : this.telemetry.hardwareVersion,
+      softwareVersion:
+        typeof info.softwareVersion === 'string' && info.softwareVersion.trim()
+          ? info.softwareVersion.trim()
+          : this.telemetry.softwareVersion,
+      serialNumber:
+        typeof info.serial === 'string' && info.serial.trim()
+          ? info.serial.trim()
+          : this.telemetry.serialNumber,
+      modelId:
+        typeof info.modelId === 'number' && Number.isFinite(info.modelId)
+          ? info.modelId
+          : this.telemetry.modelId,
+      batteryPercent: battery !== null ? battery : this.telemetry.batteryPercent,
+    })
+  }
+
+  private applyHeartbeat(data: HeartbeatData | undefined): void {
+    if (!data || typeof data !== 'object') return
+    const battery = normalizeBatteryPercent(data as BatterySourceLike)
+    this.updateTelemetry({
+      heartbeatHealthy: true,
+      heartbeatFailedAttempts: 0,
+      lastHeartbeatAt: Date.now(),
+      batteryPercent: battery !== null ? battery : this.telemetry.batteryPercent,
+      paperInserted:
+        typeof data.paperInserted === 'boolean' ? data.paperInserted : this.telemetry.paperInserted,
+      lidClosed:
+        typeof data.lidClosed === 'boolean' ? data.lidClosed : this.telemetry.lidClosed,
+    })
+  }
+
+  private applyRfidInfo(raw: CombinedRfidInfo | RfidInfo | undefined): void {
+    const normalized = normalizeCombinedRfidInfo(raw)
+    this.updateTelemetry({
+      rfid: normalized,
+      rfidLoading: false,
+      rfidError: false,
+    })
+  }
+
+  private attachClientListeners(
+    client: NiimbotBluetoothClient | NiimbotSerialClient,
+    type: ConnectionType,
+  ): () => void {
+    const emitter = client as unknown as EventEmitterLike
+
+    const onPrinterInfoFetched = (rawEvent: unknown) => {
+      if (!this.isTransportCurrent(type, client)) return
+      const evt = rawEvent as { info?: PrinterInfo } | PrinterInfo | undefined
+      const info = evt && typeof evt === 'object' && 'info' in evt ? evt.info : (evt as PrinterInfo | undefined)
+      this.applyPrinterInfo(info)
+    }
+
+    const onHeartbeat = (rawEvent: unknown) => {
+      if (!this.isTransportCurrent(type, client)) return
+      const evt = rawEvent as { data?: HeartbeatData } | HeartbeatData | undefined
+      const data = evt && typeof evt === 'object' && 'data' in evt ? evt.data : (evt as HeartbeatData | undefined)
+      this.applyHeartbeat(data)
+    }
+
+    const onHeartbeatFailed = (rawEvent: unknown) => {
+      if (!this.isTransportCurrent(type, client)) return
+      const evt = rawEvent as { failedAttempts?: number } | undefined
+      const failedAttempts =
+        typeof evt?.failedAttempts === 'number' && Number.isFinite(evt.failedAttempts) && evt.failedAttempts > 0
+          ? Math.round(evt.failedAttempts)
+          : this.telemetry.heartbeatFailedAttempts + 1
+      this.updateTelemetry({
+        heartbeatHealthy: false,
+        heartbeatFailedAttempts: failedAttempts,
+      })
+    }
+
+    const onRfidInfoFetched = (rawEvent: unknown) => {
+      if (!this.isTransportCurrent(type, client)) return
+      const evt = rawEvent as { info?: CombinedRfidInfo } | CombinedRfidInfo | undefined
+      const info =
+        evt && typeof evt === 'object' && 'info' in evt
+          ? evt.info
+          : (evt as CombinedRfidInfo | undefined)
+      this.applyRfidInfo(info)
+    }
+
+    const onDisconnect = () => {
+      if (this.activeType !== type || !this.isTransportCurrent(type, client)) return
+      const extras = client as unknown as TransportClientExtras
+      extras.stopHeartbeat?.()
+      this.activeType = null
+      this.deviceName = null
+      this.resetTelemetry()
+      this.disconnectCallback?.()
+    }
+
+    emitter.on('printerinfofetched', onPrinterInfoFetched)
+    emitter.on('heartbeat', onHeartbeat)
+    emitter.on('heartbeatfailed', onHeartbeatFailed)
+    emitter.on('rfidinfofetched', onRfidInfoFetched)
+    emitter.on('disconnect', onDisconnect)
+
+    return () => {
+      removeClientListener(emitter, 'printerinfofetched', onPrinterInfoFetched)
+      removeClientListener(emitter, 'heartbeat', onHeartbeat)
+      removeClientListener(emitter, 'heartbeatfailed', onHeartbeatFailed)
+      removeClientListener(emitter, 'rfidinfofetched', onRfidInfoFetched)
+      removeClientListener(emitter, 'disconnect', onDisconnect)
+    }
+  }
+
+  private seedInitialTelemetryAndStartHeartbeat(
+    client: NiimbotBluetoothClient | NiimbotSerialClient,
+  ): void {
+    const extras = client as unknown as TransportClientExtras
+    if (typeof extras.getPrinterInfo === 'function') {
+      try {
+        this.applyPrinterInfo(extras.getPrinterInfo())
+      } catch {
+        // ignore if unavailable
+      }
+    }
+    if (this.telemetry.rfid === null && typeof extras.getRfidInfo === 'function') {
+      try {
+        const existingRfid = extras.getRfidInfo()
+        if (existingRfid && (existingRfid.labelRfidInfo || existingRfid.paperInfo)) {
+          this.applyRfidInfo(existingRfid)
+        }
+      } catch {
+        // ignore if unavailable
+      }
+    }
+    if (typeof extras.startHeartbeat === 'function') {
+      const alreadyStarted =
+        typeof extras.isHeartbeatStarted === 'function' ? extras.isHeartbeatStarted() : false
+      if (!alreadyStarted) {
+        extras.startHeartbeat()
+      }
+    }
+  }
+
   private async disconnectTransport(type: ConnectionType): Promise<void> {
     if (type === 'bluetooth') {
       const previous = this.bleClient
+      const detach = this.detachBleListeners
       this.bleClient = null
+      this.detachBleListeners = null
+      detach?.()
       if (this.activeType === 'bluetooth') {
         this.activeType = null
         this.deviceName = null
+        this.resetTelemetry()
       }
       if (previous) {
+        const extras = previous as unknown as TransportClientExtras
+        extras.stopHeartbeat?.()
         await previous.disconnect().catch(() => undefined)
       }
       return
     }
     const previous = this.serialClient
+    const detach = this.detachSerialListeners
     this.serialClient = null
+    this.detachSerialListeners = null
+    detach?.()
     if (this.activeType === 'serial') {
       this.activeType = null
       this.deviceName = null
+      this.resetTelemetry()
     }
     if (previous) {
+      const extras = previous as unknown as TransportClientExtras
+      extras.stopHeartbeat?.()
       await previous.disconnect().catch(() => undefined)
     }
   }
@@ -196,16 +594,16 @@ export class PrinterClient {
 
     const client = this.createBluetoothClient()
     this.bleClient = client
-    client.on('disconnect', () => {
-      if (this.activeType !== 'bluetooth' || this.bleClient !== client) return
-      this.activeType = null
-      this.deviceName = null
-      this.disconnectCallback?.()
-    })
+    this.resetTelemetry()
+    const detach = this.attachClientListeners(client, 'bluetooth')
+    this.detachBleListeners = detach
 
     try {
       const info = await client.connect()
       if (this.bleClient !== client) {
+        detach()
+        const extras = client as unknown as TransportClientExtras
+        extras.stopHeartbeat?.()
         await client.disconnect().catch(() => undefined)
         throw new PrinterClientError(
           'BLUETOOTH_CONNECTION_SUPERSEDED',
@@ -214,10 +612,16 @@ export class PrinterClient {
       }
       this.activeType = 'bluetooth'
       this.deviceName = info.deviceName ?? 'Bluetooth Printer'
+      this.seedInitialTelemetryAndStartHeartbeat(client)
       return this.deviceName
     } catch (error) {
       if (this.bleClient === client) {
         this.bleClient = null
+        this.detachBleListeners = null
+        detach()
+        const extras = client as unknown as TransportClientExtras
+        extras.stopHeartbeat?.()
+        this.resetTelemetry()
       }
       throw error
     }
@@ -229,16 +633,16 @@ export class PrinterClient {
 
     const client = this.createSerialClient()
     this.serialClient = client
-    client.on('disconnect', () => {
-      if (this.activeType !== 'serial' || this.serialClient !== client) return
-      this.activeType = null
-      this.deviceName = null
-      this.disconnectCallback?.()
-    })
+    this.resetTelemetry()
+    const detach = this.attachClientListeners(client, 'serial')
+    this.detachSerialListeners = detach
 
     try {
       const info = await client.connect()
       if (this.serialClient !== client) {
+        detach()
+        const extras = client as unknown as TransportClientExtras
+        extras.stopHeartbeat?.()
         await client.disconnect().catch(() => undefined)
         throw new PrinterClientError(
           'SERIAL_CONNECTION_SUPERSEDED',
@@ -247,10 +651,16 @@ export class PrinterClient {
       }
       this.activeType = 'serial'
       this.deviceName = info.deviceName ?? 'Serial Printer'
+      this.seedInitialTelemetryAndStartHeartbeat(client)
       return this.deviceName
     } catch (error) {
       if (this.serialClient === client) {
         this.serialClient = null
+        this.detachSerialListeners = null
+        detach()
+        const extras = client as unknown as TransportClientExtras
+        extras.stopHeartbeat?.()
+        this.resetTelemetry()
       }
       throw error
     }
@@ -259,22 +669,70 @@ export class PrinterClient {
   async disconnect(): Promise<void> {
     if (this.activeType === 'bluetooth' && this.bleClient) {
       const client = this.bleClient
+      const detach = this.detachBleListeners
       this.bleClient = null
+      this.detachBleListeners = null
+      detach?.()
       this.activeType = null
       this.deviceName = null
+      this.resetTelemetry()
+      const extras = client as unknown as TransportClientExtras
+      extras.stopHeartbeat?.()
       await client.disconnect()
       return
     }
     if (this.activeType === 'serial' && this.serialClient) {
       const client = this.serialClient
+      const detach = this.detachSerialListeners
       this.serialClient = null
+      this.detachSerialListeners = null
+      detach?.()
       this.activeType = null
       this.deviceName = null
+      this.resetTelemetry()
+      const extras = client as unknown as TransportClientExtras
+      extras.stopHeartbeat?.()
       await client.disconnect()
       return
     }
     this.activeType = null
     this.deviceName = null
+    this.resetTelemetry()
+  }
+
+  async refreshRfidInfo(): Promise<PrinterRfidSummary | null> {
+    const client =
+      this.activeType === 'bluetooth' ? this.bleClient : this.serialClient
+    if (!client || !client.isConnected()) {
+      return null
+    }
+    const extras = client as unknown as TransportClientExtras
+    if (typeof extras.fetchRfidInfo !== 'function') {
+      return this.telemetry.rfid ? { ...this.telemetry.rfid } : null
+    }
+
+    this.updateTelemetry({ rfidLoading: true, rfidError: false })
+    try {
+      const info = await extras.fetchRfidInfo()
+      if (!this.isActiveConnectedClient(client)) {
+        return null
+      }
+      const normalized = normalizeCombinedRfidInfo(info)
+      this.updateTelemetry({
+        rfid: normalized,
+        rfidLoading: false,
+        rfidError: false,
+      })
+      return normalized
+    } catch {
+      if (this.isActiveConnectedClient(client)) {
+        this.updateTelemetry({
+          rfidLoading: false,
+          rfidError: true,
+        })
+      }
+      return null
+    }
   }
 
   async cancelPrint(): Promise<void> {
@@ -311,7 +769,7 @@ export class PrinterClient {
 
     const canvas = bitmapToCanvas(workBitmap, workWidth, workHeight)
 
-    const encoded = ImageEncoder.encodeCanvas(canvas, printDirection)
+    const encoded = encodeCanvasSingleColor(canvas, printDirection)
     if (encoded.cols > B1_MAX_PRINT_WIDTH) {
       throw new PrinterClientError(
         'PRINT_WIDTH_EXCEEDED',
@@ -336,9 +794,11 @@ export class PrinterClient {
     if (typeof options.labelType === 'number') {
       printTaskOptions.labelType = options.labelType
     }
-    const printTask = client.abstraction.newPrintTask('B1', printTaskOptions)
+    const protocol = getClientProtocol(client)
+    const printTask = protocol.newPrintTask('B1', printTaskOptions)
 
     const emitter = client as unknown as EventEmitterLike
+    const clientExtras = client as unknown as TransportClientExtras
     const estimatedTotalPackets = Math.max(1, (encoded.rows ?? 1) + 3)
     let hasNativePacketProgress = false
     let phase: PrintProgressPhase = 'sending'
@@ -415,7 +875,7 @@ export class PrinterClient {
       printEndCalled = true
       cancelPromise = (async () => {
         try {
-          await client.abstraction.printEnd()
+          await protocol.printEnd()
         } catch (endError) {
           rejectInterrupt?.(endError)
           throw endError
@@ -454,6 +914,12 @@ export class PrinterClient {
       totalPages,
     })
 
+    const shouldResumeHeartbeat =
+      typeof clientExtras.isHeartbeatStarted === 'function'
+        ? clientExtras.isHeartbeatStarted()
+        : typeof clientExtras.startHeartbeat === 'function'
+    clientExtras.stopHeartbeat?.()
+
     try {
       await raceStep(printTask.printInit())
       await raceStep(printTask.printPage(encoded, totalPages))
@@ -481,12 +947,18 @@ export class PrinterClient {
       removeClientListener(emitter, 'packetsent', onPacketSent)
       removeClientListener(emitter, 'disconnect', onDisconnect)
       execution?.signal?.removeEventListener('abort', onAbort)
-      if (!printEndCalled) {
-        printEndCalled = true
-        if (printFailed) {
-          await client.abstraction.printEnd().catch(() => undefined)
-        } else {
-          await client.abstraction.printEnd()
+      try {
+        if (!printEndCalled) {
+          printEndCalled = true
+          if (printFailed) {
+            await protocol.printEnd().catch(() => undefined)
+          } else {
+            await protocol.printEnd()
+          }
+        }
+      } finally {
+        if (shouldResumeHeartbeat && this.isActiveConnectedClient(client)) {
+          clientExtras.startHeartbeat?.()
         }
       }
     }
