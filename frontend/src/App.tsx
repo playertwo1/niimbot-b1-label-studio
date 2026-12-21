@@ -313,12 +313,8 @@ export function App() {
       }
     }
     handleViewportChange(mediaQuery)
-    if (typeof mediaQuery.addEventListener === 'function') {
-      mediaQuery.addEventListener('change', handleViewportChange)
-      return () => mediaQuery.removeEventListener('change', handleViewportChange)
-    }
-    mediaQuery.addListener(handleViewportChange)
-    return () => mediaQuery.removeListener(handleViewportChange)
+    mediaQuery.addEventListener('change', handleViewportChange)
+    return () => mediaQuery.removeEventListener('change', handleViewportChange)
   }, [])
 
   useEffect(() => {
@@ -328,12 +324,8 @@ export function App() {
       setIsNarrowViewport(event.matches)
     }
     handleNarrowChange(mediaQuery)
-    if (typeof mediaQuery.addEventListener === 'function') {
-      mediaQuery.addEventListener('change', handleNarrowChange)
-      return () => mediaQuery.removeEventListener('change', handleNarrowChange)
-    }
-    mediaQuery.addListener(handleNarrowChange)
-    return () => mediaQuery.removeListener(handleNarrowChange)
+    mediaQuery.addEventListener('change', handleNarrowChange)
+    return () => mediaQuery.removeEventListener('change', handleNarrowChange)
   }, [])
 
   const [toast, setToast] = useState<string | null>(null)
