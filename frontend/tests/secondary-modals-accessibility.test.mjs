@@ -184,7 +184,7 @@ test('DateFieldsModal: migrates to Modal, binds all 6 form labels, and marks val
   }
 })
 
-test('MaterialSettingsModal: uses IconButton for all 4 icon actions, live-region roles, and 7 bound form labels', async () => {
+test('MaterialSettingsModal: uses IconButton for all 4 icon actions, live-region roles, and 8 bound form labels', async () => {
   const src = await readFile(
     new URL('../src/components/settings/MaterialSettingsModal.tsx', import.meta.url),
     'utf8'
@@ -202,7 +202,7 @@ test('MaterialSettingsModal: uses IconButton for all 4 icon actions, live-region
 
   assert.match(src, /\buseId\(\)/)
   const { htmlForMatches, idMatches } = countLabelBindings(src)
-  assert.equal(htmlForMatches.length, 7, 'MaterialSettingsModal must bind all 7 form labels with htmlFor')
+  assert.equal(htmlForMatches.length, 8, 'MaterialSettingsModal must bind all 8 form labels with htmlFor')
   for (const idExpr of htmlForMatches) {
     assert.ok(idMatches.includes(idExpr), `MaterialSettingsModal control with id={${idExpr}} must match label htmlFor`)
   }
@@ -250,7 +250,7 @@ test('TemplateDropdown: single gallery trigger, valid composite popover role, bo
   assert.match(src, /<ToggleButtonGroup[\s\S]*?ariaLabel=\{ptBR\.templateDropdown\.modeLabel\}[\s\S]*?value=\{newMode\}/)
 })
 
-test('PrintDialog: marks main print error banner with role="alert" and binds variable, density, and quantity labels', async () => {
+test('PrintDialog: marks main print error banner with role="alert" and binds variable, density, media type, and quantity labels', async () => {
   const src = await readFile(
     new URL('../src/components/printer/PrintDialog.tsx', import.meta.url),
     'utf8'
@@ -262,10 +262,10 @@ test('PrintDialog: marks main print error banner with role="alert" and binds var
     /\{\(externalPrintError \?\? internalPrintError\) && \(\s*<div[\s\S]*?role="alert"/
   )
 
-  // Variable, density, and quantity labels bound via useId-scoped htmlFor/id
+  // Variable, density, media type, and quantity labels bound via useId-scoped htmlFor/id
   assert.match(src, /\buseId\(\)/)
   const { htmlForMatches, idMatches } = countLabelBindings(src)
-  assert.equal(htmlForMatches.length, 3, 'PrintDialog must bind variable, density, and quantity labels with htmlFor')
+  assert.equal(htmlForMatches.length, 4, 'PrintDialog must bind variable, density, media type, and quantity labels with htmlFor')
   for (const idExpr of htmlForMatches) {
     assert.ok(idMatches.includes(idExpr), `PrintDialog control with id={${idExpr}} must match label htmlFor`)
   }

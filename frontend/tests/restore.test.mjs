@@ -12,6 +12,7 @@ import {
   prepareRestorePayload,
   validateBackupForRestore,
 } from '../src/lib/restore.ts'
+import { syncRestoredBackendUrl } from '../src/lib/workspace-state.ts'
 
 const sampleIconPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
 
@@ -528,5 +529,71 @@ test('modo replace com includeRelayUrl habilitado substitui backendUrl pelo valo
 
   assert.equal(mockDb.data.settings.get('backendUrl')?.value, 'http://10.0.0.99:9000')
   assert.equal(mockDb.data.settings.has('lastTemplateId'), false)
+})
+
+test('syncRestoredBackendUrl reconecta quando a restauração altera backendUrl', () => {
+  const connected = []
+  let disconnected = 0
+
+  const result = syncRestoredBackendUrl({
+    currentBackendUrl: 'http://192.168.1.20:8000',
+    storedBackendUrl: '  http://10.0.0.99:9000  ',
+    connect: (url) => connected.push(url),
+    disconnect: () => { disconnected += 1 },
+  })
+
+  assert.deepEqual(result, { action: 'connect', nextBackendUrl: 'http://10.0.0.99:9000' })
+  assert.deepEqual(connected, ['http://10.0.0.99:9000'])
+  assert.equal(disconnected, 0)
+})
+
+test('syncRestoredBackendUrl desconecta quando a restauração limpa backendUrl (null, vazio ou espaços)', () => {
+  for (const clearedValue of [null, '', '   ']) {
+    const connected = []
+    let disconnected = 0
+
+    const result = syncRestoredBackendUrl({
+      currentBackendUrl: 'http://192.168.1.20:8000',
+      storedBackendUrl: clearedValue,
+      connect: (url) => connected.push(url),
+      disconnect: () => { disconnected += 1 },
+    })
+
+    assert.deepEqual(result, { action: 'disconnect', nextBackendUrl: '' })
+    assert.deepEqual(connected, [])
+    assert.equal(disconnected, 1)
+  }
+})
+
+test('syncRestoredBackendUrl mantém o socket ativo sem reconectar quando backendUrl não muda', () => {
+  const connected = []
+  let disconnected = 0
+
+  const result = syncRestoredBackendUrl({
+    currentBackendUrl: 'http://192.168.1.20:8000',
+    storedBackendUrl: ' http://192.168.1.20:8000 ',
+    connect: (url) => connected.push(url),
+    disconnect: () => { disconnected += 1 },
+  })
+
+  assert.deepEqual(result, { action: 'unchanged', nextBackendUrl: 'http://192.168.1.20:8000' })
+  assert.deepEqual(connected, [])
+  assert.equal(disconnected, 0)
+})
+
+test('syncRestoredBackendUrl preserva URL e socket atuais quando leitura do IndexedDB falha (undefined)', () => {
+  const connected = []
+  let disconnected = 0
+
+  const result = syncRestoredBackendUrl({
+    currentBackendUrl: 'http://192.168.1.20:8000',
+    storedBackendUrl: undefined,
+    connect: (url) => connected.push(url),
+    disconnect: () => { disconnected += 1 },
+  })
+
+  assert.deepEqual(result, { action: 'preserve', nextBackendUrl: 'http://192.168.1.20:8000' })
+  assert.deepEqual(connected, [])
+  assert.equal(disconnected, 0)
 })
 

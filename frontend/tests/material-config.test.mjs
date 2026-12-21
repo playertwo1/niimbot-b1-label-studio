@@ -55,6 +55,19 @@ test('G10.1 - Validação de configuração de material: limites e regras', () =
 
   // Status inválido
   assert.equal(validateMaterialConfig({ ...valid, test_status: 'aprovado_sem_teste' }).valid, false)
+
+  // Tipo de mídia B1: aceita 1 (Gap), 2 (Marca preta), 5 (Transparente) e undefined (legado)
+  assert.equal(validateMaterialConfig({ ...valid, label_type: 1 }).valid, true)
+  assert.equal(validateMaterialConfig({ ...valid, label_type: 2 }).valid, true)
+  assert.equal(validateMaterialConfig({ ...valid, label_type: 5 }).valid, true)
+  assert.equal(validateMaterialConfig({ ...valid, label_type: undefined }).valid, true)
+
+  // Tipo de mídia B1 inválido é rejeitado
+  for (const invalidType of [0, 3, 4, 6, -1, 1.5, '2', null]) {
+    const resInvalidMedia = validateMaterialConfig({ ...valid, label_type: invalidType })
+    assert.equal(resInvalidMedia.valid, false, `label_type=${String(invalidType)} deve ser rejeitado`)
+    assert.match(resInvalidMedia.errors[0], /tipo de mídia B1/i)
+  }
 })
 
 test('G10.1 - Isolamento de status de teste: duplicação nunca herda tested_ok', () => {
@@ -62,6 +75,7 @@ test('G10.1 - Isolamento de status de teste: duplicação nunca herda tested_ok'
     id: 'mat-test-01',
     name: 'Papel Térmico Medido G1.3',
     profile_id: 'simple-50x30',
+    label_type: 5,
     density: 3,
     offset_x_dots: 0,
     offset_y_dots: 0,
@@ -80,6 +94,7 @@ test('G10.1 - Isolamento de status de teste: duplicação nunca herda tested_ok'
   assert.equal(cloned.origin, 'local_created')
   assert.equal(cloned.offset_x_dots, 0)
   assert.equal(cloned.density, 3)
+  assert.equal(cloned.label_type, 5)
 })
 
 test('G10.1 - Limites transversais B1: janela de 384 pontos é preservada com offsets', () => {

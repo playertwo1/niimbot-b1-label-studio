@@ -14,6 +14,7 @@ import {
   getCanvasDims,
   getCustomProfiles,
   getProfileById,
+  normalizeB1LabelType,
   replaceCustomProfiles,
 } from './types/label'
 import type { LabelProfile } from './types/label'
@@ -37,7 +38,11 @@ import type { ReviewedLabelBitmap } from './lib/print-confirmation'
 import { getB1PrepareOptionsFromMaterial, prepareB1PrintBitmap, resolveB1CalibrationOffsets } from './lib/label-renderer'
 import { TemplateDropdown } from './components/projects/TemplateDropdown'
 import { EmptyWorkspace } from './components/projects/EmptyWorkspace'
-import { resolveNextSelectedTemplateId, runStartupTemplateLoad } from './lib/workspace-state'
+import {
+  resolveNextSelectedTemplateId,
+  runStartupTemplateLoad,
+  syncRestoredBackendUrl,
+} from './lib/workspace-state'
 import { retryableLazy } from './lib/retryable-lazy'
 const TemplateGallery = retryableLazy(() =>
   import('./components/projects/TemplateGallery').then((module) => ({
@@ -100,7 +105,7 @@ import { hasTemplateVariablesContent, serializeRowsToCsv } from './lib/variable-
 import { BitmapPreview } from './components/designer/BitmapPreview'
 import { ptBR } from './i18n/pt-BR'
 import { formatUiError } from './i18n/error-messages'
-import { formatDisplayOrientation, formatLabelProfileName } from './i18n/formatters'
+import { formatB1LabelType, formatDisplayOrientation, formatLabelProfileName } from './i18n/formatters'
 const HtmlEditor = lazy(() =>
   import('./components/designer/HtmlEditor').then((module) => ({
     default: module.HtmlEditor,
@@ -279,6 +284,8 @@ export function App() {
   // Backend / WS state
   const [wsStatus, setWsStatus] = useState<WsStatus>('disconnected')
   const [backendUrl, setBackendUrl] = useState('')
+  const backendUrlRef = useRef(backendUrl)
+  backendUrlRef.current = backendUrl
   const [showSettings, setShowSettings] = useState(false)
   const [showBackup, setShowBackup] = useState(false)
   const [showVersionsModal, setShowVersionsModal] = useState(false)
@@ -313,12 +320,8 @@ export function App() {
       }
     }
     handleViewportChange(mediaQuery)
-    if (typeof mediaQuery.addEventListener === 'function') {
-      mediaQuery.addEventListener('change', handleViewportChange)
-      return () => mediaQuery.removeEventListener('change', handleViewportChange)
-    }
-    mediaQuery.addListener(handleViewportChange)
-    return () => mediaQuery.removeListener(handleViewportChange)
+    mediaQuery.addEventListener('change', handleViewportChange)
+    return () => mediaQuery.removeEventListener('change', handleViewportChange)
   }, [])
 
   useEffect(() => {
@@ -328,12 +331,8 @@ export function App() {
       setIsNarrowViewport(event.matches)
     }
     handleNarrowChange(mediaQuery)
-    if (typeof mediaQuery.addEventListener === 'function') {
-      mediaQuery.addEventListener('change', handleNarrowChange)
-      return () => mediaQuery.removeEventListener('change', handleNarrowChange)
-    }
-    mediaQuery.addListener(handleNarrowChange)
-    return () => mediaQuery.removeListener(handleNarrowChange)
+    mediaQuery.addEventListener('change', handleNarrowChange)
+    return () => mediaQuery.removeEventListener('change', handleNarrowChange)
   }, [])
 
   const [toast, setToast] = useState<string | null>(null)
@@ -1127,7 +1126,13 @@ export function App() {
     if (storedBackendUrl !== undefined) {
       launcherDiscoveryAbortRef.current?.abort()
       launcherDiscoveryAbortRef.current = null
-      setBackendUrl(storedBackendUrl ?? '')
+      const { nextBackendUrl } = syncRestoredBackendUrl({
+        currentBackendUrl: backendUrlRef.current,
+        storedBackendUrl,
+        connect: connectWs,
+        disconnect: () => wsClient.disconnect(),
+      })
+      setBackendUrl(nextBackendUrl)
     }
     if (rawCustomProfiles !== null) {
       try {
@@ -1153,6 +1158,7 @@ export function App() {
       setSelectedTemplateId(loadedTemplates[0].id)
     }
     showToast('Restauração concluída. Modelos e biblioteca atualizados.')
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedTemplateId, syncEditorToTemplate, showToast])
 
   // Printer handlers
@@ -1417,9 +1423,11 @@ export function App() {
       showToast('Nenhum modelo ou bitmap pronto para adicionar à cesta')
       return
     }
+    const effectiveLabelType = normalizeB1LabelType(activeMaterialConfig?.label_type ?? labelProfile.labelType)
     const compat = validateBasketCompatibility(basketItems, {
       labelProfile: selectedTemplate.label_profile,
       displayOrientation: selectedTemplate.display_orientation,
+      labelType: effectiveLabelType,
     })
     if (!compat.compatible) {
       const base = basketItems[0]
@@ -1435,6 +1443,13 @@ export function App() {
           ptBR.messages.incompatibleOrientation(
             formatDisplayOrientation(base.displayOrientation),
             formatDisplayOrientation(selectedTemplate.display_orientation),
+          )
+        )
+      } else if (base && effectiveLabelType !== normalizeB1LabelType(base.labelType)) {
+        showToast(
+          ptBR.messages.incompatibleMediaType(
+            formatB1LabelType(base.labelType),
+            formatB1LabelType(effectiveLabelType),
           )
         )
       } else {
@@ -1457,6 +1472,7 @@ export function App() {
       width: bitmapDims.w || dims.w,
       height: bitmapDims.h || dims.h,
       variableValues,
+      labelType: effectiveLabelType,
       density: selectedTemplate.density,
       quantity: 1,
       ...activeMaterialPrepareOptions,
@@ -1464,7 +1480,7 @@ export function App() {
     })
     setBasketItems((prev) => [...prev, item])
     showToast(`"${selectedTemplate.name}" adicionado à cesta`)
-  }, [selectedTemplate, bitmap, labelProfile, basketItems, bitmapDims, dims, variableValues, activeMaterialPrepareOptions, showToast])
+  }, [selectedTemplate, bitmap, labelProfile, activeMaterialConfig, basketItems, bitmapDims, dims, variableValues, activeMaterialPrepareOptions, showToast])
 
   const handlePrintBasketItem = useCallback(async (item: BasketItem) => {
     const itemProfile = getProfileById(item.labelProfile)
@@ -1475,7 +1491,7 @@ export function App() {
     const options: PrintOptions = {
       density: item.density,
       quantity: item.quantity,
-      labelType: itemProfile.labelType,
+      labelType: normalizeB1LabelType(item.labelType ?? itemProfile.labelType),
       printHalf: 'both',
       printDirection: getEffectivePrintDirection(itemProfile, item.displayOrientation),
       ...calibration,

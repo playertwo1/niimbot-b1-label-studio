@@ -16,9 +16,13 @@ import {
   deleteMaterialConfig,
 } from '../../lib/db'
 import {
+  B1_SUPPORTED_LABEL_TYPES,
+  DEFAULT_B1_LABEL_TYPE,
   findProfileById,
   getProfileDimensionsMm,
   isInlineCustomProfileId,
+  normalizeB1LabelType,
+  type B1LabelType,
 } from '../../types/label'
 import { useLabelProfiles } from '../../hooks/useLabelProfiles'
 import { ptBR } from '../../i18n/pt-BR'
@@ -49,6 +53,7 @@ export function MaterialSettingsModal({
   const formId = useId()
   const nameId = `${formId}-name`
   const profileSelectId = `${formId}-profile`
+  const labelTypeSelectId = `${formId}-label-type`
   const densityId = `${formId}-density`
   const offsetXId = `${formId}-offset-x`
   const offsetYId = `${formId}-offset-y`
@@ -66,6 +71,7 @@ export function MaterialSettingsModal({
   const [editingId, setEditingId] = useState<string | null>(null)
   const [name, setName] = useState('')
   const [profileId, setProfileId] = useState(currentProfileId)
+  const [labelType, setLabelType] = useState<B1LabelType>(DEFAULT_B1_LABEL_TYPE)
   const [density, setDensity] = useState(3)
   const [offsetX, setOffsetX] = useState(0)
   const [offsetY, setOffsetY] = useState(0)
@@ -101,6 +107,7 @@ export function MaterialSettingsModal({
     setEditingId(null)
     setName('')
     setProfileId(currentProfileId)
+    setLabelType(normalizeB1LabelType(findProfileById(currentProfileId)?.labelType))
     setDensity(3)
     setOffsetX(0)
     setOffsetY(0)
@@ -114,6 +121,7 @@ export function MaterialSettingsModal({
     setEditingId(mat.id)
     setName(mat.name)
     setProfileId(mat.profile_id)
+    setLabelType(normalizeB1LabelType(mat.label_type ?? findProfileById(mat.profile_id)?.labelType))
     setDensity(mat.density)
     setOffsetX(mat.offset_x_dots)
     setOffsetY(mat.offset_y_dots)
@@ -162,6 +170,7 @@ export function MaterialSettingsModal({
     const draft: Partial<MaterialConfig> = {
       name: name.trim(),
       profile_id: profileId,
+      label_type: labelType,
       density,
       offset_x_dots: offsetX,
       offset_y_dots: offsetY,
@@ -180,6 +189,7 @@ export function MaterialSettingsModal({
       id: editingId ?? `mat-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       name: name.trim(),
       profile_id: profileId,
+      label_type: labelType,
       density,
       offset_x_dots: offsetX,
       offset_y_dots: offsetY,
@@ -333,6 +343,25 @@ export function MaterialSettingsModal({
                 </div>
               </div>
 
+              <div>
+                <label htmlFor={labelTypeSelectId} className="block text-xs text-gray-300 mb-1">
+                  {ptBR.mediaType.label}
+                </label>
+                <select
+                  id={labelTypeSelectId}
+                  name="material-label-type"
+                  value={labelType}
+                  onChange={(e) => setLabelType(normalizeB1LabelType(Number(e.target.value)))}
+                  className="w-full bg-[#111] border border-white/15 rounded px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500"
+                >
+                  {B1_SUPPORTED_LABEL_TYPES.map((typeValue) => (
+                    <option key={typeValue} value={typeValue}>
+                      {ptBR.mediaType.options[typeValue]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label htmlFor={offsetXId} className="block text-xs text-gray-300 mb-1">
@@ -464,7 +493,7 @@ export function MaterialSettingsModal({
                               </span>
                             </div>
                             <p className="text-[11px] text-gray-400 mt-0.5">
-                              Perfil: <strong className="text-gray-200">{profileNameById(mat.profile_id)}</strong> · Densidade: <strong className="text-gray-200">{mat.density}</strong> · Offset: X={mat.offset_x_dots} pt, Y={mat.offset_y_dots} pt
+                              Perfil: <strong className="text-gray-200">{profileNameById(mat.profile_id)}</strong> · {ptBR.mediaType.shortLabel}: <strong className="text-gray-200">{ptBR.mediaType.options[normalizeB1LabelType(mat.label_type ?? findProfileById(mat.profile_id)?.labelType)]}</strong> · Densidade: <strong className="text-gray-200">{mat.density}</strong> · Offset: X={mat.offset_x_dots} pt, Y={mat.offset_y_dots} pt
                             </p>
                           </div>
                           <div className="flex items-center gap-1 shrink-0">

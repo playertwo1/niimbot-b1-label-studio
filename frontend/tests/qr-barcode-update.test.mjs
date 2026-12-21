@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
+import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
 import {
+  applyDynamicImageSwap,
   cloneNodesForHistory,
   createAsyncSrcHistoryTracker,
   createNodeRegenerationController,
@@ -8,12 +11,16 @@ import {
 } from '../src/lib/editor-render-lifecycle.ts'
 import {
   BARCODE_FORMATS,
+  applyVariables,
   clampBarcodeFontSize,
   generateBarcodeDataURLAsync,
   generateQRDataURL,
+  hasTemplatePlaceholder,
   normalizeBarcodeFormat,
   validateBarcodeContent,
 } from '../src/lib/canvas-utils.ts'
+import { canPrintBatchReview, prepareBatchRows } from '../src/lib/batch-render.ts'
+import { ptBR } from '../src/i18n/pt-BR.ts'
 
 function createDeferred() {
   let resolve
@@ -603,4 +610,222 @@ test('generateBarcodeDataURLAsync applies defaults and custom options and preser
     globalThis.document = prevDocument
     globalThis.XMLSerializer = prevXMLSerializer
   }
+})
+
+test('strict barcode print render rejects variable-substituted invalid barcodes, unchanged static invalid barcodes, and unresolved placeholders', async () => {
+  const prevDocument = globalThis.document
+  const prevXMLSerializer = globalThis.XMLSerializer
+  const mockDom = createMockSvgDom()
+  globalThis.document = mockDom.document
+  globalThis.XMLSerializer = mockDom.XMLSerializer
+
+  async function renderBarcodeNodeForPrint(node, vars, strictBarcodes = true) {
+    const resolved = applyVariables(node.content ?? '', vars)
+    if (strictBarcodes) {
+      if (hasTemplatePlaceholder(resolved)) {
+        throw new Error(`Código de barras contém variável não preenchida: ${resolved}`)
+      }
+      const validation = validateBarcodeContent(resolved, normalizeBarcodeFormat(node.format))
+      if (!validation.valid) {
+        throw new Error(validation.message)
+      }
+    }
+    if (resolved === (node.content ?? '')) {
+      return { swapped: false, resolved }
+    }
+    let appliedImage = null
+    await applyDynamicImageSwap({
+      loadDataUrl: () =>
+        generateBarcodeDataURLAsync(resolved, node.width, node.height, {
+          format: normalizeBarcodeFormat(node.format),
+          displayValue: node.displayValue ?? false,
+          fontSize: clampBarcodeFontSize(node.fontSize),
+        }),
+      loadImage: async (dataUrl) => ({ dataUrl }),
+      applyImage: (img) => {
+        appliedImage = img
+      },
+      isMounted: () => true,
+      onError: () => {},
+      fallbackErrorMessage: 'Não foi possível atualizar o código de barras para a prévia.',
+      throwOnError: strictBarcodes,
+    })
+    return { swapped: appliedImage !== null, resolved, appliedImage }
+  }
+
+  try {
+    // 1. Variable-substituted invalid barcode (EAN13) must reject
+    await assert.rejects(
+      renderBarcodeNodeForPrint(
+        { id: 'bc-var', type: 'barcode', content: '{{ean}}', format: 'EAN13', width: 120, height: 40 },
+        { ean: 'NOT-AN-EAN' },
+        true
+      ),
+      /EAN13/
+    )
+
+    // 2. Variable-substituted empty barcode must reject
+    await assert.rejects(
+      renderBarcodeNodeForPrint(
+        { id: 'bc-empty', type: 'barcode', content: '{{sku}}', format: 'CODE128', width: 120, height: 40 },
+        { sku: '' },
+        true
+      ),
+      /Informe um conteúdo para o código de barras/
+    )
+
+    // 3. Unchanged static invalid barcode (resolved === n.content) must still reject in strict mode
+    await assert.rejects(
+      renderBarcodeNodeForPrint(
+        { id: 'bc-static-invalid', type: 'barcode', content: 'INVALID-EAN', format: 'EAN13', width: 120, height: 40 },
+        {},
+        true
+      ),
+      /EAN13/
+    )
+
+    // 4. Unresolved {{...}} placeholder must reject even on permissive CODE128 format
+    await assert.rejects(
+      renderBarcodeNodeForPrint(
+        { id: 'bc-placeholder', type: 'barcode', content: '{{sku}}', format: 'CODE128', width: 120, height: 40 },
+        {},
+        true
+      ),
+      /variável não preenchida.*\{\{sku\}\}/
+    )
+
+    // 5. Valid unchanged static barcode succeeds without unnecessary regeneration
+    const validStatic = await renderBarcodeNodeForPrint(
+      { id: 'bc-valid-static', type: 'barcode', content: '123456789012', format: 'EAN13', width: 120, height: 40 },
+      {},
+      true
+    )
+    assert.equal(validStatic.swapped, false)
+
+    // 6. Valid variable-substituted barcode swaps cleanly
+    const validSubstituted = await renderBarcodeNodeForPrint(
+      { id: 'bc-valid-var', type: 'barcode', content: '{{ean}}', format: 'EAN13', width: 120, height: 40 },
+      { ean: '123456789012' },
+      true
+    )
+    assert.equal(validSubstituted.swapped, true)
+    assert.ok(validSubstituted.appliedImage.dataUrl.startsWith('data:image/svg+xml;charset=utf-8,'))
+
+    // 7. Non-strict mode (live editor preview) does not throw on invalid or unresolved barcodes
+    const livePreviewUnresolved = await renderBarcodeNodeForPrint(
+      { id: 'bc-live-placeholder', type: 'barcode', content: '{{sku}}', format: 'CODE128', width: 120, height: 40 },
+      {},
+      false
+    )
+    assert.equal(livePreviewUnresolved.swapped, false)
+  } finally {
+    globalThis.document = prevDocument
+    globalThis.XMLSerializer = prevXMLSerializer
+  }
+})
+
+test('LabelCanvas wires strict barcode validation in renderStageWithVariables and disables it only for live renderBitmap', async () => {
+  const source = await readFile(
+    new URL('../src/components/designer/LabelCanvas.tsx', import.meta.url),
+    'utf8'
+  )
+
+  // renderStageWithVariables defaults strictBarcodes to true
+  assert.match(source, /const strictBarcodes = options\?\.strictBarcodes \?\? true/)
+
+  // Barcode placeholder + content validation runs before `if (resolved === (n.content ?? '')) return`
+  const validationIndex = source.indexOf('if (n.type === \'barcode\' && strictBarcodes)')
+  const earlyReturnIndex = source.indexOf('if (resolved === (n.content ?? \'\')) return')
+  assert.ok(validationIndex > 0, 'Expected strict barcode validation block in LabelCanvas.tsx')
+  assert.ok(earlyReturnIndex > validationIndex, 'Strict barcode validation must run before unchanged-content early return')
+  assert.match(
+    source.slice(validationIndex, earlyReturnIndex),
+    /hasTemplatePlaceholder\(resolved\)[\s\S]*validateBarcodeContent\(resolved,\s*normalizeBarcodeFormat\(n\.format\)\)/
+  )
+
+  // Passes throwOnError for barcode nodes only and settles all swaps with Promise.allSettled before rethrowing
+  assert.match(source, /throwOnError:\s*n\.type === 'barcode' && strictBarcodes/)
+  assert.match(source, /const swapResults = await Promise\.allSettled\(\[\.\.\.qrBarcodeSwaps,\s*\.\.\.preparedImageSwaps\]\)/)
+  assert.match(source, /if \(firstRejection\) \{\s*throw firstRejection\.reason/)
+
+  // Live preview renderBitmap opts out of strictBarcodes; print renderBitmapForVariables keeps default strict mode
+  assert.match(source, /renderStageWithVariables\(vars,\s*\{\s*strictBarcodes:\s*false\s*\}\)/)
+  assert.match(source, /renderStageWithVariables\(requestedVars\)/)
+})
+
+test('PrintDialog gates single-mode canPrint on !previewError and includes failing row index in batchError', async () => {
+  const source = await readFile(
+    new URL('../src/components/printer/PrintDialog.tsx', import.meta.url),
+    'utf8'
+  )
+
+  // Single-mode canPrint must explicitly guard on !previewError in addition to reviewBitmap !== null
+  const canPrintMatch = source.match(/const canPrint =[\s\S]*?\n\s*:[^\n]+/)
+  assert.ok(canPrintMatch, 'Expected canPrint declaration in PrintDialog.tsx')
+  assert.match(canPrintMatch[0], /reviewBitmap !== null/)
+  assert.match(canPrintMatch[0], /!previewError/)
+
+  // Batch onError uses formatBatchRowError to include the 1-based failing row number
+  assert.match(source, /export function formatBatchRowError\(error: unknown, rowIndex: number\): string/)
+  assert.match(source, /setBatchError\(formatBatchRowError\(error, index\)\)/)
+
+  // Execute the actual formatBatchRowError implementation from PrintDialog.tsx
+  const fnStart = source.indexOf('export function formatBatchRowError(')
+  const fnEnd = source.indexOf('function ExpandedBitmapDialog(', fnStart)
+  assert.ok(fnStart > 0 && fnEnd > fnStart, 'Expected formatBatchRowError definition in PrintDialog.tsx')
+  const fnSource = source.slice(fnStart, fnEnd).replace('export function ', 'function ')
+  const compiled = transpileModule(
+    `export function loadHelper(ptBR: any, formatUiError: any) {\n${fnSource}\nreturn formatBatchRowError\n}`,
+    {
+      compilerOptions: {
+        module: ModuleKind.ES2022,
+        target: ScriptTarget.ES2022,
+      },
+    }
+  ).outputText
+  const { loadHelper } = await import(
+    `data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`
+  )
+  const formatBatchRowError = loadHelper(ptBR, (err, fallback) => {
+    const msg = err instanceof Error ? err.message.trim() : typeof err === 'string' ? err.trim() : ''
+    return msg || fallback
+  })
+
+  // Simulate prepareBatchRows with an invalid barcode on row 2 (index 1)
+
+  let batchError = null
+  const rendered = new Map()
+  const rows = [{ ean: '123456789012' }, { ean: 'INVALID' }, { ean: '987654321098' }]
+  await prepareBatchRows({
+    indices: [0, 1, 2],
+    getRowVars: (index) => rows[index],
+    renderRow: async (vars) => {
+      const validation = validateBarcodeContent(vars.ean, 'EAN13')
+      if (!validation.valid) {
+        throw new Error(validation.message)
+      }
+      return { bitmap: new Uint8Array([0, 255]), w: 2, h: 1 }
+    },
+    concurrency: 1,
+    isCancelled: () => false,
+    onRowRendered: (index, entry) => rendered.set(index, entry),
+    onError: (error, index) => {
+      batchError = formatBatchRowError(error, index)
+    },
+  })
+
+  assert.equal(rendered.size, 1)
+  assert.equal(batchError, 'Linha 2: Conteúdo inválido para o formato EAN13.')
+  assert.equal(
+    canPrintBatchReview({
+      printerConnected: true,
+      batchRowsReady: false,
+      batchPreparing: false,
+      batchError,
+      printing: false,
+    }),
+    false
+  )
+  // Fallback when error has no message still identifies the failing row
+  assert.equal(formatBatchRowError(new Error(''), 2), 'Não foi possível renderizar a linha 3.')
 })

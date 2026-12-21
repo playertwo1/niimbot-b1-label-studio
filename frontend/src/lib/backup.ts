@@ -12,6 +12,7 @@ import {
   CUSTOM_PROFILES_SETTING_KEY,
   LABEL_PROFILES,
   isInlineCustomProfileId,
+  isValidB1LabelType,
   isValidCustomProfile,
   parseCustomProfilesJson,
   type LabelProfile,
@@ -61,6 +62,7 @@ function isValidBackupMaterial(
     return false
   }
   if (typeof mat.density !== 'number' || !Number.isInteger(mat.density) || mat.density < 1 || mat.density > 5) return false
+  if (mat.label_type !== undefined && !isValidB1LabelType(mat.label_type)) return false
   if (typeof mat.offset_x_dots !== 'number' || mat.offset_x_dots < -32 || mat.offset_x_dots > 32) return false
   if (typeof mat.offset_y_dots !== 'number' || mat.offset_y_dots < -64 || mat.offset_y_dots > 64) return false
   return true

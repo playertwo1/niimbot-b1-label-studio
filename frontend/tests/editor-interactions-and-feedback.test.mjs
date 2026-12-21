@@ -245,7 +245,7 @@ test('handlePrintBasketItem resolves item profile via getProfileById without der
   const body = basketPrintMatch[1]
 
   assert.match(body, /const itemProfile = getProfileById\(item\.labelProfile\)/)
-  assert.match(body, /labelType:\s*itemProfile\.labelType/)
+  assert.match(body, /labelType:\s*normalizeB1LabelType\(item\.labelType\s*\?\?\s*itemProfile\.labelType\)/)
   assert.match(body, /printDirection:\s*getEffectivePrintDirection\(itemProfile,\s*item\.displayOrientation\)/)
   assert.match(body, /offsetTransverseDots:\s*item\.offsetTransverseDots/)
   assert.match(body, /offsetFeedDots:\s*item\.offsetFeedDots/)

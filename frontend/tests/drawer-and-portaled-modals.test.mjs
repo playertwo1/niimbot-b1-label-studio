@@ -257,9 +257,10 @@ test('App.tsx wires mobile toggle ARIA attributes, matchMedia desktop reset, and
     assert.doesNotMatch(stripped, /\(E\d+\)/, `Unexpected roadmap tag in ${fileUrl.pathname}`)
   }
 
-  // Desktop viewport media query resets mobilePanelOpen
+  // Desktop viewport media query resets mobilePanelOpen and uses standard MediaQueryList listeners
   assert.match(appSrc, /window\.matchMedia\('\(min-width: 1024px\)'\)/)
   assert.match(appSrc, /if\s*\(event\.matches\)\s*\{\s*setMobilePanelOpen\(false\)/)
+  assert.doesNotMatch(appSrc, /\bmediaQuery\.(addListener|removeListener)\b/)
 
   // Shared sidebarContent avoids duplicating sidebar panel JSX across mobile and desktop branches
   assert.equal(appSrc.match(/<BitmapPreview\b/g)?.length, 1, 'BitmapPreview should not be duplicated')
