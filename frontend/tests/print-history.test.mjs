@@ -1,47 +1,15 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
-import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
-
-async function transpileToDataUrl(relativePath, replacements = []) {
-  const source = await readFile(new URL(relativePath, import.meta.url), 'utf8')
-  let compiled = transpileModule(source, {
-    compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 },
-  }).outputText
-  for (const [from, to] of replacements) {
-    compiled = compiled.replace(from, to)
-  }
-  return `data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`
-}
-
-const labelTypesUrl = await transpileToDataUrl('../src/types/label.ts')
-const ptBrUrl = await transpileToDataUrl('../src/i18n/pt-BR.ts')
-const labelRendererUrl = await transpileToDataUrl('../src/lib/label-renderer.ts')
-const bitmapUtilsUrl = await transpileToDataUrl('../src/lib/bitmap-utils.ts', [
-  ["from './label-renderer'", `from '${labelRendererUrl}'`],
-])
-const printHistoryUrl = await transpileToDataUrl('../src/lib/print-history.ts', [
-  ["from '../types/label'", `from '${labelTypesUrl}'`],
-  ["from '../i18n/pt-BR'", `from '${ptBrUrl}'`],
-])
-const jsonFileSaveUrl = await transpileToDataUrl('../src/lib/json-file-save.ts')
-const backupUrl = await transpileToDataUrl('../src/lib/backup.ts', [
-  ["from './json-file-save'", `from '${jsonFileSaveUrl}'`],
-  [/from\s+['"]\.\.\/types\/label['"]/g, `from '${labelTypesUrl}'`],
-])
-const restoreUrl = await transpileToDataUrl('../src/lib/restore.ts', [
-  ["from './backup'", `from '${backupUrl}'`],
-])
-
-const { ptBR } = await import(ptBrUrl)
-const { rgbaTo1BitBitmap, pngBase64To1BitBitmap } = await import(bitmapUtilsUrl)
-const {
+import { ptBR } from '../src/i18n/pt-BR.ts'
+import { rgbaTo1BitBitmap, pngBase64To1BitBitmap } from '../src/lib/bitmap-utils.ts'
+import {
   resolvePrintHistoryDisplay,
   buildFallbackTemplateForPrintJob,
   resolveLabelProfileLabel,
-} = await import(printHistoryUrl)
-const { createBackupPackage, validateBackupPackage } = await import(backupUrl)
-const { prepareRestorePayload } = await import(restoreUrl)
+} from '../src/lib/print-history.ts'
+import { createBackupPackage, validateBackupPackage } from '../src/lib/backup.ts'
+import { prepareRestorePayload } from '../src/lib/restore.ts'
 
 function makeTemplate(overrides = {}) {
   return {

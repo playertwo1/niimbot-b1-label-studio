@@ -2,34 +2,12 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { performance } from 'node:perf_hooks'
 import { test } from 'node:test'
-import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
 import {
   canPrintBatchReview,
   prepareBatchRows,
   resolveBatchRenderConcurrency,
 } from '../src/lib/batch-render.ts'
-
-const rendererSource = await readFile(new URL('../src/lib/label-renderer.ts', import.meta.url), 'utf8')
-const rendererJs = transpileModule(rendererSource, {
-  compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 },
-}).outputText
-const rendererUrl = `data:text/javascript;base64,${Buffer.from(rendererJs).toString('base64')}`
-
-const labelTypesSource = await readFile(new URL('../src/types/label.ts', import.meta.url), 'utf8')
-const labelTypesJs = transpileModule(labelTypesSource, {
-  compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 },
-}).outputText
-const labelTypesUrl = `data:text/javascript;base64,${Buffer.from(labelTypesJs).toString('base64')}`
-
-const preflightSource = await readFile(new URL('../src/lib/print-preflight.ts', import.meta.url), 'utf8')
-const preflightJs = transpileModule(preflightSource, {
-  compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 },
-}).outputText
-  .replace("from './label-renderer'", `from '${rendererUrl}'`)
-  .replace("from '../types/label'", `from '${labelTypesUrl}'`)
-const { createPrintPreflightContext } = await import(
-  `data:text/javascript;base64,${Buffer.from(preflightJs).toString('base64')}`
-)
+import { createPrintPreflightContext } from '../src/lib/print-preflight.ts'
 
 const CAROUSEL_MAX = 20
 

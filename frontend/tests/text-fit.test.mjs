@@ -1,16 +1,6 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
-import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
-
-const source = await readFile(new URL('../src/lib/text-fit.ts', import.meta.url), 'utf8')
-const compiled = transpileModule(source, {
-  compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 },
-}).outputText.replace(
-  "konva/lib/shapes/Text",
-  import.meta.resolve('konva/lib/shapes/Text.js'),
-)
-const { suggestTextFit } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`)
+import { suggestTextFit } from '../src/lib/text-fit.ts'
 
 const typography = {
   fontSize: 24,

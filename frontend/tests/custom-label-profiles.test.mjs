@@ -46,26 +46,14 @@ function createMemoryStorage() {
 const mockLocalStorage = createMemoryStorage()
 globalThis.localStorage = mockLocalStorage
 
-const labelUrl = transpileTsToDataUrl('../src/types/label.ts')
-const materialUrl = transpileTsToDataUrl('../src/types/material.ts', { './label': labelUrl })
-const rendererUrl = transpileTsToDataUrl('../src/lib/label-renderer.ts')
-const preflightUrl = transpileTsToDataUrl('../src/lib/print-preflight.ts', {
-  '../types/label': labelUrl,
-  './label-renderer': rendererUrl,
-})
-const jsonFileSaveUrl = transpileTsToDataUrl('../src/lib/json-file-save.ts')
-const backupUrl = transpileTsToDataUrl('../src/lib/backup.ts', {
-  './json-file-save': jsonFileSaveUrl,
-  '../types/label': labelUrl,
-})
-const restoreUrl = transpileTsToDataUrl('../src/lib/restore.ts', { './backup': backupUrl })
+const labelUrl = new URL('../src/types/label.ts', import.meta.url).href
 
-const labelMod = await import(labelUrl)
-const materialMod = await import(materialUrl)
-const rendererMod = await import(rendererUrl)
-const preflightMod = await import(preflightUrl)
-const backupMod = await import(backupUrl)
-const restoreMod = await import(restoreUrl)
+const labelMod = await import('../src/types/label.ts')
+const materialMod = await import('../src/types/material.ts')
+const rendererMod = await import('../src/lib/label-renderer.ts')
+const preflightMod = await import('../src/lib/print-preflight.ts')
+const backupMod = await import('../src/lib/backup.ts')
+const restoreMod = await import('../src/lib/restore.ts')
 
 test('Conversão mm -> pontos (8 pt/mm), limites 10–200 mm e guarda de 48 mm / 384 pt', () => {
   assert.equal(labelMod.DOTS_PER_MM, 8)
@@ -525,7 +513,7 @@ const reactShimUrl = `data:text/javascript;base64,${Buffer.from(reactShimSource)
 const reactDomShimUrl = `data:text/javascript;base64,${Buffer.from('export function createPortal(node) { return node }').toString('base64')}`
 const dialogA11yShimUrl = `data:text/javascript;base64,${Buffer.from("export function useDialogAccessibility() { return { dialogRef: { current: null }, titleId: 'dialog-title' } }").toString('base64')}`
 
-const ptBrUrl = transpileTsToDataUrl('../src/i18n/pt-BR.ts')
+const ptBrUrl = new URL('../src/i18n/pt-BR.ts', import.meta.url).href
 const useLabelProfilesUrl = transpileTsToDataUrl('../src/hooks/useLabelProfiles.ts', {
   react: reactShimUrl,
   '../types/label': labelUrl,

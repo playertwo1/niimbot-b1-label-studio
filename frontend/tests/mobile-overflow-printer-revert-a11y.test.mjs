@@ -1,24 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import ts from 'typescript'
-
-async function loadPtBR() {
-  const source = await readFile(new URL('../src/i18n/pt-BR.ts', import.meta.url), 'utf8')
-  const transpiled = ts.transpileModule(source, {
-    compilerOptions: {
-      module: ts.ModuleKind.ES2022,
-      target: ts.ScriptTarget.ES2022,
-    },
-  }).outputText
-  const { ptBR } = await import(
-    `data:text/javascript;base64,${Buffer.from(transpiled).toString('base64')}`
-  )
-  return ptBR
-}
+import { ptBR } from '../src/i18n/pt-BR.ts'
 
 test('pt-BR centralizes labels for mobile overflow printer and revert actions', async () => {
-  const ptBR = await loadPtBR()
 
   assert.equal(ptBR.header.connectPrinterBle, 'Conectar impressora (BLE)')
   assert.equal(ptBR.header.connectPrinterUsb, 'Conectar impressora (USB)')

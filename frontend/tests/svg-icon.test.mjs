@@ -1,34 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import ts from 'typescript'
-import { readFileSync } from 'node:fs'
-import { resolve, dirname } from 'node:path'
-import { fileURLToPath } from 'node:url'
-
-const __filename = fileURLToPath(import.meta.url)
-const __dirname = dirname(__filename)
-
-function loadTsModule(relativePath) {
-  const fullPath = resolve(__dirname, relativePath)
-  const source = readFileSync(fullPath, 'utf8')
-  const { outputText } = ts.transpileModule(source, {
-    compilerOptions: {
-      module: ts.ModuleKind.ESNext,
-      target: ts.ScriptTarget.ES2022,
-    },
-  })
-  const base64 = Buffer.from(outputText).toString('base64')
-  return import(`data:text/javascript;base64,${base64}`)
-}
-
-const svgMod = await loadTsModule('../src/lib/svg-icon.ts')
-const {
+import {
   sanitizeSvgIcon,
   rasterizeSvgToPng,
   B1_MAX_ICON_WIDTH,
   B1_MAX_ICON_HEIGHT,
   MAX_SVG_SIZE_BYTES,
-} = svgMod
+} from '../src/lib/svg-icon.ts'
 
 test('G10.2 - SVG válido: círculo e retângulo com viewBox são sanitizados e aprovados', () => {
   const svgCircle = `
