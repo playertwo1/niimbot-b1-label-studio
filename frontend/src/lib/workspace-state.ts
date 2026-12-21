@@ -108,3 +108,50 @@ export async function runStartupTemplateLoad({
     onBackendUrl(effectiveUrl)
   }
 }
+
+export interface SyncRestoredBackendUrlOptions {
+  currentBackendUrl: string
+  storedBackendUrl: string | null | undefined
+  connect: (url: string) => void
+  disconnect: () => void
+}
+
+export type RestoredBackendUrlAction = 'preserve' | 'unchanged' | 'connect' | 'disconnect'
+
+/**
+ * Synchronizes the WebSocket relay connection with the persisted backendUrl
+ * reloaded after a backup restore.
+ *
+ * - `storedBackendUrl === undefined`: IndexedDB read error; preserves the
+ *   current URL and active socket.
+ * - Empty or `null` `storedBackendUrl` (after trimming): disconnects the
+ *   active relay socket.
+ * - Same non-empty URL as `currentBackendUrl` (after trimming): keeps the
+ *   live socket open without reconnecting.
+ * - Changed non-empty URL: connects to the new relay URL.
+ */
+export function syncRestoredBackendUrl({
+  currentBackendUrl,
+  storedBackendUrl,
+  connect,
+  disconnect,
+}: SyncRestoredBackendUrlOptions): { action: RestoredBackendUrlAction; nextBackendUrl: string } {
+  if (storedBackendUrl === undefined) {
+    return { action: 'preserve', nextBackendUrl: currentBackendUrl }
+  }
+
+  const normalizedCurrent = currentBackendUrl.trim()
+  const normalizedNext = (storedBackendUrl ?? '').trim()
+
+  if (!normalizedNext) {
+    disconnect()
+    return { action: 'disconnect', nextBackendUrl: '' }
+  }
+
+  if (normalizedNext === normalizedCurrent) {
+    return { action: 'unchanged', nextBackendUrl: normalizedNext }
+  }
+
+  connect(normalizedNext)
+  return { action: 'connect', nextBackendUrl: normalizedNext }
+}
