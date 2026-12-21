@@ -1,4 +1,5 @@
 import type { PrintOptions, PrintProgress } from './printer-client'
+import { MAX_BATCH_ROW_COPIES } from './variable-csv'
 
 export interface ReviewedLabelBitmap {
   templateId: string
@@ -6,6 +7,7 @@ export interface ReviewedLabelBitmap {
   width: number
   height: number
   variables?: Record<string, string>
+  quantity?: number
 }
 
 export interface ReviewedPrintExecutionControl {
@@ -18,6 +20,9 @@ export interface ReviewedBatchProgress {
   rowNumber: number
   totalRows: number
   completedRows: number
+  completedLabels: number
+  totalLabels: number
+  rowQuantity: number
   progress?: PrintProgress
 }
 
@@ -32,18 +37,37 @@ export type ReviewedPrintSender = (
   control?: ReviewedPrintExecutionControl
 ) => Promise<void>
 
-function createPrintCancelledError(completedRows?: number): Error & {
+export function resolveBatchRowQuantity(
+  rowQuantity: number | undefined,
+  fallbackQuantity: number | undefined,
+): number {
+  const raw = rowQuantity ?? fallbackQuantity ?? 1
+  if (!Number.isFinite(raw)) {
+    return 1
+  }
+  return Math.min(MAX_BATCH_ROW_COPIES, Math.max(1, Math.floor(raw)))
+}
+
+function createPrintCancelledError(
+  completedRows?: number,
+  completedLabels?: number,
+  totalLabels?: number,
+): Error & {
   code: 'PRINT_CANCELLED'
-  details?: { completedRows?: number }
+  details?: { completedRows?: number; completedLabels?: number; totalLabels?: number }
 } {
   const err = new Error('Print cancelled') as Error & {
     code: 'PRINT_CANCELLED'
-    details?: { completedRows?: number }
+    details?: { completedRows?: number; completedLabels?: number; totalLabels?: number }
   }
   err.name = 'PrinterClientError'
   err.code = 'PRINT_CANCELLED'
   if (typeof completedRows === 'number') {
-    err.details = { completedRows }
+    err.details = {
+      completedRows,
+      ...(typeof completedLabels === 'number' ? { completedLabels } : {}),
+      ...(typeof totalLabels === 'number' ? { totalLabels } : {}),
+    }
   }
   return err
 }
@@ -59,6 +83,7 @@ function freezeReviewedLabel(reviewed: ReviewedLabelBitmap): ReviewedLabelBitmap
     width: reviewed.width,
     height: reviewed.height,
     ...(reviewed.variables ? { variables: { ...reviewed.variables } } : {}),
+    ...(reviewed.quantity !== undefined ? { quantity: reviewed.quantity } : {}),
   }
 }
 
@@ -92,26 +117,33 @@ export async function dispatchReviewedBatch(
 ): Promise<number> {
   if (reviewedRows.length === 0) throw new Error('Select at least one reviewed row')
   const frozenRows = reviewedRows.map(freezeReviewedLabel)
+  const rowQuantities = frozenRows.map((row) => resolveBatchRowQuantity(row.quantity, options.quantity))
+  const totalLabels = rowQuantities.reduce((sum, q) => sum + q, 0)
   let completedRows = 0
+  let completedLabels = 0
   for (let rowIndex = 0; rowIndex < frozenRows.length; rowIndex++) {
     if (control?.signal?.aborted) {
-      throw createPrintCancelledError(completedRows)
+      throw createPrintCancelledError(completedRows, completedLabels, totalLabels)
     }
     const reviewed = frozenRows[rowIndex]
+    const rowQuantity = rowQuantities[rowIndex]
     const rowNumber = rowIndex + 1
     control?.onRowProgress?.({
       rowIndex,
       rowNumber,
       totalRows: frozenRows.length,
       completedRows,
+      completedLabels,
+      totalLabels,
+      rowQuantity,
       progress: {
         phase: 'sending',
         percent: 0,
         page: 1,
-        totalPages: 1,
+        totalPages: rowQuantity,
       },
     })
-    const rowOptions = { ...options, quantity: 1 }
+    const rowOptions: PrintOptions = { ...options, quantity: rowQuantity }
     if (control) {
       await send(reviewed, rowOptions, {
         signal: control.signal,
@@ -121,6 +153,9 @@ export async function dispatchReviewedBatch(
             rowNumber,
             totalRows: frozenRows.length,
             completedRows,
+            completedLabels,
+            totalLabels,
+            rowQuantity,
             progress,
           })
         },
@@ -129,6 +164,7 @@ export async function dispatchReviewedBatch(
       await send(reviewed, rowOptions)
     }
     completedRows += 1
+    completedLabels += rowQuantity
   }
   return completedRows
 }

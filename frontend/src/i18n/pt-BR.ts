@@ -257,6 +257,20 @@ export const ptBR = {
     printingLabel: 'Imprimindo…',
     printingCopy: (page: number, total: number) => `Imprimindo cópia ${page} de ${total}…`,
     batchRowProgress: (row: number, total: number) => `Linha ${row} de ${total}`,
+    copiesPerRow: 'Cópias por linha',
+    timesFromCsvHint: '× $times do CSV',
+    skipCopyBadge: '0× · ignorar',
+    batchSummary: (selectedRows: number, totalRows: number, totalLabels: number) => {
+      const rowsLabel = totalRows === 1 ? 'linha selecionada' : 'linhas selecionadas'
+      const labelsLabel = totalLabels === 1 ? '1 etiqueta no total' : `${totalLabels} etiquetas no total`
+      return `${selectedRows} de ${totalRows} ${rowsLabel} · ${labelsLabel}`
+    },
+    printBatchButton: (totalLabels: number) =>
+      totalLabels === 1 ? 'Imprimir 1 etiqueta' : `Imprimir ${totalLabels} etiquetas`,
+    invalidTimesWarning: (rows: readonly number[]) =>
+      rows.length === 1
+        ? `Valor inválido na coluna $times na linha ${rows[0]}; usando 1 cópia por padrão.`
+        : `Valor inválido na coluna $times nas linhas ${rows.join(', ')}; usando 1 cópia por padrão.`,
     printCancelled: 'Impressão cancelada pelo usuário.',
     batchPrintCancelled: (completed: number, total: number) =>
       completed > 0

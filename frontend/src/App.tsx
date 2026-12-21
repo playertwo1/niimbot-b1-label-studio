@@ -31,6 +31,7 @@ import { saveJsonFile } from './lib/json-file-save'
 import {
   dispatchReviewedBatch,
   dispatchReviewedPrint,
+  resolveBatchRowQuantity,
   type ReviewedBatchExecutionControl,
   type ReviewedPrintExecutionControl,
 } from './lib/print-confirmation'
@@ -101,7 +102,7 @@ const MaterialSettingsModal = retryableLazy(() =>
 )
 import type { MaterialConfig } from './types/material'
 import { VariableList } from './components/designer/VariableList'
-import { hasTemplateVariablesContent, serializeRowsToCsv } from './lib/variable-csv'
+import { hasTemplateVariablesContent, serialize } from './lib/variable-csv'
 import { BitmapPreview } from './components/designer/BitmapPreview'
 import { ptBR } from './i18n/pt-BR'
 import { formatUiError } from './i18n/error-messages'
@@ -856,10 +857,7 @@ export function App() {
         defaultOthers,
       )
 
-      const updatedCsv = serializeRowsToCsv(
-        updatedVariables.map((v) => v.name),
-        updatedRows,
-      )
+      const updatedCsv = serialize(updatedVariables, updatedRows)
 
       handleVariablesChange(updatedVariables)
       handlePrintRowsChange(updatedRows)
@@ -902,10 +900,7 @@ export function App() {
         existingRows = existingRows.map((row, idx) => (idx === targetIndex ? { ...row, ...dateEntries } : row))
       }
 
-      const updatedCsv = serializeRowsToCsv(
-        updatedVariables.map((v) => v.name),
-        existingRows,
-      )
+      const updatedCsv = serialize(updatedVariables, existingRows)
 
       handleVariablesChange(updatedVariables)
       handlePrintRowsChange(existingRows)
@@ -1299,14 +1294,18 @@ export function App() {
     })
     const printerName = printerStatus.deviceName ?? ptBR.printer.unknownDevice
     const frozenOptions = { ...options }
-    let completedRows = 0
+    const totalLabels = frozenRows.reduce(
+      (sum, row) => sum + resolveBatchRowQuantity(row.quantity, frozenOptions.quantity),
+      0,
+    )
+    let completedLabels = 0
 
     try {
       await dispatchReviewedBatch(frozenRows, frozenOptions, async (row, rowOptions, rowControl) => {
         const historyBitmap = prepareBitmapForPrintHistory(row.bitmap, row.width, row.height, rowOptions)
         try {
           await printerClient.print(row.bitmap, row.width, row.height, rowOptions, rowControl)
-          completedRows += 1
+          completedLabels += rowOptions.quantity
           await db.savePrintJob({
             template_id: template.id,
             template_name: template.name,
@@ -1342,12 +1341,12 @@ export function App() {
       }, control)
     } catch (e) {
       if (isPrintCancelledError(e)) {
-        showToast(ptBR.messages.batchPrintCancelled(completedRows, frozenRows.length))
+        showToast(ptBR.messages.batchPrintCancelled(completedLabels, totalLabels))
       }
       throw e
     }
 
-    showPrintSuccess(ptBR.messages.batchPrintSuccess(frozenRows.length, printerName))
+    showPrintSuccess(ptBR.messages.batchPrintSuccess(totalLabels, printerName))
   }, [templates, printerStatus, showPrintSuccess, showToast])
 
   const handleReprintHistoryJob = useCallback(async (job: db.PrintJobRecord) => {

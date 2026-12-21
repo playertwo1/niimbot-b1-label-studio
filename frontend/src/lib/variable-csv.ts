@@ -25,11 +25,72 @@ export function serializeRowsToCsv(
   return `${header}\n${lines.join('\n')}`
 }
 
+export const CSV_TIMES_COLUMN = '$times'
+export const MAX_BATCH_ROW_COPIES = 999
+
+export function parseRowTimesValue(raw: string | undefined): { copies: number; isInvalid: boolean } {
+  if (raw === undefined) {
+    return { copies: 1, isInvalid: false }
+  }
+  const trimmed = raw.trim()
+  if (trimmed.length === 0) {
+    return { copies: 1, isInvalid: false }
+  }
+  if (!/^\d+$/.test(trimmed)) {
+    return { copies: 1, isInvalid: true }
+  }
+  const parsed = Number(trimmed)
+  return {
+    copies: Math.min(MAX_BATCH_ROW_COPIES, parsed),
+    isInvalid: false,
+  }
+}
+
+export function computeEffectiveRowCopies(
+  rowCopies: number,
+  globalCopies: number,
+  overrideZeroToOne = false,
+): number {
+  const safeRowCopies = Number.isFinite(rowCopies) ? Math.max(0, Math.floor(rowCopies)) : 1
+  const effectiveBase = safeRowCopies === 0 ? (overrideZeroToOne ? 1 : 0) : safeRowCopies
+  if (effectiveBase === 0) {
+    return 0
+  }
+  const safeGlobal = Number.isFinite(globalCopies) ? Math.max(1, Math.floor(globalCopies)) : 1
+  return Math.min(MAX_BATCH_ROW_COPIES, effectiveBase * safeGlobal)
+}
+
+export function extractBatchRowCopies(rows: readonly Record<string, string>[]): {
+  rowCopies: number[]
+  hasTimesColumn: boolean
+  invalidTimesRows: number[]
+} {
+  const hasTimesColumn = rows.some((row) => Object.prototype.hasOwnProperty.call(row, CSV_TIMES_COLUMN))
+  const rowCopies: number[] = []
+  const invalidTimesRows: number[] = []
+  for (let i = 0; i < rows.length; i++) {
+    if (!hasTimesColumn) {
+      rowCopies.push(1)
+      continue
+    }
+    const { copies, isInvalid } = parseRowTimesValue(rows[i][CSV_TIMES_COLUMN])
+    rowCopies.push(copies)
+    if (isInvalid) {
+      invalidTimesRows.push(i + 1)
+    }
+  }
+  return { rowCopies, hasTimesColumn, invalidTimesRows }
+}
+
 export function serialize(variables: Variable[], printRows: Record<string, string>[]): string {
-  return serializeRowsToCsv(
-    variables.map((v) => v.name),
-    printRows,
-  )
+  const columnNames = variables.map((v) => v.name)
+  const hasTimes =
+    !columnNames.includes(CSV_TIMES_COLUMN) &&
+    printRows.some((row) => Object.prototype.hasOwnProperty.call(row, CSV_TIMES_COLUMN))
+  if (hasTimes) {
+    columnNames.push(CSV_TIMES_COLUMN)
+  }
+  return serializeRowsToCsv(columnNames, printRows)
 }
 
 interface CsvRecord {
@@ -56,6 +117,9 @@ export interface ParsedCsvIndex {
   values: Record<string, string>
   printRows: Record<string, string>[]
   dataRows: CsvDataRowIndexEntry[]
+  rowCopies: number[]
+  hasTimesColumn: boolean
+  invalidTimesRows: number[]
 }
 
 function scanCsvRecords(text: string): CsvRecord[] {
@@ -203,10 +267,14 @@ export function migrateTsvToCsv(text: string): string {
 export function parseCsvWithIndex(text: string): ParsedCsvIndex {
   const records = scanCsvRecords(text)
   const headerRecord = records[0]
-  const varNames = (headerRecord?.fields ?? []).map((s) => s.trim()).filter(Boolean)
+  const headerColumns = (headerRecord?.fields ?? []).map((s) => s.trim()).filter(Boolean)
+  const hasTimesColumn = headerColumns.includes(CSV_TIMES_COLUMN)
+  const varNames = headerColumns.filter((name) => name !== CSV_TIMES_COLUMN)
   const variables: Variable[] = varNames.map((name) => ({ name, type: 'text' as const, default: '' }))
   const printRows: Record<string, string>[] = []
   const dataRows: CsvDataRowIndexEntry[] = []
+  const rowCopies: number[] = []
+  const invalidTimesRows: number[] = []
 
   for (let r = 1; r < records.length; r++) {
     const record = records[r]
@@ -214,8 +282,17 @@ export function parseCsvWithIndex(text: string): ParsedCsvIndex {
       continue
     }
     const row: Record<string, string> = {}
-    for (let c = 0; c < varNames.length; c++) {
-      row[varNames[c]] = record.fields[c] ?? ''
+    for (let c = 0; c < headerColumns.length; c++) {
+      row[headerColumns[c]] = record.fields[c] ?? ''
+    }
+    if (hasTimesColumn) {
+      const { copies, isInvalid } = parseRowTimesValue(row[CSV_TIMES_COLUMN])
+      rowCopies.push(copies)
+      if (isInvalid) {
+        invalidTimesRows.push(printRows.length + 1)
+      }
+    } else {
+      rowCopies.push(1)
     }
     printRows.push(row)
     dataRows.push({
@@ -233,16 +310,19 @@ export function parseCsvWithIndex(text: string): ParsedCsvIndex {
     values[name] = firstRow[name] ?? ''
   }
 
-  return { variables, values, printRows, dataRows }
+  return { variables, values, printRows, dataRows, rowCopies, hasTimesColumn, invalidTimesRows }
 }
 
 export function parseCSV(text: string): {
   variables: Variable[]
   values: Record<string, string>
   printRows: Record<string, string>[]
+  rowCopies: number[]
+  hasTimesColumn: boolean
+  invalidTimesRows: number[]
 } {
-  const { variables, values, printRows } = parseCsvWithIndex(text)
-  return { variables, values, printRows }
+  const { variables, values, printRows, rowCopies, hasTimesColumn, invalidTimesRows } = parseCsvWithIndex(text)
+  return { variables, values, printRows, rowCopies, hasTimesColumn, invalidTimesRows }
 }
 
 /**
