@@ -2,6 +2,18 @@ export type LabelType = 'simple' | 'double' | 'cable'
 export type LabelCornerStyle = 'rect' | 'rounded'
 export type LabelPrintDirection = 'top' | 'left'
 export type LabelDisplayOrientation = 'landscape' | 'portrait'
+export type B1LabelType = 1 | 2 | 5
+
+export const B1_SUPPORTED_LABEL_TYPES = [1, 2, 5] as const
+export const DEFAULT_B1_LABEL_TYPE: B1LabelType = 1
+
+export function isValidB1LabelType(value: unknown): value is B1LabelType {
+  return typeof value === 'number' && (B1_SUPPORTED_LABEL_TYPES as readonly number[]).includes(value)
+}
+
+export function normalizeB1LabelType(value: unknown): B1LabelType {
+  return isValidB1LabelType(value) ? value : DEFAULT_B1_LABEL_TYPE
+}
 
 export const DOTS_PER_MM = 8
 export const MIN_CUSTOM_LABEL_MM = 10
@@ -201,10 +213,7 @@ export function normalizeCustomProfile(raw: unknown): LabelProfile | null {
   const h = rawH !== null && rawH >= minDots && rawH <= maxDots ? rawH : mmToDots(heightMm)
   const type: LabelType =
     record.type === 'double' || record.type === 'cable' ? record.type : 'simple'
-  const labelType =
-    typeof record.labelType === 'number' && Number.isInteger(record.labelType) && record.labelType > 0
-      ? record.labelType
-      : 1
+  const labelType = normalizeB1LabelType(record.labelType)
 
   return {
     id,
@@ -263,10 +272,7 @@ export function isValidCustomProfile(profile: unknown): profile is LabelProfile 
   if (p.type !== undefined && p.type !== 'simple' && p.type !== 'double' && p.type !== 'cable') {
     return false
   }
-  if (
-    p.labelType !== undefined &&
-    (typeof p.labelType !== 'number' || !Number.isInteger(p.labelType) || p.labelType <= 0)
-  ) {
+  if (p.labelType !== undefined && !isValidB1LabelType(p.labelType)) {
     return false
   }
   return true
@@ -382,6 +388,7 @@ export function saveCustomProfile(input: {
   widthMm: number
   heightMm: number
   printDirection: LabelPrintDirection
+  labelType?: number
 }): LabelProfile {
   const widthMm = clampLabelMm(input.widthMm)
   const heightMm = clampLabelMm(input.heightMm)
@@ -395,7 +402,7 @@ export function saveCustomProfile(input: {
     name,
     type: 'simple',
     canvasSize: { w: mmToDots(widthMm), h: mmToDots(heightMm) },
-    labelType: 1,
+    labelType: normalizeB1LabelType(input.labelType),
     printDirection: input.printDirection === 'left' ? 'left' : 'top',
     custom: true,
     widthMm,

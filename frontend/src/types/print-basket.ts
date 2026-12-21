@@ -1,4 +1,4 @@
-import type { LabelDisplayOrientation } from './label'
+import type { B1LabelType, LabelDisplayOrientation } from './label'
 
 export type BasketItemStatus = 'pending' | 'sending' | 'completed' | 'failed' | 'uncertain'
 
@@ -8,6 +8,7 @@ export interface BasketItem {
   templateName: string
   labelProfile: string
   displayOrientation: LabelDisplayOrientation
+  labelType?: B1LabelType
   density: number
   quantity: number
   offsetTransverseDots?: number

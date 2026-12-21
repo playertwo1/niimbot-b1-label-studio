@@ -217,6 +217,15 @@ export const ptBR = {
     landscape: 'Paisagem',
     portrait: 'Retrato',
   },
+  mediaType: {
+    label: 'Tipo de mídia / papel',
+    shortLabel: 'Tipo de mídia',
+    options: {
+      1: 'Com espaço (Gap)',
+      2: 'Marca preta (Black Mark)',
+      5: 'Transparente',
+    },
+  },
   qrWizard: {
     title: 'Assistente de QR Code Guiado',
   },
@@ -413,6 +422,8 @@ export const ptBR = {
       `Material incompatível: a cesta contém itens para perfil "${currentProfile}", mas o modelo usa "${newProfile}".`,
     incompatibleOrientation: (currentOrientation: string, newOrientation: string) =>
       `Orientação incompatível: a cesta contém modelos com orientação "${currentOrientation}", mas o modelo selecionado usa "${newOrientation}".`,
+    incompatibleMediaType: (currentMediaType: string, newMediaType: string) =>
+      `Tipo de mídia incompatível: a cesta contém modelos para "${currentMediaType}", mas o modelo selecionado usa "${newMediaType}".`,
     incompatibleBasketFallback: 'Material incompatível com a cesta atual.',
     modeSwitchToHtml: 'Alternar para o modo HTML não transfere os elementos do Canvas.',
     modeSwitchToCanvas: 'Alternar para o modo Canvas não transfere o conteúdo HTML.',

@@ -9,9 +9,10 @@ import {
   getProfileDimensionsMm,
   isBuiltInProfileId,
   isInlineCustomProfileId,
+  normalizeB1LabelType,
   saveCustomProfile,
 } from '../../types/label'
-import type { LabelDisplayOrientation, LabelPrintDirection, LabelProfile } from '../../types/label'
+import type { B1LabelType, LabelDisplayOrientation, LabelPrintDirection, LabelProfile } from '../../types/label'
 import type { PrinterTelemetry } from '../../lib/printer-client'
 import { getConsumablesTypeLabel, resolveRfidProfileMatch } from '../../lib/printer-telemetry'
 import { useLabelProfiles } from '../../hooks/useLabelProfiles'
@@ -101,6 +102,7 @@ export function LabelSettings({
     widthMm: number
     heightMm: number
     printDirection: LabelPrintDirection
+    labelType?: B1LabelType
   }) => {
     const saved = saveCustomProfile(input)
     const nextProfiles = customProfiles.some((p) => p.id === saved.id)
@@ -120,6 +122,7 @@ export function LabelSettings({
       widthMm,
       heightMm,
       printDirection: nextDirection,
+      labelType: normalizeB1LabelType(labelProfile.labelType),
     })
     const nextProfiles = customProfiles.some((p) => p.id === updated.id)
       ? customProfiles.map((p) => (p.id === updated.id ? updated : p))
@@ -259,6 +262,7 @@ export function LabelSettings({
           widthMm={widthMm}
           heightMm={heightMm}
           printDirection={labelProfile.printDirection}
+          labelType={normalizeB1LabelType(labelProfile.labelType)}
           onDimensionsChange={handleCustomDimensionsChange}
           onSavePreset={handleSaveCustomPreset}
           onInteraction={() => setPresetNotice(null)}
@@ -269,7 +273,7 @@ export function LabelSettings({
         <div className="flex flex-col gap-2 bg-black/20 border border-white/10 rounded p-2.5 text-[11px] text-gray-300">
           <div className="flex items-center justify-between gap-2">
             <span>
-              {widthMm}×{heightMm} mm · {labelProfile.canvasSize.w}×{labelProfile.canvasSize.h} px ({printDirectionLabel})
+              {widthMm}×{heightMm} mm · {labelProfile.canvasSize.w}×{labelProfile.canvasSize.h} px ({printDirectionLabel}) · {ptBR.mediaType.options[normalizeB1LabelType(labelProfile.labelType)]}
             </span>
             <button
               type="button"

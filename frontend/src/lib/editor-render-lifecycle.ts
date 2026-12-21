@@ -26,6 +26,7 @@ export interface DynamicImageSwapOptions<TImage> {
   isMounted: () => boolean
   onError: (message: string) => void
   fallbackErrorMessage: string
+  throwOnError?: boolean
 }
 
 export async function applyDynamicImageSwap<TImage>({
@@ -35,6 +36,7 @@ export async function applyDynamicImageSwap<TImage>({
   isMounted,
   onError,
   fallbackErrorMessage,
+  throwOnError = false,
 }: DynamicImageSwapOptions<TImage>): Promise<boolean> {
   try {
     const dataUrl = await loadDataUrl()
@@ -46,6 +48,9 @@ export async function applyDynamicImageSwap<TImage>({
   } catch (error) {
     if (isMounted()) {
       onError(error instanceof Error ? error.message : fallbackErrorMessage)
+    }
+    if (throwOnError) {
+      throw error instanceof Error ? error : new Error(fallbackErrorMessage)
     }
     return false
   }

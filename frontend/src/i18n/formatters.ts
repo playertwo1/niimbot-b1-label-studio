@@ -1,5 +1,9 @@
-import { getProfileById, type LabelDisplayOrientation } from '../types/label'
+import { getProfileById, normalizeB1LabelType, type LabelDisplayOrientation } from '../types/label'
 import { ptBR } from './pt-BR'
+
+export function formatB1LabelType(labelType?: number | null): string {
+  return ptBR.mediaType.options[normalizeB1LabelType(labelType)]
+}
 
 export function formatLabelProfileName(profileId: string): string {
   const profile = getProfileById(profileId)

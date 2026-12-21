@@ -2,6 +2,8 @@ import { useEffect, useId, useState } from 'react'
 import {
   B1_MAX_PRINT_WIDTH_DOTS,
   B1_MAX_PRINT_WIDTH_MM,
+  B1_SUPPORTED_LABEL_TYPES,
+  DEFAULT_B1_LABEL_TYPE,
   MAX_CUSTOM_LABEL_MM,
   MAX_CUSTOM_PROFILE_NAME_LENGTH,
   MIN_CUSTOM_LABEL_MM,
@@ -10,6 +12,8 @@ import {
   getTransverseDots,
   getTransverseMm,
   mmToDots,
+  normalizeB1LabelType,
+  type B1LabelType,
   type LabelPrintDirection,
 } from '../../types/label'
 import { ptBR } from '../../i18n/pt-BR'
@@ -24,12 +28,14 @@ interface CustomLabelSizeEditorProps {
   widthMm: number
   heightMm: number
   printDirection: LabelPrintDirection
+  labelType?: B1LabelType
   onDimensionsChange: (widthMm: number, heightMm: number, printDirection: LabelPrintDirection) => void
   onSavePreset: (input: {
     name: string
     widthMm: number
     heightMm: number
     printDirection: LabelPrintDirection
+    labelType: B1LabelType
   }) => void
   onInteraction?: () => void
 }
@@ -99,6 +105,7 @@ export function CustomLabelSizeEditor({
   widthMm,
   heightMm,
   printDirection,
+  labelType = DEFAULT_B1_LABEL_TYPE,
   onDimensionsChange,
   onSavePreset,
   onInteraction,
@@ -106,6 +113,7 @@ export function CustomLabelSizeEditor({
   const rangeHintId = useId()
   const [widthInput, setWidthInput] = useState(String(widthMm))
   const [heightInput, setHeightInput] = useState(String(heightMm))
+  const [selectedLabelType, setSelectedLabelType] = useState<B1LabelType>(() => normalizeB1LabelType(labelType))
   const [presetName, setPresetName] = useState('')
 
   useEffect(() => {
@@ -115,6 +123,10 @@ export function CustomLabelSizeEditor({
   useEffect(() => {
     setHeightInput(String(heightMm))
   }, [heightMm])
+
+  useEffect(() => {
+    setSelectedLabelType(normalizeB1LabelType(labelType))
+  }, [labelType])
 
   const parsedW = Number(widthInput)
   const parsedH = Number(heightInput)
@@ -158,6 +170,7 @@ export function CustomLabelSizeEditor({
       widthMm: finalW,
       heightMm: finalH,
       printDirection,
+      labelType: selectedLabelType,
     })
     setPresetName('')
   }
@@ -246,6 +259,25 @@ export function CustomLabelSizeEditor({
           </button>
         </div>
       </div>
+
+      <label className="flex flex-col gap-1">
+        <span className="text-[11px] text-gray-300">{ptBR.mediaType.shortLabel}</span>
+        <select
+          name="custom-label-type"
+          value={selectedLabelType}
+          onChange={(e) => {
+            setSelectedLabelType(normalizeB1LabelType(Number(e.target.value)))
+            onInteraction?.()
+          }}
+          className="bg-[#1a1a1a] border border-white/20 rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-blue-500"
+        >
+          {B1_SUPPORTED_LABEL_TYPES.map((typeValue) => (
+            <option key={typeValue} value={typeValue}>
+              {ptBR.mediaType.options[typeValue]}
+            </option>
+          ))}
+        </select>
+      </label>
 
       <B1PrintheadGuardrail
         widthMm={effectiveW}

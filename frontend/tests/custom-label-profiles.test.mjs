@@ -700,6 +700,7 @@ test('CustomLabelSizeEditor bloqueia envio inválido por clique e Enter e vincul
     widthMm: 40,
     heightMm: 25,
     printDirection: 'top',
+    labelType: 1,
   })
 })
 
@@ -922,6 +923,156 @@ test('validateBackupPackage rejeita IDs inline com espaços extras e validateMat
     test_status: 'untested',
   })
   assert.equal(matResult.valid, true)
+  mockLocalStorage.clear()
+  labelMod.reloadCustomProfilesFromStorage()
+})
+
+test('Tipos de mídia B1 (1, 2, 5): helpers, saveCustomProfile, validação de backup e preservação na troca de direção', () => {
+  assert.deepEqual([...labelMod.B1_SUPPORTED_LABEL_TYPES], [1, 2, 5])
+  assert.equal(labelMod.DEFAULT_B1_LABEL_TYPE, 1)
+
+  for (const validType of [1, 2, 5]) {
+    assert.equal(labelMod.isValidB1LabelType(validType), true)
+    assert.equal(labelMod.normalizeB1LabelType(validType), validType)
+  }
+  for (const invalidType of [0, 3, 4, 6, -1, 1.5, '2', null, undefined]) {
+    assert.equal(labelMod.isValidB1LabelType(invalidType), false)
+    assert.equal(labelMod.normalizeB1LabelType(invalidType), 1)
+  }
+
+  mockLocalStorage.clear()
+  labelMod.reloadCustomProfilesFromStorage()
+
+  const blackMark = labelMod.saveCustomProfile({
+    name: '40x20 Marca Preta',
+    widthMm: 40,
+    heightMm: 20,
+    printDirection: 'top',
+    labelType: 2,
+  })
+  assert.equal(blackMark.labelType, 2)
+
+  const transparent = labelMod.saveCustomProfile({
+    name: '50x30 Transparente',
+    widthMm: 50,
+    heightMm: 30,
+    printDirection: 'top',
+    labelType: 5,
+  })
+  assert.equal(transparent.labelType, 5)
+
+  const legacyFallback = labelMod.saveCustomProfile({
+    name: '30x15 Legado',
+    widthMm: 30,
+    heightMm: 15,
+    printDirection: 'top',
+    labelType: 3, // Continuous (não suportado na B1) -> cai para 1
+  })
+  assert.equal(legacyFallback.labelType, 1)
+
+  // normalizeCustomProfile mantém 2 e 5 e normaliza valores legados/inválidos para 1
+  assert.equal(labelMod.normalizeCustomProfile({ ...transparent, labelType: 5 })?.labelType, 5)
+  assert.equal(labelMod.normalizeCustomProfile({ ...transparent, labelType: undefined })?.labelType, 1)
+  assert.equal(labelMod.normalizeCustomProfile({ ...transparent, labelType: 4 })?.labelType, 1)
+
+  // isValidCustomProfile aceita 1, 2, 5 e undefined (legado), mas rejeita 3/4
+  assert.equal(labelMod.isValidCustomProfile({ ...transparent, labelType: 2 }), true)
+  assert.equal(labelMod.isValidCustomProfile({ ...transparent, labelType: 5 }), true)
+  assert.equal(labelMod.isValidCustomProfile({ ...transparent, labelType: undefined }), true)
+  assert.equal(labelMod.isValidCustomProfile({ ...transparent, labelType: 3 }), false)
+  assert.equal(labelMod.isValidCustomProfile({ ...transparent, labelType: 4 }), false)
+
+  // validateBackupPackage aceita materiais com label_type 1/2/5 ou omitido e rejeita inválidos
+  const baseBackup = {
+    format: 'niimbot-b1-backup',
+    version: 1,
+    exportedAt: '2026-12-20T12:00:00.000Z',
+    app: 'niimbot-b1-label-studio',
+    templates: [],
+    drafts: [],
+    personalIcons: [],
+    templateVersions: [],
+    materialConfigs: [
+      {
+        id: 'mat-transparent',
+        name: 'Transparente 50x30',
+        profile_id: 'simple-50x30',
+        label_type: 5,
+        density: 4,
+        offset_x_dots: 0,
+        offset_y_dots: 0,
+        origin: 'local_created',
+        test_status: 'untested',
+        created_at: '2026-12-20T12:00:00.000Z',
+        updated_at: '2026-12-20T12:00:00.000Z',
+      },
+      {
+        id: 'mat-legacy',
+        name: 'Legado sem label_type',
+        profile_id: 'simple-50x30',
+        density: 3,
+        offset_x_dots: 0,
+        offset_y_dots: 0,
+        origin: 'local_created',
+        test_status: 'untested',
+        created_at: '2026-12-20T12:00:00.000Z',
+        updated_at: '2026-12-20T12:00:00.000Z',
+      },
+    ],
+    settings: {},
+  }
+  assert.equal(backupMod.validateBackupPackage(baseBackup).valid, true)
+  assert.equal(
+    backupMod.validateBackupPackage({
+      ...baseBackup,
+      materialConfigs: [{ ...baseBackup.materialConfigs[0], label_type: 3 }],
+    }).valid,
+    false,
+  )
+
+  // CustomLabelSizeEditor + LabelSettings salvam labelType escolhido e preservam ao alternar direção
+  mockLocalStorage.clear()
+  labelMod.reloadCustomProfilesFromStorage()
+  let activeProfileId = 'custom-60x30-top'
+  const renderer = createComponentRenderer(LabelSettings)
+  const renderSettings = () =>
+    renderer.render({
+      labelProfile: labelMod.getProfileById(activeProfileId),
+      displayOrientation: 'landscape',
+      density: 3,
+      cornerStyle: 'rect',
+      onProfileChange: (nextId) => {
+        activeProfileId = nextId
+      },
+      onChange: () => {},
+    })
+
+  let tree = renderSettings()
+  const mediaSelect = collectNodes(tree, (n) => n.type === 'select' && n.props?.name === 'custom-label-type')[0]
+  assert.ok(mediaSelect, 'CustomLabelSizeEditor deve renderizar seletor de tipo de mídia')
+  mediaSelect.props.onChange({ target: { value: '5' } })
+  const nameInput = collectNodes(tree, (n) => n.type === 'input' && n.props?.name === 'custom-preset-name')[0]
+  nameInput.props.onChange({ target: { value: 'Transparente 60x30' } })
+  tree = renderSettings()
+
+  const saveBtn = collectNodes(tree, (n) => n.type === 'button' && getTextContent(n) === ptBR.labelSettings.saveAsPreset)[0]
+  saveBtn.props.onClick()
+  tree = renderSettings()
+
+  assert.equal(labelMod.getProfileById(activeProfileId).labelType, 5)
+  assert.ok(getTextContent(tree).includes(ptBR.mediaType.options[5]))
+
+  // Alternar direção no guardrail deve preservar labelType=5
+  const switchBtn = collectNodes(
+    tree,
+    (n) => n.type === 'button' && getTextContent(n) === `Trocar para ${ptBR.labelSettings.printDirectionLeft}`,
+  )[0]
+  assert.ok(switchBtn)
+  switchBtn.props.onClick()
+  tree = renderSettings()
+  assert.equal(labelMod.getProfileById(activeProfileId).printDirection, 'left')
+  assert.equal(labelMod.getProfileById(activeProfileId).labelType, 5)
+
   mockLocalStorage.clear()
   labelMod.reloadCustomProfilesFromStorage()
 })

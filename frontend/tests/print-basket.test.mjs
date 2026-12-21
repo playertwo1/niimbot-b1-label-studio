@@ -582,3 +582,94 @@ test('createBasketItem congela offsets calibrados e padroniza ausentes/inválido
   assert.equal(sanitizedOffsets.offsetTransverseDots, 4)
   assert.equal(sanitizedOffsets.offsetFeedDots, 0)
 })
+
+test('createBasketItem e validateBasketCompatibility preservam tipo de mídia B1 e impedem misturar rolos incompatíveis', () => {
+  const template = {
+    id: 't-media',
+    name: 'Etiqueta Mídia',
+    label_profile: 'simple-50x30',
+    display_orientation: 'landscape',
+    density: 3,
+  }
+
+  // Sem labelType (legado) -> padrão 1 (WithGaps)
+  const legacyItem = createBasketItem({
+    template,
+    bitmap: new Uint8Array([0, 255]),
+    width: 2,
+    height: 1,
+    variableValues: {},
+  })
+  assert.equal(legacyItem.labelType, 1)
+
+  // Tipos válidos B1 (1, 2, 5)
+  const blackMarkItem = createBasketItem({
+    template,
+    bitmap: new Uint8Array([0, 255]),
+    width: 2,
+    height: 1,
+    variableValues: {},
+    labelType: 2,
+  })
+  assert.equal(blackMarkItem.labelType, 2)
+
+  const transparentItem = createBasketItem({
+    template,
+    bitmap: new Uint8Array([0, 255]),
+    width: 2,
+    height: 1,
+    variableValues: {},
+    labelType: 5,
+  })
+  assert.equal(transparentItem.labelType, 5)
+
+  // Tipo inválido -> normalizado para 1
+  const invalidNormalized = createBasketItem({
+    template,
+    bitmap: new Uint8Array([0, 255]),
+    width: 2,
+    height: 1,
+    variableValues: {},
+    labelType: 3,
+  })
+  assert.equal(invalidNormalized.labelType, 1)
+
+  // Compatibilidade: mesmo tipo de mídia aceito
+  assert.equal(
+    validateBasketCompatibility([blackMarkItem], {
+      labelProfile: 'simple-50x30',
+      displayOrientation: 'landscape',
+      labelType: 2,
+    }).compatible,
+    true,
+  )
+
+  // Compatibilidade: item legado (sem labelType) é compatível com labelType 1 ou omitido
+  const legacyRawItem = { ...legacyItem }
+  delete legacyRawItem.labelType
+  assert.equal(
+    validateBasketCompatibility([legacyRawItem], {
+      labelProfile: 'simple-50x30',
+      displayOrientation: 'landscape',
+      labelType: 1,
+    }).compatible,
+    true,
+  )
+
+  // Compatibilidade: rejeita misturar Gap (1) com Marca Preta (2) ou Transparente (5)
+  const gapVsBlack = validateBasketCompatibility([legacyRawItem], {
+    labelProfile: 'simple-50x30',
+    displayOrientation: 'landscape',
+    labelType: 2,
+  })
+  assert.equal(gapVsBlack.compatible, false)
+  assert.match(gapVsBlack.error, /Tipo de mídia incompatível/)
+
+  const blackVsTransparent = validateBasketCompatibility([blackMarkItem], {
+    labelProfile: 'simple-50x30',
+    displayOrientation: 'landscape',
+    labelType: 5,
+  })
+  assert.equal(blackVsTransparent.compatible, false)
+  assert.match(blackVsTransparent.error, /Tipo de mídia incompatível/)
+})

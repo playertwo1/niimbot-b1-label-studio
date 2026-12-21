@@ -1,15 +1,15 @@
 import { useState, useEffect, useRef, useCallback, useMemo, useId, memo, type RefObject } from 'react'
 import type { Template } from '../../types/project'
 import { isPrintCancelledError, type PrinterStatus, type PrinterTelemetry, type PrintOptions, type PrintProgress } from '../../lib/printer-client'
-import { LABEL_TYPE_OPTIONS, getConsumablesTypeLabel, resolveEffectiveLabelType } from '../../lib/printer-telemetry'
+import { getConsumablesTypeLabel, resolveEffectiveLabelType } from '../../lib/printer-telemetry'
 import type {
   ReviewedBatchExecutionControl,
   ReviewedBatchProgress,
   ReviewedPrintExecutionControl,
 } from '../../lib/print-confirmation'
-import type { LabelProfile } from '../../types/label'
+import type { B1LabelType, LabelProfile } from '../../types/label'
 import type { MaterialConfig } from '../../types/material'
-import { getEffectivePrintDirection } from '../../types/label'
+import { B1_SUPPORTED_LABEL_TYPES, getEffectivePrintDirection, normalizeB1LabelType } from '../../types/label'
 import { bitmapToImageData, getB1PrepareOptionsFromMaterial, prepareB1PrintBitmap } from '../../lib/label-renderer'
 import { MAX_HTML_BATCH_CONCURRENCY, canPrintBatchReview, prepareBatchRows, resolveBatchRenderConcurrency, type RenderedRowBitmap } from '../../lib/batch-render'
 import { createPrintPreflightContext } from '../../lib/print-preflight'
@@ -179,6 +179,19 @@ function sameVariableValues(left: Record<string, string>, right: Record<string, 
   return leftKeys.length === rightKeys.length && leftKeys.every((key, index) =>
     key === rightKeys[index] && left[key] === right[key]
   )
+}
+
+export function formatBatchRowError(error: unknown, rowIndex: number): string {
+  const rowNumber = rowIndex + 1
+  const fallback = ptBR.printDialog.batchRowRenderFailed(rowNumber)
+  const reason = formatUiError(error, '')
+  if (!reason) {
+    return fallback
+  }
+  if (new RegExp(`\\blinha\\s+${rowNumber}\\b`, 'i').test(reason)) {
+    return reason
+  }
+  return `Linha ${rowNumber}: ${reason}`
 }
 
 function ExpandedBitmapDialog({
@@ -530,7 +543,7 @@ export function PrintDialog({
             }
           },
           onError: (error, index) => {
-            setBatchError(formatUiError(error, ptBR.printDialog.batchRowRenderFailed(index + 1)))
+            setBatchError(formatBatchRowError(error, index))
           },
         })
       } finally {
@@ -630,7 +643,7 @@ export function PrintDialog({
       batchError,
       printing,
     })
-    : printerStatus.connected && reviewBitmap !== null && singlePreviewMatches && !previewLoading && !printing
+    : printerStatus.connected && reviewBitmap !== null && singlePreviewMatches && !previewLoading && !previewError && !printing
 
   const handlePrint = async () => {
     if (!canPrint || printingRef.current) return
@@ -652,7 +665,7 @@ export function PrintDialog({
     const effectiveLabelType = resolveEffectiveLabelType({
       manualOverride: manualLabelType,
       rfidConsumablesType,
-      profileLabelType: labelProfile.labelType,
+      profileLabelType: normalizeB1LabelType(activeMaterial?.label_type ?? labelProfile.labelType),
     })
     const frozenOptions: PrintOptions = {
       density,
@@ -793,6 +806,7 @@ export function PrintDialog({
 
   const formId = useId()
   const densityInputId = `${formId}-density`
+  const labelTypeSelectId = `${formId}-label-type`
   const quantityInputId = `${formId}-quantity`
 
   const activePercent = printProgress?.percent ?? 0
@@ -1102,35 +1116,35 @@ export function PrintDialog({
               const selectedLabelType = resolveEffectiveLabelType({
                 manualOverride: manualLabelType,
                 rfidConsumablesType,
-                profileLabelType: labelProfile.labelType,
+                profileLabelType: normalizeB1LabelType(activeMaterial?.label_type ?? labelProfile.labelType),
               })
               const isFromRfid =
                 manualLabelType === null &&
                 typeof rfidConsumablesType === 'number' &&
                 rfidConsumablesType > 0
-              const hasOption = LABEL_TYPE_OPTIONS.some((opt) => opt.value === selectedLabelType)
+              const hasOption = (B1_SUPPORTED_LABEL_TYPES as readonly number[]).includes(selectedLabelType)
               return (
-                <label className="flex items-center gap-3">
-                  <span className="text-xs text-gray-300 w-24 shrink-0 flex items-center gap-1">
-                    <span>{ptBR.printDialog.labelTypeLabel}</span>
+                <div className="flex items-center gap-3">
+                  <label htmlFor={labelTypeSelectId} className="text-xs text-gray-300 w-24 shrink-0 flex items-center gap-1">
+                    <span>{ptBR.mediaType.shortLabel}</span>
                     {isFromRfid && (
                       <span className="rounded bg-blue-900/60 border border-blue-500/40 px-1 py-0.2 text-[9px] font-semibold text-blue-200">
                         {ptBR.printDialog.labelTypeRfidBadge}
                       </span>
                     )}
-                  </span>
+                  </label>
                   <select
-                    name="label-type"
-                    aria-label={ptBR.printDialog.labelTypeLabel}
+                    id={labelTypeSelectId}
+                    name="labelType"
                     value={selectedLabelType}
                     onChange={(e) => setManualLabelType(Number(e.target.value))}
                     disabled={printing}
                     data-testid="print-dialog-label-type"
-                    className="flex-1 bg-[#1a1a1a] border border-white/15 rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-blue-500 disabled:opacity-50"
+                    className="flex-1 bg-[#1a1a1a] border border-white/10 rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-blue-500 disabled:opacity-50"
                   >
-                    {LABEL_TYPE_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
+                    {B1_SUPPORTED_LABEL_TYPES.map((typeValue: B1LabelType) => (
+                      <option key={typeValue} value={typeValue}>
+                        {ptBR.mediaType.options[typeValue]}
                       </option>
                     ))}
                     {!hasOption && (
@@ -1139,7 +1153,7 @@ export function PrintDialog({
                       </option>
                     )}
                   </select>
-                </label>
+                </div>
               )
             })()}
             {(labelProfile.type === 'double' || labelProfile.type === 'cable') && (
