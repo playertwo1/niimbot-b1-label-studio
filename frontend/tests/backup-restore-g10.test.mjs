@@ -1,49 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import ts from 'typescript'
-import { readFileSync } from 'node:fs'
-import { resolve, dirname } from 'node:path'
-import { fileURLToPath } from 'node:url'
-
-const __filename = fileURLToPath(import.meta.url)
-const __dirname = dirname(__filename)
-
-function transpileTsToDataUrl(relativePath, replacements = {}) {
-  const fullPath = resolve(__dirname, relativePath)
-  const source = readFileSync(fullPath, 'utf8')
-  let { outputText } = ts.transpileModule(source, {
-    compilerOptions: {
-      module: ts.ModuleKind.ESNext,
-      target: ts.ScriptTarget.ES2022,
-    },
-  })
-  for (const [specifier, targetUrl] of Object.entries(replacements)) {
-    const escaped = specifier.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    outputText = outputText.replace(new RegExp(`from\\s+['"]${escaped}['"]`, 'g'), `from '${targetUrl}'`)
-  }
-  const base64 = Buffer.from(outputText).toString('base64')
-  return `data:text/javascript;base64,${base64}`
-}
-
-const labelUrl = transpileTsToDataUrl('../src/types/label.ts')
-const jsonFileSaveUrl = transpileTsToDataUrl('../src/lib/json-file-save.ts')
-const backupUrl = transpileTsToDataUrl('../src/lib/backup.ts', {
-  './json-file-save': jsonFileSaveUrl,
-  '../types/label': labelUrl,
-})
-const backupMod = await import(backupUrl)
-const restoreMod = await import(transpileTsToDataUrl('../src/lib/restore.ts', { './backup': backupUrl }))
-
-const {
+import {
   createBackupPackage,
   calculateBackupSummary,
   validateBackupPackage,
-} = backupMod
-
-const {
+} from '../src/lib/backup.ts'
+import {
   validateBackupForRestore,
   prepareRestorePayload,
-} = restoreMod
+} from '../src/lib/restore.ts'
 
 const VALID_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNiAAAABgADNjd8qAAAAABJRU5ErkJggg=='
 const VALID_SVG = '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="black"/></svg>'

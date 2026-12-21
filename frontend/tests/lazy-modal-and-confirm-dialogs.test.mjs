@@ -3,7 +3,7 @@ import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
+import { ptBR } from '../src/i18n/pt-BR.ts'
 
 const FRONTEND_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const SRC_DIR = path.join(FRONTEND_DIR, 'src')
@@ -23,14 +23,6 @@ async function walkSourceFiles(dir) {
 }
 
 import { retryableLazy } from '../src/lib/retryable-lazy.ts'
-
-async function loadPtBR() {
-  const raw = await readFile(new URL('../src/i18n/pt-BR.ts', import.meta.url), 'utf8')
-  const js = transpileModule(raw, {
-    compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 },
-  }).outputText
-  return import(`data:text/javascript;base64,${Buffer.from(js).toString('base64')}`)
-}
 
 test('retryableLazy re-invokes dynamic import after rejection and caches once resolved', async () => {
   let attempts = 0
@@ -210,7 +202,6 @@ test('All four destructive workflows adopt ConfirmDialog with pt-BR copy and bus
 })
 
 test('pt-BR dictionary exposes lazyModal and confirmDialogs copy in Portuguese', async () => {
-  const { ptBR } = await loadPtBR()
 
   assert.equal(ptBR.lazyModal.errorTitle, 'Erro ao carregar recurso')
   assert.equal(ptBR.lazyModal.retry, 'Tentar novamente')

@@ -18,7 +18,21 @@ const rendererUrl = await transpileToDataUrl('../src/lib/label-renderer.ts')
 const printerClientUrl = await transpileToDataUrl('../src/lib/printer-client.ts', [
   [
     /import\s+\{[^}]+\}\s+from\s+'@mmote\/niimbluelib'/,
-    'class NiimbotBluetoothClient {}; class NiimbotSerialClient {}; const ImageEncoder = { encodeCanvas: (canvas, pageColor, printDirection) => { const dir = printDirection ?? pageColor; const cols = dir === "left" ? (canvas?.height ?? 0) : (canvas?.width ?? 0); const rows = dir === "left" ? (canvas?.width ?? 0) : (canvas?.height ?? 0); return { cols, rows }; } };',
+    [
+      'class NiimbotBluetoothClient {};',
+      'class NiimbotSerialClient {};',
+      'const LabelType = { Invalid: 0, WithGaps: 1, Black: 2, Continuous: 3, Perforated: 4, Transparent: 5, PvcTag: 6, BlackMarkGap: 10, HeatShrinkTube: 11 };',
+      'const PacketGenerator = {',
+      '  setDensity: (density) => ({ kind: "setDensity", density }),',
+      '  setLabelType: (labelType) => ({ kind: "setLabelType", labelType }),',
+      '  printStart7b: (totalPages, color) => ({ kind: "printStart7b", totalPages, color }),',
+      '  pageStart: () => ({ kind: "pageStart" }),',
+      '  setPageSize6b: (rows, cols, quantity) => ({ kind: "setPageSize6b", rows, cols, quantity }),',
+      '  writeImageData: (image, options) => Array.from({ length: Math.max(1, image?.rows ?? 1) }, (_, row) => ({ kind: "imageRow", row, printheadPixels: options?.printheadPixels })),',
+      '  pageEnd: () => ({ kind: "pageEnd" }),',
+      '};',
+      'const ImageEncoder = { encodeCanvas: (canvas, pageColor, printDirection) => { const dir = printDirection ?? pageColor; const cols = dir === "left" ? (canvas?.height ?? 0) : (canvas?.width ?? 0); const rows = dir === "left" ? (canvas?.width ?? 0) : (canvas?.height ?? 0); return { cols, rows }; } };',
+    ].join(' '),
   ],
   [
     /import\s+\{[^}]+\}\s+from\s+'\.\/label-renderer'/,
@@ -75,24 +89,25 @@ class TelemetryMockTransport {
   constructor(deviceName) {
     this.deviceName = deviceName
     this.protocol = {
-      newPrintTask: () => ({
-        printInit: async () => {
-          this.callLog.push('printInit')
-        },
-        printPage: async () => {
-          this.callLog.push('printPage')
-        },
-        waitForPageFinished: async () => {
-          this.callLog.push('waitForPageFinished')
-        },
-        waitForFinished: async () => {
-          this.callLog.push('waitForFinished')
-        },
-      }),
+      send: async (packet) => {
+        this.callLog.push(`send:${packet?.kind ?? 'packet'}`)
+        return {}
+      },
+      getPrintStatus: async () => {
+        this.callLog.push('getPrintStatus')
+        return { page: 1, pagePrintProgress: 100, pageFeedProgress: 100 }
+      },
+      setPacketTimeout: () => {},
+      setDefaultPacketTimeout: () => {},
       printEnd: async () => {
         this.callLog.push('printEnd')
+        return true
       },
     }
+  }
+
+  getModelMetadata() {
+    return { printheadPixels: 384 }
   }
 
   on(event, listener) {
@@ -273,6 +288,7 @@ test('PrinterClient.refreshRfidInfo handles success and non-fatal errors without
 
   const client = new PrinterClient({
     createSerialClient: () => serial,
+    statusPollIntervalMs: 5,
   })
   await client.connectSerial()
   assert.equal(serial.startHeartbeatCalls, 1)
@@ -295,33 +311,30 @@ test('PrinterClient.refreshRfidInfo handles success and non-fatal errors without
   await client.print(new Uint8Array(16).fill(255), 4, 4, { density: 3, quantity: 1 })
 })
 
-test('PrinterClient.print pauses heartbeat before printInit and resumes after success, cancellation, and error, but not after mid-job disconnect', async () => {
+test('PrinterClient.print pauses heartbeat before sending packets and resumes after success, cancellation, and error, but not after mid-job disconnect', async () => {
   const transport = new TelemetryMockTransport('B1-PrintHeartbeat')
   const client = new PrinterClient({
     createBluetoothClient: () => transport,
+    statusPollIntervalMs: 5,
   })
   await client.connectBluetooth()
   transport.callLog.length = 0
 
-  // 1. Success path: stopHeartbeat -> printInit -> ... -> printEnd -> startHeartbeat
+  // 1. Success path: stopHeartbeat -> send:setDensity -> ... -> printEnd -> startHeartbeat
   await client.print(new Uint8Array(16).fill(255), 4, 4, { density: 3, quantity: 1 })
   assert.equal(transport.callLog[0], 'stopHeartbeat')
-  assert.equal(transport.callLog[1], 'printInit')
+  assert.equal(transport.callLog[1], 'send:setDensity')
   assert.equal(transport.callLog[transport.callLog.length - 2], 'printEnd')
   assert.equal(transport.callLog[transport.callLog.length - 1], 'startHeartbeat')
   assert.equal(transport.heartbeatStarted, true)
 
   // 2. Error path: resumes heartbeat in finally
   transport.callLog.length = 0
-  transport.protocol.newPrintTask = () => ({
-    printInit: async () => {
-      transport.callLog.push('printInit')
-      throw new Error('Cover open')
-    },
-    printPage: async () => {},
-    waitForPageFinished: async () => {},
-    waitForFinished: async () => {},
-  })
+  const originalSend = transport.protocol.send
+  transport.protocol.send = async (packet) => {
+    transport.callLog.push(`send:${packet?.kind ?? 'packet'}`)
+    throw new Error('Cover open')
+  }
   await assert.rejects(
     () => client.print(new Uint8Array(16).fill(255), 4, 4, { density: 3, quantity: 1 }),
     /Cover open/,
@@ -332,14 +345,11 @@ test('PrinterClient.print pauses heartbeat before printInit and resumes after su
 
   // 3. Cancellation path: resumes heartbeat in finally if still connected
   transport.callLog.length = 0
-  transport.protocol.newPrintTask = () => ({
-    printInit: async () => {
-      transport.callLog.push('printInit')
-    },
-    printPage: async () => {},
-    waitForPageFinished: async () => {},
-    waitForFinished: () => new Promise(() => {}),
-  })
+  transport.protocol.send = originalSend
+  transport.protocol.getPrintStatus = async () => {
+    transport.callLog.push('getPrintStatus')
+    return { page: 0, pagePrintProgress: 20, pageFeedProgress: 0 }
+  }
   const controller = new AbortController()
   const printPromise = client.print(
     new Uint8Array(16).fill(255),
@@ -348,7 +358,7 @@ test('PrinterClient.print pauses heartbeat before printInit and resumes after su
     { density: 3, quantity: 1 },
     { signal: controller.signal },
   )
-  await new Promise((r) => setTimeout(r, 10))
+  await new Promise((r) => setTimeout(r, 15))
   controller.abort()
   await assert.rejects(
     () => printPromise,
@@ -361,7 +371,7 @@ test('PrinterClient.print pauses heartbeat before printInit and resumes after su
   // 4. Mid-job disconnect: must NOT restart heartbeat after disconnect
   transport.callLog.length = 0
   const disconnectedPrint = client.print(new Uint8Array(16).fill(255), 4, 4, { density: 3, quantity: 1 })
-  await new Promise((r) => setTimeout(r, 10))
+  await new Promise((r) => setTimeout(r, 15))
   transport.connected = false
   transport.emit('disconnect')
   await assert.rejects(

@@ -1,14 +1,6 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
-import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
-
-const source = await readFile(new URL('../src/lib/label-dates.ts', import.meta.url), 'utf8')
-const compiled = transpileModule(source, {
-  compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 },
-}).outputText
-
-const {
+import {
   addDaysToCalendarDate,
   calculateDateFields,
   formatCalendarDate,
@@ -19,7 +11,7 @@ const {
   parseFormattedDate,
   parseIsoDate,
   validateDateFieldsOptions,
-} = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`)
+} from '../src/lib/label-dates.ts'
 
 test('critério de aceite: data-base 28/02/2028 com prazo de 1 dia produz 29/02/2028 (ano bissexto)', () => {
   const base = { year: 2028, month: 2, day: 28 }

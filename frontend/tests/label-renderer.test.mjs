@@ -5,13 +5,9 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import ts from 'typescript'
+import * as renderer from '../src/lib/label-renderer.ts'
 
 const here = dirname(fileURLToPath(import.meta.url))
-const rendererSource = await readFile(resolve(here, '../src/lib/label-renderer.ts'), 'utf8')
-const rendererJs = ts.transpileModule(rendererSource, {
-  compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
-}).outputText
-const renderer = await import(`data:text/javascript;base64,${Buffer.from(rendererJs).toString('base64')}`)
 const require = createRequire(import.meta.url)
 const { ImageEncoder, PageColorType } = require('@mmote/niimbluelib')
 const QRCode = require('qrcode')

@@ -1,61 +1,50 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { register } from 'node:module'
 import { test } from 'node:test'
-import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
 
-async function transpileToDataUrl(relativePath, replacements = []) {
-  const source = await readFile(new URL(relativePath, import.meta.url), 'utf8')
-  let compiled = transpileModule(source, {
-    compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 },
-  }).outputText
-  for (const [from, to] of replacements) {
-    compiled = compiled.replace(from, to)
-  }
-  return `data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`
-}
-
-const labelUrl = await transpileToDataUrl('../src/types/label.ts')
-const materialUrl = await transpileToDataUrl('../src/types/material.ts', [
-  [/from\s+['"]\.\/label['"]/g, `from '${labelUrl}'`],
-])
-const templateVersionUrl = await transpileToDataUrl('../src/types/template-version.ts')
-const jsonFileSaveUrl = await transpileToDataUrl('../src/lib/json-file-save.ts')
-const backupUrl = await transpileToDataUrl('../src/lib/backup.ts', [
-  ["from './json-file-save'", `from '${jsonFileSaveUrl}'`],
-  [/from\s+['"]\.\.\/types\/label['"]/g, `from '${labelUrl}'`],
-])
-const restoreUrl = await transpileToDataUrl('../src/lib/restore.ts', [["from './backup'", `from '${backupUrl}'`]])
-const dbSource = await readFile(new URL('../src/lib/db.ts', import.meta.url), 'utf8')
-const dbCompiledBase = transpileModule(dbSource, {
-  compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 },
-}).outputText
-  .replace(/from\s+['"]\.\.\/types\/label['"]/g, `from '${labelUrl}'`)
-  .replace("from '../types/material'", `from '${materialUrl}'`)
-  .replace("from '../types/template-version'", `from '${templateVersionUrl}'`)
-  .replace("from './restore'", `from '${restoreUrl}'`)
+const templateVersionUrl = new URL('../src/types/template-version.ts', import.meta.url).href
 
 let dbModuleCounter = 0
 async function loadFreshDbModule() {
   dbModuleCounter += 1
-  const code = `${dbCompiledBase}\n// instance-${dbModuleCounter}\n`
-  return import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`)
+  return import(`../src/lib/db.ts?instance=${dbModuleCounter}`)
+}
+
+let versionSpyHookRegistered = false
+function ensureVersionSpyHook() {
+  if (versionSpyHookRegistered) return
+  versionSpyHookRegistered = true
+  const hookSource = `
+    export async function resolve(specifier, context, nextResolve) {
+      if (specifier === '../types/template-version' && context.parentURL) {
+        const spyKey = new URL(context.parentURL).searchParams.get('versionSpyKey')
+        if (spyKey) {
+          const wrappedCode = [
+            "export * from '${templateVersionUrl}';",
+            "import { isSameVersionContent as origIsSameVersionContent } from '${templateVersionUrl}';",
+            "export function isSameVersionContent(a, b) {",
+            "  globalThis[" + JSON.stringify(spyKey) + "] = (globalThis[" + JSON.stringify(spyKey) + "] ?? 0) + 1;",
+            "  return origIsSameVersionContent(a, b);",
+            "}",
+          ].join('\\n')
+          return {
+            url: 'data:text/javascript;base64,' + Buffer.from(wrappedCode).toString('base64'),
+            shortCircuit: true,
+          }
+        }
+      }
+      return nextResolve(specifier, context)
+    }
+  `
+  register(`data:text/javascript;base64,${Buffer.from(hookSource).toString('base64')}`)
 }
 
 async function loadFreshDbModuleWithVersionSpy() {
+  ensureVersionSpyHook()
   dbModuleCounter += 1
   const spyKey = `__isSameVersionContentCalls_${dbModuleCounter}`
   globalThis[spyKey] = 0
-  const wrappedTemplateVersionCode = `
-    export * from '${templateVersionUrl}';
-    import { isSameVersionContent as origIsSameVersionContent } from '${templateVersionUrl}';
-    export function isSameVersionContent(a, b) {
-      globalThis['${spyKey}'] = (globalThis['${spyKey}'] ?? 0) + 1;
-      return origIsSameVersionContent(a, b);
-    }
-  `
-  const wrappedTemplateVersionUrl = `data:text/javascript;base64,${Buffer.from(wrappedTemplateVersionCode).toString('base64')}`
-  const code = `${dbCompiledBase.replace(`from '${templateVersionUrl}'`, `from '${wrappedTemplateVersionUrl}'`)}\n// spy-instance-${dbModuleCounter}\n`
-  const mod = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`)
+  const mod = await import(`../src/lib/db.ts?instance=${dbModuleCounter}&versionSpyKey=${encodeURIComponent(spyKey)}`)
   return {
     mod,
     getCalls: () => globalThis[spyKey],

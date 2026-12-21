@@ -1,24 +1,16 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
-import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
-
-async function loadTsModule(relativePath) {
-  const source = await readFile(new URL(relativePath, import.meta.url), 'utf8')
-  const compiled = transpileModule(source, {
-    compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 },
-  }).outputText
-  return import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`)
-}
+import {
+  LIGHT_EDITOR_SURFACE,
+  DARK_EDITOR_SURFACE,
+  VARIABLE_TEXT_HIGHLIGHT_COLOR,
+  getContrastRatio,
+  getInlineEditorBackground,
+} from '../src/utils/canvasContrast.ts'
+import { ptBR } from '../src/i18n/pt-BR.ts'
 
 test('canvasContrast: seleciona superfície de alto contraste para #000000, #ffffff e #4a6b12', async () => {
-  const {
-    LIGHT_EDITOR_SURFACE,
-    DARK_EDITOR_SURFACE,
-    VARIABLE_TEXT_HIGHLIGHT_COLOR,
-    getContrastRatio,
-    getInlineEditorBackground,
-  } = await loadTsModule('../src/utils/canvasContrast.ts')
 
   assert.equal(VARIABLE_TEXT_HIGHLIGHT_COLOR, '#4a6b12')
   assert.equal(getInlineEditorBackground('#000000'), LIGHT_EDITOR_SURFACE)
@@ -64,7 +56,6 @@ test('LabelCanvas: controles flutuantes de histórico e zoom têm alvos de toque
 })
 
 test('pt-BR: contém rótulos e dicas em português para controles do canvas e modal de códigos', async () => {
-  const { ptBR } = await loadTsModule('../src/i18n/pt-BR.ts')
 
   assert.equal(ptBR.canvasControls.undo, 'Desfazer')
   assert.equal(ptBR.canvasControls.redo, 'Refazer')

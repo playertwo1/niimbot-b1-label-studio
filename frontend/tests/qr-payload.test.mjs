@@ -1,16 +1,7 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
-import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
 import QRCode from 'qrcode'
-
-const source = await readFile(new URL('../src/lib/qr-payload.ts', import.meta.url), 'utf8')
-const stripped = source.replace(/import QRCode from 'qrcode'/, 'let QRCode = null')
-const compiled = transpileModule(stripped, {
-  compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 },
-}).outputText
-
-const {
+import {
   analyzeQrViability,
   buildContactPayload,
   buildQrPayload,
@@ -20,7 +11,7 @@ const {
   escapeWifi,
   setQrCodeEngine,
   validateQrState,
-} = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`)
+} from '../src/lib/qr-payload.ts'
 
 setQrCodeEngine(QRCode)
 

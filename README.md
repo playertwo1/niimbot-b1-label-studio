@@ -131,6 +131,7 @@ flowchart LR
 cd frontend && npm run dev          # servidor de desenvolvimento
 cd frontend && npx tsc --noEmit     # checagem de tipos
 cd frontend && npm test             # testes do frontend
+cd frontend && node --import ./tests/helpers/ts-loader-register.mjs --test tests/<arquivo>.test.mjs  # teste individual
 cd frontend && npm run build        # build de produção
 cd backend  && uv run uvicorn app.main:app --reload
 ```

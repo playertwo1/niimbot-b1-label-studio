@@ -1,21 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import ts from 'typescript'
-
-async function loadViewportModule() {
-  const source = await readFile(new URL('../src/lib/viewport.ts', import.meta.url), 'utf8')
-  const transpiled = ts.transpileModule(source, {
-    compilerOptions: {
-      module: ts.ModuleKind.ES2022,
-      target: ts.ScriptTarget.ES2022,
-    },
-  }).outputText
-  return import(`data:text/javascript;base64,${Buffer.from(transpiled).toString('base64')}`)
-}
+import { clampDropdownLeft, clampRightAlignedDropdownLeft } from '../src/lib/viewport.ts'
+import { hasTemplateVariablesContent } from '../src/lib/variable-csv.ts'
 
 test('clampDropdownLeft keeps dropdown inside viewport with >= 8px margin on 360px, 768px, and 1280px', async () => {
-  const { clampDropdownLeft } = await loadViewportModule()
 
   // Narrow 360px viewport: 360px menu constrained to 344px should sit at left=8
   assert.equal(clampDropdownLeft(200, 360, 360, 8), 8)
@@ -38,7 +27,6 @@ test('clampDropdownLeft keeps dropdown inside viewport with >= 8px margin on 360
 })
 
 test('clampRightAlignedDropdownLeft aligns right edge while staying inside viewport', async () => {
-  const { clampRightAlignedDropdownLeft } = await loadViewportModule()
 
   // Trigger right at 1268 on 1280px viewport with 224px menu
   assert.equal(clampRightAlignedDropdownLeft(1268, 224, 1280, 8), 1044)
@@ -107,16 +95,6 @@ test('App.tsx renders FeedbackOverlay outside header, groups actions in Mais men
 })
 
 test('hasTemplateVariablesContent returns false for empty templates and true when variables, rows, or CSV text exist', async () => {
-  const source = await readFile(new URL('../src/lib/variable-csv.ts', import.meta.url), 'utf8')
-  const transpiled = ts.transpileModule(source, {
-    compilerOptions: {
-      module: ts.ModuleKind.ES2022,
-      target: ts.ScriptTarget.ES2022,
-    },
-  }).outputText
-  const { hasTemplateVariablesContent } = await import(
-    `data:text/javascript;base64,${Buffer.from(transpiled).toString('base64')}`
-  )
 
   assert.equal(hasTemplateVariablesContent({ variables: [], print_rows: [], variable_text: null }), false)
   assert.equal(hasTemplateVariablesContent({ variables: [], print_rows: [], variable_text: '   \n  ' }), false)

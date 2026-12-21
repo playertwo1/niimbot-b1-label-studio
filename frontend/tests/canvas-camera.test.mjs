@@ -1,18 +1,17 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
-import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
-
-async function loadTsModule(relativePath) {
-  const source = await readFile(new URL(relativePath, import.meta.url), 'utf8')
-  const compiled = transpileModule(source, {
-    compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 },
-  }).outputText
-  return import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`)
-}
+import {
+  computeFitCamera,
+  createCameraFrameScheduler,
+  labelToScreen,
+  panCamera,
+  pinchCamera,
+  screenToLabel,
+  zoomCameraAtPoint,
+} from '../src/lib/canvas-camera.ts'
 
 test('computeFitCamera fits simple-50x30 (400x240) on a 360px phone viewport with margins on all sides', async () => {
-  const { computeFitCamera, labelToScreen } = await loadTsModule('../src/lib/canvas-camera.ts')
   // 360px screen minus 56px ToolSidebar = 304px canvas container width
   const viewport = { w: 304, h: 520 }
   const label = { w: 400, h: 240 }
@@ -33,7 +32,6 @@ test('computeFitCamera fits simple-50x30 (400x240) on a 360px phone viewport wit
 })
 
 test('computeFitCamera fits cable-40x30 (640x240) on a 768px tablet viewport with margins on all sides', async () => {
-  const { computeFitCamera, labelToScreen } = await loadTsModule('../src/lib/canvas-camera.ts')
   // 768px screen minus 56px ToolSidebar = 712px canvas container width
   const viewport = { w: 712, h: 820 }
   const label = { w: 640, h: 240 }
@@ -49,7 +47,6 @@ test('computeFitCamera fits cable-40x30 (640x240) on a 768px tablet viewport wit
 })
 
 test('zoomCameraAtPoint preserves the label point under the cursor across 25% to 800% zoom', async () => {
-  const { zoomCameraAtPoint, screenToLabel, labelToScreen } = await loadTsModule('../src/lib/canvas-camera.ts')
   const initial = { scale: 1, x: 120, y: 80 }
   const anchor = { x: 260, y: 175 }
   const labelUnderCursorBefore = screenToLabel(anchor, initial)
@@ -68,7 +65,6 @@ test('zoomCameraAtPoint preserves the label point under the cursor across 25% to
 })
 
 test('pinchCamera zooms around initial midpoint while panning to current midpoint', async () => {
-  const { pinchCamera, screenToLabel, labelToScreen } = await loadTsModule('../src/lib/canvas-camera.ts')
   const base = { scale: 0.7, x: 20, y: 140 }
   const startMid = { x: 150, y: 220 }
   const currentMid = { x: 190, y: 185 }
@@ -83,7 +79,6 @@ test('pinchCamera zooms around initial midpoint while panning to current midpoin
 })
 
 test('screenToLabel and labelToScreen round-trip cleanly at 50%, 100%, and 400% zoom with non-zero pan', async () => {
-  const { screenToLabel, labelToScreen } = await loadTsModule('../src/lib/canvas-camera.ts')
   const cameras = [
     { scale: 0.5, x: -45, y: 92 },
     { scale: 1.0, x: 130, y: -24 },
@@ -125,8 +120,6 @@ test('LabelCanvas source enforces relativeTo: layerRef.current for snap rects, n
 })
 
 test('createCameraFrameScheduler coalesces rapid wheel, pan, and pinch bursts into one commit per frame and cancels on unmount', async () => {
-  const { createCameraFrameScheduler, panCamera, pinchCamera, zoomCameraAtPoint } =
-    await loadTsModule('../src/lib/canvas-camera.ts')
 
   let committedCamera = { scale: 1, x: 50, y: 40 }
   const commits = []

@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
-import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
 
 const VOID_TAGS = new Set([
   'area', 'base', 'br', 'col', 'embed', 'frame', 'hr', 'img',
@@ -223,13 +222,7 @@ class MockDOMParser {
 
 globalThis.DOMParser = MockDOMParser
 
-const sanitizerSource = await readFile(new URL('../src/lib/html-sanitizer.ts', import.meta.url), 'utf8')
-const compiledSanitizer = transpileModule(sanitizerSource, {
-  compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 },
-}).outputText
-const { sanitizeHtmlDocument, HTML_SANDBOX_CSP } = await import(
-  `data:text/javascript;base64,${Buffer.from(compiledSanitizer).toString('base64')}`
-)
+const { sanitizeHtmlDocument, HTML_SANDBOX_CSP } = await import('../src/lib/html-sanitizer.ts')
 
 test('sanitizeHtmlDocument strips active elements, event handlers, and external URLs', () => {
   const maliciousHtml = `<!DOCTYPE html>

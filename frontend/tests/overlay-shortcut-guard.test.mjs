@@ -1,30 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
-import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
-
-async function loadPureModule(relPath, stripPattern) {
-  const source = await readFile(new URL(relPath, import.meta.url), 'utf8')
-  const pureSource = source
-    .replace(/^import\s+.*from\s+['"][^'"]+['"]\s*$/gm, '')
-    .replace(stripPattern, '')
-  const js = transpileModule(pureSource, {
-    compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 },
-  }).outputText
-  return import(`data:text/javascript;base64,${Buffer.from(js).toString('base64')}`)
-}
-
-const dialogHelpers = await loadPureModule(
-  '../src/components/ui/useDialogAccessibility.ts',
-  /export function useDialogAccessibility[\s\S]*$/
-)
-
-const menuHelpers = await loadPureModule(
-  '../src/components/ui/useMenuFocus.ts',
-  /export function useMenuFocus[\s\S]*$/
-)
-
-const {
+import {
   pushActiveOverlay,
   removeActiveOverlay,
   isTopmostOverlay,
@@ -34,9 +11,8 @@ const {
   isTopmostDialog,
   shouldIgnoreGlobalShortcut,
   handleDialogKeyDown,
-} = dialogHelpers
-
-const { handleMenuKeyDown } = menuHelpers
+} from '../src/components/ui/useDialogAccessibility.ts'
+import { handleMenuKeyDown } from '../src/components/ui/useMenuFocus.ts'
 
 function makeFakeElement(name, opts = {}) {
   let focused = false

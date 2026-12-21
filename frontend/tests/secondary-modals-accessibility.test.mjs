@@ -1,38 +1,12 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
-import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
+import { getNextTabValue } from '../src/components/ui/TabList.tsx'
+import { getFocusableElements } from '../src/components/ui/useDialogAccessibility.ts'
 
 const tabListSource = await readFile(
   new URL('../src/components/ui/TabList.tsx', import.meta.url),
   'utf8'
-)
-const pureTabListSource = tabListSource
-  .replace(/^import\s+.*from\s+'react'\s*$/m, '')
-  .replace(/export interface TabListProps[\s\S]*$/, '')
-
-const tabListJs = transpileModule(pureTabListSource, {
-  compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 },
-}).outputText
-
-const { getNextTabValue } = await import(
-  `data:text/javascript;base64,${Buffer.from(tabListJs).toString('base64')}`
-)
-
-const dialogHookSource = await readFile(
-  new URL('../src/components/ui/useDialogAccessibility.ts', import.meta.url),
-  'utf8'
-)
-const pureDialogHookSource = dialogHookSource
-  .replace(/^import\s+.*from\s+'react'\s*$/m, '')
-  .replace(/export function useDialogAccessibility[\s\S]*$/, '')
-
-const dialogHookJs = transpileModule(pureDialogHookSource, {
-  compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 },
-}).outputText
-
-const { getFocusableElements } = await import(
-  `data:text/javascript;base64,${Buffer.from(dialogHookJs).toString('base64')}`
 )
 
 function countLabelBindings(src) {

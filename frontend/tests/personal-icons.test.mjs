@@ -1,26 +1,12 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
-import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
-
-const labelComposeSource = await readFile(new URL('../src/lib/label-compose.ts', import.meta.url), 'utf8')
-const labelComposeJs = transpileModule(labelComposeSource, {
-  compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 },
-}).outputText
-const labelComposeUrl = `data:text/javascript;base64,${Buffer.from(labelComposeJs).toString('base64')}`
-
-const source = await readFile(new URL('../src/lib/personal-icons.ts', import.meta.url), 'utf8')
-const compiled = transpileModule(source, {
-  compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 },
-}).outputText
-  .replace("from './label-compose'", `from '${labelComposeUrl}'`)
-const {
+import {
   MAX_PERSONAL_ICON_FILE_BYTES,
   assertUniquePersonalIconName,
   normalizePersonalIconCategories,
   normalizePersonalIconName,
   validatePersonalIconPng,
-} = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`)
+} from '../src/lib/personal-icons.ts'
 
 const pngSignature = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])
 
