@@ -64,6 +64,28 @@ interface PrintDialogProps {
 }
 
 const CAROUSEL_MAX = 20
+const noopAsync = async () => {}
+
+function sameRenderedPrintProgress(a: PrintProgress | null, b: PrintProgress | null): boolean {
+  if (a === b) return true
+  if (!a || !b) return false
+  return (
+    a.phase === b.phase &&
+    a.percent === b.percent &&
+    a.page === b.page &&
+    a.totalPages === b.totalPages
+  )
+}
+
+function sameRenderedBatchProgress(a: ReviewedBatchProgress | null, b: ReviewedBatchProgress | null): boolean {
+  if (a === b) return true
+  if (!a || !b) return false
+  return (
+    a.rowNumber === b.rowNumber &&
+    a.totalRows === b.totalRows &&
+    a.rowQuantity === b.rowQuantity
+  )
+}
 
 function formatBatchRowSummary(row: Record<string, string>): string {
   return Object.entries(row)
@@ -315,6 +337,7 @@ export function PrintDialog({
   const printingRef = useRef(false)
   const printAbortControllerRef = useRef<AbortController | null>(null)
   const latestBatchProgressRef = useRef<ReviewedBatchProgress | null>(null)
+  const progressRafIdRef = useRef<number | null>(null)
   const singleRenderRequestRef = useRef(0)
   const carouselRenderRequestRef = useRef(0)
   const reviewedVariablesRef = useRef<Record<string, string>>(initialVariableValues ?? {})
@@ -412,6 +435,10 @@ export function PrintDialog({
 
   useEffect(() => {
     return () => {
+      if (progressRafIdRef.current !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(progressRafIdRef.current)
+        progressRafIdRef.current = null
+      }
       printAbortControllerRef.current?.abort()
     }
   }, [])
@@ -728,13 +755,107 @@ export function PrintDialog({
       printDirection: effectivePrintDirection,
       ...prepareOptions,
     }
-    setPrintProgress({
+    const initialPrintProgress: PrintProgress = {
       phase: 'sending',
       percent: 0,
       page: 1,
       totalPages: frozenOptions.quantity,
-    })
+    }
+    setPrintProgress(initialPrintProgress)
     setBatchProgress(null)
+
+    let jobActive = true
+    let lastAppliedPrintProgress: PrintProgress | null = initialPrintProgress
+    let lastAppliedBatchProgress: ReviewedBatchProgress | null = null
+    let pendingPrintProgress: PrintProgress | null = null
+    let hasPendingPrintProgress = false
+    let pendingBatchProgress: ReviewedBatchProgress | null = null
+    let hasPendingBatchProgress = false
+
+    const cancelPendingProgressFrame = () => {
+      if (progressRafIdRef.current !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(progressRafIdRef.current)
+      }
+      progressRafIdRef.current = null
+      hasPendingPrintProgress = false
+      pendingPrintProgress = null
+      hasPendingBatchProgress = false
+      pendingBatchProgress = null
+    }
+
+    const flushPendingProgress = () => {
+      if (!jobActive) return
+      if (hasPendingBatchProgress) {
+        const nextBatch = pendingBatchProgress
+        hasPendingBatchProgress = false
+        pendingBatchProgress = null
+        if (!sameRenderedBatchProgress(lastAppliedBatchProgress, nextBatch)) {
+          lastAppliedBatchProgress = nextBatch
+          setBatchProgress(nextBatch)
+        }
+      }
+      if (hasPendingPrintProgress) {
+        const nextPrint = pendingPrintProgress
+        hasPendingPrintProgress = false
+        pendingPrintProgress = null
+        if (!sameRenderedPrintProgress(lastAppliedPrintProgress, nextPrint)) {
+          lastAppliedPrintProgress = nextPrint
+          setPrintProgress(nextPrint)
+        }
+      }
+    }
+
+    const scheduleProgressUpdate = (
+      nextPrint: PrintProgress | undefined,
+      nextBatch?: ReviewedBatchProgress,
+    ) => {
+      if (!jobActive) return
+      if (nextBatch !== undefined) {
+        pendingBatchProgress = nextBatch
+        hasPendingBatchProgress = true
+      }
+      if (nextPrint !== undefined) {
+        pendingPrintProgress = nextPrint
+        hasPendingPrintProgress = true
+      }
+
+      const batchChanged =
+        nextBatch !== undefined &&
+        !sameRenderedBatchProgress(lastAppliedBatchProgress, nextBatch)
+      const printNeedsImmediateFlush =
+        nextPrint !== undefined &&
+        (
+          nextPrint.phase !== 'sending' ||
+          lastAppliedPrintProgress?.phase !== nextPrint.phase ||
+          nextPrint.percent === 0 ||
+          nextPrint.percent === 100
+        )
+
+      if (batchChanged || printNeedsImmediateFlush || typeof requestAnimationFrame !== 'function') {
+        if (progressRafIdRef.current !== null && typeof cancelAnimationFrame === 'function') {
+          cancelAnimationFrame(progressRafIdRef.current)
+          progressRafIdRef.current = null
+        }
+        flushPendingProgress()
+        return
+      }
+
+      const hasRenderableBatchChange =
+        hasPendingBatchProgress && !sameRenderedBatchProgress(lastAppliedBatchProgress, pendingBatchProgress)
+      const hasRenderablePrintChange =
+        hasPendingPrintProgress && !sameRenderedPrintProgress(lastAppliedPrintProgress, pendingPrintProgress)
+      if (!hasRenderableBatchChange && !hasRenderablePrintChange) {
+        return
+      }
+
+      if (progressRafIdRef.current === null) {
+        progressRafIdRef.current = requestAnimationFrame(() => {
+          progressRafIdRef.current = null
+          flushPendingProgress()
+        })
+      }
+    }
+
     try {
       if (isBatchMode) {
         if (!onBatchPrint) throw new Error(ptBR.printDialog.batchPrintUnavailable)
@@ -768,10 +889,7 @@ export function PrintDialog({
           signal: controller.signal,
           onRowProgress: (progress) => {
             latestBatchProgressRef.current = progress
-            setBatchProgress(progress)
-            if (progress.progress) {
-              setPrintProgress(progress.progress)
-            }
+            scheduleProgressUpdate(progress.progress, progress)
           },
         })
       } else {
@@ -787,7 +905,7 @@ export function PrintDialog({
         await onPrint(frozenVariables, frozenOptions, reviewedContent, {
           signal: controller.signal,
           onProgress: (progress) => {
-            setPrintProgress(progress)
+            scheduleProgressUpdate(progress)
           },
         })
       }
@@ -816,6 +934,8 @@ export function PrintDialog({
         onPrintError?.(msg)
       }
     } finally {
+      jobActive = false
+      cancelPendingProgressFrame()
       if (printAbortControllerRef.current === controller) {
         printAbortControllerRef.current = null
       }
@@ -925,8 +1045,8 @@ export function PrintDialog({
             telemetry={printerTelemetry}
             connecting={connecting}
             disabled={printing}
-            onConnectBLE={onConnectBLE ?? (async () => {})}
-            onConnectSerial={onConnectSerial ?? (async () => {})}
+            onConnectBLE={onConnectBLE ?? noopAsync}
+            onConnectSerial={onConnectSerial ?? noopAsync}
             onDisconnect={onDisconnect}
             connectionError={printerConnectionError}
             onDismissError={onDismissPrinterConnectionError}

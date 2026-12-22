@@ -196,3 +196,69 @@ test('PrintDialog e App mantêm barra de progresso ao vivo, Cancelar ativo duran
   assert.match(dialogSource, /isPrintCancelledError\(e\)/)
   assert.match(appSource, /isPrintCancelledError\(e\)/)
 })
+
+test('dispatchReviewedBatch deduplica progresso repetido por linha e reinicia estado entre linhas', async () => {
+  const progressEvents = []
+  const rows = [
+    { ...reviewed('template-dedup', { ID: '1' }), quantity: 2 },
+    { ...reviewed('template-dedup', { ID: '2' }), quantity: 1 },
+  ]
+
+  await dispatchReviewedBatch(
+    rows,
+    options,
+    async (_row, rowOptions, rowControl) => {
+      const totalPages = rowOptions.quantity
+      // Repeated initial 0% sending event emitted by PrinterClient must be skipped
+      rowControl?.onProgress?.({ phase: 'sending', percent: 0, page: 1, totalPages })
+      // Duplicate intermediate sending updates must be collapsed
+      rowControl?.onProgress?.({ phase: 'sending', percent: 50, page: 1, totalPages })
+      rowControl?.onProgress?.({ phase: 'sending', percent: 50, page: 1, totalPages })
+      rowControl?.onProgress?.({ phase: 'sending', percent: 100, page: 1, totalPages })
+      rowControl?.onProgress?.({ phase: 'sending', percent: 100, page: 1, totalPages })
+      // Phase change with same percent must be forwarded; duplicate after it must be skipped
+      rowControl?.onProgress?.({ phase: 'printing', percent: 100, page: 1, totalPages })
+      rowControl?.onProgress?.({ phase: 'printing', percent: 100, page: 1, totalPages })
+      if (totalPages > 1) {
+        // Page change must be forwarded
+        rowControl?.onProgress?.({ phase: 'printing', percent: 100, page: 2, totalPages })
+      }
+    },
+    {
+      onRowProgress: (evt) => progressEvents.push(evt),
+    },
+  )
+
+  assert.deepEqual(
+    progressEvents.map((e) => ({
+      rowIndex: e.rowIndex,
+      phase: e.progress?.phase,
+      percent: e.progress?.percent,
+      page: e.progress?.page,
+      totalPages: e.progress?.totalPages,
+    })),
+    [
+      { rowIndex: 0, phase: 'sending', percent: 0, page: 1, totalPages: 2 },
+      { rowIndex: 0, phase: 'sending', percent: 50, page: 1, totalPages: 2 },
+      { rowIndex: 0, phase: 'sending', percent: 100, page: 1, totalPages: 2 },
+      { rowIndex: 0, phase: 'printing', percent: 100, page: 1, totalPages: 2 },
+      { rowIndex: 0, phase: 'printing', percent: 100, page: 2, totalPages: 2 },
+      { rowIndex: 1, phase: 'sending', percent: 0, page: 1, totalPages: 1 },
+      { rowIndex: 1, phase: 'sending', percent: 50, page: 1, totalPages: 1 },
+      { rowIndex: 1, phase: 'sending', percent: 100, page: 1, totalPages: 1 },
+      { rowIndex: 1, phase: 'printing', percent: 100, page: 1, totalPages: 1 },
+    ],
+  )
+})
+
+test('PrintDialog coalesces intermediate progress via rAF and PrinterPanel is memoized with stable fallbacks', async () => {
+  const dialogSource = await readFile(new URL('../src/components/printer/PrintDialog.tsx', import.meta.url), 'utf8')
+  const panelSource = await readFile(new URL('../src/components/printer/PrinterPanel.tsx', import.meta.url), 'utf8')
+
+  assert.match(dialogSource, /const noopAsync = async \(\) => \{\}/)
+  assert.match(dialogSource, /onConnectBLE=\{onConnectBLE \?\? noopAsync\}/)
+  assert.match(dialogSource, /onConnectSerial=\{onConnectSerial \?\? noopAsync\}/)
+  assert.match(dialogSource, /requestAnimationFrame\(/)
+  assert.match(dialogSource, /cancelAnimationFrame\(/)
+  assert.match(panelSource, /export const PrinterPanel = memo\(/)
+})

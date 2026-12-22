@@ -839,8 +839,22 @@ export class PrinterClient {
     })
     disconnectPromise.catch(() => undefined)
 
+    let lastEmittedProgress: PrintProgress | null = null
+
     const emitProgress = (progress: PrintProgress) => {
       if (settled || cancelRequested || disconnectRequested) return
+      if (
+        lastEmittedProgress !== null &&
+        lastEmittedProgress.phase === progress.phase &&
+        lastEmittedProgress.percent === progress.percent &&
+        lastEmittedProgress.page === progress.page &&
+        lastEmittedProgress.totalPages === progress.totalPages &&
+        lastEmittedProgress.pagePrintProgress === progress.pagePrintProgress &&
+        lastEmittedProgress.pageFeedProgress === progress.pageFeedProgress
+      ) {
+        return
+      }
+      lastEmittedProgress = progress
       execution?.onProgress?.(progress)
     }
 

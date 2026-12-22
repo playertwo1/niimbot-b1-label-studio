@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import Icon from '@mdi/react'
 import { mdiAlertOutline, mdiChevronDown, mdiRefresh } from '@mdi/js'
 import type { PrinterStatus, PrinterTelemetry } from '../../lib/printer-client'
@@ -40,7 +40,7 @@ function getBatteryBarColor(percent: number | null): string {
   return 'bg-gray-500'
 }
 
-export function PrinterPanel({
+function PrinterPanelComponent({
   status,
   connecting,
   onConnectBLE,
@@ -499,3 +499,6 @@ export function PrinterPanel({
     </div>
   )
 }
+
+export const PrinterPanel = memo(PrinterPanelComponent)
+PrinterPanel.displayName = 'PrinterPanel'
