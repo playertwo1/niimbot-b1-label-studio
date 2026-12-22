@@ -206,7 +206,7 @@ test('HtmlEditor surfaces persistent role="alert" banner with retry and notifies
     /const handleHtmlRenderError = useCallback\([\s\S]*?if \(renderError\) \{\s*setBitmap\(null\)\s*\}/
   )
   assert.match(appSrc, /onClick=\{handleAddToBasket\}\s*disabled=\{!bitmap \|\| addingToBasket\}/)
-  assert.match(appSrc, /onClick=\{\(\) => setShowPrintDialog\(true\)\}\s*disabled=\{!bitmap\}/)
+  assert.match(appSrc, /onClick=\{handleOpenPrintDialog\}\s*disabled=\{!bitmap\}/)
 })
 
 test('LabelCanvas reports decode and FileReader errors for both general images and manual PNG icons, routed to persistent FeedbackOverlay alert', async () => {
