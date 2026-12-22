@@ -82,7 +82,32 @@ export function resolveRfidProfileMatch(
 
   const approxEqual = (a: number, b: number) => Math.abs(a - b) < 0.05
 
+  const savedCustomMatch = customProfiles.find((profile) => {
+    if (profile.type !== 'simple') return false
+    const dims = getProfileDimensionsMm(profile)
+    return approxEqual(dims.widthMm, widthMm) && approxEqual(dims.heightMm, heightMm)
+  })
+
+  if (savedCustomMatch) {
+    const widthPx = savedCustomMatch.canvasSize.w
+    const heightPx = savedCustomMatch.canvasSize.h
+    const alternateDirection: LabelPrintDirection =
+      savedCustomMatch.printDirection === 'top' ? 'left' : 'top'
+    return {
+      profileId: savedCustomMatch.id,
+      matchedExisting: true,
+      matchedName: savedCustomMatch.name,
+      widthMm,
+      heightMm,
+      printDirection: savedCustomMatch.printDirection,
+      exceedsPrinthead: exceedsB1PrintheadWidth(widthPx, heightPx, savedCustomMatch.printDirection),
+      alternateDirectionFits: !exceedsB1PrintheadWidth(widthPx, heightPx, alternateDirection),
+      alternateDirection,
+    }
+  }
+
   const builtInMatch = LABEL_PROFILES.find((profile) => {
+    if (profile.type !== 'simple') return false
     const dims = getProfileDimensionsMm(profile)
     return approxEqual(dims.widthMm, widthMm) && approxEqual(dims.heightMm, heightMm)
   })
@@ -106,29 +131,6 @@ export function resolveRfidProfileMatch(
       printDirection: builtInMatch.printDirection,
       exceedsPrinthead,
       alternateDirectionFits,
-      alternateDirection,
-    }
-  }
-
-  const savedCustomMatch = customProfiles.find((profile) => {
-    const dims = getProfileDimensionsMm(profile)
-    return approxEqual(dims.widthMm, widthMm) && approxEqual(dims.heightMm, heightMm)
-  })
-
-  if (savedCustomMatch) {
-    const widthPx = savedCustomMatch.canvasSize.w
-    const heightPx = savedCustomMatch.canvasSize.h
-    const alternateDirection: LabelPrintDirection =
-      savedCustomMatch.printDirection === 'top' ? 'left' : 'top'
-    return {
-      profileId: savedCustomMatch.id,
-      matchedExisting: true,
-      matchedName: savedCustomMatch.name,
-      widthMm,
-      heightMm,
-      printDirection: savedCustomMatch.printDirection,
-      exceedsPrinthead: exceedsB1PrintheadWidth(widthPx, heightPx, savedCustomMatch.printDirection),
-      alternateDirectionFits: !exceedsB1PrintheadWidth(widthPx, heightPx, alternateDirection),
       alternateDirection,
     }
   }

@@ -228,6 +228,7 @@ export const ptBR = {
   },
   qrWizard: {
     title: 'Assistente de QR Code Guiado',
+    readabilityAnalysisHeading: 'Análise de Leitura:',
   },
   materials: {
     title: 'Configurações de Materiais',
@@ -275,6 +276,13 @@ export const ptBR = {
     confirmClearMessage: 'Deseja limpar todos os modelos da cesta de impressão?',
     interruptedError: (templateName: string, reason: string) =>
       `Envio interrompido na etiqueta "${templateName}": ${reason}. As etiquetas seguintes não foram enviadas.`,
+    progressBarAriaLabel: 'Progresso da impressão da cesta',
+    itemProgress: (current: number, total: number, templateName: string) =>
+      `Modelo ${current} de ${total} · ${templateName}`,
+    printCancelledNotice: (completedItems: number, totalItems: number) =>
+      completedItems > 0
+        ? `Impressão da cesta cancelada após ${completedItems} de ${totalItems} ${totalItems === 1 ? 'modelo' : 'modelos'}. Os itens restantes podem ser retomados.`
+        : 'Impressão da cesta cancelada pelo usuário. Os itens pendentes podem ser retomados.',
   },
   printDialog: {
     halfBoth: 'Etiqueta Completa',

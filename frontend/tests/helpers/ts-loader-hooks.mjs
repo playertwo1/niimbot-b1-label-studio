@@ -6,8 +6,25 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const FRONTEND_SRC_URL = new URL('../../src/', import.meta.url).href
 const RELATIVE_CANDIDATE_SUFFIXES = ['.ts', '.tsx', '/index.ts', '/index.tsx']
 const KNOWN_FILE_EXTENSIONS = /\.(?:[cm]?[jt]s|tsx|jsx|json|node)$/i
+const LOADER_SCOPE_PARAM = '__loaderScope'
 
 let typescriptPromise = null
+const scopedOverrides = new Map()
+
+export function initialize(data) {
+  const port = data?.port
+  if (!port) return
+  port.on('message', (message) => {
+    if (!message || typeof message !== 'object') return
+    if (message.type === 'setScope') {
+      scopedOverrides.set(message.scopeId, message.overrides ?? {})
+      port.postMessage({ type: 'ack', id: message.id })
+    } else if (message.type === 'deleteScope') {
+      scopedOverrides.delete(message.scopeId)
+      port.postMessage({ type: 'ack', id: message.id })
+    }
+  })
+}
 
 function isExistingFile(filePath) {
   try {
@@ -37,6 +54,42 @@ function splitSpecifierSuffix(specifier) {
   }
 }
 
+function getScopeIdFromUrl(url) {
+  if (!url || !url.startsWith('file:')) return null
+  try {
+    return new URL(url).searchParams.get(LOADER_SCOPE_PARAM)
+  } catch {
+    return null
+  }
+}
+
+function withScopeParam(url, scopeId) {
+  if (!scopeId || !url.startsWith(FRONTEND_SRC_URL)) {
+    return url
+  }
+  const parsed = new URL(url)
+  if (!parsed.searchParams.has(LOADER_SCOPE_PARAM)) {
+    parsed.searchParams.set(LOADER_SCOPE_PARAM, scopeId)
+  }
+  return parsed.href
+}
+
+function resolveRelativeSourceFile(base, parentURL) {
+  const basePath = fileURLToPath(new URL(base, parentURL))
+  if (KNOWN_FILE_EXTENSIONS.test(base)) {
+    return isExistingFile(basePath) ? pathToFileURL(basePath).href : null
+  }
+  for (const ext of RELATIVE_CANDIDATE_SUFFIXES) {
+    const candidate = ext.startsWith('/')
+      ? path.join(basePath, ext.slice(1))
+      : `${basePath}${ext}`
+    if (isExistingFile(candidate)) {
+      return pathToFileURL(candidate).href
+    }
+  }
+  return null
+}
+
 function isBareSubpathSpecifier(specifier) {
   if (
     specifier.startsWith('.') ||
@@ -58,28 +111,44 @@ function isBareSubpathSpecifier(specifier) {
 
 export async function resolve(specifier, context, nextResolve) {
   const { base, suffix } = splitSpecifierSuffix(specifier)
+  const scopeId = getScopeIdFromUrl(context.parentURL)
+  const overrides = scopeId ? scopedOverrides.get(scopeId) : null
+
+  if (overrides && Object.prototype.hasOwnProperty.call(overrides, base)) {
+    return {
+      url: overrides[base],
+      shortCircuit: true,
+    }
+  }
 
   if (
     (base.startsWith('./') || base.startsWith('../')) &&
-    context.parentURL?.startsWith(FRONTEND_SRC_URL) &&
-    !KNOWN_FILE_EXTENSIONS.test(base)
+    context.parentURL?.startsWith(FRONTEND_SRC_URL)
   ) {
-    const basePath = fileURLToPath(new URL(base, context.parentURL))
-    for (const ext of RELATIVE_CANDIDATE_SUFFIXES) {
-      const candidate = ext.startsWith('/')
-        ? path.join(basePath, ext.slice(1))
-        : `${basePath}${ext}`
-      if (isExistingFile(candidate)) {
+    const resolvedFileUrl = resolveRelativeSourceFile(base, context.parentURL)
+    if (resolvedFileUrl) {
+      if (overrides && Object.prototype.hasOwnProperty.call(overrides, resolvedFileUrl)) {
         return {
-          url: `${pathToFileURL(candidate).href}${suffix}`,
+          url: overrides[resolvedFileUrl],
           shortCircuit: true,
         }
+      }
+      return {
+        url: withScopeParam(`${resolvedFileUrl}${suffix}`, scopeId),
+        shortCircuit: true,
       }
     }
   }
 
   try {
-    return await nextResolve(specifier, context)
+    const resolved = await nextResolve(specifier, context)
+    if (scopeId && resolved?.url?.startsWith(FRONTEND_SRC_URL)) {
+      return {
+        ...resolved,
+        url: withScopeParam(resolved.url, scopeId),
+      }
+    }
+    return resolved
   } catch (error) {
     const code = error?.code
     if (

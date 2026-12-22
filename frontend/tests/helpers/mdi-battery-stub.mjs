@@ -1,0 +1,8 @@
+export const mdiBattery = 'battery'
+export const mdiBattery10 = 'battery-10'
+export const mdiBattery30 = 'battery-30'
+export const mdiBattery50 = 'battery-50'
+export const mdiBattery70 = 'battery-70'
+export const mdiBattery90 = 'battery-90'
+export const mdiBatteryAlertVariantOutline = 'battery-alert'
+export const mdiBatteryUnknown = 'battery-unknown'

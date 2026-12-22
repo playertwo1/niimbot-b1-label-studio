@@ -128,6 +128,13 @@ export async function dispatchReviewedBatch(
     const reviewed = frozenRows[rowIndex]
     const rowQuantity = rowQuantities[rowIndex]
     const rowNumber = rowIndex + 1
+    const initialProgress: PrintProgress = {
+      phase: 'sending',
+      percent: 0,
+      page: 1,
+      totalPages: rowQuantity,
+    }
+    let lastRowProgress: PrintProgress = initialProgress
     control?.onRowProgress?.({
       rowIndex,
       rowNumber,
@@ -136,18 +143,22 @@ export async function dispatchReviewedBatch(
       completedLabels,
       totalLabels,
       rowQuantity,
-      progress: {
-        phase: 'sending',
-        percent: 0,
-        page: 1,
-        totalPages: rowQuantity,
-      },
+      progress: initialProgress,
     })
     const rowOptions: PrintOptions = { ...options, quantity: rowQuantity }
     if (control) {
       await send(reviewed, rowOptions, {
         signal: control.signal,
         onProgress: (progress) => {
+          if (
+            progress.phase === lastRowProgress.phase &&
+            progress.percent === lastRowProgress.percent &&
+            progress.page === lastRowProgress.page &&
+            progress.totalPages === lastRowProgress.totalPages
+          ) {
+            return
+          }
+          lastRowProgress = progress
           control.onRowProgress?.({
             rowIndex,
             rowNumber,

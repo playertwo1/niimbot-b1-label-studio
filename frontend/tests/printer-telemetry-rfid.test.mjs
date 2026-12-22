@@ -1,81 +1,42 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
-import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
+import { NiimbotAbstractClient } from '@mmote/niimbluelib'
+import { ptBR } from '../src/i18n/pt-BR.ts'
+import { importWithOverrides } from './helpers/module-overrides.mjs'
 
-async function transpileToDataUrl(relativePath, rewrites = []) {
-  let source = await readFile(new URL(relativePath, import.meta.url), 'utf8')
-  for (const [pattern, replacement] of rewrites) {
-    source = source.replace(pattern, replacement)
-  }
-  const compiled = transpileModule(source, {
-    compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 },
-  }).outputText
-  return 'data:text/javascript;base64,' + Buffer.from(compiled).toString('base64')
-}
-
-const rendererUrl = await transpileToDataUrl('../src/lib/label-renderer.ts')
-const printerClientUrl = await transpileToDataUrl('../src/lib/printer-client.ts', [
-  [
-    /import\s+\{[^}]+\}\s+from\s+'@mmote\/niimbluelib'/,
-    [
-      'class NiimbotBluetoothClient {};',
-      'class NiimbotSerialClient {};',
-      'const LabelType = { Invalid: 0, WithGaps: 1, Black: 2, Continuous: 3, Perforated: 4, Transparent: 5, PvcTag: 6, BlackMarkGap: 10, HeatShrinkTube: 11 };',
-      'const PacketGenerator = {',
-      '  setDensity: (density) => ({ kind: "setDensity", density }),',
-      '  setLabelType: (labelType) => ({ kind: "setLabelType", labelType }),',
-      '  printStart7b: (totalPages, color) => ({ kind: "printStart7b", totalPages, color }),',
-      '  pageStart: () => ({ kind: "pageStart" }),',
-      '  setPageSize6b: (rows, cols, quantity) => ({ kind: "setPageSize6b", rows, cols, quantity }),',
-      '  writeImageData: (image, options) => Array.from({ length: Math.max(1, image?.rows ?? 1) }, (_, row) => ({ kind: "imageRow", row, printheadPixels: options?.printheadPixels })),',
-      '  pageEnd: () => ({ kind: "pageEnd" }),',
-      '};',
-      'const ImageEncoder = { encodeCanvas: (canvas, pageColor, printDirection) => { const dir = printDirection ?? pageColor; const cols = dir === "left" ? (canvas?.height ?? 0) : (canvas?.width ?? 0); const rows = dir === "left" ? (canvas?.width ?? 0) : (canvas?.height ?? 0); return { cols, rows }; } };',
-    ].join(' '),
-  ],
-  [
-    /import\s+\{[^}]+\}\s+from\s+'\.\/label-renderer'/,
-    `import { B1_MAX_PRINT_WIDTH, prepareB1PrintBitmap, resolveB1CalibrationOffsets } from '${rendererUrl}'; const bitmapToCanvas = (bitmap, width, height) => ({ bitmap, width, height });`,
-  ],
-])
-
-const labelUrl = await transpileToDataUrl('../src/types/label.ts')
-const ptBrUrl = await transpileToDataUrl('../src/i18n/pt-BR.ts')
-const mdiStubUrl =
-  'data:text/javascript;base64,' +
-  Buffer.from(
-    [
-      'export const mdiBattery = "battery";',
-      'export const mdiBattery10 = "battery-10";',
-      'export const mdiBattery30 = "battery-30";',
-      'export const mdiBattery50 = "battery-50";',
-      'export const mdiBattery70 = "battery-70";',
-      'export const mdiBattery90 = "battery-90";',
-      'export const mdiBatteryAlertVariantOutline = "battery-alert";',
-      'export const mdiBatteryUnknown = "battery-unknown";',
-    ].join('\n'),
-  ).toString('base64')
-
-const telemetryHelpersUrl = await transpileToDataUrl('../src/lib/printer-telemetry.ts', [
-  [/from '@mdi\/js'/g, `from '${mdiStubUrl}'`],
-  [/from '\.\.\/types\/label'/g, `from '${labelUrl}'`],
-  [/from '\.\.\/i18n\/pt-BR'/g, `from '${ptBrUrl}'`],
-])
+const niimbluelibStubUrl = new URL('./helpers/niimbluelib-stub.mjs', import.meta.url).href
+const labelRendererStubUrl = new URL('./helpers/label-renderer-canvas-stub.mjs', import.meta.url).href
+const mdiBatteryStubUrl = new URL('./helpers/mdi-battery-stub.mjs', import.meta.url).href
 
 const {
   PrinterClient,
   PrinterClientError,
   normalizeBatteryPercent,
   normalizeCombinedRfidInfo,
-} = await import(printerClientUrl)
-const telemetryHelpers = await import(telemetryHelpersUrl)
-const { ptBR } = await import(ptBrUrl)
+} = await importWithOverrides(
+  '../src/lib/printer-client.ts',
+  {
+    '@mmote/niimbluelib': niimbluelibStubUrl,
+    './label-renderer': labelRendererStubUrl,
+  },
+  import.meta.url,
+)
+
+const telemetryHelpers = await importWithOverrides(
+  '../src/lib/printer-telemetry.ts',
+  {
+    '@mdi/js': mdiBatteryStubUrl,
+  },
+  import.meta.url,
+)
 
 class TelemetryMockTransport {
   deviceName
   connected = false
+  heartbeatAutoStart = true
   heartbeatStarted = false
+  setHeartbeatAutoStartCalls = []
   startHeartbeatCalls = 0
   stopHeartbeatCalls = 0
   disconnectCalls = 0
@@ -131,8 +92,15 @@ class TelemetryMockTransport {
     return this.connected
   }
 
+  setHeartbeatAutoStart(value) {
+    this.heartbeatAutoStart = Boolean(value)
+    this.setHeartbeatAutoStartCalls.push(this.heartbeatAutoStart)
+  }
+
   isHeartbeatStarted() {
-    return this.heartbeatStarted
+    // Mirrors @mmote/niimbluelib@0.49.1 AbstractClient.isHeartbeatStarted()
+    // where `this.heartbeatTimer === undefined` returns inverted values.
+    return !this.heartbeatStarted
   }
 
   startHeartbeat() {
@@ -149,6 +117,9 @@ class TelemetryMockTransport {
 
   async connect() {
     this.connected = true
+    if (this.heartbeatAutoStart) {
+      this.startHeartbeat()
+    }
     if (this.onConnectEmit) {
       this.onConnectEmit(this)
     }
@@ -211,8 +182,10 @@ test('PrinterClient subscribes to printerinfofetched, heartbeat, heartbeatfailed
 
   await client.connectBluetooth()
 
+  assert.deepEqual(ble.setHeartbeatAutoStartCalls, [false])
   assert.equal(ble.startHeartbeatCalls, 1)
   assert.equal(ble.heartbeatStarted, true)
+  assert.equal(ble.isHeartbeatStarted(), false)
 
   const afterConnect = client.getTelemetry()
   assert.equal(afterConnect.hardwareVersion, '1.2')
@@ -291,7 +264,10 @@ test('PrinterClient.refreshRfidInfo handles success and non-fatal errors without
     statusPollIntervalMs: 5,
   })
   await client.connectSerial()
+  assert.deepEqual(serial.setHeartbeatAutoStartCalls, [false])
   assert.equal(serial.startHeartbeatCalls, 1)
+  assert.equal(serial.heartbeatStarted, true)
+  assert.equal(serial.isHeartbeatStarted(), false)
 
   const summary = await client.refreshRfidInfo()
   assert.equal(summary?.tagPresent, true)
@@ -382,6 +358,145 @@ test('PrinterClient.print pauses heartbeat before sending packets and resumes af
   assert.ok(!transport.callLog.includes('startHeartbeat'))
 })
 
+test('@mmote/niimbluelib@0.49.1 contract: NiimbotAbstractClient.isHeartbeatStarted() returns inverted state', () => {
+  class ContractClient extends NiimbotAbstractClient {
+    async connect() {
+      return { deviceName: 'Contract-B1' }
+    }
+    async disconnect() {}
+    isConnected() {
+      return true
+    }
+    async sendPacketWaitResponse() {
+      throw new Error('not used in contract test')
+    }
+    async sendRaw() {}
+  }
+
+  const client = new ContractClient()
+  client.setHeartbeatInterval(60_000)
+  try {
+    assert.equal(client.isHeartbeatStarted(), true)
+    client.startHeartbeat()
+    assert.equal(client.isHeartbeatStarted(), false)
+    client.stopHeartbeat()
+    assert.equal(client.isHeartbeatStarted(), true)
+  } finally {
+    client.stopHeartbeat()
+  }
+})
+
+test('PrinterClient keeps heartbeat active and refreshes RFID counts across consecutive Bluetooth and Serial prints', async () => {
+  for (const mode of ['bluetooth', 'serial']) {
+    const transport = new TelemetryMockTransport(`B1-${mode}`)
+    let usedPaper = 30
+    transport.rfidFetchImpl = async () => {
+      usedPaper += 1
+      return {
+        labelRfidInfo: {
+          tagPresent: true,
+          allPaper: 230,
+          usedPaper,
+          consumablesType: 1,
+        },
+        paperInfo: {
+          valid: true,
+          paperWidth: 50,
+          paperHeight: 30,
+        },
+      }
+    }
+
+    const client = new PrinterClient({
+      createBluetoothClient: () => transport,
+      createSerialClient: () => transport,
+      statusPollIntervalMs: 5,
+    })
+
+    if (mode === 'bluetooth') {
+      await client.connectBluetooth()
+    } else {
+      await client.connectSerial()
+    }
+
+    assert.deepEqual(transport.setHeartbeatAutoStartCalls, [false])
+    assert.equal(transport.startHeartbeatCalls, 1)
+    assert.equal(transport.heartbeatStarted, true)
+    assert.equal(transport.isHeartbeatStarted(), false)
+    assert.equal(transport.fetchRfidCalls, 0)
+
+    // Print #1
+    await client.print(new Uint8Array(16).fill(255), 4, 4, { density: 3, quantity: 1 })
+    assert.equal(transport.heartbeatStarted, true)
+    assert.equal(transport.startHeartbeatCalls, 2)
+    assert.equal(transport.fetchRfidCalls, 1)
+    assert.equal(client.getTelemetry().rfid?.usedPaper, 31)
+    assert.equal(client.getTelemetry().rfid?.remainingPaper, 199)
+    assert.equal(client.getTelemetry().rfidError, false)
+
+    // Print #2
+    await client.print(new Uint8Array(16).fill(255), 4, 4, { density: 3, quantity: 1 })
+    assert.equal(transport.heartbeatStarted, true)
+    assert.equal(transport.startHeartbeatCalls, 3)
+    assert.equal(transport.fetchRfidCalls, 2)
+    assert.equal(client.getTelemetry().rfid?.usedPaper, 32)
+    assert.equal(client.getTelemetry().rfid?.remainingPaper, 198)
+    assert.equal(client.getTelemetry().rfidError, false)
+
+    // Print #3 with failing post-print RFID read: non-fatal, sets rfidError, still resumes heartbeat
+    transport.rfidFetchImpl = async () => {
+      throw new Error('RFID read timeout')
+    }
+    await client.print(new Uint8Array(16).fill(255), 4, 4, { density: 3, quantity: 1 })
+    assert.equal(transport.heartbeatStarted, true)
+    assert.equal(transport.startHeartbeatCalls, 4)
+    assert.equal(transport.fetchRfidCalls, 3)
+    assert.equal(client.getTelemetry().rfidError, true)
+    assert.equal(client.getTelemetry().rfidLoading, false)
+
+    await client.disconnect()
+    assert.equal(transport.heartbeatStarted, false)
+  }
+})
+
+test('PrinterClient stops heartbeat on superseded connection without clearing active transport heartbeat state', async () => {
+  let resolveSlowBle
+  const slowBle = new TelemetryMockTransport('Slow-BLE')
+  slowBle.connect = () =>
+    new Promise((resolve) => {
+      resolveSlowBle = () => {
+        slowBle.connected = true
+        resolve({ deviceName: 'Slow-BLE' })
+      }
+    })
+  const fastBle = new TelemetryMockTransport('Fast-BLE')
+  let bleCall = 0
+
+  const client = new PrinterClient({
+    createBluetoothClient: () => (bleCall++ === 0 ? slowBle : fastBle),
+    statusPollIntervalMs: 5,
+  })
+
+  const supersededPromise = client.connectBluetooth()
+  await client.connectBluetooth()
+  assert.equal(fastBle.heartbeatStarted, true)
+  assert.equal(fastBle.startHeartbeatCalls, 1)
+
+  resolveSlowBle()
+  await assert.rejects(
+    () => supersededPromise,
+    (err) => err instanceof PrinterClientError && err.code === 'BLUETOOTH_CONNECTION_SUPERSEDED',
+  )
+  assert.equal(slowBle.heartbeatStarted, false)
+  assert.equal(slowBle.stopHeartbeatCalls, 1)
+
+  // Active fastBle must retain its local heartbeat state across subsequent prints
+  assert.equal(fastBle.heartbeatStarted, true)
+  await client.print(new Uint8Array(16).fill(255), 4, 4, { density: 3, quantity: 1 })
+  assert.equal(fastBle.heartbeatStarted, true)
+  assert.equal(fastBle.startHeartbeatCalls, 2)
+})
+
 test('normalizeBatteryPercent and normalizeCombinedRfidInfo handle 0.49.1 and legacy payloads cleanly', () => {
   assert.equal(normalizeBatteryPercent({ batteryPercents: 84.6 }), 85)
   assert.equal(normalizeBatteryPercent({ chargeLevel: 3 }), 75)
@@ -445,6 +560,127 @@ test('resolveRfidProfileMatch matches built-in, saved custom, or inline custom p
   const bothExceed = telemetryHelpers.resolveRfidProfileMatch(60, 55, [], 'top')
   assert.equal(bothExceed.exceedsPrinthead, true)
   assert.equal(bothExceed.alternateDirectionFits, false)
+
+  // 6. 30x30 mm roll with no saved presets skips built-in double-30x15 and falls back to inline simple custom
+  const roll30x30 = telemetryHelpers.resolveRfidProfileMatch(30, 30, [], 'top')
+  assert.equal(roll30x30.profileId, 'custom-30x30-top')
+  assert.equal(roll30x30.matchedExisting, false)
+  assert.equal(roll30x30.exceedsPrinthead, false)
+
+  // 7. 80x30 mm roll with no saved presets skips built-in cable-40x30 and preserves B1 48 mm guardrail
+  const roll80x30 = telemetryHelpers.resolveRfidProfileMatch(80, 30, [], 'top')
+  assert.equal(roll80x30.profileId, 'custom-80x30-top')
+  assert.equal(roll80x30.matchedExisting, false)
+  assert.equal(roll80x30.exceedsPrinthead, true)
+  assert.equal(roll80x30.alternateDirectionFits, true)
+  assert.equal(roll80x30.alternateDirection, 'left')
+
+  // 8. Saved simple custom presets override 30x30, 80x30, and 50x30 built-ins
+  const overrideProfiles = [
+    {
+      id: 'custom-30x30-preset',
+      name: '30×30 Simples',
+      type: 'simple',
+      canvasSize: { w: 240, h: 240 },
+      labelType: 1,
+      printDirection: 'top',
+      custom: true,
+      widthMm: 30,
+      heightMm: 30,
+    },
+    {
+      id: 'custom-80x30-preset',
+      name: '80×30 Faixa',
+      type: 'simple',
+      canvasSize: { w: 640, h: 240 },
+      labelType: 1,
+      printDirection: 'left',
+      custom: true,
+      widthMm: 80,
+      heightMm: 30,
+    },
+    {
+      id: 'custom-50x30-preset',
+      name: '50×30 Loja',
+      type: 'simple',
+      canvasSize: { w: 400, h: 240 },
+      labelType: 1,
+      printDirection: 'top',
+      custom: true,
+      widthMm: 50,
+      heightMm: 30,
+    },
+  ]
+
+  const custom30x30 = telemetryHelpers.resolveRfidProfileMatch(30, 30, overrideProfiles, 'top')
+  assert.equal(custom30x30.profileId, 'custom-30x30-preset')
+  assert.equal(custom30x30.matchedExisting, true)
+  assert.equal(custom30x30.matchedName, '30×30 Simples')
+  assert.equal(custom30x30.exceedsPrinthead, false)
+
+  const custom80x30 = telemetryHelpers.resolveRfidProfileMatch(80, 30, overrideProfiles, 'top')
+  assert.equal(custom80x30.profileId, 'custom-80x30-preset')
+  assert.equal(custom80x30.matchedExisting, true)
+  assert.equal(custom80x30.matchedName, '80×30 Faixa')
+  assert.equal(custom80x30.printDirection, 'left')
+  assert.equal(custom80x30.exceedsPrinthead, false)
+
+  const custom50x30 = telemetryHelpers.resolveRfidProfileMatch(50, 30, overrideProfiles, 'top')
+  assert.equal(custom50x30.profileId, 'custom-50x30-preset')
+  assert.equal(custom50x30.matchedExisting, true)
+  assert.equal(custom50x30.matchedName, '50×30 Loja')
+
+  // 9. Non-simple custom profiles (double / cable) are skipped during RFID matching
+  const nonSimpleCustomProfiles = [
+    {
+      id: 'custom-double-30x30',
+      name: '30×30 Dupla Custom',
+      type: 'double',
+      canvasSize: { w: 240, h: 240 },
+      labelType: 1,
+      printDirection: 'top',
+      custom: true,
+      widthMm: 30,
+      heightMm: 30,
+    },
+    {
+      id: 'custom-cable-80x30',
+      name: '80×30 Cabo Custom',
+      type: 'cable',
+      canvasSize: { w: 640, h: 240 },
+      labelType: 1,
+      printDirection: 'left',
+      custom: true,
+      widthMm: 80,
+      heightMm: 30,
+    },
+    {
+      id: 'custom-double-50x30',
+      name: '50×30 Dupla Custom',
+      type: 'double',
+      canvasSize: { w: 400, h: 240 },
+      labelType: 1,
+      printDirection: 'top',
+      custom: true,
+      widthMm: 50,
+      heightMm: 30,
+    },
+  ]
+
+  const skipDouble30x30 = telemetryHelpers.resolveRfidProfileMatch(30, 30, nonSimpleCustomProfiles, 'top')
+  assert.equal(skipDouble30x30.profileId, 'custom-30x30-top')
+  assert.equal(skipDouble30x30.matchedExisting, false)
+
+  const skipCable80x30 = telemetryHelpers.resolveRfidProfileMatch(80, 30, nonSimpleCustomProfiles, 'top')
+  assert.equal(skipCable80x30.profileId, 'custom-80x30-top')
+  assert.equal(skipCable80x30.matchedExisting, false)
+  assert.equal(skipCable80x30.exceedsPrinthead, true)
+  assert.equal(skipCable80x30.alternateDirectionFits, true)
+  assert.equal(skipCable80x30.alternateDirection, 'left')
+
+  const skipDouble50x30 = telemetryHelpers.resolveRfidProfileMatch(50, 30, nonSimpleCustomProfiles, 'top')
+  assert.equal(skipDouble50x30.profileId, 'simple-50x30')
+  assert.equal(skipDouble50x30.matchedExisting, true)
 })
 
 test('resolveEffectiveLabelType pre-fills from RFID consumablesType and preserves manual override', () => {

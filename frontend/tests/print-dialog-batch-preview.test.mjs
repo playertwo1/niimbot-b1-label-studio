@@ -2,59 +2,18 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import React from 'react'
-import { JsxEmit, ModuleKind, ScriptTarget, transpileModule } from 'typescript'
+import {
+  BatchRowSelectionList,
+  canExpandBatchPreview,
+  clearCarouselCanvas,
+  getNextExpandedState,
+  isActiveCarouselLoading,
+} from '../src/components/printer/PrintDialogHelpers.tsx'
 
 const printDialogSource = await readFile(
   new URL('../src/components/printer/PrintDialog.tsx', import.meta.url),
   'utf8',
 )
-
-// Extract the self-contained pure helpers and BatchRowSelectionList from PrintDialog.tsx
-// so unit tests execute the actual implementation directly.
-const helpersStart = printDialogSource.indexOf('export interface ClearableCanvas')
-const helpersEnd = printDialogSource.indexOf('function sameVariableValues(')
-assert.ok(helpersStart > 0 && helpersEnd > helpersStart, 'Expected batch preview helpers and BatchRowSelectionList in PrintDialog.tsx')
-
-const extractedBlock = `
-interface BatchRowSelectionListProps {
-  rowSummaries: readonly string[]
-  selectedRowIndices: ReadonlySet<number>
-  carouselIndex: number
-  printing: boolean
-  onSelectRow: (index: number) => void
-  onToggleRow: (index: number) => void
-}
-export function loadModule(React: any, memo: any) {
-${printDialogSource.slice(helpersStart, helpersEnd).replaceAll('export interface ', 'interface ').replaceAll('export function ', 'function ')}
-  return {
-    clearCarouselCanvas,
-    isActiveCarouselLoading,
-    canExpandBatchPreview,
-    getNextExpandedState,
-    BatchRowSelectionList,
-  }
-}
-`
-
-const compiledHelpers = transpileModule(extractedBlock, {
-  compilerOptions: {
-    module: ModuleKind.ES2022,
-    target: ScriptTarget.ES2022,
-    jsx: JsxEmit.React,
-  },
-}).outputText
-
-const { loadModule } = await import(
-  `data:text/javascript;base64,${Buffer.from(compiledHelpers).toString('base64')}`,
-)
-
-const {
-  clearCarouselCanvas,
-  isActiveCarouselLoading,
-  canExpandBatchPreview,
-  getNextExpandedState,
-  BatchRowSelectionList,
-} = loadModule(React, React.memo)
 
 test('BatchRowSelectionList separates row preview button from print checkbox with independent handlers and a11y attributes', () => {
   const selectedCalls = []

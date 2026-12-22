@@ -1,29 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import ts from 'typescript'
 import { readFileSync } from 'node:fs'
 import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { createLoaderScope } from './helpers/module-overrides.mjs'
+import * as reactShim from './helpers/react-hooks-shim.mjs'
+import { ptBR } from '../src/i18n/pt-BR.ts'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = dirname(__filename)
-
-function transpileTsToDataUrl(relativePath, replacements = {}) {
-  const fullPath = resolve(__dirname, relativePath)
-  const source = readFileSync(fullPath, 'utf8')
-  let { outputText } = ts.transpileModule(source, {
-    compilerOptions: {
-      module: ts.ModuleKind.ESNext,
-      target: ts.ScriptTarget.ES2022,
-    },
-  })
-  for (const [specifier, targetUrl] of Object.entries(replacements)) {
-    const escaped = specifier.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    outputText = outputText.replace(new RegExp(`from\\s+['"]${escaped}['"]`, 'g'), `from '${targetUrl}'`)
-  }
-  const base64 = Buffer.from(outputText).toString('base64')
-  return `data:text/javascript;base64,${base64}`
-}
 
 function createMemoryStorage() {
   const map = new Map()
@@ -45,8 +30,6 @@ function createMemoryStorage() {
 
 const mockLocalStorage = createMemoryStorage()
 globalThis.localStorage = mockLocalStorage
-
-const labelUrl = new URL('../src/types/label.ts', import.meta.url).href
 
 const labelMod = await import('../src/types/label.ts')
 const materialMod = await import('../src/types/material.ts')
@@ -439,126 +422,31 @@ test('BackupPanel aguarda onRestoreSuccess antes de recarregar o snapshot com lo
   )
 })
 
-function transpileTsxToDataUrl(relativePath, replacements = {}) {
-  const fullPath = resolve(__dirname, relativePath)
-  const source = readFileSync(fullPath, 'utf8')
-  let { outputText } = ts.transpileModule(source, {
-    compilerOptions: {
-      module: ts.ModuleKind.ESNext,
-      target: ts.ScriptTarget.ES2022,
-      jsx: ts.JsxEmit.React,
-      jsxFactory: '__h',
-      jsxFragmentFactory: '__Frag',
-    },
-  })
-  for (const [specifier, targetUrl] of Object.entries(replacements)) {
-    const escaped = specifier.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    outputText = outputText.replace(new RegExp(`from\\s+['"]${escaped}['"]`, 'g'), `from '${targetUrl}'`)
-  }
-  const preamble = `
-const __Frag = Symbol.for('test.fragment');
-function __h(type, props, ...children) {
-  return { type, props: { ...(props || {}), children: children.flat(Infinity) } };
-}
-`
-  const base64 = Buffer.from(preamble + outputText).toString('base64')
-  return `data:text/javascript;base64,${base64}`
-}
+const labelUrl = new URL('../src/types/label.ts', import.meta.url).href
+const uiScope = await createLoaderScope(
+  {
+    react: new URL('./helpers/react-hooks-shim.mjs', import.meta.url).href,
+    'react/jsx-runtime': new URL('./helpers/react-jsx-runtime-shim.mjs', import.meta.url).href,
+    'react-dom': new URL('./helpers/react-dom-shim.mjs', import.meta.url).href,
+    '@mdi/js': new URL('./helpers/mdi-battery-stub.mjs', import.meta.url).href,
+    '@mmote/niimbluelib': new URL('./helpers/niimbluelib-stub.mjs', import.meta.url).href,
+    [labelUrl]: labelUrl,
+    [new URL('../src/components/ui/useDialogAccessibility.ts', import.meta.url).href]: new URL(
+      './helpers/dialog-a11y-shim.mjs',
+      import.meta.url,
+    ).href,
+  },
+  import.meta.url,
+)
 
-const reactShimSource = `
-let currentStates = null;
-let currentCursor = 0;
-let idCounter = 0;
-
-export function __beginRender(stateStore) {
-  currentStates = stateStore;
-  currentCursor = 0;
-}
-
-export function useState(initial) {
-  const store = currentStates;
-  const idx = currentCursor++;
-  if (!(idx in store.values)) {
-    store.values[idx] = typeof initial === 'function' ? initial() : initial;
-  }
-  const setState = (next) => {
-    store.values[idx] = typeof next === 'function' ? next(store.values[idx]) : next;
-  };
-  return [store.values[idx], setState];
-}
-
-export function useId() {
-  const idx = currentCursor++;
-  if (!(idx in currentStates.ids)) {
-    currentStates.ids[idx] = 'uid-' + (++idCounter);
-  }
-  return currentStates.ids[idx];
-}
-
-export function useEffect(fn, deps) {
-  const idx = currentCursor++;
-  const prev = currentStates.effects[idx];
-  const changed = !prev || !deps || deps.length !== prev.length || deps.some((d, i) => !Object.is(d, prev[i]));
-  if (changed) {
-    currentStates.effects[idx] = deps;
-    fn();
-  }
-}
-
-export function useSyncExternalStore(_subscribe, getSnapshot) {
-  return getSnapshot();
-}
-`
-const reactShimUrl = `data:text/javascript;base64,${Buffer.from(reactShimSource).toString('base64')}`
-const reactDomShimUrl = `data:text/javascript;base64,${Buffer.from('export function createPortal(node) { return node }').toString('base64')}`
-const dialogA11yShimUrl = `data:text/javascript;base64,${Buffer.from("export function useDialogAccessibility() { return { dialogRef: { current: null }, titleId: 'dialog-title' } }").toString('base64')}`
-
-const ptBrUrl = new URL('../src/i18n/pt-BR.ts', import.meta.url).href
-const useLabelProfilesUrl = transpileTsToDataUrl('../src/hooks/useLabelProfiles.ts', {
-  react: reactShimUrl,
-  '../types/label': labelUrl,
-})
-const confirmDialogUrl = transpileTsxToDataUrl('../src/components/ui/ConfirmDialog.tsx', {
-  react: reactShimUrl,
-  'react-dom': reactDomShimUrl,
-  '../../i18n/pt-BR': ptBrUrl,
-  './useDialogAccessibility': dialogA11yShimUrl,
-})
-const toggleButtonGroupUrl = transpileTsxToDataUrl('../src/components/ui/ToggleButtonGroup.tsx', {
-  react: reactShimUrl,
-})
-const customEditorUrl = transpileTsxToDataUrl('../src/components/designer/CustomLabelSizeEditor.tsx', {
-  react: reactShimUrl,
-  '../../types/label': labelUrl,
-  '../../i18n/pt-BR': ptBrUrl,
-})
-const mdiStubUrl = `data:text/javascript;base64,${Buffer.from(
-  'export const mdiBattery = ""; export const mdiBattery10 = ""; export const mdiBattery30 = ""; export const mdiBattery50 = ""; export const mdiBattery70 = ""; export const mdiBattery90 = ""; export const mdiBatteryAlertVariantOutline = ""; export const mdiBatteryUnknown = "";',
-).toString('base64')}`
-const printerTelemetryUrl = transpileTsToDataUrl('../src/lib/printer-telemetry.ts', {
-  '@mdi/js': mdiStubUrl,
-  '../types/label': labelUrl,
-  '../i18n/pt-BR': ptBrUrl,
-})
-const usePrinterTelemetryStubUrl = `data:text/javascript;base64,${Buffer.from(
-  'export function usePrinterTelemetry() { return { batteryPercent: null, heartbeatHealthy: true, heartbeatFailedAttempts: 0, paperInserted: null, lidClosed: null, hardwareVersion: null, softwareVersion: null, serialNumber: null, modelId: null, rfid: null, rfidLoading: false, rfidError: false }; }',
-).toString('base64')}`
-const labelSettingsUrl = transpileTsxToDataUrl('../src/components/designer/LabelSettings.tsx', {
-  react: reactShimUrl,
-  '../../types/label': labelUrl,
-  '../../lib/printer-telemetry': printerTelemetryUrl,
-  '../../hooks/useLabelProfiles': useLabelProfilesUrl,
-  '../../hooks/usePrinterTelemetry': usePrinterTelemetryStubUrl,
-  '../../i18n/pt-BR': ptBrUrl,
-  '../ui/ConfirmDialog': confirmDialogUrl,
-  '../ui/ToggleButtonGroup': toggleButtonGroupUrl,
-  './CustomLabelSizeEditor': customEditorUrl,
-})
-
-const reactShim = await import(reactShimUrl)
-const { ptBR } = await import(ptBrUrl)
-const { CustomLabelSizeEditor, isValidCustomDimensionInput } = await import(customEditorUrl)
-const { LabelSettings } = await import(labelSettingsUrl)
+const { CustomLabelSizeEditor, isValidCustomDimensionInput } = await uiScope.import(
+  '../src/components/designer/CustomLabelSizeEditor.tsx',
+  import.meta.url,
+)
+const { LabelSettings } = await uiScope.import(
+  '../src/components/designer/LabelSettings.tsx',
+  import.meta.url,
+)
 
 function createComponentRenderer(Component) {
   const stores = new Map()

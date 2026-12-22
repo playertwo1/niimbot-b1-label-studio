@@ -1,44 +1,23 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
-import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
 import * as realRenderer from '../src/lib/label-renderer.ts'
+import { importWithOverrides } from './helpers/module-overrides.mjs'
+import {
+  encodedCanvases as __encodedCanvases,
+  encoderOverride as __encoderOverride,
+} from './helpers/niimbluelib-stub.mjs'
+import { prepareCalls as __prepareCalls } from './helpers/label-renderer-canvas-stub.mjs'
 
-const rendererUrl = new URL('../src/lib/label-renderer.ts', import.meta.url).href
+const niimbluelibStubUrl = new URL('./helpers/niimbluelib-stub.mjs', import.meta.url).href
+const labelRendererStubUrl = new URL('./helpers/label-renderer-canvas-stub.mjs', import.meta.url).href
 
-const source = await readFile(new URL('../src/lib/printer-client.ts', import.meta.url), 'utf8')
-const stubbedSource = source
-  .replace(
-    /import\s+\{[^}]+\}\s+from\s+'@mmote\/niimbluelib'/,
-    [
-      'export const __encodedCanvases = [];',
-      'export const __encoderOverride = { cols: null };',
-      'class NiimbotBluetoothClient {};',
-      'class NiimbotSerialClient {};',
-      'const LabelType = { Invalid: 0, WithGaps: 1, Black: 2, Continuous: 3, Perforated: 4, Transparent: 5, PvcTag: 6, BlackMarkGap: 10, HeatShrinkTube: 11 };',
-      'const PacketGenerator = {',
-      '  setDensity: (density) => ({ kind: "setDensity", density }),',
-      '  setLabelType: (labelType) => ({ kind: "setLabelType", labelType }),',
-      '  printStart7b: (totalPages, color) => ({ kind: "printStart7b", totalPages, color }),',
-      '  pageStart: () => ({ kind: "pageStart" }),',
-      '  setPageSize6b: (rows, cols, quantity) => ({ kind: "setPageSize6b", rows, cols, quantity }),',
-      '  writeImageData: (image, options) => Array.from({ length: Math.max(1, image?.rows ?? 1) }, (_, row) => ({ kind: "imageRow", row, printheadPixels: options?.printheadPixels })),',
-      '  pageEnd: () => ({ kind: "pageEnd" }),',
-      '};',
-      'const ImageEncoder = { encodeCanvas: (canvas, printDirection) => { __encodedCanvases.push({ bitmap: canvas?.bitmap, width: canvas?.width ?? 0, height: canvas?.height ?? 0, printDirection }); const defaultCols = printDirection === "left" ? (canvas?.height ?? 0) : (canvas?.width ?? 0); return { cols: __encoderOverride.cols ?? defaultCols, rows: printDirection === "left" ? (canvas?.width ?? 0) : (canvas?.height ?? 0) }; } };',
-    ].join(' ')
-  )
-  .replace(
-    /import\s+\{[^}]+\}\s+from\s+'\.\/label-renderer'/,
-    `import { B1_MAX_PRINT_WIDTH, prepareB1PrintBitmap as __realPrepareB1PrintBitmap, resolveB1CalibrationOffsets } from '${rendererUrl}'; export const __prepareCalls = []; const bitmapToCanvas = (bitmap, width, height) => ({ bitmap, width, height }); const prepareB1PrintBitmap = (input) => { __prepareCalls.push(input); return __realPrepareB1PrintBitmap(input); };`
-  )
-
-const compiled = transpileModule(stubbedSource, {
-  compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 },
-}).outputText
-
-const { PrinterClient, PrinterClientError, __prepareCalls, __encodedCanvases, __encoderOverride } = await import(
-  'data:text/javascript;base64,' + Buffer.from(compiled).toString('base64')
+const { PrinterClient, PrinterClientError } = await importWithOverrides(
+  '../src/lib/printer-client.ts',
+  {
+    '@mmote/niimbluelib': niimbluelibStubUrl,
+    './label-renderer': labelRendererStubUrl,
+  },
+  import.meta.url,
 )
 
 class MockTransportClient {
@@ -929,3 +908,66 @@ test('PrinterClient.print forwards options.labelType (1, 2, 5) to PacketGenerato
     { kind: 'printStart7b', totalPages: 1, color: 0 },
   ])
 })
+
+test('PrinterClient.print deduplicates sending progress on a 640-row bitmap to at most 101 strictly increasing emissions and resets per job', async () => {
+  const transport = new MockTransportClient('BLE-640Rows')
+  let pagePacketsSent = 0
+  let pollCalls = 0
+  transport.abstraction = {
+    send: async (packet) => {
+      if (packet.kind === 'pageStart' || packet.kind === 'setPageSize6b' || packet.kind === 'imageRow' || packet.kind === 'pageEnd') {
+        pagePacketsSent += 1
+      }
+      return {}
+    },
+    setPacketTimeout: () => {},
+    setDefaultPacketTimeout: () => {},
+    getPrintStatus: async () => {
+      pollCalls += 1
+      if (pollCalls <= 2) {
+        return { page: 0, pagePrintProgress: 50, pageFeedProgress: 50 }
+      }
+      return { page: 1, pagePrintProgress: 100, pageFeedProgress: 100 }
+    },
+    printEnd: async () => true,
+  }
+
+  const client = new PrinterClient({
+    createBluetoothClient: () => transport,
+    statusPollIntervalMs: 1,
+  })
+  await client.connectBluetooth()
+
+  const bitmap640 = new Uint8Array(2 * 640).fill(255)
+  const eventsJob1 = []
+  await client.print(bitmap640, 2, 640, { density: 3, quantity: 1 }, {
+    onProgress: (progress) => eventsJob1.push(progress),
+  })
+
+  // 640 raster rows + pageStart + setPageSize6b + pageEnd = 643 page packets (644 emissions without dedup)
+  assert.equal(pagePacketsSent, 643)
+
+  const sendingPercents = eventsJob1.filter((e) => e.phase === 'sending').map((e) => e.percent)
+  assert.ok(sendingPercents.length <= 101, `Expected <= 101 sending emissions, got ${sendingPercents.length}`)
+  assert.equal(sendingPercents[0], 0)
+  assert.equal(sendingPercents[sendingPercents.length - 1], 100)
+  for (let i = 1; i < sendingPercents.length; i += 1) {
+    assert.ok(
+      sendingPercents[i] > sendingPercents[i - 1],
+      `Expected strictly increasing sending percentages at index ${i}: ${sendingPercents[i - 1]} -> ${sendingPercents[i]}`,
+    )
+  }
+
+  // Duplicate status poll payload (50/50 twice) should be deduplicated while preserving 0 -> 50 -> 100
+  const printingPercents = eventsJob1.filter((e) => e.phase === 'printing').map((e) => e.percent)
+  assert.deepEqual(printingPercents, [0, 50, 100])
+
+  // Second job must reset deduplication state and emit the exact same sequence
+  pollCalls = 0
+  const eventsJob2 = []
+  await client.print(bitmap640, 2, 640, { density: 3, quantity: 1 }, {
+    onProgress: (progress) => eventsJob2.push(progress),
+  })
+  assert.deepEqual(eventsJob2, eventsJob1)
+})
+
