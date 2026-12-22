@@ -14,6 +14,7 @@ import { bitmapToImageData, getB1PrepareOptionsFromMaterial, prepareB1PrintBitma
 import { MAX_HTML_BATCH_CONCURRENCY, canPrintBatchReview, prepareBatchRows, resolveBatchRenderConcurrency, type RenderedRowBitmap } from '../../lib/batch-render'
 import { createPrintPreflightContext } from '../../lib/print-preflight'
 import { resolveInitialPrintDensity } from '../../lib/remote-bitmap'
+import { CSV_TIMES_COLUMN, computeEffectiveRowCopies, extractBatchRowCopies } from '../../lib/variable-csv'
 import { ptBR } from '../../i18n/pt-BR'
 import { formatDisplayOrientation } from '../../i18n/formatters'
 import { formatErrorMessage, formatUiError } from '../../i18n/error-messages'
@@ -46,7 +47,7 @@ interface PrintDialogProps {
     control?: ReviewedPrintExecutionControl
   ) => Promise<void>
   onBatchPrint?: (
-    rows: Array<{ templateId: string; variables: Record<string, string>; bitmap: Uint8Array; width: number; height: number }>,
+    rows: Array<{ templateId: string; variables: Record<string, string>; bitmap: Uint8Array; width: number; height: number; quantity?: number }>,
     options: PrintOptions,
     templateId: string,
     control?: ReviewedBatchExecutionControl
@@ -66,12 +67,16 @@ const CAROUSEL_MAX = 20
 
 function formatBatchRowSummary(row: Record<string, string>): string {
   return Object.entries(row)
+    .filter(([k]) => k !== CSV_TIMES_COLUMN)
     .map(([k, v]) => `${k}=${v.length > 20 ? v.slice(0, 20) + '…' : v}`)
     .join(', ')
 }
 
 interface BatchRowSelectionListProps {
   rowSummaries: readonly string[]
+  rowEffectiveCopies?: readonly number[]
+  showCopyBadges?: boolean
+  skipCopyBadgeLabel?: string
   selectedRowIndices: ReadonlySet<number>
   carouselIndex: number
   printing: boolean
@@ -134,6 +139,9 @@ export function getNextExpandedState({
 
 const BatchRowSelectionList = memo(function BatchRowSelectionList({
   rowSummaries,
+  rowEffectiveCopies,
+  showCopyBadges = false,
+  skipCopyBadgeLabel = '0× · ignorar',
   selectedRowIndices,
   carouselIndex,
   printing,
@@ -142,33 +150,50 @@ const BatchRowSelectionList = memo(function BatchRowSelectionList({
 }: BatchRowSelectionListProps) {
   return (
     <div className="flex flex-col gap-0.5 max-h-40 overflow-y-auto border border-white/10 rounded bg-[#1a1a1a]">
-      {rowSummaries.map((summary, i) => (
-        <div
-          key={i}
-          className={`flex items-center gap-2 px-2 py-1 hover:bg-white/5 text-xs ${
-            i === carouselIndex ? 'bg-white/5' : ''
-          }`}
-        >
-          <input
-            type="checkbox"
-            aria-label={`Selecionar linha ${i + 1} para impressão`}
-            checked={selectedRowIndices.has(i)}
-            onChange={() => onToggleRow(i)}
-            disabled={printing}
-            className="shrink-0 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-          />
-          <button
-            type="button"
-            onClick={() => onSelectRow(i)}
-            disabled={printing}
-            aria-current={i === carouselIndex ? 'true' : undefined}
-            className="flex min-w-0 flex-1 items-center gap-2 rounded px-1 py-0.5 text-left disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+      {rowSummaries.map((summary, i) => {
+        const isSelected = selectedRowIndices.has(i)
+        const effectiveCopies = rowEffectiveCopies?.[i] ?? 1
+        const isZeroCopy = effectiveCopies === 0
+        const isDimmed = isZeroCopy && !isSelected
+        return (
+          <div
+            key={i}
+            className={`flex items-center gap-2 px-2 py-1 hover:bg-white/5 text-xs ${
+              i === carouselIndex ? 'bg-white/5' : ''
+            }`}
           >
-            <span className="text-gray-400 shrink-0">Linha {i + 1}:</span>
-            <span className="text-gray-300 truncate">{summary}</span>
-          </button>
-        </div>
-      ))}
+            <input
+              type="checkbox"
+              aria-label={`Selecionar linha ${i + 1} para impressão`}
+              checked={isSelected}
+              onChange={() => onToggleRow(i)}
+              disabled={printing}
+              className="shrink-0 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+            />
+            <button
+              type="button"
+              onClick={() => onSelectRow(i)}
+              disabled={printing}
+              aria-current={i === carouselIndex ? 'true' : undefined}
+              className="flex min-w-0 flex-1 items-center gap-2 rounded px-1 py-0.5 text-left disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+            >
+              <span className={`shrink-0 ${isDimmed ? 'text-gray-500' : 'text-gray-400'}`}>Linha {i + 1}:</span>
+              <span className={`truncate ${isDimmed ? 'text-gray-500' : 'text-gray-300'}`}>{summary}</span>
+            </button>
+            {showCopyBadges && (
+              <span
+                className={`ml-1 shrink-0 rounded border px-1.5 py-0.5 text-[10px] tabular-nums ${
+                  isZeroCopy
+                    ? 'border-white/15 bg-[#252830] text-gray-400'
+                    : 'border-blue-500/30 bg-blue-500/15 font-medium text-blue-300'
+                }`}
+              >
+                {isZeroCopy ? skipCopyBadgeLabel : `${effectiveCopies}×`}
+              </span>
+            )}
+          </div>
+        )
+      })}
     </div>
   )
 })
@@ -335,8 +360,15 @@ export function PrintDialog({
   ])
 
   // Batch mode state
+  const { rowCopies, hasTimesColumn, invalidTimesRows } = useMemo(
+    () => extractBatchRowCopies(printRows ?? []),
+    [printRows],
+  )
   const [selectedRowIndices, setSelectedRowIndices] = useState<Set<number>>(
-    () => new Set((printRows ?? []).map((_, i) => i))
+    () => {
+      const initialCopies = extractBatchRowCopies(printRows ?? []).rowCopies
+      return new Set((printRows ?? []).map((_, i) => i).filter((i) => (initialCopies[i] ?? 1) > 0))
+    }
   )
   const [carouselIndex, setCarouselIndex] = useState(0)
   const carouselIndexRef = useRef(carouselIndex)
@@ -356,9 +388,10 @@ export function PrintDialog({
   useEffect(() => {
     if (prevPrintRowsRef.current === printRows) return
     prevPrintRowsRef.current = printRows
+    const nextCopies = extractBatchRowCopies(printRows ?? []).rowCopies
     batchReviewBitmapsRef.current.clear()
     setCarouselBitmaps(new Map())
-    setSelectedRowIndices(new Set((printRows ?? []).map((_, i) => i)))
+    setSelectedRowIndices(new Set((printRows ?? []).map((_, i) => i).filter((i) => (nextCopies[i] ?? 1) > 0)))
     setCarouselIndex(0)
     setBatchError(null)
     setCarouselError(null)
@@ -611,9 +644,23 @@ export function PrintDialog({
     () => (printRows ?? []).map(formatBatchRowSummary),
     [printRows],
   )
+  const rowEffectiveCopies = useMemo(
+    () => (printRows ?? []).map((_, index) =>
+      computeEffectiveRowCopies(rowCopies[index] ?? 1, quantity, selectedRowIndices.has(index))
+    ),
+    [printRows, rowCopies, quantity, selectedRowIndices],
+  )
+  const showCopyBadges = useMemo(
+    () => rowCopies.some((copies) => copies !== 1) || quantity > 1,
+    [rowCopies, quantity],
+  )
   const selectedRows = useMemo(
     () => (printRows ?? []).map((row, index) => ({ row, index })).filter(({ index }) => selectedRowIndices.has(index)),
     [printRows, selectedRowIndices],
+  )
+  const totalBatchLabels = useMemo(
+    () => selectedRows.reduce((sum, { index }) => sum + (rowEffectiveCopies[index] ?? 1), 0),
+    [selectedRows, rowEffectiveCopies],
   )
   const batchPreflightWarnings = useMemo(() => {
     if (!isBatchMode) return []
@@ -629,7 +676,13 @@ export function PrintDialog({
     }
     return [...warnings]
   }, [isBatchMode, selectedRows, batchCommitVersion, preflightContext])
-  const warningsToShow = isBatchMode ? batchPreflightWarnings : printPreflightWarnings
+  const csvTimesWarnings = useMemo(
+    () => (isBatchMode && invalidTimesRows.length > 0 ? [ptBR.printDialog.invalidTimesWarning(invalidTimesRows)] : []),
+    [isBatchMode, invalidTimesRows],
+  )
+  const warningsToShow = isBatchMode
+    ? [...csvTimesWarnings, ...batchPreflightWarnings]
+    : printPreflightWarnings
   const singlePreviewMatches = bitmapLocked || !onRenderRow || sameVariableValues(reviewedVariablesRef.current, variableValues)
   const batchRowsReady = useMemo(
     () => selectedRows.length > 0 && selectedRows.every(({ index }) => batchReviewBitmapsRef.current.has(index)),
@@ -669,7 +722,7 @@ export function PrintDialog({
     })
     const frozenOptions: PrintOptions = {
       density,
-      quantity: isBatchMode ? 1 : quantity,
+      quantity,
       labelType: effectiveLabelType,
       printHalf,
       printDirection: effectivePrintDirection,
@@ -692,6 +745,7 @@ export function PrintDialog({
           bitmap: Uint8Array
           width: number
           height: number
+          quantity: number
         }> = []
         for (const { row, index } of selectedRows) {
           const rendered = batchReviewBitmapsRef.current.get(index)
@@ -706,6 +760,7 @@ export function PrintDialog({
             bitmap: rowBitmap,
             width: rendered.w,
             height: rendered.h,
+            quantity: Math.max(1, rowEffectiveCopies[index] ?? quantity),
           })
         }
         setPreparing(false)
@@ -740,12 +795,19 @@ export function PrintDialog({
     } catch (e) {
       if (isPrintCancelledError(e)) {
         const lastBatch = latestBatchProgressRef.current as ReviewedBatchProgress | null
+        const details = (e as { details?: { completedLabels?: unknown; completedRows?: unknown; totalLabels?: unknown } })?.details
         const completedFromError =
-          typeof (e as { details?: { completedRows?: unknown } })?.details?.completedRows === 'number'
-            ? (e as { details: { completedRows: number } }).details.completedRows
-            : lastBatch?.completedRows ?? 0
+          typeof details?.completedLabels === 'number'
+            ? details.completedLabels
+            : typeof details?.completedRows === 'number'
+              ? details.completedRows
+              : lastBatch?.completedLabels ?? lastBatch?.completedRows ?? 0
+        const totalFromError =
+          typeof details?.totalLabels === 'number'
+            ? details.totalLabels
+            : lastBatch?.totalLabels ?? totalBatchLabels
         const notice = isBatchMode
-          ? ptBR.printDialog.batchPrintCancelled(completedFromError, lastBatch?.totalRows ?? selectedRows.length)
+          ? ptBR.printDialog.batchPrintCancelled(completedFromError, totalFromError)
           : ptBR.printDialog.printCancelled
         setPrintCancelledNotice(notice)
       } else {
@@ -779,8 +841,8 @@ export function PrintDialog({
   }, [])
 
   const selectAll = useCallback(
-    () => setSelectedRowIndices(new Set((printRows ?? []).map((_, i) => i))),
-    [printRows],
+    () => setSelectedRowIndices(new Set((printRows ?? []).map((_, i) => i).filter((i) => (rowCopies[i] ?? 1) > 0))),
+    [printRows, rowCopies],
   )
   const selectNone = useCallback(() => setSelectedRowIndices(new Set()), [])
   const updateVariable = (name: string, value: string) => {
@@ -815,7 +877,7 @@ export function PrintDialog({
     : preparing
       ? 'Preparando revisão…'
       : printProgress?.phase === 'printing'
-        ? (!isBatchMode && (printProgress.totalPages ?? quantity) > 1
+        ? ((printProgress.totalPages ?? (isBatchMode ? batchProgress?.rowQuantity ?? 1 : quantity)) > 1
             ? ptBR.printDialog.printingCopy(printProgress.page, printProgress.totalPages)
             : ptBR.printDialog.printingLabel)
         : ptBR.printDialog.sendingData
@@ -1008,6 +1070,9 @@ export function PrintDialog({
                 </div>
                 <BatchRowSelectionList
                   rowSummaries={rowSummaries}
+                  rowEffectiveCopies={rowEffectiveCopies}
+                  showCopyBadges={showCopyBadges}
+                  skipCopyBadgeLabel={ptBR.printDialog.skipCopyBadge}
                   selectedRowIndices={selectedRowIndices}
                   carouselIndex={carouselIndex}
                   printing={printing}
@@ -1095,7 +1160,7 @@ export function PrintDialog({
             )}
             <span className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Opções</span>
             <div className="flex items-center gap-3">
-              <label htmlFor={densityInputId} className="text-xs text-gray-300 w-24 shrink-0">Densidade ({density})</label>
+              <label htmlFor={densityInputId} className="text-xs text-gray-300 w-28 shrink-0">Densidade ({density})</label>
               <input
                 id={densityInputId}
                 type="range"
@@ -1125,7 +1190,7 @@ export function PrintDialog({
               const hasOption = (B1_SUPPORTED_LABEL_TYPES as readonly number[]).includes(selectedLabelType)
               return (
                 <div className="flex items-center gap-3">
-                  <label htmlFor={labelTypeSelectId} className="text-xs text-gray-300 w-24 shrink-0 flex items-center gap-1">
+                  <label htmlFor={labelTypeSelectId} className="text-xs text-gray-300 w-28 shrink-0 flex items-center gap-1">
                     <span>{ptBR.mediaType.shortLabel}</span>
                     {isFromRfid && (
                       <span className="rounded bg-blue-900/60 border border-blue-500/40 px-1 py-0.2 text-[9px] font-semibold text-blue-200">
@@ -1158,7 +1223,7 @@ export function PrintDialog({
             })()}
             {(labelProfile.type === 'double' || labelProfile.type === 'cable') && (
               <div className="flex items-center gap-3">
-                <span className="text-xs text-gray-300 w-24 shrink-0">Imprimir</span>
+                <span className="text-xs text-gray-300 w-28 shrink-0">Imprimir</span>
                 <ToggleButtonGroup
                   ariaLabel="Metade da impressão"
                   value={printHalf}
@@ -1176,16 +1241,11 @@ export function PrintDialog({
                 />
               </div>
             )}
-            {isBatchMode ? (
-              <div className="flex items-center gap-3">
-                <span className="text-xs text-gray-300 w-24 shrink-0">Lote</span>
-                <span className="text-xs text-blue-300">
-                  {selectedRows.length} de {printRows.length} etiqueta{printRows.length !== 1 ? 's' : ''} selecionada{printRows.length !== 1 ? 's' : ''}
-                </span>
-              </div>
-            ) : (
-              <div className="flex items-center gap-3">
-                <label htmlFor={quantityInputId} className="text-xs text-gray-300 w-24 shrink-0">Quantidade</label>
+            <div className="flex items-center gap-3">
+              <label htmlFor={quantityInputId} className="text-xs text-gray-300 w-28 shrink-0">
+                {isBatchMode ? ptBR.printDialog.copiesPerRow : 'Quantidade'}
+              </label>
+              <div className="flex items-center gap-2">
                 <input
                   id={quantityInputId}
                   type="number"
@@ -1194,10 +1254,21 @@ export function PrintDialog({
                   min={1}
                   max={99}
                   value={quantity}
-                  onChange={(e) => setQuantity(Math.min(99, Math.max(1, Number(e.target.value))))}
+                  onChange={(e) => setQuantity(Math.min(99, Math.max(1, Math.floor(Number(e.target.value) || 1))))}
                   disabled={printing}
                   className="w-20 bg-[#1a1a1a] border border-white/10 rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-blue-500"
                 />
+                {isBatchMode && hasTimesColumn && (
+                  <span className="text-xs text-gray-400">{ptBR.printDialog.timesFromCsvHint}</span>
+                )}
+              </div>
+            </div>
+            {isBatchMode && (
+              <div className="flex items-center gap-3">
+                <span className="text-xs text-gray-300 w-28 shrink-0">Lote</span>
+                <span className="text-xs text-blue-300">
+                  {ptBR.printDialog.batchSummary(selectedRows.length, printRows.length, totalBatchLabels)}
+                </span>
               </div>
             )}
           </div>
@@ -1273,7 +1344,7 @@ export function PrintDialog({
                     ? 'Preparando revisão…'
                     : `${activePercent}%`
                 : isBatchMode
-                  ? `Imprimir ${selectedRows.length} etiqueta${selectedRows.length !== 1 ? 's' : ''}`
+                  ? ptBR.printDialog.printBatchButton(totalBatchLabels)
                   : 'Imprimir'}
             </button>
           </div>

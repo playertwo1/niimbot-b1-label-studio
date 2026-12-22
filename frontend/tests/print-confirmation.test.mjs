@@ -36,15 +36,31 @@ test('nenhum envio ocorre sem bitmap revisado e uma confirmação envia um snaps
   assert.deepEqual(calls[0][1], options)
 })
 
-test('lote envia somente as linhas selecionadas e fixa quantidade unitária', async () => {
+test('lote envia somente as linhas selecionadas com quantidade por linha, fallback em options.quantity e limite 999', async () => {
   const calls = []
+  const progressEvents = []
   const send = async (row, printOptions) => { calls.push({ row, printOptions }) }
-  const selectedRows = [reviewed('template-b', { ID: '2' }), reviewed('template-b', { ID: '4' })]
+  const selectedRows = [
+    { ...reviewed('template-b', { ID: '2' }), quantity: 3 },
+    reviewed('template-b', { ID: '4' }),
+    { ...reviewed('template-b', { ID: '6' }), quantity: 2500 },
+  ]
 
-  assert.equal(await dispatchReviewedBatch(selectedRows, options, send), 2)
-  assert.deepEqual(calls.map(({ row }) => row.variables.ID), ['2', '4'])
-  assert.ok(calls.every(({ printOptions }) => printOptions.quantity === 1))
+  assert.equal(
+    await dispatchReviewedBatch(selectedRows, options, send, {
+      onRowProgress: (evt) => progressEvents.push(evt),
+    }),
+    3
+  )
+  assert.deepEqual(calls.map(({ row }) => row.variables.ID), ['2', '4', '6'])
+  assert.deepEqual(calls.map(({ printOptions }) => printOptions.quantity), [3, 2, 999])
   assert.equal(calls.length, selectedRows.length)
+  assert.equal(progressEvents[0].progress?.totalPages, 3)
+  assert.equal(progressEvents[0].totalLabels, 3 + 2 + 999)
+  assert.equal(progressEvents[1].progress?.totalPages, 2)
+  assert.equal(progressEvents[1].completedLabels, 3)
+  assert.equal(progressEvents[2].progress?.totalPages, 999)
+  assert.equal(progressEvents[2].completedLabels, 5)
 })
 
 test('lote inválido não inicia envio e uma falha não gera retry automático', async () => {
@@ -134,18 +150,18 @@ test('dispatchReviewedBatch reporta índice da linha ativa e interrompe antes da
   const sentIds = []
   const progressEvents = []
   const rows = [
-    reviewed('template-batch', { ID: '1' }),
-    reviewed('template-batch', { ID: '2' }),
-    reviewed('template-batch', { ID: '3' }),
+    { ...reviewed('template-batch', { ID: '1' }), quantity: 3 },
+    { ...reviewed('template-batch', { ID: '2' }), quantity: 2 },
+    { ...reviewed('template-batch', { ID: '3' }), quantity: 4 },
   ]
 
   await assert.rejects(
     () => dispatchReviewedBatch(
       rows,
       options,
-      async (row, _rowOptions, rowControl) => {
+      async (row, rowOptions, rowControl) => {
         sentIds.push(row.variables.ID)
-        rowControl?.onProgress?.({ phase: 'printing', percent: 50, page: 1, totalPages: 1 })
+        rowControl?.onProgress?.({ phase: 'printing', percent: 50, page: 1, totalPages: rowOptions.quantity })
         if (row.variables.ID === '2') {
           controller.abort()
         }
@@ -155,12 +171,17 @@ test('dispatchReviewedBatch reporta índice da linha ativa e interrompe antes da
         onRowProgress: (evt) => progressEvents.push(evt),
       }
     ),
-    (err) => err && err.code === 'PRINT_CANCELLED' && err.details?.completedRows === 2
+    (err) =>
+      err &&
+      err.code === 'PRINT_CANCELLED' &&
+      err.details?.completedRows === 2 &&
+      err.details?.completedLabels === 5 &&
+      err.details?.totalLabels === 9
   )
 
   assert.deepEqual(sentIds, ['1', '2'])
-  assert.ok(progressEvents.some((e) => e.rowIndex === 0 && e.rowNumber === 1 && e.totalRows === 3))
-  assert.ok(progressEvents.some((e) => e.rowIndex === 1 && e.rowNumber === 2 && e.totalRows === 3 && e.progress?.percent === 50))
+  assert.ok(progressEvents.some((e) => e.rowIndex === 0 && e.rowNumber === 1 && e.totalRows === 3 && e.progress?.totalPages === 3))
+  assert.ok(progressEvents.some((e) => e.rowIndex === 1 && e.rowNumber === 2 && e.totalRows === 3 && e.progress?.percent === 50 && e.progress?.totalPages === 2))
   assert.ok(!progressEvents.some((e) => e.rowIndex === 2))
 })
 
