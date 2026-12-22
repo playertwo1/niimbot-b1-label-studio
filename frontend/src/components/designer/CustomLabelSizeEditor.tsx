@@ -29,7 +29,12 @@ interface CustomLabelSizeEditorProps {
   heightMm: number
   printDirection: LabelPrintDirection
   labelType?: B1LabelType
-  onDimensionsChange: (widthMm: number, heightMm: number, printDirection: LabelPrintDirection) => void
+  onDimensionsChange: (
+    widthMm: number,
+    heightMm: number,
+    printDirection: LabelPrintDirection,
+    labelType: B1LabelType,
+  ) => void
   onSavePreset: (input: {
     name: string
     widthMm: number
@@ -143,7 +148,7 @@ export function CustomLabelSizeEditor({
     setWidthInput(raw)
     onInteraction?.()
     if (isValidCustomDimensionInput(raw)) {
-      onDimensionsChange(clampLabelMm(Number(raw)), effectiveH, printDirection)
+      onDimensionsChange(clampLabelMm(Number(raw)), effectiveH, printDirection, selectedLabelType)
     }
   }
 
@@ -151,13 +156,20 @@ export function CustomLabelSizeEditor({
     setHeightInput(raw)
     onInteraction?.()
     if (isValidCustomDimensionInput(raw)) {
-      onDimensionsChange(effectiveW, clampLabelMm(Number(raw)), printDirection)
+      onDimensionsChange(effectiveW, clampLabelMm(Number(raw)), printDirection, selectedLabelType)
     }
   }
 
   const handleDirectionChange = (nextDir: LabelPrintDirection) => {
     onInteraction?.()
-    onDimensionsChange(effectiveW, effectiveH, nextDir)
+    onDimensionsChange(effectiveW, effectiveH, nextDir, selectedLabelType)
+  }
+
+  const handleLabelTypeChange = (raw: string) => {
+    const nextLabelType = normalizeB1LabelType(Number(raw))
+    setSelectedLabelType(nextLabelType)
+    onInteraction?.()
+    onDimensionsChange(effectiveW, effectiveH, printDirection, nextLabelType)
   }
 
   const handleSave = () => {
@@ -265,10 +277,7 @@ export function CustomLabelSizeEditor({
         <select
           name="custom-label-type"
           value={selectedLabelType}
-          onChange={(e) => {
-            setSelectedLabelType(normalizeB1LabelType(Number(e.target.value)))
-            onInteraction?.()
-          }}
+          onChange={(e) => handleLabelTypeChange(e.target.value)}
           className="bg-[#1a1a1a] border border-white/20 rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-blue-500"
         >
           {B1_SUPPORTED_LABEL_TYPES.map((typeValue) => (

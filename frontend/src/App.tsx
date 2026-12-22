@@ -15,6 +15,7 @@ import {
   getCustomProfiles,
   getProfileById,
   normalizeB1LabelType,
+  parseInlineCustomProfileId,
   replaceCustomProfiles,
 } from './types/label'
 import type { LabelProfile } from './types/label'
@@ -1215,7 +1216,7 @@ export function App() {
     await printerClient.refreshRfidInfo()
   }, [])
 
-  const handleApplyRfidDimensions = useCallback((widthMm: number, heightMm: number) => {
+  const handleApplyRfidDimensions = useCallback((widthMm: number, heightMm: number, consumablesType?: number) => {
     const activeTemplate = selectedTemplateRef.current
     if (!activeTemplate) return
     const currentProfile = getProfileById(activeTemplate.label_profile)
@@ -1224,6 +1225,7 @@ export function App() {
       heightMm,
       getCustomProfiles(),
       currentProfile.printDirection,
+      consumablesType,
     )
     void handleProfileChange(resolution.profileId)
     if (resolution.exceedsPrinthead) {
@@ -1463,7 +1465,22 @@ export function App() {
     })
     if (!compat.compatible) {
       const base = basketItems[0]
-      if (base && selectedTemplate.label_profile !== base.labelProfile) {
+      const baseInlineProfile = base ? parseInlineCustomProfileId(base.labelProfile) : null
+      const nextInlineProfile = parseInlineCustomProfileId(selectedTemplate.label_profile)
+      const sameInlineGeometry =
+        baseInlineProfile !== null &&
+        nextInlineProfile !== null &&
+        baseInlineProfile.widthMm === nextInlineProfile.widthMm &&
+        baseInlineProfile.heightMm === nextInlineProfile.heightMm &&
+        baseInlineProfile.printDirection === nextInlineProfile.printDirection
+      if (base && sameInlineGeometry && effectiveLabelType !== normalizeB1LabelType(base.labelType)) {
+        showToast(
+          ptBR.messages.incompatibleMediaType(
+            formatB1LabelType(base.labelType),
+            formatB1LabelType(effectiveLabelType),
+          )
+        )
+      } else if (base && selectedTemplate.label_profile !== base.labelProfile) {
         showToast(
           ptBR.messages.incompatibleMaterial(
             formatLabelProfileName(base.labelProfile),

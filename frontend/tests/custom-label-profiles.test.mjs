@@ -1064,3 +1064,150 @@ test('Tipos de mídia B1 (1, 2, 5): helpers, saveCustomProfile, validação de b
   mockLocalStorage.clear()
   labelMod.reloadCustomProfilesFromStorage()
 })
+
+test('Perfis inline codificam tipo de mídia (-t2/-t5), preservam legado e rejeitam tokens inválidos', () => {
+  // Default gap mode (1) omits suffix for backward compatibility and basket equality
+  assert.equal(labelMod.formatInlineCustomProfileId(40, 20, 'top'), 'custom-40x20-top')
+  assert.equal(labelMod.formatInlineCustomProfileId(40, 20, 'top', 1), 'custom-40x20-top')
+  assert.equal(labelMod.formatInlineCustomProfileId(40, 20, 'top', 2), 'custom-40x20-top-t2')
+  assert.equal(labelMod.formatInlineCustomProfileId(40, 20, 'left', 5), 'custom-40x20-left-t5')
+  // Unsupported B1 labelType normalizes to gap (1) with no suffix
+  assert.equal(labelMod.formatInlineCustomProfileId(40, 20, 'top', 3), 'custom-40x20-top')
+
+  // Legacy inline IDs without suffix default to gap mode (1)
+  const legacyParsed = labelMod.parseInlineCustomProfileId('custom-40x20-top')
+  assert.ok(legacyParsed)
+  assert.equal(legacyParsed.id, 'custom-40x20-top')
+  assert.equal(legacyParsed.labelType, 1)
+
+  const blackMarkParsed = labelMod.parseInlineCustomProfileId('custom-40x20-top-t2')
+  assert.ok(blackMarkParsed)
+  assert.equal(blackMarkParsed.id, 'custom-40x20-top-t2')
+  assert.equal(blackMarkParsed.labelType, 2)
+  assert.equal(labelMod.getProfileById('custom-40x20-top-t2').labelType, 2)
+
+  const transparentParsed = labelMod.parseInlineCustomProfileId('custom-40x20-left-t5')
+  assert.ok(transparentParsed)
+  assert.equal(transparentParsed.id, 'custom-40x20-left-t5')
+  assert.equal(transparentParsed.labelType, 5)
+  assert.equal(transparentParsed.printDirection, 'left')
+
+  // Invalid media type tokens are rejected
+  assert.equal(labelMod.parseInlineCustomProfileId('custom-40x20-top-t9'), null)
+  assert.equal(labelMod.parseInlineCustomProfileId('custom-40x20-top-t3'), null)
+  assert.equal(labelMod.parseInlineCustomProfileId('custom-40x20-top-t02'), null)
+  assert.equal(labelMod.isInlineCustomProfileId('custom-40x20-top-t2'), true)
+  assert.equal(labelMod.isInlineCustomProfileId('custom-40x20-top-t5'), true)
+  assert.equal(labelMod.isInlineCustomProfileId('custom-40x20-top-t9'), false)
+
+  // Backup validation accepts inline custom profiles with -t2/-t5 and rejects -t9
+  const makeBackupWithProfile = (profileId) => ({
+    format: 'niimbot-b1-backup',
+    version: 1,
+    app: 'niimbot-b1-label-studio',
+    exportedAt: '2026-12-21T12:00:00.000Z',
+    templates: [
+      {
+        id: 'tpl-inline-media',
+        name: 'Inline Media',
+        label_profile: profileId,
+        display_orientation: 'landscape',
+        density: 3,
+        corner_style: 'rect',
+        mode: 'canvas',
+        canvas_json: '[]',
+        variables: [],
+        created_at: '2026-12-21T12:00:00.000Z',
+        updated_at: '2026-12-21T12:00:00.000Z',
+      },
+    ],
+    drafts: [],
+    personalIcons: [],
+    settings: {},
+  })
+  assert.equal(backupMod.validateBackupPackage(makeBackupWithProfile('custom-40x20-top')).valid, true)
+  assert.equal(backupMod.validateBackupPackage(makeBackupWithProfile('custom-40x20-top-t2')).valid, true)
+  assert.equal(backupMod.validateBackupPackage(makeBackupWithProfile('custom-40x20-left-t5')).valid, true)
+  assert.equal(backupMod.validateBackupPackage(makeBackupWithProfile('custom-40x20-top-t9')).valid, false)
+})
+
+test('CustomLabelSizeEditor e LabelSettings atualizam tipo de mídia ao vivo e preservam ao trocar de preset salvo para Custom Size', () => {
+  mockLocalStorage.clear()
+  labelMod.reloadCustomProfilesFromStorage()
+
+  let activeProfileId = 'custom-40x20-top'
+  const renderer = createComponentRenderer(LabelSettings)
+  const renderSettings = () =>
+    renderer.render({
+      labelProfile: labelMod.getProfileById(activeProfileId),
+      displayOrientation: 'landscape',
+      density: 3,
+      cornerStyle: 'rect',
+      onProfileChange: (nextId) => {
+        activeProfileId = nextId
+      },
+      onChange: () => {},
+    })
+
+  // 1. Live media type change without saving as preset
+  let tree = renderSettings()
+  let mediaSelect = collectNodes(tree, (n) => n.type === 'select' && n.props?.name === 'custom-label-type')[0]
+  assert.ok(mediaSelect)
+  mediaSelect.props.onChange({ target: { value: '2' } })
+  assert.equal(activeProfileId, 'custom-40x20-top-t2')
+  assert.equal(labelMod.getProfileById(activeProfileId).labelType, 2)
+
+  // Subsequent dimension and direction edits keep labelType=2
+  tree = renderSettings()
+  const widthInput = collectNodes(tree, (n) => n.type === 'input' && n.props?.name === 'custom-width-mm')[0]
+  widthInput.props.onChange({ target: { value: '45' } })
+  assert.equal(activeProfileId, 'custom-45x20-top-t2')
+
+  tree = renderSettings()
+  const leftDirBtn = collectNodes(
+    tree,
+    (n) => n.type === 'button' && getTextContent(n) === ptBR.labelSettings.printDirectionLeft,
+  )[0]
+  leftDirBtn.props.onClick()
+  assert.equal(activeProfileId, 'custom-45x20-left-t2')
+
+  // Switching to Transparent (5) and back to Gap (1) updates suffix immediately
+  tree = renderSettings()
+  mediaSelect = collectNodes(tree, (n) => n.type === 'select' && n.props?.name === 'custom-label-type')[0]
+  mediaSelect.props.onChange({ target: { value: '5' } })
+  assert.equal(activeProfileId, 'custom-45x20-left-t5')
+
+  tree = renderSettings()
+  mediaSelect = collectNodes(tree, (n) => n.type === 'select' && n.props?.name === 'custom-label-type')[0]
+  mediaSelect.props.onChange({ target: { value: '1' } })
+  assert.equal(activeProfileId, 'custom-45x20-left')
+
+  // 2. Switching from a saved custom preset with labelType=2 to Custom Size preserves labelType=2
+  const savedBlackMark = labelMod.saveCustomProfile({
+    name: 'Marca Preta 40x20',
+    widthMm: 40,
+    heightMm: 20,
+    printDirection: 'top',
+    labelType: 2,
+  })
+  activeProfileId = savedBlackMark.id
+  const savedRenderer = createComponentRenderer(LabelSettings)
+  const savedTree = savedRenderer.render({
+    labelProfile: labelMod.getProfileById(activeProfileId),
+    displayOrientation: 'landscape',
+    density: 3,
+    cornerStyle: 'rect',
+    onProfileChange: (nextId) => {
+      activeProfileId = nextId
+    },
+    onChange: () => {},
+  })
+  const profileSelect = collectNodes(savedTree, (n) => n.type === 'select' && n.props?.name === 'label-profile')[0]
+  assert.ok(profileSelect)
+  profileSelect.props.onChange({ target: { value: labelMod.CUSTOM_SIZE_OPTION_VALUE } })
+  assert.equal(activeProfileId, 'custom-40x20-top-t2')
+  assert.equal(labelMod.getProfileById(activeProfileId).labelType, 2)
+
+  mockLocalStorage.clear()
+  labelMod.reloadCustomProfilesFromStorage()
+})

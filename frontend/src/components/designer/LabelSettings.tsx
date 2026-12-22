@@ -79,7 +79,12 @@ export function LabelSettings({
     setPresetNotice(null)
     if (value === CUSTOM_SIZE_OPTION_VALUE) {
       setCustomModeForced(true)
-      const inlineId = formatInlineCustomProfileId(widthMm, heightMm, labelProfile.printDirection)
+      const inlineId = formatInlineCustomProfileId(
+        widthMm,
+        heightMm,
+        labelProfile.printDirection,
+        normalizeB1LabelType(labelProfile.labelType),
+      )
       onProfileChange(inlineId)
       return
     }
@@ -91,9 +96,10 @@ export function LabelSettings({
     nextWidthMm: number,
     nextHeightMm: number,
     nextDirection: LabelPrintDirection,
+    nextLabelType: B1LabelType,
   ) => {
     setPresetNotice(null)
-    const inlineId = formatInlineCustomProfileId(nextWidthMm, nextHeightMm, nextDirection)
+    const inlineId = formatInlineCustomProfileId(nextWidthMm, nextHeightMm, nextDirection, nextLabelType)
     onProfileChange(inlineId)
   }
 
@@ -164,6 +170,7 @@ export function LabelSettings({
       rfid.paperHeightMm!,
       customProfiles,
       labelProfile.printDirection,
+      rfid.consumablesType,
     )
     setCustomModeForced(!resolution.matchedExisting)
     onProfileChange(resolution.profileId)
