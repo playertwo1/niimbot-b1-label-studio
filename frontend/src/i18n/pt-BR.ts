@@ -106,6 +106,12 @@ export const ptBR = {
       valignTop: 'Topo',
       valignMiddle: 'Meio',
       valignBottom: 'Base',
+      autoFitToggle: 'Ajustar fonte automaticamente',
+      autoFitDescription: 'Reduz o tamanho da fonte quando valores longos do lote não cabem na caixa.',
+      autoFitMinFontSize: 'Tamanho mínimo (px)',
+      autoFitVariableHint: 'Este texto contém variáveis. Ative "Ajustar fonte automaticamente" acima para ajustar cada linha do lote.',
+      insertDateToken: '+ Data / Hora',
+      insertDateTokenAriaLabel: 'Inserir token dinâmico de data ou hora',
     },
     qrBarcode: {
       qrTitle: 'QR Code',

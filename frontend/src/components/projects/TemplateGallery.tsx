@@ -88,14 +88,13 @@ function isFiniteNumber(value: unknown): value is number {
 }
 
 function HtmlTemplateThumbnail({ template }: { template: TemplateData }) {
-  const html = template.html?.trim()
+  const html = template.html?.trim() ?? ''
+  const { w, h } = getCanvasDims(getProfileById(template.label_profile), template.display_orientation)
+  const scale = Math.min(96 / h, 320 / w)
+  const srcDoc = useMemo(() => (html ? sanitizeHtmlDocument(html, w, h) : ''), [html, w, h])
   if (!html) {
     return <div className="flex h-24 w-full items-center justify-center rounded border border-white/10 bg-[#f5f5f5] px-3 text-center text-xs text-gray-500">Prévia HTML indisponível.</div>
   }
-
-  const { w, h } = getCanvasDims(getProfileById(template.label_profile), template.display_orientation)
-  const scale = Math.min(96 / h, 320 / w)
-  const srcDoc = useMemo(() => sanitizeHtmlDocument(html, w, h), [html, w, h])
   return (
     <div className="relative flex h-24 w-full items-center justify-center overflow-hidden rounded border border-white/10 bg-white">
       <iframe
@@ -115,9 +114,8 @@ function HtmlTemplateThumbnail({ template }: { template: TemplateData }) {
 }
 
 function TemplateThumbnail({ template }: { template: TemplateData }) {
+  const nodes = useMemo(() => (template.mode === 'html' ? null : parseCanvasNodes(template)), [template])
   if (template.mode === 'html') return <HtmlTemplateThumbnail template={template} />
-
-  const nodes = useMemo(() => parseCanvasNodes(template), [template.canvas_json, template.mode])
   const usable = nodes?.filter((node) => {
     if (!node || typeof node !== 'object' || !('type' in node)) return false
     if (node.type === 'text') return typeof node.text === 'string' && typeof node.fontStyle === 'string' && isFiniteNumber(node.x) && isFiniteNumber(node.y) && isFiniteNumber(node.width) && isFiniteNumber(node.fontSize)

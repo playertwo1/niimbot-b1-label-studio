@@ -302,15 +302,16 @@ test('IconModal segue padrão WAI-ARIA de tablist, tabpanels, toggles e botões 
   assert.match(src, /id="icon-chatgpt-panel" role="tabpanel" aria-labelledby="icon-tab-chatgpt"/)
   assert.match(src, /id="my-icons-panel" role="tabpanel" aria-labelledby="icon-tab-mine"/)
 
-  // Toggles and curated category filters expose aria-pressed
-  assert.equal(src.match(/aria-pressed=\{iconTheme === 'paper'\}/g)?.length, 2)
-  assert.equal(src.match(/aria-pressed=\{iconTheme === 'dark'\}/g)?.length, 2)
-  assert.equal(src.match(/aria-pressed=\{iconGridSize === sz\}/g)?.length, 2)
+  // Shared IconBrowserToolbar exposes aria-pressed and aria-label and is rendered in both curated and library tabs
+  assert.equal(src.match(/<IconBrowserToolbar\b/g)?.length, 2)
+  assert.match(src, /aria-pressed=\{iconTheme === 'paper'\}/)
+  assert.match(src, /aria-pressed=\{iconTheme === 'dark'\}/)
+  assert.match(src, /aria-pressed=\{iconGridSize === sz\}/)
   assert.match(src, /aria-pressed=\{curatedCategory === null\}/)
   assert.match(src, /aria-pressed=\{curatedCategory === cat\.name\}/)
 
-  // Clear-search buttons expose aria-label and focus-visible ring
-  assert.equal(src.match(/aria-label="Limpar busca"/g)?.length, 2)
+  // Clear-search button exposes aria-label and focus-visible ring
+  assert.match(src, /aria-label="Limpar busca"/)
 
   // Library category buttons expose type="button" and aria-current
   assert.match(

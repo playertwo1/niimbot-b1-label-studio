@@ -37,6 +37,7 @@ function normalizeDescription(description: string): string {
   }
 
   const normalized = description
+    // eslint-disable-next-line no-control-regex
     .replace(/[\u0000-\u001f\u007f]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()

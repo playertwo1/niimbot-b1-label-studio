@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import type { CuratedIcon } from '../../data/curated-icons'
 import type { IconEntry } from '../../data/icon-list'
 import {
@@ -10,6 +10,7 @@ import {
   groupIconsByCategory,
   type IconGridSize,
   type IndexedCuratedIcon,
+  type VirtualRowBounds,
 } from '../../lib/icon-virtualizer'
 import { buildIconPrompt, createIconGenerationMetadata } from '../../lib/icon-prompt'
 import type { IconPromptSimplification, IconPromptStyle, IconPromptVariation } from '../../lib/icon-prompt'
@@ -68,6 +69,169 @@ let cachedCuratedIcons: readonly CuratedIcon[] | null = null
 let cachedCuratedSearchIndex: readonly IndexedCuratedIcon[] | null = null
 let cachedLibraryIcons: IconEntry[] | null = null
 
+const DEFAULT_PANEL_VIEWPORT = { width: 820, height: 520 } as const
+
+function usePanelViewportSize(
+  active: boolean,
+  panelRef: RefObject<HTMLDivElement | null>,
+): { width: number; height: number } {
+  const [viewport, setViewport] = useState<{ width: number; height: number }>({
+    width: DEFAULT_PANEL_VIEWPORT.width,
+    height: DEFAULT_PANEL_VIEWPORT.height,
+  })
+
+  useEffect(() => {
+    if (!active) return
+    const el = panelRef.current
+    if (!el) return
+
+    const updateSize = () => {
+      const width = el.clientWidth
+      const height = el.clientHeight
+      if (width > 0 && height > 0) {
+        setViewport((prev) =>
+          prev.width === width && prev.height === height ? prev : { width, height }
+        )
+      }
+    }
+    updateSize()
+
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(updateSize)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [active, panelRef])
+
+  return viewport
+}
+
+function useVisibleVirtualRows<TRow extends VirtualRowBounds>(
+  rows: readonly TRow[],
+  scrollTop: number,
+  viewportHeight: number,
+): TRow[] {
+  const visibleRange = useMemo(
+    () => getVisibleRowRange(rows, scrollTop, viewportHeight),
+    [rows, scrollTop, viewportHeight],
+  )
+  return useMemo(() => {
+    if (visibleRange.endIndex < visibleRange.startIndex) return []
+    return rows.slice(visibleRange.startIndex, visibleRange.endIndex + 1)
+  }, [rows, visibleRange.startIndex, visibleRange.endIndex])
+}
+
+async function copyTextWithFeedback(
+  text: string,
+  successMessage: string,
+  fallbackMessage: string,
+  setFeedback: (message: string) => void,
+): Promise<void> {
+  try {
+    if (!navigator.clipboard?.writeText) throw new Error('Clipboard indisponível')
+    await navigator.clipboard.writeText(text)
+    setFeedback(successMessage)
+  } catch {
+    setFeedback(fallbackMessage)
+  }
+}
+
+interface IconBrowserToolbarProps {
+  inputName: string
+  placeholder: string
+  searchValue: string
+  onSearchChange: (value: string) => void
+  statusText: string
+  iconTheme: 'paper' | 'dark'
+  onIconThemeChange: (theme: 'paper' | 'dark') => void
+  paperThemeTitle: string
+  darkThemeTitle: string
+  iconGridSize: IconGridSize
+  onIconGridSizeChange: (size: IconGridSize) => void
+  paddingYClassName?: string
+}
+
+function IconBrowserToolbar({
+  inputName,
+  placeholder,
+  searchValue,
+  onSearchChange,
+  statusText,
+  iconTheme,
+  onIconThemeChange,
+  paperThemeTitle,
+  darkThemeTitle,
+  iconGridSize,
+  onIconGridSizeChange,
+  paddingYClassName = 'py-2.5',
+}: IconBrowserToolbarProps) {
+  return (
+    <div className={`flex flex-wrap items-center gap-x-2 gap-y-2 sm:gap-3 px-4 ${paddingYClassName} border-b border-white/10 bg-[#222] shrink-0`}>
+      <div className="relative flex-1 min-w-full sm:min-w-[200px] max-w-md">
+        <input
+          type="text"
+          name={inputName}
+          autoComplete="off"
+          placeholder={placeholder}
+          value={searchValue}
+          onChange={(e) => onSearchChange(e.target.value)}
+          className="w-full text-xs bg-[#141414] border border-white/10 rounded px-2.5 py-1.5 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500"
+          autoFocus
+        />
+        {searchValue && (
+          <button
+            type="button"
+            onClick={() => onSearchChange('')}
+            className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white text-xs leading-none rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+            title="Limpar busca"
+            aria-label="Limpar busca"
+          >
+            ×
+          </button>
+        )}
+      </div>
+      <span className="text-[11px] sm:text-xs text-gray-400 whitespace-nowrap">
+        {statusText}
+      </span>
+      <div className="flex items-center gap-1.5 sm:gap-2 ml-auto shrink-0">
+        <div className="flex items-center bg-[#141414] border border-white/10 rounded p-0.5 text-[11px]">
+          <button
+            type="button"
+            aria-pressed={iconTheme === 'paper'}
+            onClick={() => onIconThemeChange('paper')}
+            className={`px-1.5 sm:px-2 py-0.5 rounded transition-colors ${iconTheme === 'paper' ? 'bg-white text-black font-semibold' : 'text-gray-400 hover:text-white'}`}
+            title={paperThemeTitle}
+          >
+            📄 Branco
+          </button>
+          <button
+            type="button"
+            aria-pressed={iconTheme === 'dark'}
+            onClick={() => onIconThemeChange('dark')}
+            className={`px-1.5 sm:px-2 py-0.5 rounded transition-colors ${iconTheme === 'dark' ? 'bg-blue-600 text-white font-semibold' : 'text-gray-400 hover:text-white'}`}
+            title={darkThemeTitle}
+          >
+            🌙 Escuro
+          </button>
+        </div>
+        <div className="flex items-center bg-[#141414] border border-white/10 rounded p-0.5 text-[11px]">
+          {(['sm', 'md', 'lg'] as const).map((sz) => (
+            <button
+              key={sz}
+              type="button"
+              aria-pressed={iconGridSize === sz}
+              onClick={() => onIconGridSizeChange(sz)}
+              className={`px-1.5 sm:px-2 py-0.5 rounded transition-colors uppercase ${iconGridSize === sz ? 'bg-blue-600 text-white font-semibold' : 'text-gray-400 hover:text-white'}`}
+              title={`Tamanho ${sz === 'sm' ? 'Pequeno (48px)' : sz === 'md' ? 'Médio (64px)' : 'Grande (84px)'}`}
+            >
+              {sz}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: IconModalProps) {
   const { dialogRef, titleId } = useDialogAccessibility<HTMLDivElement>({ onClose })
   const [search, setSearch] = useState(persistedSearch)
@@ -83,17 +247,9 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
   )
   const [curatedLoading, setCuratedLoading] = useState(false)
   const [curatedScrollTop, setCuratedScrollTop] = useState<number>(0)
-  const [curatedViewport, setCuratedViewport] = useState<{ width: number; height: number }>({
-    width: 820,
-    height: 520,
-  })
   const [libraryIcons, setLibraryIcons] = useState<IconEntry[] | null>(cachedLibraryIcons)
   const [libraryLoading, setLibraryLoading] = useState(false)
   const [libraryScrollTop, setLibraryScrollTop] = useState<number>(persistedScrollTop)
-  const [libraryViewport, setLibraryViewport] = useState<{ width: number; height: number }>({
-    width: 820,
-    height: 520,
-  })
   const [generationForNextImport, setGenerationForNextImport] = useState<IconGenerationMetadata | null>(null)
   const [description, setDescription] = useState('')
   const [style, setStyle] = useState<IconPromptStyle>('silhueta')
@@ -104,6 +260,8 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
   const curatedPanelRef = useRef<HTMLDivElement | null>(null)
   const rightPanelRef = useRef<HTMLDivElement | null>(null)
   const scrollTopRef = useRef<number>(persistedScrollTop)
+  const curatedViewport = usePanelViewportSize(activeTab === 'curated', curatedPanelRef)
+  const libraryViewport = usePanelViewportSize(activeTab === 'library', rightPanelRef)
 
   // Dynamically import curated icons only when the curated tab is active
   useEffect(() => {
@@ -171,14 +329,11 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
     () => buildVirtualCuratedIconLayout(curatedFiltered, curatedViewport.width, iconGridSize),
     [curatedFiltered, curatedViewport.width, iconGridSize]
   )
-  const curatedVisibleRange = useMemo(
-    () => getVisibleRowRange(curatedLayout.rows, curatedScrollTop, curatedViewport.height),
-    [curatedLayout.rows, curatedScrollTop, curatedViewport.height]
+  const curatedVisibleRows = useVisibleVirtualRows(
+    curatedLayout.rows,
+    curatedScrollTop,
+    curatedViewport.height
   )
-  const curatedVisibleRows = useMemo(() => {
-    if (curatedVisibleRange.endIndex < curatedVisibleRange.startIndex) return []
-    return curatedLayout.rows.slice(curatedVisibleRange.startIndex, curatedVisibleRange.endIndex + 1)
-  }, [curatedLayout.rows, curatedVisibleRange.startIndex, curatedVisibleRange.endIndex])
 
   const handleSelectCurated = (icon: CuratedIcon) => {
     const dataUrl = `data:image/svg+xml;utf8,${encodeURIComponent(icon.svg)}`
@@ -201,14 +356,11 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
     () => buildVirtualIconLayout(groups, libraryViewport.width, iconGridSize),
     [groups, libraryViewport.width, iconGridSize]
   )
-  const visibleRange = useMemo(
-    () => getVisibleRowRange(virtualLayout.rows, libraryScrollTop, libraryViewport.height),
-    [virtualLayout.rows, libraryScrollTop, libraryViewport.height]
+  const visibleRows = useVisibleVirtualRows(
+    virtualLayout.rows,
+    libraryScrollTop,
+    libraryViewport.height
   )
-  const visibleRows = useMemo(() => {
-    if (visibleRange.endIndex < visibleRange.startIndex) return []
-    return virtualLayout.rows.slice(visibleRange.startIndex, visibleRange.endIndex + 1)
-  }, [virtualLayout.rows, visibleRange.startIndex, visibleRange.endIndex])
 
   const prompt = useMemo(() => {
     try {
@@ -217,29 +369,6 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
       return ''
     }
   }, [description, style, simplification, variation])
-
-  // Track viewport size of the virtualized curated scroll panel
-  useEffect(() => {
-    if (activeTab !== 'curated') return
-    const el = curatedPanelRef.current
-    if (!el) return
-
-    const updateSize = () => {
-      const width = el.clientWidth
-      const height = el.clientHeight
-      if (width > 0 && height > 0) {
-        setCuratedViewport((prev) =>
-          prev.width === width && prev.height === height ? prev : { width, height }
-        )
-      }
-    }
-    updateSize()
-
-    if (typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(updateSize)
-    observer.observe(el)
-    return () => observer.disconnect()
-  }, [activeTab])
 
   // Reset curated scroll position when search query or category filter changes
   useEffect(() => {
@@ -262,29 +391,6 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
     if (!el) return
     setCuratedScrollTop(el.scrollTop)
   }
-
-  // Track viewport size of the virtualized library scroll panel
-  useEffect(() => {
-    if (activeTab !== 'library') return
-    const el = rightPanelRef.current
-    if (!el) return
-
-    const updateSize = () => {
-      const width = el.clientWidth
-      const height = el.clientHeight
-      if (width > 0 && height > 0) {
-        setLibraryViewport((prev) =>
-          prev.width === width && prev.height === height ? prev : { width, height }
-        )
-      }
-    }
-    updateSize()
-
-    if (typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(updateSize)
-    observer.observe(el)
-    return () => observer.disconnect()
-  }, [activeTab])
 
   // Restore library scroll position when opening the modal, returning to the tab, or after catalog loads
   useEffect(() => {
@@ -329,25 +435,21 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
     onClose()
   }
 
-  const handleCopyMaster100Prompt = async () => {
-    try {
-      if (!navigator.clipboard?.writeText) throw new Error('Clipboard indisponível')
-      await navigator.clipboard.writeText(MASTER_100_PROMPT)
-      setCopyFeedback('Prompt de 100 ícones copiado com sucesso! Cole no ChatGPT.')
-    } catch {
-      setCopyFeedback('Não foi possível copiar automaticamente. Selecione e copie o texto.')
-    }
-  }
+  const handleCopyMaster100Prompt = () =>
+    copyTextWithFeedback(
+      MASTER_100_PROMPT,
+      'Prompt de 100 ícones copiado com sucesso! Cole no ChatGPT.',
+      'Não foi possível copiar automaticamente. Selecione e copie o texto.',
+      setCopyFeedback,
+    )
 
-  const handleCopyPrompt = async () => {
-    try {
-      if (!navigator.clipboard?.writeText) throw new Error('Área de transferência indisponível')
-      await navigator.clipboard.writeText(prompt)
-      setCopyFeedback('Prompt copiado.')
-    } catch {
-      setCopyFeedback('Não foi possível copiar. Selecione e copie o prompt abaixo.')
-    }
-  }
+  const handleCopyPrompt = () =>
+    copyTextWithFeedback(
+      prompt,
+      'Prompt copiado.',
+      'Não foi possível copiar. Selecione e copie o prompt abaixo.',
+      setCopyFeedback,
+    )
 
   const handleImportPng = () => {
     onImportPng(createIconGenerationMetadata({ description, style, simplification, variation }))
@@ -469,70 +571,20 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
 
         {activeTab === 'curated' ? (
           <div id="icon-curated-panel" role="tabpanel" aria-labelledby="icon-tab-curated" className="flex min-h-0 flex-1 flex-col">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-2 sm:gap-3 px-4 py-2.5 border-b border-white/10 bg-[#222] shrink-0">
-              <div className="relative flex-1 min-w-full sm:min-w-[200px] max-w-md">
-                <input
-                  type="text"
-                  name="curated-search"
-                  autoComplete="off"
-                  placeholder="Buscar ícones (ex: café, wifi, entrega, tesoura)…"
-                  value={curatedSearch}
-                  onChange={(e) => setCuratedSearch(e.target.value)}
-                  className="w-full text-xs bg-[#141414] border border-white/10 rounded px-2.5 py-1.5 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500"
-                  autoFocus
-                />
-                {curatedSearch && (
-                  <button
-                    type="button"
-                    onClick={() => setCuratedSearch('')}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white text-xs leading-none rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-                    title="Limpar busca"
-                    aria-label="Limpar busca"
-                  >
-                    ×
-                  </button>
-                )}
-              </div>
-              <span className="text-[11px] sm:text-xs text-gray-400 whitespace-nowrap">
-                {curatedLoading ? 'Carregando…' : `${curatedFiltered.length} de ${curatedList.length} ícones`}
-              </span>
-              <div className="flex items-center gap-1.5 sm:gap-2 ml-auto shrink-0">
-                <div className="flex items-center bg-[#141414] border border-white/10 rounded p-0.5 text-[11px]">
-                  <button
-                    type="button"
-                    aria-pressed={iconTheme === 'paper'}
-                    onClick={() => setIconTheme('paper')}
-                    className={`px-1.5 sm:px-2 py-0.5 rounded transition-colors ${iconTheme === 'paper' ? 'bg-white text-black font-semibold' : 'text-gray-400 hover:text-white'}`}
-                    title="Visualizar como papel branco real"
-                  >
-                    📄 Branco
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={iconTheme === 'dark'}
-                    onClick={() => setIconTheme('dark')}
-                    className={`px-1.5 sm:px-2 py-0.5 rounded transition-colors ${iconTheme === 'dark' ? 'bg-blue-600 text-white font-semibold' : 'text-gray-400 hover:text-white'}`}
-                    title="Visualizar em tema escuro"
-                  >
-                    🌙 Escuro
-                  </button>
-                </div>
-                <div className="flex items-center bg-[#141414] border border-white/10 rounded p-0.5 text-[11px]">
-                  {(['sm', 'md', 'lg'] as const).map((sz) => (
-                    <button
-                      key={sz}
-                      type="button"
-                      aria-pressed={iconGridSize === sz}
-                      onClick={() => setIconGridSize(sz)}
-                      className={`px-1.5 sm:px-2 py-0.5 rounded transition-colors uppercase ${iconGridSize === sz ? 'bg-blue-600 text-white font-semibold' : 'text-gray-400 hover:text-white'}`}
-                      title={`Tamanho ${sz === 'sm' ? 'Pequeno (48px)' : sz === 'md' ? 'Médio (64px)' : 'Grande (84px)'}`}
-                    >
-                      {sz}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
+            <IconBrowserToolbar
+              inputName="curated-search"
+              placeholder="Buscar ícones (ex: café, wifi, entrega, tesoura)…"
+              searchValue={curatedSearch}
+              onSearchChange={setCuratedSearch}
+              statusText={curatedLoading ? 'Carregando…' : `${curatedFiltered.length} de ${curatedList.length} ícones`}
+              iconTheme={iconTheme}
+              onIconThemeChange={setIconTheme}
+              paperThemeTitle="Visualizar como papel branco real"
+              darkThemeTitle="Visualizar em tema escuro"
+              iconGridSize={iconGridSize}
+              onIconGridSizeChange={setIconGridSize}
+              paddingYClassName="py-2.5"
+            />
 
             {/* Category Chips */}
             <div className="flex items-center gap-1.5 px-4 py-2 border-b border-white/10 bg-[#1c1c1c] overflow-x-auto shrink-0">
@@ -631,70 +683,20 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
           </div>
         ) : activeTab === 'library' ? (
           <div id="icon-library-panel" role="tabpanel" aria-labelledby="icon-tab-library" className="flex min-h-0 flex-1 flex-col">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-2 sm:gap-3 px-4 py-2 border-b border-white/10 bg-[#222] shrink-0">
-              <div className="relative flex-1 min-w-full sm:min-w-[200px] max-w-md">
-                <input
-                  type="text"
-                  name="icon-search"
-                  autoComplete="off"
-                  placeholder="Buscar ícones da biblioteca (ex: arrow, food, tools)…"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  className="w-full text-xs bg-[#141414] border border-white/10 rounded px-2.5 py-1.5 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500"
-                  autoFocus
-                />
-                {search && (
-                  <button
-                    type="button"
-                    onClick={() => setSearch('')}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white text-xs leading-none rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-                    title="Limpar busca"
-                    aria-label="Limpar busca"
-                  >
-                    ×
-                  </button>
-                )}
-              </div>
-              <span className="text-[11px] sm:text-xs text-gray-400 whitespace-nowrap">
-                {libraryLoading ? 'Carregando…' : `${filtered.length} ícones`}
-              </span>
-              <div className="flex items-center gap-1.5 sm:gap-2 ml-auto shrink-0">
-                <div className="flex items-center bg-[#141414] border border-white/10 rounded p-0.5 text-[11px]">
-                  <button
-                    type="button"
-                    aria-pressed={iconTheme === 'paper'}
-                    onClick={() => setIconTheme('paper')}
-                    className={`px-1.5 sm:px-2 py-0.5 rounded transition-colors ${iconTheme === 'paper' ? 'bg-white text-black font-semibold' : 'text-gray-400 hover:text-white'}`}
-                    title="Fundo branco estilo etiqueta real"
-                  >
-                    📄 Branco
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={iconTheme === 'dark'}
-                    onClick={() => setIconTheme('dark')}
-                    className={`px-1.5 sm:px-2 py-0.5 rounded transition-colors ${iconTheme === 'dark' ? 'bg-blue-600 text-white font-semibold' : 'text-gray-400 hover:text-white'}`}
-                    title="Fundo escuro invertido"
-                  >
-                    🌙 Escuro
-                  </button>
-                </div>
-                <div className="flex items-center bg-[#141414] border border-white/10 rounded p-0.5 text-[11px]">
-                  {(['sm', 'md', 'lg'] as const).map((sz) => (
-                    <button
-                      key={sz}
-                      type="button"
-                      aria-pressed={iconGridSize === sz}
-                      onClick={() => setIconGridSize(sz)}
-                      className={`px-1.5 sm:px-2 py-0.5 rounded transition-colors uppercase ${iconGridSize === sz ? 'bg-blue-600 text-white font-semibold' : 'text-gray-400 hover:text-white'}`}
-                      title={`Tamanho ${sz === 'sm' ? 'Pequeno (48px)' : sz === 'md' ? 'Médio (64px)' : 'Grande (84px)'}`}
-                    >
-                      {sz}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
+            <IconBrowserToolbar
+              inputName="icon-search"
+              placeholder="Buscar ícones da biblioteca (ex: arrow, food, tools)…"
+              searchValue={search}
+              onSearchChange={setSearch}
+              statusText={libraryLoading ? 'Carregando…' : `${filtered.length} ícones`}
+              iconTheme={iconTheme}
+              onIconThemeChange={setIconTheme}
+              paperThemeTitle="Fundo branco estilo etiqueta real"
+              darkThemeTitle="Fundo escuro invertido"
+              iconGridSize={iconGridSize}
+              onIconGridSizeChange={setIconGridSize}
+              paddingYClassName="py-2"
+            />
             <div className="flex flex-col md:flex-row flex-1 min-h-0 overflow-hidden">
               <div className="w-full shrink-0 border-b border-white/10 bg-[#1c1c1c] overflow-x-auto md:w-48 md:border-b-0 md:border-r md:bg-[#2a2a2a] md:overflow-x-visible md:overflow-y-auto">
                 <ul className="flex md:flex-col items-center md:items-stretch gap-1.5 md:gap-0 px-3 py-2 md:px-0 md:py-1">

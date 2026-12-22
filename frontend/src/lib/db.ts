@@ -136,8 +136,7 @@ let dbPromise: Promise<IDBDatabase> | null = null
 
 function openDb(): Promise<IDBDatabase> {
   if (!dbPromise) {
-    let opening: Promise<IDBDatabase>
-    opening = new Promise((resolve, reject) => {
+    const opening: Promise<IDBDatabase> = new Promise((resolve, reject) => {
       let settled = false
       const req = indexedDB.open(DB_NAME, DB_VERSION)
       req.onerror = () => {

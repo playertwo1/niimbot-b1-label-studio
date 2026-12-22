@@ -33,6 +33,7 @@ import Konva from 'konva'
 import type { Template } from '../../types/project'
 import { getCanvasDims, getEffectivePrintDirection } from '../../types/label'
 import { insertBackground, insertFrame, isDecorationId } from '../../lib/decoration-layers'
+import { suggestTextFit } from '../../lib/text-fit'
 import type { LabelProfile, LabelDisplayOrientation } from '../../types/label'
 import {
   applyVariables,
@@ -115,6 +116,20 @@ export interface ImageB1Preparation {
   thickening: 0 | 1 | 2
 }
 
+export const AUTO_FIT_MIN_FONT_SIZE_FLOOR = 8
+export const DEFAULT_AUTO_FIT_MIN_FONT_SIZE = 12
+
+export function clampAutoFitMinFontSize(value: unknown, maxFontSize: number): number {
+  const safeMax = Number.isFinite(maxFontSize)
+    ? Math.max(AUTO_FIT_MIN_FONT_SIZE_FLOOR, Math.floor(maxFontSize))
+    : DEFAULT_AUTO_FIT_MIN_FONT_SIZE
+  const raw =
+    typeof value === 'number' && Number.isFinite(value)
+      ? Math.floor(value)
+      : DEFAULT_AUTO_FIT_MIN_FONT_SIZE
+  return Math.min(safeMax, Math.max(AUTO_FIT_MIN_FONT_SIZE_FLOOR, raw))
+}
+
 export type NodeConfig =
   | {
       id: string
@@ -132,6 +147,8 @@ export type NodeConfig =
       height?: number
       heightMode?: 'auto' | 'manual'
       verticalAlign?: string
+      autoFit?: boolean
+      minFontSize?: number
     }
   | {
       id: string
@@ -246,7 +263,10 @@ export interface LabelCanvasHandle {
   zoomOut: () => void
   resetZoom: () => void
   fitToView: () => void
-  renderBitmapForVariables: (vars: Record<string, string>) => Promise<{ bitmap: Uint8Array; w: number; h: number }>
+  renderBitmapForVariables: (
+    vars: Record<string, string>,
+    options?: { referenceDate?: Date }
+  ) => Promise<{ bitmap: Uint8Array; w: number; h: number }>
 }
 
 interface LabelCanvasProps {
@@ -301,6 +321,18 @@ interface CanvasData {
 }
 
 function normalizeParsedNode(node: NodeConfig): NodeConfig {
+  if (node.type === 'text') {
+    const autoFit = typeof node.autoFit === 'boolean' ? node.autoFit : false
+    const minFontSize =
+      node.minFontSize !== undefined
+        ? clampAutoFitMinFontSize(node.minFontSize, node.fontSize)
+        : undefined
+    return {
+      ...node,
+      ...(autoFit ? { autoFit } : {}),
+      ...(minFontSize !== undefined ? { minFontSize } : {}),
+    }
+  }
   if (node.type === 'barcode') {
     return {
       ...node,
@@ -784,12 +816,13 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
     const renderStageWithVariables = useCallback(
       async (
         vars: Record<string, string>,
-        options?: { strictBarcodes?: boolean }
+        options?: { strictBarcodes?: boolean; referenceDate?: Date }
       ): Promise<{ bitmap: Uint8Array; w: number; h: number } | null> => {
         if (!mountedRef.current) return null
         const stage = stageRef.current
         if (!stage) return null
         const strictBarcodes = options?.strictBarcodes ?? true
+        const referenceDate = options?.referenceDate ?? new Date()
         const w = dims.w
         const h = dims.h
 
@@ -813,29 +846,83 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
 
         // Temporarily substitute variables in text nodes and restore actual fill color
         // (preview overrides fill with a green tint for variable-containing nodes)
-        const restores: Array<{ node: Konva.Text; original: string; fill: string }> = []
+        const restores: Array<{ node: Konva.Text; original: string; fill: string; fontSize: number }> = []
+        const autoFitCandidates: Array<{
+          konvaText: Konva.Text
+          nodeConfig: Extract<NodeConfig, { type: 'text' }>
+          substituted: string
+        }> = []
+
         stage.find('Text').forEach((k) => {
           const t = k as Konva.Text
           const original = t.text() ?? ''
-          const substituted = applyVariables(original, vars)
+          const substituted = applyVariables(original, vars, referenceDate)
           const currentFill = t.fill() as string
+          const currentFontSize = t.fontSize()
           const nodeConfig = nodesRef.current.find((n) => n.id === t.id() && n.type === 'text') as Extract<NodeConfig, { type: 'text' }> | undefined
           const actualFill = nodeConfig?.fill ?? currentFill
-          restores.push({ node: t, original, fill: currentFill })
+          restores.push({ node: t, original, fill: currentFill, fontSize: currentFontSize })
           if (substituted !== original) t.text(substituted)
           if (actualFill !== currentFill) t.fill(actualFill)
+          if (nodeConfig?.autoFit && substituted.length > 0) {
+            autoFitCandidates.push({ konvaText: t, nodeConfig, substituted })
+          }
         })
 
         // Temporarily substitute variables in QR/barcode nodes (mirror text pattern)
         const imgRestores: Array<{ node: Konva.Image; original: CanvasImageSource | undefined }> = []
 
         try {
+          if (autoFitCandidates.length > 0) {
+            if (typeof document !== 'undefined' && document.fonts?.ready) {
+              try {
+                await document.fonts.ready
+              } catch {
+                // proceed with available font metrics if font readiness rejects
+              }
+            }
+            if (!mountedRef.current) return null
+            const measureCanvas = typeof document !== 'undefined' ? document.createElement('canvas') : null
+            const measureCtx = measureCanvas?.getContext('2d') ?? null
+            if (measureCtx) {
+              for (const { konvaText, nodeConfig, substituted } of autoFitCandidates) {
+                const boxWidth = nodeConfig.width
+                const boxHeight =
+                  nodeConfig.heightMode === 'manual' && nodeConfig.height
+                    ? nodeConfig.height
+                    : Math.max(0, h - Math.max(0, nodeConfig.y))
+                if (boxWidth <= 0 || boxHeight <= 0) continue
+                const minFontSize = clampAutoFitMinFontSize(nodeConfig.minFontSize, nodeConfig.fontSize)
+                const fitResult = suggestTextFit(
+                  substituted,
+                  { width: boxWidth, height: boxHeight },
+                  {
+                    fontSize: nodeConfig.fontSize,
+                    fontFamily: nodeConfig.fontFamily || 'Arial',
+                    fontStyle: nodeConfig.fontStyle || 'normal',
+                    lineHeightMultiplier: 1,
+                  },
+                  (value, fontSize, current) => {
+                    measureCtx.font = `${current.fontStyle} ${fontSize}px ${current.fontFamily}`
+                    return measureCtx.measureText(value).width
+                  },
+                  minFontSize,
+                )
+                if (fitResult.status === 'fit' && fitResult.fontSize !== konvaText.fontSize()) {
+                  konvaText.fontSize(fitResult.fontSize)
+                } else if (fitResult.status === 'impossible' && fitResult.minimumFontSize !== konvaText.fontSize()) {
+                  konvaText.fontSize(fitResult.minimumFontSize)
+                }
+              }
+            }
+          }
+
           const qrBarcodeSwaps = nodesRef.current
             .filter((n): n is Extract<NodeConfig, { type: 'qr' }> | Extract<NodeConfig, { type: 'barcode' }> =>
               n.type === 'qr' || n.type === 'barcode'
             )
             .map(async (n) => {
-              const resolved = applyVariables(n.content ?? '', vars)
+              const resolved = applyVariables(n.content ?? '', vars, referenceDate)
               if (n.type === 'barcode' && strictBarcodes) {
                 if (hasTemplatePlaceholder(resolved)) {
                   throw new Error(`Código de barras contém variável não preenchida: ${resolved}`)
@@ -921,7 +1008,11 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
           return { bitmap, w, h }
         } finally {
           // Restore
-          restores.forEach(({ node, original, fill }) => { node.text(original); node.fill(fill) })
+          restores.forEach(({ node, original, fill, fontSize }) => {
+            node.text(original)
+            node.fill(fill)
+            node.fontSize(fontSize)
+          })
           imgRestores.forEach(({ node, original }) => { node.image(original) })
           if (transformer && transformerWasVisible) {
             transformer.visible(true)
@@ -973,13 +1064,18 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
     }, [renderStageWithVariables, template.id])
 
     const renderBitmapForVariables = useCallback(
-      async (vars: Record<string, string>): Promise<{ bitmap: Uint8Array; w: number; h: number }> => {
+      async (
+        vars: Record<string, string>,
+        options?: { referenceDate?: Date }
+      ): Promise<{ bitmap: Uint8Array; w: number; h: number }> => {
         const requestedVars = { ...vars }
         return stageLockRef.current(async () => {
           if (!mountedRef.current) {
             throw new Error('The label canvas is no longer mounted')
           }
-          const rendered = await renderStageWithVariables(requestedVars)
+          const rendered = await renderStageWithVariables(requestedVars, {
+            referenceDate: options?.referenceDate,
+          })
           if (!rendered || !mountedRef.current) {
             throw new Error('The label canvas could not render the preview')
           }
@@ -1763,8 +1859,8 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
       fitToView() {
         fitToViewInternal()
       },
-      renderBitmapForVariables(vars: Record<string, string>) {
-        return renderBitmapForVariables(vars)
+      renderBitmapForVariables(vars: Record<string, string>, options?: { referenceDate?: Date }) {
+        return renderBitmapForVariables(vars, options)
       },
     }))
 

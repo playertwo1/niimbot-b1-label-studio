@@ -10,6 +10,7 @@ export async function suggestCanvasTextFit(
   region: TextFitRegion,
   typography: TextFitTypography,
   availableFontFamilies?: readonly string[],
+  minFontSize?: number,
 ): Promise<TextFitResult> {
   if (!document.fonts || typeof document.fonts.load !== 'function') {
     return { status: 'measurement-error', originalText: text, message: 'Este navegador não permite confirmar o carregamento da fonte.' }
@@ -32,10 +33,16 @@ export async function suggestCanvasTextFit(
     const context = document.createElement('canvas').getContext('2d')
     if (!context) throw new Error('Não foi possível medir o texto no navegador.')
 
-    return suggestTextFit(text, region, typography, (value, fontSize, current) => {
-      context.font = fontSpec(fontSize, current)
-      return context.measureText(value).width
-    })
+    return suggestTextFit(
+      text,
+      region,
+      typography,
+      (value, fontSize, current) => {
+        context.font = fontSpec(fontSize, current)
+        return context.measureText(value).width
+      },
+      minFontSize,
+    )
   } catch (error) {
     return {
       status: 'measurement-error',

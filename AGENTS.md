@@ -14,6 +14,7 @@ Antes de enviar alterações, execute os mesmos comandos do workflow `.github/wo
 # Frontend
 cd frontend
 npm ci
+npm run lint
 npm run typecheck
 npm test
 npm run build
@@ -24,4 +25,7 @@ uv sync --frozen
 uv run ruff check .
 uv run mypy app tests daemon.py
 uv run python -m unittest discover -s tests -v
+
+# Launcher (Windows / .NET 10 SDK)
+dotnet build launcher/NiimbotLabelStudio.csproj --configuration Release
 ```

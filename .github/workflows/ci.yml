@@ -38,6 +38,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Lint
+        run: npm run lint
+
       - name: Typecheck
         run: npm run typecheck
 
@@ -80,3 +83,19 @@ jobs:
 
       - name: Test (unittest)
         run: uv run python -m unittest discover -s tests -v
+
+  launcher:
+    name: Launcher build (Windows)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build launcher (Release)
+        run: dotnet build launcher/NiimbotLabelStudio.csproj --configuration Release

@@ -122,17 +122,25 @@ export interface DirectRowRendererTemplate {
   display_orientation?: LabelDisplayOrientation
 }
 
+export interface RenderRowOptions {
+  referenceDate?: Date
+}
+
 export interface DirectRowRendererDeps {
   getSelectedTemplate: () => DirectRowRendererTemplate | null
   getSelectedTemplateId: () => string | null
   getEditorMode: () => BatchEditorMode
   getRenderEpoch: () => number
-  renderCanvasVariables: (vars: Record<string, string>) => Promise<RenderedRowBitmap>
+  renderCanvasVariables: (
+    vars: Record<string, string>,
+    options?: RenderRowOptions,
+  ) => Promise<RenderedRowBitmap>
   renderHtml: (
     html: string,
     w: number,
     h: number,
-    vars: Record<string, string>
+    vars: Record<string, string>,
+    referenceDate?: Date,
   ) => Promise<{ bitmap: Uint8Array; width: number; height: number }>
   getDefaultHtml: (profileId: string) => string
   getCanvasSize: (
@@ -147,8 +155,8 @@ export interface DirectRowRendererDeps {
  */
 export function createDirectRowRenderer(
   deps: DirectRowRendererDeps
-): (vars: Record<string, string>) => Promise<RenderedRowBitmap> {
-  return async (vars: Record<string, string>): Promise<RenderedRowBitmap> => {
+): (vars: Record<string, string>, options?: RenderRowOptions) => Promise<RenderedRowBitmap> {
+  return async (vars: Record<string, string>, options?: RenderRowOptions): Promise<RenderedRowBitmap> => {
     const templateId = deps.getSelectedTemplateId()
     const template = deps.getSelectedTemplate()
     if (!templateId || !template || template.id !== templateId) {
@@ -177,14 +185,14 @@ export function createDirectRowRenderer(
         template.label_profile,
         template.display_orientation ?? 'landscape'
       )
-      const result = await deps.renderHtml(html, w, h, requestedValues)
+      const result = await deps.renderHtml(html, w, h, requestedValues, options?.referenceDate)
       rendered = {
         bitmap: new Uint8Array(result.bitmap),
         w: result.width,
         h: result.height,
       }
     } else {
-      const result = await deps.renderCanvasVariables(requestedValues)
+      const result = await deps.renderCanvasVariables(requestedValues, options)
       rendered = {
         bitmap: new Uint8Array(result.bitmap),
         w: result.w,
