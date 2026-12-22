@@ -18,7 +18,7 @@ import { ptBR } from '../../i18n/pt-BR'
 interface LayerPanelProps {
   nodes: NodeConfig[]
   selectedIds: string[]
-  onSelect: (id: string) => void
+  onSelect: (id: string, options?: { toggle?: boolean }) => void
   onReorder: (fromIndex: number, toIndex: number) => void
   onMoveToFront: (id: string) => void
   onMoveToBack: (id: string) => void
@@ -165,10 +165,17 @@ export function LayerPanel({
                 >
                   <Icon path={mdiDragVertical} size={0.6} />
                 </span>
+                <input
+                  type="checkbox"
+                  checked={isSelected}
+                  onChange={() => onSelect(node.id, { toggle: true })}
+                  aria-label={ptBR.layerPanel.toggleSelection(layerLabel)}
+                  className="w-4 h-4 rounded border-white/30 bg-[#1a1a1a] accent-blue-600 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                />
                 <button
                   type="button"
                   aria-pressed={isSelected}
-                  onClick={() => onSelect(node.id)}
+                  onClick={(e) => onSelect(node.id, { toggle: e.shiftKey || e.ctrlKey || e.metaKey })}
                   className="flex flex-1 min-w-0 items-center gap-2 text-left rounded px-1 py-0.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
                 >
                   <Icon path={iconForNode(node)} size={0.6} />
