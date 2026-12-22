@@ -1988,7 +1988,7 @@ export function App() {
           <LayerPanel
             nodes={canvasNodes}
             selectedIds={canvasSelectedIds}
-            onSelect={(id) => canvasRef.current?.selectNode(id)}
+            onSelect={(id, options) => canvasRef.current?.selectNode(id, options)}
             onReorder={(from, to) => canvasRef.current?.reorderNodes(from, to)}
             onMoveToFront={(id) => canvasRef.current?.moveToFront(id)}
             onMoveToBack={(id) => canvasRef.current?.moveToBack(id)}
