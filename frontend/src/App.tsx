@@ -22,7 +22,7 @@ import { useLabelProfiles } from './hooks/useLabelProfiles'
 import { defaultHtmlForProfile } from './lib/defaults'
 import { createDirectRowRenderer, resolveBatchRenderConcurrency } from './lib/batch-render'
 import { isPrintCancelledError, printerClient } from './lib/printer-client'
-import type { PrinterStatus, PrinterTelemetry, PrintOptions } from './lib/printer-client'
+import type { PrinterStatus, PrintOptions } from './lib/printer-client'
 import { resolveRfidProfileMatch } from './lib/printer-telemetry'
 import { createHydrationGuard } from './lib/hydration-guard'
 import { createDraftSaveQueue } from './lib/draft-save-queue'
@@ -263,9 +263,6 @@ export function App() {
     deviceName: null,
     type: null,
   })
-  const [printerTelemetry, setPrinterTelemetry] = useState<PrinterTelemetry>(() =>
-    printerClient.getTelemetry()
-  )
   const [connecting, setConnecting] = useState(false)
   const [printerConnectionError, setPrinterConnectionError] = useState<string | null>(null)
   const connectingRef = useRef(false)
@@ -409,17 +406,11 @@ export function App() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // Wire up disconnect and telemetry callbacks
+  // Wire up disconnect callback
   useEffect(() => {
     printerClient.setDisconnectCallback(() => {
       setPrinterStatus(printerClient.getStatus())
     })
-    const unsubscribeTelemetry = printerClient.subscribeTelemetry((telemetry) => {
-      setPrinterTelemetry(telemetry)
-    })
-    return () => {
-      unsubscribeTelemetry()
-    }
   }, [])
 
   // Persist selected template
@@ -1990,7 +1981,6 @@ export function App() {
         <WsStatusDot status={wsStatus} onClick={() => setShowSettings(true)} />
         <PrinterPanel
           status={printerStatus}
-          telemetry={printerTelemetry}
           connecting={connecting}
           onConnectBLE={handleConnectBLE}
           onConnectSerial={handleConnectSerial}
@@ -2356,7 +2346,6 @@ export function App() {
           bitmapWidth={remotePrintReview?.kind === 'bitmap' ? remotePrintReview.width : (bitmapDims.w || dims.w)}
           bitmapHeight={remotePrintReview?.kind === 'bitmap' ? remotePrintReview.height : (bitmapDims.h || dims.h)}
           printerStatus={printerStatus}
-          printerTelemetry={printerTelemetry}
           connecting={connecting}
           onConnectBLE={handleConnectBLE}
           onConnectSerial={handleConnectSerial}
@@ -2523,7 +2512,6 @@ export function App() {
               void db.setSetting(CUSTOM_PROFILES_SETTING_KEY, JSON.stringify(profiles)).catch(() => {})
             }}
             printerConnected={printerStatus.connected}
-            printerTelemetry={printerTelemetry}
             onRefreshRfid={handleRefreshRfid}
           />
         </Modal>
@@ -2619,7 +2607,6 @@ export function App() {
           <PrintBasketModal
             items={basketItems}
             printerStatus={printerStatus}
-            printerTelemetry={printerTelemetry}
             connecting={connecting}
             onConnectBLE={handleConnectBLE}
             onConnectSerial={handleConnectSerial}

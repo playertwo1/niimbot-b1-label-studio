@@ -16,6 +16,7 @@ import type { B1LabelType, LabelDisplayOrientation, LabelPrintDirection, LabelPr
 import type { PrinterTelemetry } from '../../lib/printer-client'
 import { getConsumablesTypeLabel, resolveRfidProfileMatch } from '../../lib/printer-telemetry'
 import { useLabelProfiles } from '../../hooks/useLabelProfiles'
+import { usePrinterTelemetry } from '../../hooks/usePrinterTelemetry'
 import { ptBR } from '../../i18n/pt-BR'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { ToggleButtonGroup } from '../ui/ToggleButtonGroup'
@@ -55,9 +56,11 @@ export function LabelSettings({
   onOpenMaterialModal,
   onCustomProfilesChanged,
   printerConnected = false,
-  printerTelemetry,
+  printerTelemetry: printerTelemetryProp,
   onRefreshRfid,
 }: LabelSettingsProps) {
+  const livePrinterTelemetry = usePrinterTelemetry()
+  const printerTelemetry = printerTelemetryProp ?? livePrinterTelemetry
   const materialSelectId = useId()
   const { customProfiles } = useLabelProfiles()
   const [customModeForced, setCustomModeForced] = useState(() => isInlineCustomProfileId(labelProfile.id))

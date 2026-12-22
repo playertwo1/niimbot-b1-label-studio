@@ -540,11 +540,15 @@ const printerTelemetryUrl = transpileTsToDataUrl('../src/lib/printer-telemetry.t
   '../types/label': labelUrl,
   '../i18n/pt-BR': ptBrUrl,
 })
+const usePrinterTelemetryStubUrl = `data:text/javascript;base64,${Buffer.from(
+  'export function usePrinterTelemetry() { return { batteryPercent: null, heartbeatHealthy: true, heartbeatFailedAttempts: 0, paperInserted: null, lidClosed: null, hardwareVersion: null, softwareVersion: null, serialNumber: null, modelId: null, rfid: null, rfidLoading: false, rfidError: false }; }',
+).toString('base64')}`
 const labelSettingsUrl = transpileTsxToDataUrl('../src/components/designer/LabelSettings.tsx', {
   react: reactShimUrl,
   '../../types/label': labelUrl,
   '../../lib/printer-telemetry': printerTelemetryUrl,
   '../../hooks/useLabelProfiles': useLabelProfilesUrl,
+  '../../hooks/usePrinterTelemetry': usePrinterTelemetryStubUrl,
   '../../i18n/pt-BR': ptBrUrl,
   '../ui/ConfirmDialog': confirmDialogUrl,
   '../ui/ToggleButtonGroup': toggleButtonGroupUrl,

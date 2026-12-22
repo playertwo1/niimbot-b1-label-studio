@@ -520,3 +520,124 @@ test('PrinterPanel, LabelSettings, PrintDialog, and pt-BR expose required teleme
   assert.equal(telemetryHelpers.getConsumablesTypeLabel(1), ptBR.printer.consumablesTypes.withGaps)
   assert.equal(telemetryHelpers.getConsumablesTypeLabel(3), ptBR.printer.consumablesTypes.continuous)
 })
+
+test('PrinterClient deduplicates identical heartbeat/RFID updates, keeps stable snapshot references, and emits on field changes', async () => {
+  const ble = new TelemetryMockTransport('B1-Dedup')
+  const client = new PrinterClient({
+    createBluetoothClient: () => ble,
+  })
+
+  let emitCount = 0
+  const unsubscribe = client.subscribeTelemetry(() => {
+    emitCount += 1
+  })
+
+  const initialSnapshot = client.getTelemetrySnapshot()
+  assert.equal(client.getTelemetrySnapshot(), initialSnapshot)
+  assert.equal('lastHeartbeatAt' in initialSnapshot, false)
+
+  // Connecting with empty initial telemetry should not emit redundant empty resets
+  await client.connectBluetooth()
+  assert.equal(emitCount, 0)
+  assert.equal(client.getTelemetrySnapshot(), initialSnapshot)
+
+  // First heartbeat with new values emits once and replaces the snapshot reference
+  ble.emit('heartbeat', { data: { batteryPercents: 80, paperInserted: true, lidClosed: true } })
+  assert.equal(emitCount, 1)
+  const afterFirstHeartbeat = client.getTelemetrySnapshot()
+  assert.notEqual(afterFirstHeartbeat, initialSnapshot)
+  assert.equal(afterFirstHeartbeat.batteryPercent, 80)
+
+  // Repeated identical heartbeats emit zero subscriber calls and preserve snapshot identity
+  ble.emit('heartbeat', { data: { batteryPercents: 80, paperInserted: true, lidClosed: true } })
+  ble.emit('heartbeat', { data: { batteryPercents: 80, paperInserted: true, lidClosed: true } })
+  ble.emit('heartbeat', { data: { batteryPercents: 80 } })
+  assert.equal(emitCount, 1)
+  assert.equal(client.getTelemetrySnapshot(), afterFirstHeartbeat)
+
+  // Changing batteryPercent emits once
+  ble.emit('heartbeat', { data: { batteryPercents: 79, paperInserted: true, lidClosed: true } })
+  assert.equal(emitCount, 2)
+  const afterBatteryDrop = client.getTelemetrySnapshot()
+  assert.notEqual(afterBatteryDrop, afterFirstHeartbeat)
+  assert.equal(afterBatteryDrop.batteryPercent, 79)
+
+  // Changing lidClosed emits once
+  ble.emit('heartbeat', { data: { batteryPercents: 79, paperInserted: true, lidClosed: false } })
+  assert.equal(emitCount, 3)
+  assert.equal(client.getTelemetrySnapshot().lidClosed, false)
+
+  // Identical RFID updates are deduplicated, while subfield changes and tagPresent: false propagate
+  const rfidPayload = {
+    info: {
+      labelRfidInfo: {
+        tagPresent: true,
+        uuid: 'rfid-dedup',
+        allPaper: 100,
+        usedPaper: 10,
+        consumablesType: 1,
+      },
+      paperInfo: { valid: true, paperWidth: 50, paperHeight: 30, paperType: 1 },
+    },
+  }
+  ble.emit('rfidinfofetched', rfidPayload)
+  assert.equal(emitCount, 4)
+  const afterRfid = client.getTelemetrySnapshot()
+
+  ble.emit('rfidinfofetched', rfidPayload)
+  assert.equal(emitCount, 4)
+  assert.equal(client.getTelemetrySnapshot(), afterRfid)
+
+  ble.emit('rfidinfofetched', {
+    info: {
+      ...rfidPayload.info,
+      labelRfidInfo: { ...rfidPayload.info.labelRfidInfo, usedPaper: 11 },
+    },
+  })
+  assert.equal(emitCount, 5)
+  assert.equal(client.getTelemetrySnapshot().rfid?.remainingPaper, 89)
+
+  // Transitioning to tagPresent: false propagates; repeating it does not
+  ble.emit('rfidinfofetched', { info: { labelRfidInfo: { tagPresent: false } } })
+  assert.equal(emitCount, 6)
+  assert.deepEqual(client.getTelemetrySnapshot().rfid, { tagPresent: false })
+
+  ble.emit('rfidinfofetched', { info: { labelRfidInfo: { tagPresent: false } } })
+  assert.equal(emitCount, 6)
+
+  // Disconnect resets non-empty telemetry to empty once; a second disconnect emits nothing
+  await client.disconnect()
+  assert.equal(emitCount, 7)
+  const afterDisconnect = client.getTelemetrySnapshot()
+  assert.equal(afterDisconnect.rfid, null)
+  assert.equal(afterDisconnect.batteryPercent, null)
+
+  await client.disconnect()
+  assert.equal(emitCount, 7)
+  assert.equal(client.getTelemetrySnapshot(), afterDisconnect)
+
+  unsubscribe()
+})
+
+test('App.tsx does not subscribe to printerClient.subscribeTelemetry and consumer components use usePrinterTelemetry', async () => {
+  const appSrc = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8')
+  const hookSrc = await readFile(new URL('../src/hooks/usePrinterTelemetry.ts', import.meta.url), 'utf8')
+  const printerPanelSrc = await readFile(new URL('../src/components/printer/PrinterPanel.tsx', import.meta.url), 'utf8')
+  const printDialogSrc = await readFile(new URL('../src/components/printer/PrintDialog.tsx', import.meta.url), 'utf8')
+  const labelSettingsSrc = await readFile(new URL('../src/components/designer/LabelSettings.tsx', import.meta.url), 'utf8')
+  const printBasketModalSrc = await readFile(new URL('../src/components/printer/PrintBasketModal.tsx', import.meta.url), 'utf8')
+
+  assert.doesNotMatch(appSrc, /printerClient\.subscribeTelemetry/)
+  assert.doesNotMatch(appSrc, /setPrinterTelemetry/)
+  assert.match(hookSrc, /useSyncExternalStore/)
+  assert.match(hookSrc, /getTelemetrySnapshot/)
+
+  for (const [name, src] of [
+    ['PrinterPanel', printerPanelSrc],
+    ['PrintDialog', printDialogSrc],
+    ['LabelSettings', labelSettingsSrc],
+    ['PrintBasketModal', printBasketModalSrc],
+  ]) {
+    assert.match(src, /usePrinterTelemetry\(/, `${name} must subscribe via usePrinterTelemetry()`)
+  }
+})
