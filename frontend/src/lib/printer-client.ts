@@ -176,9 +176,9 @@ interface ProtocolLike {
 interface TransportClientExtras {
   protocol?: ProtocolLike
   abstraction?: ProtocolLike
+  setHeartbeatAutoStart?: (value: boolean) => void
   startHeartbeat?: () => void
   stopHeartbeat?: () => void
-  isHeartbeatStarted?: () => boolean
   fetchRfidInfo?: () => Promise<CombinedRfidInfo>
   getPrinterInfo?: () => PrinterInfo
   getRfidInfo?: () => CombinedRfidInfo
@@ -272,6 +272,17 @@ function clampPercent(value: number): number {
   return Math.max(0, Math.min(100, Math.round(value)))
 }
 
+function isSamePrintProgress(left: PrintProgress, right: PrintProgress): boolean {
+  return (
+    left.phase === right.phase &&
+    left.percent === right.percent &&
+    left.page === right.page &&
+    left.totalPages === right.totalPages &&
+    left.pagePrintProgress === right.pagePrintProgress &&
+    left.pageFeedProgress === right.pageFeedProgress
+  )
+}
+
 function removeClientListener(
   emitter: EventEmitterLike,
   event: string,
@@ -317,6 +328,7 @@ export class PrinterClient {
   private telemetryListeners = new Set<(telemetry: PrinterTelemetry) => void>()
   private detachBleListeners: (() => void) | null = null
   private detachSerialListeners: (() => void) | null = null
+  private activeHeartbeatClient: NiimbotBluetoothClient | NiimbotSerialClient | null = null
   private activePrintCancel: (() => Promise<void>) | null = null
   private printQueue: Promise<void> = Promise.resolve()
   private readonly createBluetoothClient: () => NiimbotBluetoothClient
@@ -377,6 +389,32 @@ export class PrinterClient {
   private isActiveConnectedClient(client: NiimbotBluetoothClient | NiimbotSerialClient): boolean {
     const active = this.activeType === 'bluetooth' ? this.bleClient : this.serialClient
     return active === client && client.isConnected()
+  }
+
+  private isTransportHeartbeatActive(
+    client: NiimbotBluetoothClient | NiimbotSerialClient,
+  ): boolean {
+    return this.activeHeartbeatClient === client
+  }
+
+  private startTransportHeartbeat(
+    client: NiimbotBluetoothClient | NiimbotSerialClient,
+  ): void {
+    const extras = client as unknown as TransportClientExtras
+    if (typeof extras.startHeartbeat === 'function') {
+      extras.startHeartbeat()
+      this.activeHeartbeatClient = client
+    }
+  }
+
+  private stopTransportHeartbeat(
+    client: NiimbotBluetoothClient | NiimbotSerialClient,
+  ): void {
+    const extras = client as unknown as TransportClientExtras
+    extras.stopHeartbeat?.()
+    if (this.activeHeartbeatClient === client) {
+      this.activeHeartbeatClient = null
+    }
   }
 
   private applyPrinterInfo(info: PrinterInfo | undefined): void {
@@ -472,8 +510,7 @@ export class PrinterClient {
 
     const onDisconnect = () => {
       if (this.activeType !== type || !this.isTransportCurrent(type, client)) return
-      const extras = client as unknown as TransportClientExtras
-      extras.stopHeartbeat?.()
+      this.stopTransportHeartbeat(client)
       this.activeType = null
       this.deviceName = null
       this.resetTelemetry()
@@ -516,13 +553,7 @@ export class PrinterClient {
         // ignore if unavailable
       }
     }
-    if (typeof extras.startHeartbeat === 'function') {
-      const alreadyStarted =
-        typeof extras.isHeartbeatStarted === 'function' ? extras.isHeartbeatStarted() : false
-      if (!alreadyStarted) {
-        extras.startHeartbeat()
-      }
-    }
+    this.startTransportHeartbeat(client)
   }
 
   private async disconnectTransport(type: ConnectionType): Promise<void> {
@@ -538,8 +569,7 @@ export class PrinterClient {
         this.resetTelemetry()
       }
       if (previous) {
-        const extras = previous as unknown as TransportClientExtras
-        extras.stopHeartbeat?.()
+        this.stopTransportHeartbeat(previous)
         await previous.disconnect().catch(() => undefined)
       }
       return
@@ -555,8 +585,7 @@ export class PrinterClient {
       this.resetTelemetry()
     }
     if (previous) {
-      const extras = previous as unknown as TransportClientExtras
-      extras.stopHeartbeat?.()
+      this.stopTransportHeartbeat(previous)
       await previous.disconnect().catch(() => undefined)
     }
   }
@@ -578,6 +607,7 @@ export class PrinterClient {
     await this.disconnectTransport('serial')
 
     const client = this.createBluetoothClient()
+    ;(client as unknown as TransportClientExtras).setHeartbeatAutoStart?.(false)
     this.bleClient = client
     this.resetTelemetry()
     const detach = this.attachClientListeners(client, 'bluetooth')
@@ -587,8 +617,7 @@ export class PrinterClient {
       const info = await client.connect()
       if (this.bleClient !== client) {
         detach()
-        const extras = client as unknown as TransportClientExtras
-        extras.stopHeartbeat?.()
+        this.stopTransportHeartbeat(client)
         await client.disconnect().catch(() => undefined)
         throw new PrinterClientError(
           'BLUETOOTH_CONNECTION_SUPERSEDED',
@@ -604,8 +633,7 @@ export class PrinterClient {
         this.bleClient = null
         this.detachBleListeners = null
         detach()
-        const extras = client as unknown as TransportClientExtras
-        extras.stopHeartbeat?.()
+        this.stopTransportHeartbeat(client)
         this.resetTelemetry()
       }
       throw error
@@ -617,6 +645,7 @@ export class PrinterClient {
     await this.disconnectTransport('bluetooth')
 
     const client = this.createSerialClient()
+    ;(client as unknown as TransportClientExtras).setHeartbeatAutoStart?.(false)
     this.serialClient = client
     this.resetTelemetry()
     const detach = this.attachClientListeners(client, 'serial')
@@ -626,8 +655,7 @@ export class PrinterClient {
       const info = await client.connect()
       if (this.serialClient !== client) {
         detach()
-        const extras = client as unknown as TransportClientExtras
-        extras.stopHeartbeat?.()
+        this.stopTransportHeartbeat(client)
         await client.disconnect().catch(() => undefined)
         throw new PrinterClientError(
           'SERIAL_CONNECTION_SUPERSEDED',
@@ -643,8 +671,7 @@ export class PrinterClient {
         this.serialClient = null
         this.detachSerialListeners = null
         detach()
-        const extras = client as unknown as TransportClientExtras
-        extras.stopHeartbeat?.()
+        this.stopTransportHeartbeat(client)
         this.resetTelemetry()
       }
       throw error
@@ -661,8 +688,7 @@ export class PrinterClient {
       this.activeType = null
       this.deviceName = null
       this.resetTelemetry()
-      const extras = client as unknown as TransportClientExtras
-      extras.stopHeartbeat?.()
+      this.stopTransportHeartbeat(client)
       await client.disconnect()
       return
     }
@@ -675,11 +701,11 @@ export class PrinterClient {
       this.activeType = null
       this.deviceName = null
       this.resetTelemetry()
-      const extras = client as unknown as TransportClientExtras
-      extras.stopHeartbeat?.()
+      this.stopTransportHeartbeat(client)
       await client.disconnect()
       return
     }
+    this.activeHeartbeatClient = null
     this.activeType = null
     this.deviceName = null
     this.resetTelemetry()
@@ -812,7 +838,6 @@ export class PrinterClient {
     ]
 
     const emitter = client as unknown as EventEmitterLike
-    const clientExtras = client as unknown as TransportClientExtras
     let settled = false
     let printFailed = false
     let cancelRequested = false
@@ -839,8 +864,12 @@ export class PrinterClient {
     })
     disconnectPromise.catch(() => undefined)
 
+    let lastEmittedProgress: PrintProgress | null = null
+
     const emitProgress = (progress: PrintProgress) => {
       if (settled || cancelRequested || disconnectRequested) return
+      if (lastEmittedProgress && isSamePrintProgress(lastEmittedProgress, progress)) return
+      lastEmittedProgress = progress
       execution?.onProgress?.(progress)
     }
 
@@ -994,11 +1023,8 @@ export class PrinterClient {
       totalPages,
     })
 
-    const shouldResumeHeartbeat =
-      typeof clientExtras.isHeartbeatStarted === 'function'
-        ? clientExtras.isHeartbeatStarted()
-        : typeof clientExtras.startHeartbeat === 'function'
-    clientExtras.stopHeartbeat?.()
+    const shouldResumeHeartbeat = this.isTransportHeartbeatActive(client)
+    this.stopTransportHeartbeat(client)
 
     let teardownError: unknown = null
     try {
@@ -1031,9 +1057,11 @@ export class PrinterClient {
       }
       removeClientListener(emitter, 'disconnect', onDisconnect)
       execution?.signal?.removeEventListener('abort', onAbort)
+      let printEnded = false
       try {
         if (!disconnectRequested && (!printFailed || cancelRequested)) {
           await protocol.printEnd()
+          printEnded = true
         } else {
           await protocol.printEnd().catch(() => undefined)
         }
@@ -1046,8 +1074,17 @@ export class PrinterClient {
         } else {
           resolveTeardown()
         }
+        if (
+          printEnded &&
+          !printFailed &&
+          !cancelRequested &&
+          !disconnectRequested &&
+          this.isActiveConnectedClient(client)
+        ) {
+          await this.refreshRfidInfo()
+        }
         if (shouldResumeHeartbeat && this.isActiveConnectedClient(client)) {
-          clientExtras.startHeartbeat?.()
+          this.startTransportHeartbeat(client)
         }
       }
     }
