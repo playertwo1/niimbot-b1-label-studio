@@ -8,6 +8,7 @@ import { ptBR } from '../../i18n/pt-BR'
 import { CURATED_FONTS } from '../../data/font-families'
 import { ToggleButton, ToggleButtonGroup } from '../ui/ToggleButtonGroup'
 import { NumericDraftInput } from '../ui/NumericDraftInput'
+import { PanelSectionHeading } from '../ui/PanelSectionHeading'
 import {
   BARCODE_FORMATS,
   clampBarcodeFontSize,
@@ -378,9 +379,9 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
   if (Array.isArray(selectedObject)) {
     return (
       <div className="flex flex-col gap-3 p-4">
-        <p className="text-xs font-semibold text-ink-secondary uppercase tracking-wider">
+        <PanelSectionHeading>
           {ptBR.properties.multiSelectionTitle(selectedObject.length)}
-        </p>
+        </PanelSectionHeading>
         <p className="text-xs text-ink-secondary leading-relaxed">
           {ptBR.properties.multiSelectionHint(selectedObject.length)}
         </p>
@@ -408,11 +409,11 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
 
   return (
     <div className="flex flex-col gap-4 p-4">
-      <p className="text-xs font-semibold text-ink-secondary uppercase tracking-wider">{ptBR.properties.title}</p>
+      <PanelSectionHeading>{ptBR.properties.title}</PanelSectionHeading>
 
       {isText && (
         <section className="flex flex-col gap-3">
-          <p className="text-xs font-medium text-ink-muted uppercase tracking-wider">{ptBR.properties.text.title}</p>
+          <PanelSectionHeading as="h3" variant="subsection">{ptBR.properties.text.title}</PanelSectionHeading>
 
           <label className="flex flex-col gap-1">
             <span className="text-xs text-ink-secondary">{ptBR.properties.text.content}</span>
@@ -602,9 +603,9 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
 
       {(isQR || isBarcode) && (
         <section className="flex flex-col gap-3">
-          <p className="text-xs font-medium text-ink-muted uppercase tracking-wider">
+          <PanelSectionHeading as="h3" variant="subsection">
             {isQR ? ptBR.properties.qrBarcode.qrTitle : ptBR.properties.qrBarcode.barcodeTitle}
-          </p>
+          </PanelSectionHeading>
           <label className="flex flex-col gap-1">
             <span className="text-xs text-ink-secondary">{ptBR.properties.qrBarcode.content}</span>
             <textarea
@@ -697,7 +698,7 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
       )}
 
       <section className="flex flex-col gap-3">
-        <p className="text-xs font-medium text-ink-muted uppercase tracking-wider">{ptBR.properties.transform.title}</p>
+        <PanelSectionHeading as="h3" variant="subsection">{ptBR.properties.transform.title}</PanelSectionHeading>
         <div className="grid grid-cols-2 gap-2">
           {([['x', 'X'], ['y', 'Y']] as const).map(([key, label]) => (
             <label key={key} className="flex flex-col gap-1">
@@ -788,7 +789,7 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
 
       {(isRectObj || isCircle) && (
         <section className="flex flex-col gap-3">
-          <p className="text-xs font-medium text-ink-muted uppercase tracking-wider">{ptBR.properties.style.title}</p>
+          <PanelSectionHeading as="h3" variant="subsection">{ptBR.properties.style.title}</PanelSectionHeading>
           <label className="flex flex-col gap-1">
             <span className="text-xs text-gray-400">{ptBR.properties.style.fill}</span>
             <input
@@ -826,7 +827,7 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
 
       {isImage && (
         <section className="flex flex-col gap-2">
-          <p className="text-xs font-medium text-ink-muted uppercase tracking-wider">Preparação NIIMBOT B1</p>
+          <PanelSectionHeading as="h3" variant="subsection">Preparação NIIMBOT B1</PanelSectionHeading>
           <button type="button" onClick={() => setShowIconPrepare(true)} className="rounded border border-blue-500/40 bg-blue-950/30 px-3 py-2 text-left text-xs text-blue-100 hover:bg-blue-900/40">
             {node.b1Preparation ? 'Ajustar preparação B1' : 'Preparar imagem para B1'}
           </button>
@@ -836,7 +837,7 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
 
       {isImage && node.iconGeneration && (
         <section className="flex flex-col gap-1.5 rounded border border-white/10 bg-[#222] p-2.5">
-          <p className="text-xs font-medium text-ink-muted uppercase tracking-wider">Metadados ChatGPT</p>
+          <PanelSectionHeading as="h3" variant="subsection">Metadados ChatGPT</PanelSectionHeading>
           <p className="text-[11px] text-ink-secondary"><strong className="text-white">Descrição:</strong> {node.iconGeneration.description}</p>
           <p className="text-[10px] text-ink-muted">Estilo: <span className="text-ink-secondary capitalize">{node.iconGeneration.style}</span> · Simplificação: <span className="text-ink-secondary capitalize">{node.iconGeneration.simplification}</span> · Variação: <span className="text-ink-secondary">{node.iconGeneration.variation}</span></p>
           <details className="mt-1">
@@ -848,7 +849,7 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
 
       {isImage && !node.b1Preparation && (
         <section className="flex flex-col gap-3">
-          <p className="text-xs font-medium text-ink-muted uppercase tracking-wider">{ptBR.properties.image.ditherTitle}</p>
+          <PanelSectionHeading as="h3" variant="subsection">{ptBR.properties.image.ditherTitle}</PanelSectionHeading>
           <div className="flex flex-col gap-1">
             <span className="text-xs text-ink-secondary">{ptBR.properties.image.algorithm}</span>
             <ToggleButtonGroup
@@ -920,7 +921,7 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
 
       {isLine && (
         <section className="flex flex-col gap-3">
-          <p className="text-xs font-medium text-ink-muted uppercase tracking-wider">{ptBR.properties.line.title}</p>
+          <PanelSectionHeading as="h3" variant="subsection">{ptBR.properties.line.title}</PanelSectionHeading>
           <div className="grid grid-cols-2 gap-2">
             <label className="flex flex-col gap-1">
               <span className="text-xs text-gray-400">{ptBR.properties.line.length}</span>

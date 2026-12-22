@@ -216,7 +216,7 @@ export function QuickLabelModal({ onCreate, onClose }: QuickLabelModalProps) {
         className="flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-lg border border-white/10 bg-[#1a1a1a] shadow-2xl"
         onMouseDown={(event) => event.stopPropagation()}
       >
-        <header className="flex shrink-0 items-center justify-between border-b border-white/10 px-4 py-3">
+        <div className="flex shrink-0 items-center justify-between border-b border-white/10 px-4 py-3">
           <div>
             <h2 id={titleId} className="text-sm font-semibold">Criar etiqueta rápida</h2>
             <p className="mt-1 text-[11px] text-gray-500">
@@ -232,7 +232,7 @@ export function QuickLabelModal({ onCreate, onClose }: QuickLabelModalProps) {
           >
             ×
           </button>
-        </header>
+        </div>
 
         <div className="flex-1 space-y-4 overflow-y-auto p-4 text-sm">
           <p className="rounded border border-blue-500/20 bg-blue-950/20 p-3 text-xs text-blue-100">

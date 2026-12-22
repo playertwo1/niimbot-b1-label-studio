@@ -167,7 +167,7 @@ export function LabelComposeModal({
         aria-labelledby="label-compose-title"
         className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-lg border border-white/10 bg-[#1a1a1a] text-white shadow-2xl"
       >
-        <header className="flex shrink-0 items-center justify-between border-b border-white/10 bg-[#2a2a2a] px-4 py-3">
+        <div className="flex shrink-0 items-center justify-between border-b border-white/10 bg-[#2a2a2a] px-4 py-3">
           <div>
             <h2 id="label-compose-title" className="text-sm font-semibold">Compor etiqueta com ChatGPT</h2>
             <p className="mt-1 text-[11px] text-gray-400">{profileName} · canvas {width} × {height} px</p>
@@ -180,7 +180,7 @@ export function LabelComposeModal({
           >
             ×
           </button>
-        </header>
+        </div>
 
         <div className="flex-1 space-y-4 overflow-y-auto p-4 text-xs">
           <ol className="list-decimal space-y-1 pl-5 text-gray-300">

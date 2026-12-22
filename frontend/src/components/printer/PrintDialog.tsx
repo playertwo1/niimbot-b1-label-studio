@@ -21,6 +21,7 @@ import { formatDisplayOrientation } from '../../i18n/formatters'
 import { formatErrorMessage, formatUiError } from '../../i18n/error-messages'
 import { useDialogAccessibility } from '../ui/useDialogAccessibility'
 import { ToggleButtonGroup } from '../ui/ToggleButtonGroup'
+import { PanelSectionHeading } from '../ui/PanelSectionHeading'
 import { PrinterPanel } from './PrinterPanel'
 import {
   BatchRowSelectionList,
@@ -154,9 +155,9 @@ function ExpandedBitmapDialog({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex w-full items-center justify-between gap-4">
-          <h3 id={titleId} className="text-xs font-semibold text-gray-200">
+          <h2 id={titleId} className="text-xs font-semibold text-gray-200">
             Prévia ampliada da etiqueta
-          </h3>
+          </h2>
           <button
             type="button"
             onClick={onClose}
@@ -1030,9 +1031,9 @@ export function PrintDialog({
               {/* Row selection section */}
               <div className="flex flex-col gap-2">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-gray-400 uppercase tracking-wider">
+                  <PanelSectionHeading as="h3" className="text-gray-400">
                     Linhas ({selectedRows.length} de {printRows.length} selecionadas)
-                  </span>
+                  </PanelSectionHeading>
                   <div className="flex gap-1">
                     <button
                       type="button"
@@ -1092,7 +1093,7 @@ export function PrintDialog({
               {/* Variables - only shown in single mode */}
               {template.variables.length > 0 && (
                 <div className="flex flex-col gap-2">
-                  <span className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Variáveis</span>
+                  <PanelSectionHeading as="h3" className="text-gray-400">Variáveis</PanelSectionHeading>
                   {template.variables.map((v, index) => {
                     const varInputId = `${formId}-var-${index}`
                     return (
@@ -1142,7 +1143,7 @@ export function PrintDialog({
                 </div>
               </div>
             )}
-            <span className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Opções</span>
+            <PanelSectionHeading as="h3" className="text-gray-400">Opções</PanelSectionHeading>
             <div className="flex items-center gap-3">
               <label htmlFor={densityInputId} className="text-xs text-gray-300 w-28 shrink-0">Densidade ({density})</label>
               <input

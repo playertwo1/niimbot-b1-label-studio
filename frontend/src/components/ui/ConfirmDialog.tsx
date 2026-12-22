@@ -54,9 +54,9 @@ export function ConfirmDialog({
         aria-describedby={descriptionId}
         className="bg-[#262626] border border-white/20 rounded-lg max-w-md w-full p-5 space-y-4 shadow-2xl text-ink-primary focus:outline-none"
       >
-        <h3 id={titleId} className="text-sm font-bold text-white flex items-center gap-2">
+        <h2 id={titleId} className="text-sm font-bold text-white flex items-center gap-2">
           {title}
-        </h3>
+        </h2>
         <div id={descriptionId} className="space-y-2 text-xs text-ink-secondary leading-relaxed">
           {children}
         </div>
