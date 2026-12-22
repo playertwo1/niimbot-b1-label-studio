@@ -83,6 +83,34 @@ interface PrintDialogProps {
 }
 
 const CAROUSEL_MAX = 20
+const noopAsync = async () => {}
+
+function isSameRenderedPrintProgress(
+  prev: PrintProgress | null,
+  next: PrintProgress | null,
+): boolean {
+  if (prev === next) return true
+  if (!prev || !next) return false
+  return (
+    prev.phase === next.phase &&
+    prev.percent === next.percent &&
+    prev.page === next.page &&
+    prev.totalPages === next.totalPages
+  )
+}
+
+function isSameRenderedBatchProgress(
+  prev: ReviewedBatchProgress | null,
+  next: ReviewedBatchProgress | null,
+): boolean {
+  if (prev === next) return true
+  if (!prev || !next) return false
+  return (
+    prev.rowNumber === next.rowNumber &&
+    prev.totalRows === next.totalRows &&
+    prev.rowQuantity === next.rowQuantity
+  )
+}
 
 function formatBatchRowSummary(row: Record<string, string>): string {
   return Object.entries(row)
@@ -195,9 +223,79 @@ export function PrintDialog({
   const printingRef = useRef(false)
   const printAbortControllerRef = useRef<AbortController | null>(null)
   const latestBatchProgressRef = useRef<ReviewedBatchProgress | null>(null)
+  const progressRafIdRef = useRef<number | null>(null)
+  const pendingPrintProgressRef = useRef<PrintProgress | null>(null)
+  const pendingBatchProgressRef = useRef<ReviewedBatchProgress | null>(null)
+  const lastRenderedPhaseRef = useRef<PrintProgress['phase'] | null>(null)
+  const lastRenderedRowNumberRef = useRef<number | null>(null)
   const singleRenderRequestRef = useRef(0)
   const carouselRenderRequestRef = useRef(0)
   const reviewedVariablesRef = useRef<Record<string, string>>(initialVariableValues ?? {})
+
+  const cancelPendingProgressFrame = useCallback(() => {
+    if (progressRafIdRef.current !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(progressRafIdRef.current)
+    }
+    progressRafIdRef.current = null
+    pendingPrintProgressRef.current = null
+    pendingBatchProgressRef.current = null
+  }, [])
+
+  useEffect(() => () => cancelPendingProgressFrame(), [cancelPendingProgressFrame])
+
+  const applyProgressState = useCallback(
+    (nextPrint: PrintProgress | null, nextBatch: ReviewedBatchProgress | null) => {
+      if (nextBatch !== null) {
+        lastRenderedRowNumberRef.current = nextBatch.rowNumber
+        setBatchProgress((prev) =>
+          isSameRenderedBatchProgress(prev, nextBatch) ? prev : nextBatch
+        )
+      }
+      if (nextPrint !== null) {
+        lastRenderedPhaseRef.current = nextPrint.phase
+        setPrintProgress((prev) =>
+          isSameRenderedPrintProgress(prev, nextPrint) ? prev : nextPrint
+        )
+      }
+    },
+    [],
+  )
+
+  const scheduleProgressUpdate = useCallback(
+    (nextPrint: PrintProgress | null, nextBatch: ReviewedBatchProgress | null) => {
+      const shouldFlushImmediately =
+        typeof requestAnimationFrame !== 'function' ||
+        nextPrint === null ||
+        nextPrint.phase !== 'sending' ||
+        nextPrint.percent === 0 ||
+        nextPrint.percent === 100 ||
+        lastRenderedPhaseRef.current !== nextPrint.phase ||
+        (nextBatch !== null && lastRenderedRowNumberRef.current !== nextBatch.rowNumber)
+
+      if (shouldFlushImmediately) {
+        cancelPendingProgressFrame()
+        applyProgressState(nextPrint, nextBatch)
+        return
+      }
+
+      pendingPrintProgressRef.current = nextPrint
+      if (nextBatch !== null) {
+        pendingBatchProgressRef.current = nextBatch
+      }
+
+      if (progressRafIdRef.current === null) {
+        progressRafIdRef.current = requestAnimationFrame(() => {
+          progressRafIdRef.current = null
+          const queuedPrint = pendingPrintProgressRef.current
+          const queuedBatch = pendingBatchProgressRef.current
+          pendingPrintProgressRef.current = null
+          pendingBatchProgressRef.current = null
+          applyProgressState(queuedPrint, queuedBatch)
+        })
+      }
+    },
+    [applyProgressState, cancelPendingProgressFrame],
+  )
 
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const modalCanvasRef = useRef<HTMLCanvasElement>(null)
@@ -608,6 +706,9 @@ export function PrintDialog({
       printDirection: effectivePrintDirection,
       ...prepareOptions,
     }
+    cancelPendingProgressFrame()
+    lastRenderedPhaseRef.current = 'sending'
+    lastRenderedRowNumberRef.current = null
     setPrintProgress({
       phase: 'sending',
       percent: 0,
@@ -648,10 +749,7 @@ export function PrintDialog({
           signal: controller.signal,
           onRowProgress: (progress) => {
             latestBatchProgressRef.current = progress
-            setBatchProgress(progress)
-            if (progress.progress) {
-              setPrintProgress(progress.progress)
-            }
+            scheduleProgressUpdate(progress.progress ?? null, progress)
           },
         })
       } else {
@@ -667,7 +765,7 @@ export function PrintDialog({
         await onPrint(frozenVariables, frozenOptions, reviewedContent, {
           signal: controller.signal,
           onProgress: (progress) => {
-            setPrintProgress(progress)
+            scheduleProgressUpdate(progress, null)
           },
         })
       }
@@ -696,6 +794,9 @@ export function PrintDialog({
         onPrintError?.(msg)
       }
     } finally {
+      cancelPendingProgressFrame()
+      lastRenderedPhaseRef.current = null
+      lastRenderedRowNumberRef.current = null
       if (printAbortControllerRef.current === controller) {
         printAbortControllerRef.current = null
       }
@@ -805,8 +906,8 @@ export function PrintDialog({
             telemetry={printerTelemetry}
             connecting={connecting}
             disabled={printing}
-            onConnectBLE={onConnectBLE ?? (async () => {})}
-            onConnectSerial={onConnectSerial ?? (async () => {})}
+            onConnectBLE={onConnectBLE ?? noopAsync}
+            onConnectSerial={onConnectSerial ?? noopAsync}
             onDisconnect={onDisconnect}
             connectionError={printerConnectionError}
             onDismissError={onDismissPrinterConnectionError}
