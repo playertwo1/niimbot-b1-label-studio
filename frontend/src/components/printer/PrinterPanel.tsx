@@ -40,7 +40,7 @@ function getBatteryBarColor(percent: number | null): string {
   return 'bg-gray-500'
 }
 
-function PrinterPanelComponent({
+export const PrinterPanel = memo(function PrinterPanel({
   status,
   connecting,
   onConnectBLE,
@@ -498,7 +498,4 @@ function PrinterPanelComponent({
       )}
     </div>
   )
-}
-
-export const PrinterPanel = memo(PrinterPanelComponent)
-PrinterPanel.displayName = 'PrinterPanel'
+})

@@ -197,68 +197,65 @@ test('PrintDialog e App mantêm barra de progresso ao vivo, Cancelar ativo duran
   assert.match(appSource, /isPrintCancelledError\(e\)/)
 })
 
-test('dispatchReviewedBatch deduplica progresso repetido por linha e reinicia estado entre linhas', async () => {
+test('dispatchReviewedBatch deduplica progresso repetido por linha (incluindo 0% inicial) e reinicia estado entre linhas', async () => {
   const progressEvents = []
   const rows = [
-    { ...reviewed('template-dedup', { ID: '1' }), quantity: 2 },
-    { ...reviewed('template-dedup', { ID: '2' }), quantity: 1 },
+    { ...reviewed('template-dedupe', { ID: '1' }), quantity: 2 },
+    { ...reviewed('template-dedupe', { ID: '2' }), quantity: 2 },
   ]
 
   await dispatchReviewedBatch(
     rows,
     options,
     async (_row, rowOptions, rowControl) => {
-      const totalPages = rowOptions.quantity
-      // Repeated initial 0% sending event emitted by PrinterClient must be skipped
-      rowControl?.onProgress?.({ phase: 'sending', percent: 0, page: 1, totalPages })
-      // Duplicate intermediate sending updates must be collapsed
-      rowControl?.onProgress?.({ phase: 'sending', percent: 50, page: 1, totalPages })
-      rowControl?.onProgress?.({ phase: 'sending', percent: 50, page: 1, totalPages })
-      rowControl?.onProgress?.({ phase: 'sending', percent: 100, page: 1, totalPages })
-      rowControl?.onProgress?.({ phase: 'sending', percent: 100, page: 1, totalPages })
-      // Phase change with same percent must be forwarded; duplicate after it must be skipped
-      rowControl?.onProgress?.({ phase: 'printing', percent: 100, page: 1, totalPages })
-      rowControl?.onProgress?.({ phase: 'printing', percent: 100, page: 1, totalPages })
-      if (totalPages > 1) {
-        // Page change must be forwarded
-        rowControl?.onProgress?.({ phase: 'printing', percent: 100, page: 2, totalPages })
-      }
+      // Repeated initial 0% sending event (matches dispatchReviewedBatch initial emission)
+      rowControl?.onProgress?.({ phase: 'sending', percent: 0, page: 1, totalPages: rowOptions.quantity })
+      rowControl?.onProgress?.({ phase: 'sending', percent: 0, page: 1, totalPages: rowOptions.quantity })
+      // Repeated intermediate sending percent
+      rowControl?.onProgress?.({ phase: 'sending', percent: 33, page: 1, totalPages: rowOptions.quantity })
+      rowControl?.onProgress?.({ phase: 'sending', percent: 33, page: 1, totalPages: rowOptions.quantity })
+      rowControl?.onProgress?.({ phase: 'sending', percent: 100, page: 1, totalPages: rowOptions.quantity })
+      // Phase transition to printing + duplicate + page change
+      rowControl?.onProgress?.({ phase: 'printing', percent: 0, page: 1, totalPages: rowOptions.quantity })
+      rowControl?.onProgress?.({ phase: 'printing', percent: 0, page: 1, totalPages: rowOptions.quantity })
+      rowControl?.onProgress?.({ phase: 'printing', percent: 50, page: 1, totalPages: rowOptions.quantity })
+      rowControl?.onProgress?.({ phase: 'printing', percent: 50, page: 2, totalPages: rowOptions.quantity })
+      rowControl?.onProgress?.({ phase: 'printing', percent: 100, page: 2, totalPages: rowOptions.quantity })
+      rowControl?.onProgress?.({ phase: 'printing', percent: 100, page: 2, totalPages: rowOptions.quantity })
     },
     {
       onRowProgress: (evt) => progressEvents.push(evt),
     },
   )
 
-  assert.deepEqual(
-    progressEvents.map((e) => ({
-      rowIndex: e.rowIndex,
-      phase: e.progress?.phase,
-      percent: e.progress?.percent,
-      page: e.progress?.page,
-      totalPages: e.progress?.totalPages,
-    })),
-    [
-      { rowIndex: 0, phase: 'sending', percent: 0, page: 1, totalPages: 2 },
-      { rowIndex: 0, phase: 'sending', percent: 50, page: 1, totalPages: 2 },
-      { rowIndex: 0, phase: 'sending', percent: 100, page: 1, totalPages: 2 },
-      { rowIndex: 0, phase: 'printing', percent: 100, page: 1, totalPages: 2 },
-      { rowIndex: 0, phase: 'printing', percent: 100, page: 2, totalPages: 2 },
-      { rowIndex: 1, phase: 'sending', percent: 0, page: 1, totalPages: 1 },
-      { rowIndex: 1, phase: 'sending', percent: 50, page: 1, totalPages: 1 },
-      { rowIndex: 1, phase: 'sending', percent: 100, page: 1, totalPages: 1 },
-      { rowIndex: 1, phase: 'printing', percent: 100, page: 1, totalPages: 1 },
-    ],
-  )
+  const summarize = (rowIndex) =>
+    progressEvents
+      .filter((e) => e.rowIndex === rowIndex)
+      .map((e) => `${e.progress?.phase}:${e.progress?.percent}:${e.progress?.page}/${e.progress?.totalPages}`)
+
+  const expectedPerRow = [
+    'sending:0:1/2',
+    'sending:33:1/2',
+    'sending:100:1/2',
+    'printing:0:1/2',
+    'printing:50:1/2',
+    'printing:50:2/2',
+    'printing:100:2/2',
+  ]
+  assert.deepEqual(summarize(0), expectedPerRow)
+  assert.deepEqual(summarize(1), expectedPerRow)
 })
 
-test('PrintDialog coalesces intermediate progress via rAF and PrinterPanel is memoized with stable fallbacks', async () => {
-  const dialogSource = await readFile(new URL('../src/components/printer/PrintDialog.tsx', import.meta.url), 'utf8')
+test('PrinterPanel é memoizado e PrintDialog guarda e agrupa atualizações intermediárias de progresso com cleanup de rAF', async () => {
   const panelSource = await readFile(new URL('../src/components/printer/PrinterPanel.tsx', import.meta.url), 'utf8')
+  const dialogSource = await readFile(new URL('../src/components/printer/PrintDialog.tsx', import.meta.url), 'utf8')
 
-  assert.match(dialogSource, /const noopAsync = async \(\) => \{\}/)
+  assert.match(panelSource, /export const PrinterPanel = memo\(/)
   assert.match(dialogSource, /onConnectBLE=\{onConnectBLE \?\? noopAsync\}/)
   assert.match(dialogSource, /onConnectSerial=\{onConnectSerial \?\? noopAsync\}/)
   assert.match(dialogSource, /requestAnimationFrame\(/)
   assert.match(dialogSource, /cancelAnimationFrame\(/)
-  assert.match(panelSource, /export const PrinterPanel = memo\(/)
+  assert.match(dialogSource, /isSameRenderedPrintProgress\(/)
+  assert.match(dialogSource, /isSameRenderedBatchProgress\(/)
 })
+

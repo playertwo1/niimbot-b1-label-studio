@@ -272,6 +272,17 @@ function clampPercent(value: number): number {
   return Math.max(0, Math.min(100, Math.round(value)))
 }
 
+function isSamePrintProgress(left: PrintProgress, right: PrintProgress): boolean {
+  return (
+    left.phase === right.phase &&
+    left.percent === right.percent &&
+    left.page === right.page &&
+    left.totalPages === right.totalPages &&
+    left.pagePrintProgress === right.pagePrintProgress &&
+    left.pageFeedProgress === right.pageFeedProgress
+  )
+}
+
 function removeClientListener(
   emitter: EventEmitterLike,
   event: string,
@@ -843,17 +854,7 @@ export class PrinterClient {
 
     const emitProgress = (progress: PrintProgress) => {
       if (settled || cancelRequested || disconnectRequested) return
-      if (
-        lastEmittedProgress !== null &&
-        lastEmittedProgress.phase === progress.phase &&
-        lastEmittedProgress.percent === progress.percent &&
-        lastEmittedProgress.page === progress.page &&
-        lastEmittedProgress.totalPages === progress.totalPages &&
-        lastEmittedProgress.pagePrintProgress === progress.pagePrintProgress &&
-        lastEmittedProgress.pageFeedProgress === progress.pageFeedProgress
-      ) {
-        return
-      }
+      if (lastEmittedProgress && isSamePrintProgress(lastEmittedProgress, progress)) return
       lastEmittedProgress = progress
       execution?.onProgress?.(progress)
     }

@@ -930,15 +930,14 @@ test('PrinterClient.print forwards options.labelType (1, 2, 5) to PacketGenerato
   ])
 })
 
-test('PrinterClient.print deduplicates repeated integer sending and printing progress on a 640-row label', async () => {
-  const transport = new MockTransportClient('BLE-640Row')
+test('PrinterClient.print deduplicates sending progress on a 640-row bitmap to at most 101 strictly increasing emissions and resets per job', async () => {
+  const transport = new MockTransportClient('BLE-640Rows')
+  let pagePacketsSent = 0
   let pollCalls = 0
-  let sentPagePackets = 0
-
   transport.abstraction = {
-    send: async (_packet, forceTimeout) => {
-      if (forceTimeout === 10_000) {
-        sentPagePackets += 1
+    send: async (packet) => {
+      if (packet.kind === 'pageStart' || packet.kind === 'setPageSize6b' || packet.kind === 'imageRow' || packet.kind === 'pageEnd') {
+        pagePacketsSent += 1
       }
       return {}
     },
@@ -946,7 +945,6 @@ test('PrinterClient.print deduplicates repeated integer sending and printing pro
     setDefaultPacketTimeout: () => {},
     getPrintStatus: async () => {
       pollCalls += 1
-      // Return duplicate intermediate status polls to verify printing-phase deduplication as well
       if (pollCalls <= 2) {
         return { page: 0, pagePrintProgress: 50, pageFeedProgress: 50 }
       }
@@ -961,43 +959,36 @@ test('PrinterClient.print deduplicates repeated integer sending and printing pro
   })
   await client.connectBluetooth()
 
-  const runJob = async () => {
-    pollCalls = 0
-    sentPagePackets = 0
-    const events = []
-    // 2x640 bitmap => 640 image rows => 643 page packets (pageStart, setPageSize6b, 640 rows, pageEnd)
-    await client.print(new Uint8Array(2 * 640).fill(255), 2, 640, { density: 3, quantity: 1 }, {
-      onProgress: (progress) => events.push(progress),
-    })
-    return events
-  }
+  const bitmap640 = new Uint8Array(2 * 640).fill(255)
+  const eventsJob1 = []
+  await client.print(bitmap640, 2, 640, { density: 3, quantity: 1 }, {
+    onProgress: (progress) => eventsJob1.push(progress),
+  })
 
-  const eventsRun1 = await runJob()
-  assert.equal(sentPagePackets, 643)
+  // 640 raster rows + pageStart + setPageSize6b + pageEnd = 643 page packets (644 emissions without dedup)
+  assert.equal(pagePacketsSent, 643)
 
-  const sendingEvents = eventsRun1.filter((e) => e.phase === 'sending')
-  const sendingPercents = sendingEvents.map((e) => e.percent)
-  assert.ok(sendingEvents.length <= 101, `Expected at most 101 sending events, got ${sendingEvents.length}`)
+  const sendingPercents = eventsJob1.filter((e) => e.phase === 'sending').map((e) => e.percent)
+  assert.ok(sendingPercents.length <= 101, `Expected <= 101 sending emissions, got ${sendingPercents.length}`)
   assert.equal(sendingPercents[0], 0)
   assert.equal(sendingPercents[sendingPercents.length - 1], 100)
   for (let i = 1; i < sendingPercents.length; i += 1) {
     assert.ok(
       sendingPercents[i] > sendingPercents[i - 1],
-      `Expected strictly increasing sending percents, got ${sendingPercents[i - 1]} -> ${sendingPercents[i]}`,
+      `Expected strictly increasing sending percentages at index ${i}: ${sendingPercents[i - 1]} -> ${sendingPercents[i]}`,
     )
   }
 
-  const printingEvents = eventsRun1.filter((e) => e.phase === 'printing')
-  assert.deepEqual(
-    printingEvents.map((e) => ({ percent: e.percent, page: e.page, pagePrintProgress: e.pagePrintProgress, pageFeedProgress: e.pageFeedProgress })),
-    [
-      { percent: 0, page: 1, pagePrintProgress: 0, pageFeedProgress: 0 },
-      { percent: 50, page: 1, pagePrintProgress: 50, pageFeedProgress: 50 },
-      { percent: 100, page: 1, pagePrintProgress: 100, pageFeedProgress: 100 },
-    ],
-  )
+  // Duplicate status poll payload (50/50 twice) should be deduplicated while preserving 0 -> 50 -> 100
+  const printingPercents = eventsJob1.filter((e) => e.phase === 'printing').map((e) => e.percent)
+  assert.deepEqual(printingPercents, [0, 50, 100])
 
-  // Deduplication state must reset per job
-  const eventsRun2 = await runJob()
-  assert.deepEqual(eventsRun2, eventsRun1)
+  // Second job must reset deduplication state and emit the exact same sequence
+  pollCalls = 0
+  const eventsJob2 = []
+  await client.print(bitmap640, 2, 640, { density: 3, quantity: 1 }, {
+    onProgress: (progress) => eventsJob2.push(progress),
+  })
+  assert.deepEqual(eventsJob2, eventsJob1)
 })
+
