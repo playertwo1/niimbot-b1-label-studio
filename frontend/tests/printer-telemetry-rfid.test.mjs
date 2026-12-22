@@ -445,6 +445,127 @@ test('resolveRfidProfileMatch matches built-in, saved custom, or inline custom p
   const bothExceed = telemetryHelpers.resolveRfidProfileMatch(60, 55, [], 'top')
   assert.equal(bothExceed.exceedsPrinthead, true)
   assert.equal(bothExceed.alternateDirectionFits, false)
+
+  // 6. 30x30 mm roll with no saved presets skips built-in double-30x15 and falls back to inline simple custom
+  const roll30x30 = telemetryHelpers.resolveRfidProfileMatch(30, 30, [], 'top')
+  assert.equal(roll30x30.profileId, 'custom-30x30-top')
+  assert.equal(roll30x30.matchedExisting, false)
+  assert.equal(roll30x30.exceedsPrinthead, false)
+
+  // 7. 80x30 mm roll with no saved presets skips built-in cable-40x30 and preserves B1 48 mm guardrail
+  const roll80x30 = telemetryHelpers.resolveRfidProfileMatch(80, 30, [], 'top')
+  assert.equal(roll80x30.profileId, 'custom-80x30-top')
+  assert.equal(roll80x30.matchedExisting, false)
+  assert.equal(roll80x30.exceedsPrinthead, true)
+  assert.equal(roll80x30.alternateDirectionFits, true)
+  assert.equal(roll80x30.alternateDirection, 'left')
+
+  // 8. Saved simple custom presets override 30x30, 80x30, and 50x30 built-ins
+  const overrideProfiles = [
+    {
+      id: 'custom-30x30-preset',
+      name: '30×30 Simples',
+      type: 'simple',
+      canvasSize: { w: 240, h: 240 },
+      labelType: 1,
+      printDirection: 'top',
+      custom: true,
+      widthMm: 30,
+      heightMm: 30,
+    },
+    {
+      id: 'custom-80x30-preset',
+      name: '80×30 Faixa',
+      type: 'simple',
+      canvasSize: { w: 640, h: 240 },
+      labelType: 1,
+      printDirection: 'left',
+      custom: true,
+      widthMm: 80,
+      heightMm: 30,
+    },
+    {
+      id: 'custom-50x30-preset',
+      name: '50×30 Loja',
+      type: 'simple',
+      canvasSize: { w: 400, h: 240 },
+      labelType: 1,
+      printDirection: 'top',
+      custom: true,
+      widthMm: 50,
+      heightMm: 30,
+    },
+  ]
+
+  const custom30x30 = telemetryHelpers.resolveRfidProfileMatch(30, 30, overrideProfiles, 'top')
+  assert.equal(custom30x30.profileId, 'custom-30x30-preset')
+  assert.equal(custom30x30.matchedExisting, true)
+  assert.equal(custom30x30.matchedName, '30×30 Simples')
+  assert.equal(custom30x30.exceedsPrinthead, false)
+
+  const custom80x30 = telemetryHelpers.resolveRfidProfileMatch(80, 30, overrideProfiles, 'top')
+  assert.equal(custom80x30.profileId, 'custom-80x30-preset')
+  assert.equal(custom80x30.matchedExisting, true)
+  assert.equal(custom80x30.matchedName, '80×30 Faixa')
+  assert.equal(custom80x30.printDirection, 'left')
+  assert.equal(custom80x30.exceedsPrinthead, false)
+
+  const custom50x30 = telemetryHelpers.resolveRfidProfileMatch(50, 30, overrideProfiles, 'top')
+  assert.equal(custom50x30.profileId, 'custom-50x30-preset')
+  assert.equal(custom50x30.matchedExisting, true)
+  assert.equal(custom50x30.matchedName, '50×30 Loja')
+
+  // 9. Non-simple custom profiles (double / cable) are skipped during RFID matching
+  const nonSimpleCustomProfiles = [
+    {
+      id: 'custom-double-30x30',
+      name: '30×30 Dupla Custom',
+      type: 'double',
+      canvasSize: { w: 240, h: 240 },
+      labelType: 1,
+      printDirection: 'top',
+      custom: true,
+      widthMm: 30,
+      heightMm: 30,
+    },
+    {
+      id: 'custom-cable-80x30',
+      name: '80×30 Cabo Custom',
+      type: 'cable',
+      canvasSize: { w: 640, h: 240 },
+      labelType: 1,
+      printDirection: 'left',
+      custom: true,
+      widthMm: 80,
+      heightMm: 30,
+    },
+    {
+      id: 'custom-double-50x30',
+      name: '50×30 Dupla Custom',
+      type: 'double',
+      canvasSize: { w: 400, h: 240 },
+      labelType: 1,
+      printDirection: 'top',
+      custom: true,
+      widthMm: 50,
+      heightMm: 30,
+    },
+  ]
+
+  const skipDouble30x30 = telemetryHelpers.resolveRfidProfileMatch(30, 30, nonSimpleCustomProfiles, 'top')
+  assert.equal(skipDouble30x30.profileId, 'custom-30x30-top')
+  assert.equal(skipDouble30x30.matchedExisting, false)
+
+  const skipCable80x30 = telemetryHelpers.resolveRfidProfileMatch(80, 30, nonSimpleCustomProfiles, 'top')
+  assert.equal(skipCable80x30.profileId, 'custom-80x30-top')
+  assert.equal(skipCable80x30.matchedExisting, false)
+  assert.equal(skipCable80x30.exceedsPrinthead, true)
+  assert.equal(skipCable80x30.alternateDirectionFits, true)
+  assert.equal(skipCable80x30.alternateDirection, 'left')
+
+  const skipDouble50x30 = telemetryHelpers.resolveRfidProfileMatch(50, 30, nonSimpleCustomProfiles, 'top')
+  assert.equal(skipDouble50x30.profileId, 'simple-50x30')
+  assert.equal(skipDouble50x30.matchedExisting, true)
 })
 
 test('resolveEffectiveLabelType pre-fills from RFID consumablesType and preserves manual override', () => {
