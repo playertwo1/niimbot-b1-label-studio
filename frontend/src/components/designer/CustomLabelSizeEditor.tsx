@@ -17,6 +17,8 @@ import {
   type LabelPrintDirection,
 } from '../../types/label'
 import { ptBR } from '../../i18n/pt-BR'
+import { Input } from '../ui/Input'
+import { Select } from '../ui/Select'
 
 export function isValidCustomDimensionInput(raw: string): boolean {
   if (raw.trim() === '') return false
@@ -192,7 +194,8 @@ export function CustomLabelSizeEditor({
       <div className="grid grid-cols-2 gap-2">
         <label className="flex flex-col gap-1">
           <span className="text-[11px] text-gray-300">{ptBR.labelSettings.customWidthMm}</span>
-          <input
+          <Input
+            size="sm"
             type="number"
             name="custom-width-mm"
             min={MIN_CUSTOM_LABEL_MM}
@@ -202,17 +205,14 @@ export function CustomLabelSizeEditor({
             aria-invalid={!isWidthInRange}
             aria-describedby={!isWidthInRange ? rangeHintId : undefined}
             onChange={(e) => handleWidthChange(e.target.value)}
-            className={`bg-[#1a1a1a] border rounded px-2 py-1 text-xs text-white focus:outline-none ${
-              isWidthInRange
-                ? 'border-white/20 focus:border-blue-500'
-                : 'border-amber-400 focus:border-amber-300'
-            }`}
+            className={isWidthInRange ? '' : '!border-amber-400'}
           />
         </label>
 
         <label className="flex flex-col gap-1">
           <span className="text-[11px] text-gray-300">{ptBR.labelSettings.customHeightMm}</span>
-          <input
+          <Input
+            size="sm"
             type="number"
             name="custom-height-mm"
             min={MIN_CUSTOM_LABEL_MM}
@@ -222,11 +222,7 @@ export function CustomLabelSizeEditor({
             aria-invalid={!isHeightInRange}
             aria-describedby={!isHeightInRange ? rangeHintId : undefined}
             onChange={(e) => handleHeightChange(e.target.value)}
-            className={`bg-[#1a1a1a] border rounded px-2 py-1 text-xs text-white focus:outline-none ${
-              isHeightInRange
-                ? 'border-white/20 focus:border-blue-500'
-                : 'border-amber-400 focus:border-amber-300'
-            }`}
+            className={isHeightInRange ? '' : '!border-amber-400'}
           />
         </label>
       </div>
@@ -274,18 +270,18 @@ export function CustomLabelSizeEditor({
 
       <label className="flex flex-col gap-1">
         <span className="text-[11px] text-gray-300">{ptBR.mediaType.shortLabel}</span>
-        <select
+        <Select
+          size="sm"
           name="custom-label-type"
           value={selectedLabelType}
           onChange={(e) => handleLabelTypeChange(e.target.value)}
-          className="bg-[#1a1a1a] border border-white/20 rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-blue-500"
         >
           {B1_SUPPORTED_LABEL_TYPES.map((typeValue) => (
             <option key={typeValue} value={typeValue}>
               {ptBR.mediaType.options[typeValue]}
             </option>
           ))}
-        </select>
+        </Select>
       </label>
 
       <B1PrintheadGuardrail
@@ -298,7 +294,8 @@ export function CustomLabelSizeEditor({
       <div className="flex flex-col gap-1.5 pt-2 border-t border-white/10">
         <label className="flex flex-col gap-1">
           <span className="text-[11px] text-gray-300">Nome da predefinição</span>
-          <input
+          <Input
+            size="sm"
             type="text"
             name="custom-preset-name"
             maxLength={MAX_CUSTOM_PROFILE_NAME_LENGTH}
@@ -315,7 +312,6 @@ export function CustomLabelSizeEditor({
               }
             }}
             placeholder={ptBR.labelSettings.presetNamePlaceholder}
-            className="bg-[#1a1a1a] border border-white/20 rounded px-2 py-1 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-blue-500"
           />
         </label>
         <button

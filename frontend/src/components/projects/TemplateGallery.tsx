@@ -12,6 +12,8 @@ import { EXTRA_STARTER_TEMPLATES } from '../../data/starter-templates-extra'
 import { getCanvasDims, getProfileById } from '../../types/label'
 import { NodeThumbnail } from '../designer/NodeThumbnail'
 import { IconButton } from '../ui/IconButton'
+import { Input } from '../ui/Input'
+import { Select } from '../ui/Select'
 import { useDialogAccessibility } from '../ui/useDialogAccessibility'
 
 type TemplateData = Omit<Template, 'id' | 'created_at' | 'updated_at'>
@@ -282,16 +284,16 @@ export function TemplateGallery({
           <div className="flex flex-wrap items-end gap-3">
             <label className="flex min-w-[180px] flex-1 flex-col gap-1 text-xs text-gray-300">
               Buscar por nome, categoria ou conteúdo
-              <input value={search} onChange={(event) => setSearch(event.target.value)} className="rounded border border-white/15 bg-[#1a1a1a] px-3 py-2 text-sm text-white placeholder:text-gray-500 focus:border-accent focus:outline-none" placeholder="Ex.: apothecary, vela, cupom, cabo, cozinha, café" autoFocus />
+              <Input value={search} onChange={(event) => setSearch(event.target.value)} className="border-white/15 py-2" placeholder="Ex.: apothecary, vela, cupom, cabo, cozinha, café" autoFocus />
             </label>
             <label className="flex flex-col gap-1 text-xs text-gray-300">
               Categoria
-              <select value={category} onChange={(event) => setCategory(event.target.value)} className="min-w-36 rounded border border-white/15 bg-[#1a1a1a] px-3 py-2 text-sm text-white focus:border-accent focus:outline-none">
+              <Select value={category} onChange={(event) => setCategory(event.target.value)} className="min-w-36 border-white/15 py-2">
                 {categories.map((value) => {
                   const count = value === 'Todas' ? entries.length : entries.filter((e) => e.category === value).length
                   return <option key={value} value={value}>{value} ({count})</option>
                 })}
-              </select>
+              </Select>
             </label>
             <button
               type="button"

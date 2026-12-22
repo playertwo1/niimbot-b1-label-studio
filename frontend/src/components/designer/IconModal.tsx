@@ -16,6 +16,10 @@ import type { IconPromptSimplification, IconPromptStyle, IconPromptVariation } f
 import type { IconGenerationMetadata } from '../../lib/icon-prompt'
 import type { PersonalIcon } from '../../types/icon'
 import { MyIconsPanel } from './MyIconsPanel'
+import { Input } from '../ui/Input'
+import { Select } from '../ui/Select'
+import { Textarea } from '../ui/Textarea'
+import { DIALOG_FOCUS_FALLBACK_CLASS } from '../ui/formControlStyles'
 import { useDialogAccessibility } from '../ui/useDialogAccessibility'
 
 export interface IconModalProps {
@@ -393,7 +397,7 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="bg-[#1a1a1a] border border-white/10 rounded-lg shadow-2xl flex flex-col overflow-hidden focus:outline-none"
+        className={`bg-[#1a1a1a] border border-white/10 rounded-lg shadow-2xl flex flex-col overflow-hidden ${DIALOG_FOCUS_FALLBACK_CLASS}`}
         style={activeTab === 'chatgpt'
           ? { width: 'min(92vw, 36rem)', height: 'min(88vh, 38rem)', maxHeight: '88vh' }
           : { width: 'min(92vw, 72rem)', height: '80vh' }}
@@ -471,14 +475,15 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
           <div id="icon-curated-panel" role="tabpanel" aria-labelledby="icon-tab-curated" className="flex min-h-0 flex-1 flex-col">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-2 sm:gap-3 px-4 py-2.5 border-b border-white/10 bg-[#222] shrink-0">
               <div className="relative flex-1 min-w-full sm:min-w-[200px] max-w-md">
-                <input
+                <Input
+                  size="sm"
                   type="text"
                   name="curated-search"
                   autoComplete="off"
                   placeholder="Buscar ícones (ex: café, wifi, entrega, tesoura)…"
                   value={curatedSearch}
                   onChange={(e) => setCuratedSearch(e.target.value)}
-                  className="w-full text-xs bg-[#141414] border border-white/10 rounded pl-2.5 pr-8 py-1.5 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500"
+                  className="w-full bg-[#141414] border-white/10 pl-2.5 pr-8 py-1.5"
                   autoFocus
                 />
                 {curatedSearch && (
@@ -633,14 +638,15 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
           <div id="icon-library-panel" role="tabpanel" aria-labelledby="icon-tab-library" className="flex min-h-0 flex-1 flex-col">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-2 sm:gap-3 px-4 py-2 border-b border-white/10 bg-[#222] shrink-0">
               <div className="relative flex-1 min-w-full sm:min-w-[200px] max-w-md">
-                <input
+                <Input
+                  size="sm"
                   type="text"
                   name="icon-search"
                   autoComplete="off"
                   placeholder="Buscar ícones da biblioteca (ex: arrow, food, tools)…"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  className="w-full text-xs bg-[#141414] border border-white/10 rounded pl-2.5 pr-8 py-1.5 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500"
+                  className="w-full bg-[#141414] border-white/10 pl-2.5 pr-8 py-1.5"
                   autoFocus
                 />
                 {search && (
@@ -812,13 +818,14 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
 
             <label className="block text-gray-300">
               Objeto do ícone
-              <textarea
+              <Textarea
+                size="sm"
                 value={description}
                 maxLength={120}
                 rows={2}
                 placeholder="Ex.: uma caixa de ferramentas"
                 onChange={(event) => { setDescription(event.target.value); setCopyFeedback('') }}
-                className="mt-1 w-full resize-y rounded border border-white/10 bg-[#111] px-2 py-1.5 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500"
+                className="mt-1 w-full resize-y border-white/10 bg-[#111] py-1.5"
               />
               <span className="mt-1 block text-right text-[10px] text-gray-500">{description.length}/120</span>
             </label>
@@ -826,27 +833,29 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
             <div className="grid grid-cols-2 gap-3">
               <label className="text-gray-300">
                 Estilo
-                <select
+                <Select
+                  size="sm"
                   value={style}
                   onChange={(event) => { setStyle(event.target.value as IconPromptStyle); setCopyFeedback('') }}
-                  className="mt-1 w-full rounded border border-white/10 bg-[#111] px-2 py-1.5 text-white"
+                  className="mt-1 w-full border-white/10 bg-[#111] py-1.5"
                 >
                   <option value="silhueta">Silhueta</option>
                   <option value="contorno-grosso">Contorno grosso</option>
                   <option value="pictograma">Pictograma</option>
-                </select>
+                </Select>
               </label>
               <label className="text-gray-300">
                 Simplificação
-                <select
+                <Select
+                  size="sm"
                   value={simplification}
                   onChange={(event) => { setSimplification(event.target.value as IconPromptSimplification); setCopyFeedback('') }}
-                  className="mt-1 w-full rounded border border-white/10 bg-[#111] px-2 py-1.5 text-white"
+                  className="mt-1 w-full border-white/10 bg-[#111] py-1.5"
                 >
                   <option value="maxima">Máxima</option>
                   <option value="alta">Alta</option>
                   <option value="moderada">Moderada</option>
-                </select>
+                </Select>
               </label>
             </div>
 
@@ -870,12 +879,13 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
 
             <label className="block text-gray-300">
               Prompt em português
-              <textarea
+              <Textarea
+                size="sm"
                 readOnly
                 rows={8}
                 value={prompt}
                 placeholder="Descreva um objeto para montar o prompt."
-                className="mt-1 w-full resize-y rounded border border-white/10 bg-[#111] px-2 py-1.5 leading-relaxed text-gray-200 placeholder-gray-600 focus:outline-none"
+                className="mt-1 w-full resize-y border-white/10 bg-[#111] py-1.5 leading-relaxed text-gray-200 placeholder:text-gray-600"
               />
             </label>
 

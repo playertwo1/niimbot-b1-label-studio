@@ -12,6 +12,8 @@ import {
 import type { QuickLabelIcon, QuickLabelLayoutId, QuickLabelOption } from '../../lib/quick-label'
 import { getProfileById } from '../../types/label'
 import { IconButton } from '../ui/IconButton'
+import { Input } from '../ui/Input'
+import { Select } from '../ui/Select'
 import { useDialogAccessibility } from '../ui/useDialogAccessibility'
 
 interface QuickLabelModalProps {
@@ -243,7 +245,7 @@ export function QuickLabelModal({ onCreate, onClose }: QuickLabelModalProps) {
             <div className="mx-auto max-w-2xl space-y-4">
               <label className="block text-xs text-gray-300">
                 Título <span className="text-red-300">(obrigatório)</span>
-                <input
+                <Input
                   ref={titleInputRef}
                   value={title}
                   maxLength={160}
@@ -251,19 +253,19 @@ export function QuickLabelModal({ onCreate, onClose }: QuickLabelModalProps) {
                   placeholder="CARREGADOR"
                   aria-required="true"
                   aria-invalid={!!actionError && !title.trim()}
-                  className="mt-1 w-full rounded border border-white/15 bg-[#111] px-3 py-2 text-sm text-white outline-none focus:border-blue-400"
+                  className="mt-1 w-full border-white/15 bg-[#111] py-2"
                 />
                 <span className="mt-1 block text-[10px] text-gray-500">{title.length}/160 caracteres</span>
               </label>
 
               <label className="block text-xs text-gray-300">
                 Complemento <span className="text-gray-500">(opcional)</span>
-                <input
+                <Input
                   value={complement}
                   maxLength={160}
                   onChange={(event) => { invalidatePreview(); setComplement(event.target.value); setActionError('') }}
                   placeholder="USB-C · 65 W"
-                  className="mt-1 w-full rounded border border-white/15 bg-[#111] px-3 py-2 text-sm text-white outline-none focus:border-blue-400"
+                  className="mt-1 w-full border-white/15 bg-[#111] py-2"
                 />
                 <span className="mt-1 block text-[10px] text-gray-500">{complement.length}/160 caracteres</span>
               </label>
@@ -289,7 +291,8 @@ export function QuickLabelModal({ onCreate, onClose }: QuickLabelModalProps) {
                     <label htmlFor="quick-label-personal-icon" className="block text-[11px] text-gray-400">
                       Ou escolher de Meus ícones
                     </label>
-                    <select
+                    <Select
+                      size="sm"
                       id="quick-label-personal-icon"
                       value={personalIcons.find((item) => item.originalPng === icon?.src)?.id ?? ''}
                       onChange={(event) => {
@@ -310,13 +313,13 @@ export function QuickLabelModal({ onCreate, onClose }: QuickLabelModalProps) {
                         setIconName(selected.name)
                         setIconError('')
                       }}
-                      className="mt-1 block w-full rounded border border-white/10 bg-[#111] px-2 py-1.5 text-xs text-white"
+                      className="mt-1 block w-full border-white/10 bg-[#111] py-1.5"
                     >
                       <option value="">Selecionar ícone da biblioteca…</option>
                       {personalIcons.map((pi) => (
                         <option key={pi.id} value={pi.id}>{pi.name} ({pi.width}×{pi.height} px)</option>
                       ))}
-                    </select>
+                    </Select>
                   </div>
                 )}
                 {isReadingIcon && <p role="status" className="mt-1 text-[11px] text-gray-400">Carregando ícone…</p>}
