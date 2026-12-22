@@ -1,4 +1,4 @@
-import { useState, useEffect, useId } from 'react'
+import { useState, useEffect, useId, useRef } from 'react'
 import type { MaterialConfig, MaterialTestStatus } from '../../types/material'
 import {
   cloneMaterialConfig,
@@ -28,6 +28,7 @@ import { useLabelProfiles } from '../../hooks/useLabelProfiles'
 import { ptBR } from '../../i18n/pt-BR'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { IconButton } from '../ui/IconButton'
+import { NumericDraftInput, type NumericDraftInputHandle } from '../ui/NumericDraftInput'
 import { useDialogAccessibility } from '../ui/useDialogAccessibility'
 
 interface MaterialSettingsModalProps {
@@ -75,6 +76,8 @@ export function MaterialSettingsModal({
   const [density, setDensity] = useState(3)
   const [offsetX, setOffsetX] = useState(0)
   const [offsetY, setOffsetY] = useState(0)
+  const offsetXInputRef = useRef<NumericDraftInputHandle>(null)
+  const offsetYInputRef = useRef<NumericDraftInputHandle>(null)
   const [notes, setNotes] = useState('')
   const [testStatus, setTestStatus] = useState<MaterialTestStatus>('untested')
   const { builtInProfiles, customProfiles, allProfiles } = useLabelProfiles()
@@ -167,13 +170,16 @@ export function MaterialSettingsModal({
   }
 
   const handleSaveForm = async () => {
+    const committedOffsetX = offsetXInputRef.current ? offsetXInputRef.current.commit() : offsetX
+    const committedOffsetY = offsetYInputRef.current ? offsetYInputRef.current.commit() : offsetY
+
     const draft: Partial<MaterialConfig> = {
       name: name.trim(),
       profile_id: profileId,
       label_type: labelType,
       density,
-      offset_x_dots: offsetX,
-      offset_y_dots: offsetY,
+      offset_x_dots: committedOffsetX,
+      offset_y_dots: committedOffsetY,
       notes: notes.trim(),
       test_status: testStatus,
     }
@@ -191,8 +197,8 @@ export function MaterialSettingsModal({
       profile_id: profileId,
       label_type: labelType,
       density,
-      offset_x_dots: offsetX,
-      offset_y_dots: offsetY,
+      offset_x_dots: committedOffsetX,
+      offset_y_dots: committedOffsetY,
       notes: notes.trim() || undefined,
       origin: editingId ? (materials.find((m) => m.id === editingId)?.origin ?? 'local_created') : 'local_created',
       test_status: testStatus,
@@ -367,13 +373,14 @@ export function MaterialSettingsModal({
                   <label htmlFor={offsetXId} className="block text-xs text-gray-300 mb-1">
                     Deslocamento Horizontal X ({offsetX} pontos)
                   </label>
-                  <input
+                  <NumericDraftInput
+                    ref={offsetXInputRef}
                     id={offsetXId}
-                    type="number"
                     min={MIN_OFFSET_X_DOTS}
                     max={MAX_OFFSET_X_DOTS}
+                    allowNegative
                     value={offsetX}
-                    onChange={(e) => setOffsetX(Math.max(MIN_OFFSET_X_DOTS, Math.min(MAX_OFFSET_X_DOTS, Number(e.target.value))))}
+                    onCommit={setOffsetX}
                     className="w-full bg-[#111] border border-white/15 rounded px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500"
                   />
                   <span className="text-[10px] text-gray-500 block mt-1">Limite: ±32 pontos (~4 mm). Sem expansão transversal.</span>
@@ -383,13 +390,14 @@ export function MaterialSettingsModal({
                   <label htmlFor={offsetYId} className="block text-xs text-gray-300 mb-1">
                     Deslocamento Vertical Y ({offsetY} pontos)
                   </label>
-                  <input
+                  <NumericDraftInput
+                    ref={offsetYInputRef}
                     id={offsetYId}
-                    type="number"
                     min={MIN_OFFSET_Y_DOTS}
                     max={MAX_OFFSET_Y_DOTS}
+                    allowNegative
                     value={offsetY}
-                    onChange={(e) => setOffsetY(Math.max(MIN_OFFSET_Y_DOTS, Math.min(MAX_OFFSET_Y_DOTS, Number(e.target.value))))}
+                    onCommit={setOffsetY}
                     className="w-full bg-[#111] border border-white/15 rounded px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500"
                   />
                   <span className="text-[10px] text-gray-500 block mt-1">Limite: ±64 pontos (~8 mm).</span>

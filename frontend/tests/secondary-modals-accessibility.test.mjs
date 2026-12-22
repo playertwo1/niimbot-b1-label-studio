@@ -11,7 +11,7 @@ const tabListSource = await readFile(
 
 function countLabelBindings(src) {
   const htmlForMatches = Array.from(src.matchAll(/<label\b[^>]*\bhtmlFor=\{([^}]+)\}/g)).map((m) => m[1])
-  const idMatches = Array.from(src.matchAll(/<(?:input|select|textarea)\b[^>]*\bid=\{([^}]+)\}/g)).map((m) => m[1])
+  const idMatches = Array.from(src.matchAll(/<(?:input|select|textarea|NumericDraftInput)\b[^>]*\bid=\{([^}]+)\}/g)).map((m) => m[1])
   return { htmlForMatches, idMatches }
 }
 
