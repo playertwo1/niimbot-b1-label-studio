@@ -255,7 +255,7 @@ export function PrintBasketModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="basket-modal-title"
-        className="bg-[#222] border border-white/10 rounded-lg max-w-3xl w-full flex flex-col max-h-[90vh] shadow-2xl overflow-hidden text-gray-200 focus:outline-none"
+        className="bg-[#222] border border-white/10 rounded-lg max-w-3xl w-full flex flex-col max-h-[90vh] shadow-2xl overflow-hidden text-gray-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-transparent focus-visible:ring-2 focus-visible:ring-blue-400"
       >
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3 border-b border-white/10 bg-[#1c1c1c]">

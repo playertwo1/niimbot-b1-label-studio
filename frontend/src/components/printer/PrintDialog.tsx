@@ -19,7 +19,10 @@ import { ptBR } from '../../i18n/pt-BR'
 import { formatDisplayOrientation } from '../../i18n/formatters'
 import { formatErrorMessage, formatUiError } from '../../i18n/error-messages'
 import { useDialogAccessibility } from '../ui/useDialogAccessibility'
+import { Input } from '../ui/Input'
+import { Select } from '../ui/Select'
 import { ToggleButtonGroup } from '../ui/ToggleButtonGroup'
+import { DIALOG_FOCUS_FALLBACK_CLASS } from '../ui/formControlStyles'
 import {
   getPrintProgressDisplay,
   InlinePrinterConnectionBar,
@@ -145,7 +148,7 @@ function ExpandedBitmapDialog({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="relative flex flex-col items-center gap-3 max-w-[92vw] max-h-[92vh] focus:outline-none cursor-default"
+        className={`relative flex flex-col items-center gap-3 max-w-[92vw] max-h-[92vh] cursor-default ${DIALOG_FOCUS_FALLBACK_CLASS}`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex w-full items-center justify-between gap-4">
@@ -868,7 +871,7 @@ export function PrintDialog({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="min-w-0 w-full max-w-[480px] max-h-[calc(100dvh-1rem)] sm:max-h-[90vh] overflow-x-hidden overflow-y-auto bg-[#2a2a2a] border border-white/10 rounded-lg shadow-2xl focus:outline-none"
+        className={`min-w-0 w-full max-w-[480px] max-h-[calc(100dvh-1rem)] sm:max-h-[90vh] overflow-x-hidden overflow-y-auto bg-[#2a2a2a] border border-white/10 rounded-lg shadow-2xl ${DIALOG_FOCUS_FALLBACK_CLASS}`}
       >
         <div className="flex items-start justify-between gap-2 px-4 sm:px-5 py-3 border-b border-white/10">
           <h2 id={titleId} className="min-w-0 flex-1 break-words text-sm font-semibold">Revisão da impressão — {template.name}</h2>
@@ -1088,7 +1091,8 @@ export function PrintDialog({
                     return (
                       <div key={v.name} className="flex items-center gap-3">
                         <label htmlFor={varInputId} className="text-xs text-gray-300 w-24 shrink-0">{v.name}</label>
-                        <input
+                        <Input
+                          size="sm"
                           id={varInputId}
                           type="text"
                           name={v.name}
@@ -1096,7 +1100,7 @@ export function PrintDialog({
                           value={variableValues[v.name] ?? ''}
                           onChange={(e) => updateVariable(v.name, e.target.value)}
                           disabled={bitmapLocked || printing}
-                          className="flex-1 bg-[#1a1a1a] border border-white/10 rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-blue-500"
+                          className="flex-1 border-white/10"
                         />
                       </div>
                     )
@@ -1172,14 +1176,15 @@ export function PrintDialog({
                       </span>
                     )}
                   </label>
-                  <select
+                  <Select
+                    size="sm"
                     id={labelTypeSelectId}
                     name="labelType"
                     value={selectedLabelType}
                     onChange={(e) => setManualLabelType(Number(e.target.value))}
                     disabled={printing}
                     data-testid="print-dialog-label-type"
-                    className="flex-1 bg-[#1a1a1a] border border-white/10 rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-blue-500 disabled:opacity-50"
+                    className="flex-1 border-white/10"
                   >
                     {B1_SUPPORTED_LABEL_TYPES.map((typeValue: B1LabelType) => (
                       <option key={typeValue} value={typeValue}>
@@ -1191,7 +1196,7 @@ export function PrintDialog({
                         {getConsumablesTypeLabel(selectedLabelType)}
                       </option>
                     )}
-                  </select>
+                  </Select>
                 </div>
               )
             })()}
@@ -1220,7 +1225,8 @@ export function PrintDialog({
                 {isBatchMode ? ptBR.printDialog.copiesPerRow : 'Quantidade'}
               </label>
               <div className="flex items-center gap-2">
-                <input
+                <Input
+                  size="sm"
                   id={quantityInputId}
                   type="number"
                   name="quantity"
@@ -1230,7 +1236,7 @@ export function PrintDialog({
                   value={quantity}
                   onChange={(e) => setQuantity(Math.min(99, Math.max(1, Math.floor(Number(e.target.value) || 1))))}
                   disabled={printing}
-                  className="w-20 bg-[#1a1a1a] border border-white/10 rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-blue-500"
+                  className="w-20 border-white/10"
                 />
                 {isBatchMode && hasTimesColumn && (
                   <span className="text-xs text-gray-400">{ptBR.printDialog.timesFromCsvHint}</span>
