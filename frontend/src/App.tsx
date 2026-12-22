@@ -758,6 +758,10 @@ export function App() {
     handleSelectTemplate(template.id)
   }, [handleSelectTemplate])
 
+  const handleToggleTemplateFavorite = useCallback((id: string, favorite: boolean) => {
+    setTemplates((prev) => prev.map((t) => t.id === id ? { ...t, favorite } : t))
+  }, [])
+
   const handleCanvasChange = useCallback((json: string) => {
     if (!selectedTemplateId) return
     setTemplates((prev) =>
@@ -2012,6 +2016,7 @@ export function App() {
             onRename={handleRenameTemplate}
             onImport={handleImportTemplate}
             onImportError={setError}
+            onToggleTemplateFavorite={handleToggleTemplateFavorite}
             loading={loadingTemplates}
           />
         </div>
@@ -2725,6 +2730,7 @@ export function App() {
               await handleImportTemplate(data)
               setShowGallery(false)
             }}
+            onToggleTemplateFavorite={handleToggleTemplateFavorite}
             onClose={() => setShowGallery(false)}
           />
         </LazyModalBoundary>
