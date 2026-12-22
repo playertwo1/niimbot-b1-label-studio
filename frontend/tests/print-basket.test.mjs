@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import {
   validateBasketCompatibility,
   createBasketItem,
+  prepareBasketItem,
   getBasketSummary,
   reorderBasketItems,
   removeBasketItem,
@@ -895,4 +896,139 @@ test('PrintBasketModal expõe diálogo acessível no card interno, fechamento no
     modalSrc,
     /onClick=\{handleCancelPrint\}[\s\S]*?disabled=\{cancelling\}[\s\S]*?bg-red-900\/60/,
   )
+})
+
+test('prepareBasketItem renderiza bitmap fresco e propaga dimensões reais para preflight e createBasketItem', async () => {
+  const template = {
+    id: 't-barcode',
+    name: 'Etiqueta EAN13',
+    label_profile: 'simple-50x30',
+    display_orientation: 'landscape',
+    density: 4,
+    canvas_json: '{"nodes":[{"type":"barcode","content":"{{ean}}","format":"EAN13"}]}',
+  }
+  const sourceVars = { ean: '7891234567895' }
+  const freshBitmap = new Uint8Array([0, 255, 255, 0, 255, 0])
+  let receivedVars = null
+  let preflightInput = null
+
+  const item = await prepareBasketItem({
+    template,
+    variableValues: sourceVars,
+    renderBitmap: async (vars) => {
+      receivedVars = { ...vars }
+      // External mutation during async render must not corrupt the snapshot
+      sourceVars.ean = '0000000000000'
+      return { bitmap: freshBitmap, w: 3, h: 2 }
+    },
+    getPreflightWarnings: (rendered) => {
+      preflightInput = {
+        length: rendered.bitmap.length,
+        w: rendered.w,
+        h: rendered.h,
+        firstByte: rendered.bitmap[0],
+      }
+      return ['Aviso de teste']
+    },
+    labelType: 2,
+    offsetTransverseDots: 6,
+    offsetFeedDots: -4,
+  })
+
+  // Mutate returned buffer after render to verify snapshot isolation
+  freshBitmap[0] = 123
+
+  assert.deepEqual(receivedVars, { ean: '7891234567895' })
+  assert.deepEqual(preflightInput, { length: 6, w: 3, h: 2, firstByte: 0 })
+  assert.equal(item.templateId, 't-barcode')
+  assert.equal(item.bitmapWidth, 3)
+  assert.equal(item.bitmapHeight, 2)
+  assert.equal(item.bitmap.length, 6)
+  assert.equal(item.bitmap[0], 0)
+  assert.equal(item.variableValues.ean, '7891234567895')
+  assert.deepEqual(item.preflightWarnings, ['Aviso de teste'])
+  assert.equal(item.labelType, 2)
+  assert.equal(item.offsetTransverseDots, 6)
+  assert.equal(item.offsetFeedDots, -4)
+})
+
+test('prepareBasketItem rejeita código de barras inválido ou variável não preenchida sem criar item nem rodar preflight', async () => {
+  const template = {
+    id: 't-barcode-invalid',
+    name: 'Etiqueta Inválida',
+    label_profile: 'simple-50x30',
+    display_orientation: 'landscape',
+    density: 3,
+  }
+
+  let preflightCalled = false
+  await assert.rejects(
+    () =>
+      prepareBasketItem({
+        template,
+        variableValues: { ean: '123' },
+        renderBitmap: async () => {
+          throw new Error('EAN-13 exige 12 ou 13 dígitos numéricos.')
+        },
+        getPreflightWarnings: () => {
+          preflightCalled = true
+          return []
+        },
+      }),
+    /EAN-13 exige 12 ou 13 dígitos numéricos/
+  )
+  assert.equal(preflightCalled, false)
+
+  await assert.rejects(
+    () =>
+      prepareBasketItem({
+        template,
+        variableValues: {},
+        renderBitmap: async () => {
+          throw new Error('Código de barras contém variável não preenchida: {{ean}}')
+        },
+        getPreflightWarnings: () => {
+          preflightCalled = true
+          return []
+        },
+      }),
+    /variável não preenchida/
+  )
+  assert.equal(preflightCalled, false)
+})
+
+test('prepareBasketItem rejeita bitmap com dimensões inválidas ou inconsistentes', async () => {
+  const template = {
+    id: 't-bad-dims',
+    name: 'Bitmap Inválido',
+    label_profile: 'simple-50x30',
+    display_orientation: 'landscape',
+    density: 3,
+  }
+
+  await assert.rejects(
+    () =>
+      prepareBasketItem({
+        template,
+        variableValues: {},
+        renderBitmap: async () => ({ bitmap: new Uint8Array([0, 255]), w: 4, h: 4 }),
+      }),
+    /Não foi possível renderizar o bitmap da etiqueta para a cesta/
+  )
+})
+
+test('App.tsx roteia handleAddToBasket por prepareBasketItem e handleRenderRow com bloqueio concorrente', async () => {
+  const appSrc = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8')
+  const handlerMatch = appSrc.match(
+    /const handleAddToBasket = useCallback\(async \(\) => \{([\s\S]*?)\n  \}, \[[^\]]+\]\)/
+  )
+  assert.ok(handlerMatch, 'Expected async handleAddToBasket callback in App.tsx')
+  const body = handlerMatch[1]
+
+  assert.match(body, /if \(addingToBasketRef\.current\) return/)
+  assert.match(body, /await prepareBasketItem\(\{/)
+  assert.match(body, /renderBitmap:\s*handleRenderRow/)
+  assert.match(body, /showToast\(formatUiError\(err\)\)/)
+  assert.match(body, /addingToBasketRef\.current = false/)
+  assert.match(body, /setAddingToBasket\(false\)/)
 })

@@ -112,6 +112,61 @@ export function createBasketItem(params: {
   }
 }
 
+export interface RenderedBasketBitmap {
+  bitmap: Uint8Array
+  w: number
+  h: number
+}
+
+export async function prepareBasketItem(params: {
+  template: Pick<Template, 'id' | 'name' | 'label_profile' | 'display_orientation' | 'density' | 'canvas_json'>
+  variableValues: Record<string, string>
+  renderBitmap: (variableValues: Record<string, string>) => Promise<RenderedBasketBitmap>
+  getPreflightWarnings?: (rendered: RenderedBasketBitmap) => string[]
+  labelType?: number
+  density?: number
+  quantity?: number
+  offsetTransverseDots?: number
+  offsetFeedDots?: number
+}): Promise<BasketItem> {
+  const clonedVariables = { ...params.variableValues }
+  const rendered = await params.renderBitmap(clonedVariables)
+  const bitmap = new Uint8Array(rendered.bitmap)
+
+  if (
+    !Number.isInteger(rendered.w) ||
+    !Number.isInteger(rendered.h) ||
+    rendered.w <= 0 ||
+    rendered.h <= 0 ||
+    bitmap.length !== rendered.w * rendered.h
+  ) {
+    throw new Error('Não foi possível renderizar o bitmap da etiqueta para a cesta')
+  }
+
+  const normalizedRendered: RenderedBasketBitmap = {
+    bitmap,
+    w: rendered.w,
+    h: rendered.h,
+  }
+  const preflightWarnings = params.getPreflightWarnings
+    ? params.getPreflightWarnings(normalizedRendered)
+    : []
+
+  return createBasketItem({
+    template: params.template,
+    bitmap: normalizedRendered.bitmap,
+    width: normalizedRendered.w,
+    height: normalizedRendered.h,
+    variableValues: clonedVariables,
+    labelType: params.labelType,
+    density: params.density,
+    quantity: params.quantity,
+    offsetTransverseDots: params.offsetTransverseDots,
+    offsetFeedDots: params.offsetFeedDots,
+    preflightWarnings,
+  })
+}
+
 export function getBasketSummary(items: BasketItem[]): BasketSummary {
   const itemCount = items.length
   let totalLabels = 0

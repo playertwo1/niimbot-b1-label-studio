@@ -138,7 +138,7 @@ import { FeedbackOverlay } from './components/ui/FeedbackOverlay'
 import { HeaderOverflowMenu } from './components/ui/HeaderOverflowMenu'
 import type { HeaderOverflowMenuItem } from './components/ui/HeaderOverflowMenu'
 import type { BasketItem } from './types/print-basket'
-import { validateBasketCompatibility, createBasketItem, getBasketSummary } from './lib/print-basket'
+import { validateBasketCompatibility, prepareBasketItem, getBasketSummary } from './lib/print-basket'
 import { getPrintPreflightWarnings } from './lib/print-preflight'
 import { getEffectivePrintDirection } from './types/label'
 import type { SequenceApplyMode } from './types/sequence'
@@ -299,6 +299,10 @@ export function App() {
   const [showSequenceModal, setShowSequenceModal] = useState(false)
   const [showDateFieldsModal, setShowDateFieldsModal] = useState(false)
   const [basketItems, setBasketItems] = useState<BasketItem[]>([])
+  const basketItemsRef = useRef<BasketItem[]>(basketItems)
+  basketItemsRef.current = basketItems
+  const [addingToBasket, setAddingToBasket] = useState(false)
+  const addingToBasketRef = useRef(false)
   const basketSummary = useMemo(() => getBasketSummary(basketItems), [basketItems])
   const [showPrintBasket, setShowPrintBasket] = useState(false)
   const [varSyncNonce, setVarSyncNonce] = useState(0)
@@ -1450,69 +1454,120 @@ export function App() {
     throw new Error(ptBR.history.reprintUnavailable)
   }, [templates])
 
-  const handleAddToBasket = useCallback(() => {
+  const handleRenderRow = useMemo(
+    () =>
+      createDirectRowRenderer({
+        getSelectedTemplate: () => selectedTemplateRef.current,
+        getSelectedTemplateId: () => selectedTemplateIdRef.current,
+        getEditorMode: () => editorModeRef.current,
+        getRenderEpoch: () => bitmapRenderEpochRef.current,
+        renderCanvasVariables: async (requestedValues) => {
+          const canvas = canvasRef.current
+          if (!canvas) {
+            throw new Error(ptBR.messages.canvasNotReadyForPreview)
+          }
+          return canvas.renderBitmapForVariables(requestedValues)
+        },
+        renderHtml: async (html, w, h, vars) => {
+          const { htmlTo1BitBitmap } = await import('./lib/html-renderer')
+          return htmlTo1BitBitmap(html, w, h, vars)
+        },
+        getDefaultHtml: defaultHtmlForProfile,
+        getCanvasSize: (profileId, displayOrientation) =>
+          getCanvasDims(getProfileById(profileId), displayOrientation),
+      }),
+    []
+  )
+
+  const handleAddToBasket = useCallback(async () => {
+    if (addingToBasketRef.current) return
     if (!selectedTemplate || !bitmap || !labelProfile) {
       showToast('Nenhum modelo ou bitmap pronto para adicionar à cesta')
       return
     }
-    const effectiveLabelType = normalizeB1LabelType(activeMaterialConfig?.label_type ?? labelProfile.labelType)
-    const compat = validateBasketCompatibility(basketItems, {
-      labelProfile: selectedTemplate.label_profile,
-      displayOrientation: selectedTemplate.display_orientation,
-      labelType: effectiveLabelType,
-    })
-    if (!compat.compatible) {
-      const base = basketItems[0]
-      if (base && selectedTemplate.label_profile !== base.labelProfile) {
-        showToast(
-          ptBR.messages.incompatibleMaterial(
-            formatLabelProfileName(base.labelProfile),
-            formatLabelProfileName(selectedTemplate.label_profile),
-          )
+    const templateSnapshot = selectedTemplate
+    const profileSnapshot = labelProfile
+    const prepareOptionsSnapshot = activeMaterialPrepareOptions
+    const variableSnapshot = { ...variableValues }
+    const effectiveLabelType = normalizeB1LabelType(activeMaterialConfig?.label_type ?? profileSnapshot.labelType)
+
+    const formatIncompatibilityToast = (existingItems: BasketItem[], fallbackError?: string): string => {
+      const base = existingItems[0]
+      if (base && templateSnapshot.label_profile !== base.labelProfile) {
+        return ptBR.messages.incompatibleMaterial(
+          formatLabelProfileName(base.labelProfile),
+          formatLabelProfileName(templateSnapshot.label_profile),
         )
-      } else if (base && selectedTemplate.display_orientation !== base.displayOrientation) {
-        showToast(
-          ptBR.messages.incompatibleOrientation(
-            formatDisplayOrientation(base.displayOrientation),
-            formatDisplayOrientation(selectedTemplate.display_orientation),
-          )
-        )
-      } else if (base && effectiveLabelType !== normalizeB1LabelType(base.labelType)) {
-        showToast(
-          ptBR.messages.incompatibleMediaType(
-            formatB1LabelType(base.labelType),
-            formatB1LabelType(effectiveLabelType),
-          )
-        )
-      } else {
-        showToast(compat.error ?? ptBR.messages.incompatibleBasketFallback)
       }
+      if (base && templateSnapshot.display_orientation !== base.displayOrientation) {
+        return ptBR.messages.incompatibleOrientation(
+          formatDisplayOrientation(base.displayOrientation),
+          formatDisplayOrientation(templateSnapshot.display_orientation),
+        )
+      }
+      if (base && effectiveLabelType !== normalizeB1LabelType(base.labelType)) {
+        return ptBR.messages.incompatibleMediaType(
+          formatB1LabelType(base.labelType),
+          formatB1LabelType(effectiveLabelType),
+        )
+      }
+      return fallbackError ?? ptBR.messages.incompatibleBasketFallback
+    }
+
+    const compatTarget = {
+      labelProfile: templateSnapshot.label_profile,
+      displayOrientation: templateSnapshot.display_orientation,
+      labelType: effectiveLabelType,
+    }
+    const compat = validateBasketCompatibility(basketItemsRef.current, compatTarget)
+    if (!compat.compatible) {
+      showToast(formatIncompatibilityToast(basketItemsRef.current, compat.error))
       return
     }
-    const preflight = getPrintPreflightWarnings({
-      canvasJson: selectedTemplate.canvas_json,
-      bitmap,
-      bitmapWidth: bitmapDims.w || dims.w,
-      bitmapHeight: bitmapDims.h || dims.h,
-      printDirection: getEffectivePrintDirection(labelProfile, selectedTemplate.display_orientation),
-      profileId: labelProfile.id,
-      ...activeMaterialPrepareOptions,
-    })
-    const item = createBasketItem({
-      template: selectedTemplate,
-      bitmap,
-      width: bitmapDims.w || dims.w,
-      height: bitmapDims.h || dims.h,
-      variableValues,
-      labelType: effectiveLabelType,
-      density: selectedTemplate.density,
-      quantity: 1,
-      ...activeMaterialPrepareOptions,
-      preflightWarnings: preflight,
-    })
-    setBasketItems((prev) => [...prev, item])
-    showToast(`"${selectedTemplate.name}" adicionado à cesta`)
-  }, [selectedTemplate, bitmap, labelProfile, activeMaterialConfig, basketItems, bitmapDims, dims, variableValues, activeMaterialPrepareOptions, showToast])
+
+    addingToBasketRef.current = true
+    setAddingToBasket(true)
+    try {
+      const item = await prepareBasketItem({
+        template: templateSnapshot,
+        variableValues: variableSnapshot,
+        renderBitmap: handleRenderRow,
+        getPreflightWarnings: (rendered) =>
+          getPrintPreflightWarnings({
+            canvasJson: templateSnapshot.canvas_json,
+            bitmap: rendered.bitmap,
+            bitmapWidth: rendered.w,
+            bitmapHeight: rendered.h,
+            printDirection: getEffectivePrintDirection(profileSnapshot, templateSnapshot.display_orientation),
+            profileId: profileSnapshot.id,
+            ...prepareOptionsSnapshot,
+          }),
+        labelType: effectiveLabelType,
+        density: templateSnapshot.density,
+        quantity: 1,
+        ...prepareOptionsSnapshot,
+      })
+
+      const latestCompat = validateBasketCompatibility(basketItemsRef.current, compatTarget)
+      if (!latestCompat.compatible) {
+        showToast(formatIncompatibilityToast(basketItemsRef.current, latestCompat.error))
+        return
+      }
+
+      setBasketItems((prev) => {
+        if (!validateBasketCompatibility(prev, compatTarget).compatible) {
+          return prev
+        }
+        return [...prev, item]
+      })
+      showToast(`"${templateSnapshot.name}" adicionado à cesta`)
+    } catch (err) {
+      showToast(formatUiError(err))
+    } finally {
+      addingToBasketRef.current = false
+      setAddingToBasket(false)
+    }
+  }, [selectedTemplate, bitmap, labelProfile, activeMaterialConfig, variableValues, activeMaterialPrepareOptions, handleRenderRow, showToast])
 
   const handlePrintBasketItem = useCallback(async (
     item: BasketItem,
@@ -1538,31 +1593,6 @@ export function App() {
       height: item.bitmapHeight,
     }, control)
   }, [handlePrint])
-
-  const handleRenderRow = useMemo(
-    () =>
-      createDirectRowRenderer({
-        getSelectedTemplate: () => selectedTemplateRef.current,
-        getSelectedTemplateId: () => selectedTemplateIdRef.current,
-        getEditorMode: () => editorModeRef.current,
-        getRenderEpoch: () => bitmapRenderEpochRef.current,
-        renderCanvasVariables: async (requestedValues) => {
-          const canvas = canvasRef.current
-          if (!canvas) {
-            throw new Error(ptBR.messages.canvasNotReadyForPreview)
-          }
-          return canvas.renderBitmapForVariables(requestedValues)
-        },
-        renderHtml: async (html, w, h, vars) => {
-          const { htmlTo1BitBitmap } = await import('./lib/html-renderer')
-          return htmlTo1BitBitmap(html, w, h, vars)
-        },
-        getDefaultHtml: defaultHtmlForProfile,
-        getCanvasSize: (profileId, displayOrientation) =>
-          getCanvasDims(getProfileById(profileId), displayOrientation),
-      }),
-    []
-  )
 
   // Intercept 'icon' tool: open modal and revert tool to 'select'
   useEffect(() => {
@@ -2169,7 +2199,8 @@ export function App() {
                     <button
                       type="button"
                       onClick={handleAddToBasket}
-                      disabled={!bitmap}
+                      disabled={!bitmap || addingToBasket}
+                      aria-busy={addingToBasket || undefined}
                       className="text-[11px] sm:text-xs px-1.5 sm:px-2.5 py-1 min-h-[32px] sm:min-h-0 bg-[#333] hover:bg-[#444] text-blue-200 hover:text-white disabled:opacity-40 rounded border border-white/10 transition-colors flex items-center gap-1 font-medium touch-manipulation"
                       title={ptBR.header.addToBasketTitle}
                       aria-label="Adicionar à cesta"
