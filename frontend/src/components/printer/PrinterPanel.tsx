@@ -22,7 +22,7 @@ export interface PrinterPanelProps {
   onDismissError?: () => void
   telemetry?: PrinterTelemetry
   onRefreshRfid?: () => Promise<void>
-  onApplyRfidDimensions?: (widthMm: number, heightMm: number) => void
+  onApplyRfidDimensions?: (widthMm: number, heightMm: number, consumablesType?: number) => void
 }
 
 function getBatteryTextColor(percent: number | null): string {
@@ -479,7 +479,7 @@ export const PrinterPanel = memo(function PrinterPanel({
                       <button
                         type="button"
                         onClick={() => {
-                          onApplyRfidDimensions(rfid.paperWidthMm!, rfid.paperHeightMm!)
+                          onApplyRfidDimensions(rfid.paperWidthMm!, rfid.paperHeightMm!, rfid.consumablesType)
                           setPopoverOpen(false)
                         }}
                         data-testid="popover-apply-rfid-size-btn"

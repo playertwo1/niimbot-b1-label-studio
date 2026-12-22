@@ -15,6 +15,7 @@ import {
   getCustomProfiles,
   getProfileById,
   normalizeB1LabelType,
+  parseInlineCustomProfileId,
   replaceCustomProfiles,
 } from './types/label'
 import type { LabelProfile } from './types/label'
@@ -1210,7 +1211,7 @@ export function App() {
     await printerClient.refreshRfidInfo()
   }, [])
 
-  const handleApplyRfidDimensions = useCallback((widthMm: number, heightMm: number) => {
+  const handleApplyRfidDimensions = useCallback((widthMm: number, heightMm: number, consumablesType?: number) => {
     const activeTemplate = selectedTemplateRef.current
     if (!activeTemplate) return
     const currentProfile = getProfileById(activeTemplate.label_profile)
@@ -1219,6 +1220,7 @@ export function App() {
       heightMm,
       getCustomProfiles(),
       currentProfile.printDirection,
+      consumablesType,
     )
     void handleProfileChange(resolution.profileId)
     if (resolution.exceedsPrinthead) {
@@ -1484,6 +1486,20 @@ export function App() {
 
     const formatIncompatibilityToast = (existingItems: BasketItem[], fallbackError?: string): string => {
       const base = existingItems[0]
+      const baseInlineProfile = base ? parseInlineCustomProfileId(base.labelProfile) : null
+      const nextInlineProfile = parseInlineCustomProfileId(templateSnapshot.label_profile)
+      const sameInlineGeometry =
+        baseInlineProfile !== null &&
+        nextInlineProfile !== null &&
+        baseInlineProfile.widthMm === nextInlineProfile.widthMm &&
+        baseInlineProfile.heightMm === nextInlineProfile.heightMm &&
+        baseInlineProfile.printDirection === nextInlineProfile.printDirection
+      if (base && sameInlineGeometry && effectiveLabelType !== normalizeB1LabelType(base.labelType)) {
+        return ptBR.messages.incompatibleMediaType(
+          formatB1LabelType(base.labelType),
+          formatB1LabelType(effectiveLabelType),
+        )
+      }
       if (base && templateSnapshot.label_profile !== base.labelProfile) {
         return ptBR.messages.incompatibleMaterial(
           formatLabelProfileName(base.labelProfile),

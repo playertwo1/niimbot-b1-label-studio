@@ -668,6 +668,54 @@ test('createBasketItem e validateBasketCompatibility preservam tipo de mídia B1
   assert.match(blackVsTransparent.error, /Tipo de mídia incompatível/)
 })
 
+test('cesta de impressão registra labelType=2 em perfil inline custom e bloqueia mistura com Gap do mesmo tamanho', () => {
+  const inlineBlackMarkTemplate = {
+    id: 'tpl-inline-bm',
+    name: 'Inline Marca Preta 40x20',
+    label_profile: 'custom-40x20-top-t2',
+    display_orientation: 'landscape',
+    density: 3,
+  }
+  const bmItem = createBasketItem({
+    template: inlineBlackMarkTemplate,
+    bitmap: new Uint8Array(8),
+    width: 4,
+    height: 2,
+    variableValues: {},
+    labelType: 2,
+  })
+  assert.equal(bmItem.labelProfile, 'custom-40x20-top-t2')
+  assert.equal(bmItem.labelType, 2)
+
+  // Mesmo perfil inline + mesmo tipo de mídia (2) é compatível
+  assert.equal(
+    validateBasketCompatibility([bmItem], {
+      labelProfile: 'custom-40x20-top-t2',
+      displayOrientation: 'landscape',
+      labelType: 2,
+    }).compatible,
+    true,
+  )
+
+  // Mesmo tamanho inline com Gap (1) é rejeitado com erro de tipo de mídia incompatível
+  const sameSizeGap = validateBasketCompatibility([bmItem], {
+    labelProfile: 'custom-40x20-top',
+    displayOrientation: 'landscape',
+    labelType: 1,
+  })
+  assert.equal(sameSizeGap.compatible, false)
+  assert.match(sameSizeGap.error, /Tipo de mídia incompatível/)
+
+  // Tamanho inline diferente continua reportando perfil/material incompatível
+  const differentSize = validateBasketCompatibility([bmItem], {
+    labelProfile: 'custom-50x30-top-t2',
+    displayOrientation: 'landscape',
+    labelType: 2,
+  })
+  assert.equal(differentSize.compatible, false)
+  assert.match(differentSize.error, /Material incompatível/)
+})
+
 test('executeBasketPrint encaminha signal e progresso por cópia via onItemProgress', async () => {
   const item1 = createBasketItem({
     template: { id: '1', name: 'Modelo Alpha', label_profile: 'simple-50x30', display_orientation: 'top', density: 3 },

@@ -76,6 +76,7 @@ export function resolveRfidProfileMatch(
   rawHeightMm: number,
   customProfiles: readonly LabelProfile[] = [],
   preferredDirection: LabelPrintDirection = 'top',
+  preferredLabelType?: number | null,
 ): RfidProfileResolution {
   const widthMm = clampLabelMm(rawWidthMm)
   const heightMm = clampLabelMm(rawHeightMm)
@@ -141,7 +142,7 @@ export function resolveRfidProfileMatch(
   const heightPx = mmToDots(heightMm)
 
   return {
-    profileId: formatInlineCustomProfileId(widthMm, heightMm, printDirection),
+    profileId: formatInlineCustomProfileId(widthMm, heightMm, printDirection, preferredLabelType ?? undefined),
     matchedExisting: false,
     matchedName: `${widthMm}×${heightMm} mm`,
     widthMm,

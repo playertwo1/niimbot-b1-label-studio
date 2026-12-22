@@ -64,7 +64,7 @@ export const LABEL_PROFILES: LabelProfile[] = [
 export const DEFAULT_PROFILE_ID = 'simple-50x30'
 
 const BUILTIN_PROFILE_IDS = new Set(LABEL_PROFILES.map((p) => p.id))
-const INLINE_CUSTOM_PROFILE_REGEX = /^custom-(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)-(top|left)$/
+const INLINE_CUSTOM_PROFILE_REGEX = /^custom-(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)-(top|left)(?:-t([1-9]\d*))?$/
 
 export function isBuiltInProfileId(id: string): boolean {
   return BUILTIN_PROFILE_IDS.has(id)
@@ -131,8 +131,11 @@ export function formatInlineCustomProfileId(
   widthMm: number,
   heightMm: number,
   printDirection: LabelPrintDirection,
+  labelType?: number,
 ): string {
-  return `custom-${formatMmToken(widthMm)}x${formatMmToken(heightMm)}-${printDirection}`
+  const normalizedLabelType = normalizeB1LabelType(labelType)
+  const base = `custom-${formatMmToken(widthMm)}x${formatMmToken(heightMm)}-${printDirection}`
+  return normalizedLabelType === DEFAULT_B1_LABEL_TYPE ? base : `${base}-t${normalizedLabelType}`
 }
 
 export function isInlineCustomProfileId(id: string): boolean {
@@ -146,6 +149,11 @@ export function parseInlineCustomProfileId(id: string): LabelProfile | null {
   const widthMm = Number(match[1])
   const heightMm = Number(match[2])
   const printDirection = match[3] as LabelPrintDirection
+  const rawLabelType = match[4] !== undefined ? Number(match[4]) : DEFAULT_B1_LABEL_TYPE
+  if (!isValidB1LabelType(rawLabelType)) {
+    return null
+  }
+  const labelType: B1LabelType = rawLabelType
   if (
     !Number.isFinite(widthMm) ||
     !Number.isFinite(heightMm) ||
@@ -159,11 +167,11 @@ export function parseInlineCustomProfileId(id: string): LabelProfile | null {
   const w = mmToDots(widthMm)
   const h = mmToDots(heightMm)
   return {
-    id: formatInlineCustomProfileId(widthMm, heightMm, printDirection),
+    id: formatInlineCustomProfileId(widthMm, heightMm, printDirection, labelType),
     name: `${formatMmToken(widthMm)}×${formatMmToken(heightMm)}mm`,
     type: 'simple',
     canvasSize: { w, h },
-    labelType: 1,
+    labelType,
     printDirection,
     custom: true,
     widthMm: clampLabelMm(widthMm),

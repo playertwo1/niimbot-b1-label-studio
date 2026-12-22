@@ -681,6 +681,16 @@ test('resolveRfidProfileMatch matches built-in, saved custom, or inline custom p
   const skipDouble50x30 = telemetryHelpers.resolveRfidProfileMatch(50, 30, nonSimpleCustomProfiles, 'top')
   assert.equal(skipDouble50x30.profileId, 'simple-50x30')
   assert.equal(skipDouble50x30.matchedExisting, true)
+
+  // 10. Optional RFID media type is encoded in newly generated inline custom profile IDs
+  const inlineBlackMark = telemetryHelpers.resolveRfidProfileMatch(35, 25, [], 'top', 2)
+  assert.equal(inlineBlackMark.profileId, 'custom-35x25-top-t2')
+  const inlineTransparent = telemetryHelpers.resolveRfidProfileMatch(35, 25, [], 'left', 5)
+  assert.equal(inlineTransparent.profileId, 'custom-35x25-left-t5')
+  const inlineGap = telemetryHelpers.resolveRfidProfileMatch(35, 25, [], 'top', 1)
+  assert.equal(inlineGap.profileId, 'custom-35x25-top')
+  const inlineUnsupported = telemetryHelpers.resolveRfidProfileMatch(35, 25, [], 'top', 3)
+  assert.equal(inlineUnsupported.profileId, 'custom-35x25-top')
 })
 
 test('resolveEffectiveLabelType pre-fills from RFID consumablesType and preserves manual override', () => {

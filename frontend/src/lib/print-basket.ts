@@ -1,5 +1,5 @@
 import type { Template } from '../types/project'
-import type { B1LabelType, LabelDisplayOrientation } from '../types/label'
+import { parseInlineCustomProfileId, type B1LabelType, type LabelDisplayOrientation } from '../types/label'
 import type { BasketItem, BasketSummary } from '../types/print-basket'
 import type { PrintProgress } from './printer-client'
 import type { ReviewedPrintExecutionControl } from './print-confirmation'
@@ -25,6 +25,17 @@ function normalizeBasketLabelType(value: unknown): B1LabelType {
   return value === 1 || value === 2 || value === 5 ? value : 1
 }
 
+function hasSameInlineCustomGeometry(profileA: string, profileB: string): boolean {
+  const parsedA = parseInlineCustomProfileId(profileA)
+  const parsedB = parseInlineCustomProfileId(profileB)
+  if (!parsedA || !parsedB) return false
+  return (
+    parsedA.widthMm === parsedB.widthMm &&
+    parsedA.heightMm === parsedB.heightMm &&
+    parsedA.printDirection === parsedB.printDirection
+  )
+}
+
 export function validateBasketCompatibility(
   existingItems: BasketItem[],
   newItem: { labelProfile: string; displayOrientation: LabelDisplayOrientation; labelType?: number },
@@ -34,7 +45,16 @@ export function validateBasketCompatibility(
   }
 
   const base = existingItems[0]
+  const baseLabelType = normalizeBasketLabelType(base.labelType)
+  const newLabelType = normalizeBasketLabelType(newItem.labelType)
+
   if (newItem.labelProfile !== base.labelProfile) {
+    if (hasSameInlineCustomGeometry(base.labelProfile, newItem.labelProfile) && newLabelType !== baseLabelType) {
+      return {
+        compatible: false,
+        error: `Tipo de mídia incompatível: a cesta contém modelos com tipo de mídia ${baseLabelType}, mas o modelo selecionado usa ${newLabelType}. Imprima ou limpe a cesta antes de trocar o rolo.`,
+      }
+    }
     return {
       compatible: false,
       error: `Material incompatível: a cesta contém modelos para perfil "${base.labelProfile}", mas o modelo selecionado usa "${newItem.labelProfile}". Imprima ou limpe a cesta antes de trocar de material.`,
@@ -48,8 +68,6 @@ export function validateBasketCompatibility(
     }
   }
 
-  const baseLabelType = normalizeBasketLabelType(base.labelType)
-  const newLabelType = normalizeBasketLabelType(newItem.labelType)
   if (newLabelType !== baseLabelType) {
     return {
       compatible: false,
