@@ -307,25 +307,55 @@ export interface PrinterTransportFactories {
   statusPollIntervalMs?: number
 }
 
+type TransportClient = NiimbotBluetoothClient | NiimbotSerialClient
+
+interface TransportSlot {
+  client: TransportClient | null
+  detachListeners: (() => void) | null
+}
+
+interface TransportConfig {
+  peerType: ConnectionType
+  supersededErrorCode: PrinterClientErrorCode
+  supersededErrorMessage: string
+  defaultDeviceName: string
+}
+
+const TRANSPORT_CONFIG: Record<ConnectionType, TransportConfig> = {
+  bluetooth: {
+    peerType: 'serial',
+    supersededErrorCode: 'BLUETOOTH_CONNECTION_SUPERSEDED',
+    supersededErrorMessage: 'Bluetooth connection superseded',
+    defaultDeviceName: 'Bluetooth Printer',
+  },
+  serial: {
+    peerType: 'bluetooth',
+    supersededErrorCode: 'SERIAL_CONNECTION_SUPERSEDED',
+    supersededErrorMessage: 'Serial connection superseded',
+    defaultDeviceName: 'Serial Printer',
+  },
+}
+
 export class PrinterClient {
-  private bleClient: NiimbotBluetoothClient | null = null
-  private serialClient: NiimbotSerialClient | null = null
+  private readonly transports: Record<ConnectionType, TransportSlot> = {
+    bluetooth: { client: null, detachListeners: null },
+    serial: { client: null, detachListeners: null },
+  }
   private activeType: ConnectionType | null = null
   private deviceName: string | null = null
   private disconnectCallback: (() => void) | null = null
   private telemetry: PrinterTelemetry = createEmptyPrinterTelemetry()
   private telemetryListeners = new Set<(telemetry: PrinterTelemetry) => void>()
-  private detachBleListeners: (() => void) | null = null
-  private detachSerialListeners: (() => void) | null = null
   private activePrintCancel: (() => Promise<void>) | null = null
   private printQueue: Promise<void> = Promise.resolve()
-  private readonly createBluetoothClient: () => NiimbotBluetoothClient
-  private readonly createSerialClient: () => NiimbotSerialClient
+  private readonly createTransportClient: Record<ConnectionType, () => TransportClient>
   private readonly statusPollIntervalMs: number
 
   constructor(factories: PrinterTransportFactories = {}) {
-    this.createBluetoothClient = factories.createBluetoothClient ?? (() => new NiimbotBluetoothClient())
-    this.createSerialClient = factories.createSerialClient ?? (() => new NiimbotSerialClient())
+    this.createTransportClient = {
+      bluetooth: factories.createBluetoothClient ?? (() => new NiimbotBluetoothClient()),
+      serial: factories.createSerialClient ?? (() => new NiimbotSerialClient()),
+    }
     this.statusPollIntervalMs = factories.statusPollIntervalMs ?? B1_STATUS_POLL_INTERVAL_MS
   }
 
@@ -367,16 +397,19 @@ export class PrinterClient {
     this.emitTelemetry()
   }
 
-  private isTransportCurrent(
-    type: ConnectionType,
-    client: NiimbotBluetoothClient | NiimbotSerialClient,
-  ): boolean {
-    return type === 'bluetooth' ? this.bleClient === client : this.serialClient === client
+  private getActiveClient(): TransportClient | null {
+    return this.activeType ? this.transports[this.activeType].client : null
   }
 
-  private isActiveConnectedClient(client: NiimbotBluetoothClient | NiimbotSerialClient): boolean {
-    const active = this.activeType === 'bluetooth' ? this.bleClient : this.serialClient
-    return active === client && client.isConnected()
+  private isTransportCurrent(
+    type: ConnectionType,
+    client: TransportClient,
+  ): boolean {
+    return this.transports[type].client === client
+  }
+
+  private isActiveConnectedClient(client: TransportClient): boolean {
+    return this.getActiveClient() === client && client.isConnected()
   }
 
   private applyPrinterInfo(info: PrinterInfo | undefined): void {
@@ -526,30 +559,13 @@ export class PrinterClient {
   }
 
   private async disconnectTransport(type: ConnectionType): Promise<void> {
-    if (type === 'bluetooth') {
-      const previous = this.bleClient
-      const detach = this.detachBleListeners
-      this.bleClient = null
-      this.detachBleListeners = null
-      detach?.()
-      if (this.activeType === 'bluetooth') {
-        this.activeType = null
-        this.deviceName = null
-        this.resetTelemetry()
-      }
-      if (previous) {
-        const extras = previous as unknown as TransportClientExtras
-        extras.stopHeartbeat?.()
-        await previous.disconnect().catch(() => undefined)
-      }
-      return
-    }
-    const previous = this.serialClient
-    const detach = this.detachSerialListeners
-    this.serialClient = null
-    this.detachSerialListeners = null
+    const slot = this.transports[type]
+    const previous = slot.client
+    const detach = slot.detachListeners
+    slot.client = null
+    slot.detachListeners = null
     detach?.()
-    if (this.activeType === 'serial') {
+    if (this.activeType === type) {
       this.activeType = null
       this.deviceName = null
       this.resetTelemetry()
@@ -562,47 +578,46 @@ export class PrinterClient {
   }
 
   getStatus(): PrinterStatus {
-    const connected =
-      this.activeType === 'bluetooth'
-        ? (this.bleClient?.isConnected() ?? false)
-        : (this.serialClient?.isConnected() ?? false)
+    const activeClient = this.getActiveClient()
     return {
-      connected: this.activeType !== null && connected,
+      connected: activeClient?.isConnected() ?? false,
       deviceName: this.deviceName,
       type: this.activeType,
     }
   }
 
-  async connectBluetooth(): Promise<string> {
-    await this.disconnectTransport('bluetooth')
-    await this.disconnectTransport('serial')
+  private async connectTransport(type: ConnectionType): Promise<string> {
+    const config = TRANSPORT_CONFIG[type]
+    await this.disconnectTransport(type)
+    await this.disconnectTransport(config.peerType)
 
-    const client = this.createBluetoothClient()
-    this.bleClient = client
+    const slot = this.transports[type]
+    const client = this.createTransportClient[type]()
+    slot.client = client
     this.resetTelemetry()
-    const detach = this.attachClientListeners(client, 'bluetooth')
-    this.detachBleListeners = detach
+    const detach = this.attachClientListeners(client, type)
+    slot.detachListeners = detach
 
     try {
       const info = await client.connect()
-      if (this.bleClient !== client) {
+      if (slot.client !== client) {
         detach()
         const extras = client as unknown as TransportClientExtras
         extras.stopHeartbeat?.()
         await client.disconnect().catch(() => undefined)
         throw new PrinterClientError(
-          'BLUETOOTH_CONNECTION_SUPERSEDED',
-          'Bluetooth connection superseded',
+          config.supersededErrorCode,
+          config.supersededErrorMessage,
         )
       }
-      this.activeType = 'bluetooth'
-      this.deviceName = info.deviceName ?? 'Bluetooth Printer'
+      this.activeType = type
+      this.deviceName = info.deviceName ?? config.defaultDeviceName
       this.seedInitialTelemetryAndStartHeartbeat(client)
       return this.deviceName
     } catch (error) {
-      if (this.bleClient === client) {
-        this.bleClient = null
-        this.detachBleListeners = null
+      if (slot.client === client) {
+        slot.client = null
+        slot.detachListeners = null
         detach()
         const extras = client as unknown as TransportClientExtras
         extras.stopHeartbeat?.()
@@ -610,67 +625,23 @@ export class PrinterClient {
       }
       throw error
     }
+  }
+
+  async connectBluetooth(): Promise<string> {
+    return this.connectTransport('bluetooth')
   }
 
   async connectSerial(): Promise<string> {
-    await this.disconnectTransport('serial')
-    await this.disconnectTransport('bluetooth')
-
-    const client = this.createSerialClient()
-    this.serialClient = client
-    this.resetTelemetry()
-    const detach = this.attachClientListeners(client, 'serial')
-    this.detachSerialListeners = detach
-
-    try {
-      const info = await client.connect()
-      if (this.serialClient !== client) {
-        detach()
-        const extras = client as unknown as TransportClientExtras
-        extras.stopHeartbeat?.()
-        await client.disconnect().catch(() => undefined)
-        throw new PrinterClientError(
-          'SERIAL_CONNECTION_SUPERSEDED',
-          'Serial connection superseded',
-        )
-      }
-      this.activeType = 'serial'
-      this.deviceName = info.deviceName ?? 'Serial Printer'
-      this.seedInitialTelemetryAndStartHeartbeat(client)
-      return this.deviceName
-    } catch (error) {
-      if (this.serialClient === client) {
-        this.serialClient = null
-        this.detachSerialListeners = null
-        detach()
-        const extras = client as unknown as TransportClientExtras
-        extras.stopHeartbeat?.()
-        this.resetTelemetry()
-      }
-      throw error
-    }
+    return this.connectTransport('serial')
   }
 
   async disconnect(): Promise<void> {
-    if (this.activeType === 'bluetooth' && this.bleClient) {
-      const client = this.bleClient
-      const detach = this.detachBleListeners
-      this.bleClient = null
-      this.detachBleListeners = null
-      detach?.()
-      this.activeType = null
-      this.deviceName = null
-      this.resetTelemetry()
-      const extras = client as unknown as TransportClientExtras
-      extras.stopHeartbeat?.()
-      await client.disconnect()
-      return
-    }
-    if (this.activeType === 'serial' && this.serialClient) {
-      const client = this.serialClient
-      const detach = this.detachSerialListeners
-      this.serialClient = null
-      this.detachSerialListeners = null
+    const slot = this.activeType ? this.transports[this.activeType] : null
+    if (slot?.client) {
+      const client = slot.client
+      const detach = slot.detachListeners
+      slot.client = null
+      slot.detachListeners = null
       detach?.()
       this.activeType = null
       this.deviceName = null
@@ -686,8 +657,7 @@ export class PrinterClient {
   }
 
   async refreshRfidInfo(): Promise<PrinterRfidSummary | null> {
-    const client =
-      this.activeType === 'bluetooth' ? this.bleClient : this.serialClient
+    const client = this.getActiveClient()
     if (!client || !client.isConnected()) {
       return null
     }
@@ -763,8 +733,7 @@ export class PrinterClient {
       throw new PrinterClientError('PRINT_CANCELLED', 'Print cancelled')
     }
 
-    const client =
-      this.activeType === 'bluetooth' ? this.bleClient : this.serialClient
+    const client = this.getActiveClient()
     if (!client || !client.isConnected()) {
       throw new PrinterClientError('PRINTER_NOT_CONNECTED', 'Printer not connected')
     }
@@ -889,12 +858,7 @@ export class PrinterClient {
               : protocol.send(packet, forceTimeout),
           )
         } catch (error) {
-          if (disconnectRequested) {
-            throw new PrinterClientError('PRINTER_NOT_CONNECTED', 'Printer not connected')
-          }
-          if (cancelRequested) {
-            throw new PrinterClientError('PRINT_CANCELLED', 'Print cancelled')
-          }
+          throwIfInterrupted()
           throw error
         }
         throwIfInterrupted()
@@ -944,12 +908,7 @@ export class PrinterClient {
           try {
             status = await raceDisconnect(protocol.getPrintStatus(2))
           } catch (error) {
-            if (disconnectRequested) {
-              throw new PrinterClientError('PRINTER_NOT_CONNECTED', 'Printer not connected')
-            }
-            if (cancelRequested) {
-              throw new PrinterClientError('PRINT_CANCELLED', 'Print cancelled')
-            }
+            throwIfInterrupted()
             throw error
           }
           throwIfInterrupted()
