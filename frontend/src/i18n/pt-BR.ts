@@ -535,4 +535,19 @@ export const ptBR = {
       confirm: 'Excluir',
     },
   },
+  documentTitle: {
+    appName: 'Editor de Etiquetas Niimbot',
+    home: 'Editor de Etiquetas Niimbot',
+    previewLabel: 'Prévia',
+    printLabel: 'Imprimir',
+    editor: (templateName: string) => `${templateName} — Editor de Etiquetas Niimbot`,
+    preview: (templateName?: string) =>
+      templateName
+        ? `Prévia: ${templateName} — Editor de Etiquetas Niimbot`
+        : 'Prévia — Editor de Etiquetas Niimbot',
+    print: (templateName?: string) =>
+      templateName
+        ? `Imprimir: ${templateName} — Editor de Etiquetas Niimbot`
+        : 'Imprimir — Editor de Etiquetas Niimbot',
+  },
 } as const

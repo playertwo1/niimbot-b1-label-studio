@@ -52,7 +52,7 @@ export function ConfirmDialog({
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
-        className="bg-[#262626] border border-white/20 rounded-lg max-w-md w-full p-5 space-y-4 shadow-2xl text-ink-primary focus:outline-none"
+        className="bg-[#262626] border border-white/20 rounded-lg max-w-md w-full p-5 space-y-4 shadow-2xl text-ink-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-transparent focus-visible:ring-2 focus-visible:ring-blue-400"
       >
         <h2 id={titleId} className="text-sm font-bold text-white flex items-center gap-2">
           {title}
