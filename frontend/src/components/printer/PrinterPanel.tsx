@@ -7,6 +7,7 @@ import {
   getBatteryLevelTone,
   getConsumablesTypeLabel,
 } from '../../lib/printer-telemetry'
+import { usePrinterTelemetry } from '../../hooks/usePrinterTelemetry'
 import { ptBR } from '../../i18n/pt-BR'
 
 export interface PrinterPanelProps {
@@ -50,10 +51,12 @@ export const PrinterPanel = memo(function PrinterPanel({
   disabled = false,
   connectionError = null,
   onDismissError,
-  telemetry,
+  telemetry: telemetryProp,
   onRefreshRfid,
   onApplyRfidDimensions,
 }: PrinterPanelProps) {
+  const liveTelemetry = usePrinterTelemetry()
+  const telemetry = telemetryProp ?? liveTelemetry
   const buttonsDisabled = connecting || disabled
   const [popoverOpen, setPopoverOpen] = useState(false)
   const containerRef = useRef<HTMLDivElement | null>(null)

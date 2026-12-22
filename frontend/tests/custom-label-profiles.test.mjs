@@ -429,6 +429,7 @@ const uiScope = await createLoaderScope(
     'react/jsx-runtime': new URL('./helpers/react-jsx-runtime-shim.mjs', import.meta.url).href,
     'react-dom': new URL('./helpers/react-dom-shim.mjs', import.meta.url).href,
     '@mdi/js': new URL('./helpers/mdi-battery-stub.mjs', import.meta.url).href,
+    '@mmote/niimbluelib': new URL('./helpers/niimbluelib-stub.mjs', import.meta.url).href,
     [labelUrl]: labelUrl,
     [new URL('../src/components/ui/useDialogAccessibility.ts', import.meta.url).href]: new URL(
       './helpers/dialog-a11y-shim.mjs',

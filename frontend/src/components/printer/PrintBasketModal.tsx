@@ -15,6 +15,7 @@ import type { ReviewedPrintExecutionControl } from '../../lib/print-confirmation
 import { bitmapToImageData, prepareB1PrintBitmap, resolveB1CalibrationOffsets } from '../../lib/label-renderer'
 import { getEffectivePrintDirection, getProfileById, type LabelDisplayOrientation } from '../../types/label'
 import type { PrinterStatus, PrinterTelemetry } from '../../lib/printer-client'
+import { usePrinterTelemetry } from '../../hooks/usePrinterTelemetry'
 import { ptBR } from '../../i18n/pt-BR'
 import { formatLabelProfileName, formatProfileSummary } from '../../i18n/formatters'
 import { formatErrorMessage, formatUiError } from '../../i18n/error-messages'
@@ -91,7 +92,7 @@ function BasketItemPreview({
 export function PrintBasketModal({
   items,
   printerStatus,
-  printerTelemetry,
+  printerTelemetry: printerTelemetryProp,
   connecting = false,
   onConnectBLE,
   onConnectSerial,
@@ -102,6 +103,8 @@ export function PrintBasketModal({
   onPrintItem,
   onClose,
 }: PrintBasketModalProps) {
+  const livePrinterTelemetry = usePrinterTelemetry()
+  const printerTelemetry = printerTelemetryProp ?? livePrinterTelemetry
   const [isExecuting, setIsExecuting] = useState(false)
   const [cancelling, setCancelling] = useState(false)
   const [activeItemProgress, setActiveItemProgress] = useState<BasketItemPrintProgress | null>(null)

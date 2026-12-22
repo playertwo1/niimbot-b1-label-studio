@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback, useMemo, useId, type RefObjec
 import type { Template } from '../../types/project'
 import { isPrintCancelledError, type PrinterStatus, type PrinterTelemetry, type PrintOptions, type PrintProgress } from '../../lib/printer-client'
 import { getConsumablesTypeLabel, resolveEffectiveLabelType } from '../../lib/printer-telemetry'
+import { usePrinterTelemetry } from '../../hooks/usePrinterTelemetry'
 import type {
   ReviewedBatchExecutionControl,
   ReviewedBatchProgress,
@@ -177,7 +178,7 @@ export function PrintDialog({
   bitmapWidth,
   bitmapHeight,
   printerStatus,
-  printerTelemetry,
+  printerTelemetry: printerTelemetryProp,
   connecting = false,
   onConnectBLE,
   onConnectSerial,
@@ -201,6 +202,8 @@ export function PrintDialog({
   printError: externalPrintError,
   onPrintError,
 }: PrintDialogProps) {
+  const livePrinterTelemetry = usePrinterTelemetry()
+  const printerTelemetry = printerTelemetryProp ?? livePrinterTelemetry
   const [variableValues, setVariableValues] = useState<Record<string, string>>(
     () => initialVariableValues ?? Object.fromEntries(template.variables.map((v) => [v.name, v.default]))
   )

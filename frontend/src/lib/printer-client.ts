@@ -48,7 +48,6 @@ export interface PrinterTelemetry {
   rfid: PrinterRfidSummary | null
   rfidLoading: boolean
   rfidError: boolean
-  lastHeartbeatAt: number | null
 }
 
 export function createEmptyPrinterTelemetry(): PrinterTelemetry {
@@ -65,8 +64,48 @@ export function createEmptyPrinterTelemetry(): PrinterTelemetry {
     rfid: null,
     rfidLoading: false,
     rfidError: false,
-    lastHeartbeatAt: null,
   }
+}
+
+function arePrinterRfidSummariesEqual(
+  a: PrinterRfidSummary | null,
+  b: PrinterRfidSummary | null,
+): boolean {
+  if (a === b) return true
+  if (!a || !b) return false
+  return (
+    a.tagPresent === b.tagPresent &&
+    a.uuid === b.uuid &&
+    a.barCode === b.barCode &&
+    a.serialNumber === b.serialNumber &&
+    a.allPaper === b.allPaper &&
+    a.usedPaper === b.usedPaper &&
+    a.remainingPaper === b.remainingPaper &&
+    a.consumablesType === b.consumablesType &&
+    a.paperWidthMm === b.paperWidthMm &&
+    a.paperHeightMm === b.paperHeightMm &&
+    a.paperDirection === b.paperDirection
+  )
+}
+
+function arePrinterTelemetryEqual(
+  a: PrinterTelemetry,
+  b: PrinterTelemetry,
+): boolean {
+  return (
+    a.batteryPercent === b.batteryPercent &&
+    a.heartbeatHealthy === b.heartbeatHealthy &&
+    a.heartbeatFailedAttempts === b.heartbeatFailedAttempts &&
+    a.paperInserted === b.paperInserted &&
+    a.lidClosed === b.lidClosed &&
+    a.hardwareVersion === b.hardwareVersion &&
+    a.softwareVersion === b.softwareVersion &&
+    a.serialNumber === b.serialNumber &&
+    a.modelId === b.modelId &&
+    a.rfidLoading === b.rfidLoading &&
+    a.rfidError === b.rfidError &&
+    arePrinterRfidSummariesEqual(a.rfid, b.rfid)
+  )
 }
 
 interface BatterySourceLike {
@@ -382,6 +421,10 @@ export class PrinterClient {
     }
   }
 
+  getTelemetrySnapshot(): PrinterTelemetry {
+    return this.telemetry
+  }
+
   subscribeTelemetry(listener: (telemetry: PrinterTelemetry) => void): () => void {
     this.telemetryListeners.add(listener)
     return () => {
@@ -397,15 +440,28 @@ export class PrinterClient {
   }
 
   private updateTelemetry(patch: Partial<PrinterTelemetry>): void {
-    this.telemetry = {
+    const nextRfid =
+      patch.rfid !== undefined
+        ? (patch.rfid ? { ...patch.rfid } : null)
+        : this.telemetry.rfid
+    const candidate: PrinterTelemetry = {
       ...this.telemetry,
       ...patch,
+      rfid: nextRfid,
     }
+    if (arePrinterTelemetryEqual(this.telemetry, candidate)) {
+      return
+    }
+    this.telemetry = candidate
     this.emitTelemetry()
   }
 
   private resetTelemetry(): void {
-    this.telemetry = createEmptyPrinterTelemetry()
+    const empty = createEmptyPrinterTelemetry()
+    if (arePrinterTelemetryEqual(this.telemetry, empty)) {
+      return
+    }
+    this.telemetry = empty
     this.emitTelemetry()
   }
 
@@ -480,7 +536,6 @@ export class PrinterClient {
     this.updateTelemetry({
       heartbeatHealthy: true,
       heartbeatFailedAttempts: 0,
-      lastHeartbeatAt: Date.now(),
       batteryPercent: battery !== null ? battery : this.telemetry.batteryPercent,
       paperInserted:
         typeof data.paperInserted === 'boolean' ? data.paperInserted : this.telemetry.paperInserted,
