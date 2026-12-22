@@ -9,6 +9,12 @@ import {
   type InputHTMLAttributes,
   type KeyboardEvent,
 } from 'react'
+import {
+  FORM_CONTROL_BASE_CLASS,
+  FORM_CONTROL_FOCUS_CLASS,
+  FORM_CONTROL_SIZE_CLASSES,
+  type FormControlSize,
+} from './formControlStyles'
 
 const NUMERIC_DRAFT_PATTERN = /^[+-]?(?:\d+\.?\d*|\.\d+)$/
 
@@ -33,7 +39,7 @@ export interface NumericDraftInputHandle {
 export interface NumericDraftInputProps
   extends Omit<
     InputHTMLAttributes<HTMLInputElement>,
-    'type' | 'value' | 'defaultValue' | 'onChange' | 'min' | 'max' | 'step'
+    'type' | 'value' | 'defaultValue' | 'onChange' | 'min' | 'max' | 'step' | 'size'
   > {
   value: number
   onCommit: (nextValue: number) => void
@@ -42,6 +48,7 @@ export interface NumericDraftInputProps
   step?: number
   allowNegative?: boolean
   normalize?: (value: number) => number
+  size?: FormControlSize
 }
 
 export function formatNumericDraft(value: number): string {
@@ -142,6 +149,8 @@ export const NumericDraftInput = forwardRef<NumericDraftInputHandle, NumericDraf
       readOnly,
       onBlur,
       onKeyDown,
+      size = 'sm',
+      className = '',
       ...rest
     },
     ref
@@ -239,6 +248,7 @@ export const NumericDraftInput = forwardRef<NumericDraftInputHandle, NumericDraf
         autoComplete={autoComplete}
         disabled={disabled}
         readOnly={readOnly}
+        className={`${FORM_CONTROL_BASE_CLASS} ${FORM_CONTROL_SIZE_CLASSES[size]} ${FORM_CONTROL_FOCUS_CLASS} ${className}`.trim()}
         value={draft}
         onChange={(e) => {
           const nextDraft = e.target.value
