@@ -12,7 +12,9 @@ import {
   parseQrPayload,
   validateQrState,
 } from '../../lib/qr-payload'
+import { Input } from '../ui/Input'
 import { Modal } from '../ui/Modal'
+import { Select } from '../ui/Select'
 import { TabList } from '../ui/TabList'
 import { ToggleButton } from '../ui/ToggleButtonGroup'
 import { ptBR } from '../../i18n/pt-BR'
@@ -182,13 +184,14 @@ export function QrWizard({
             <label htmlFor={urlId} className="block text-gray-300 font-medium">
               Endereço Web (URL):
             </label>
-            <input
+            <Input
+              size="sm"
               id={urlId}
               type="url"
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               placeholder="https://exemplo.com.br/item/123"
-              className="w-full bg-[#181818] border border-white/10 rounded px-3 py-2 text-white font-mono focus:outline-none focus:border-blue-500"
+              className="w-full bg-[#181818] border-white/10 px-3 py-2 font-mono"
             />
             <span className="text-[11px] text-gray-400 block">
               URLs curtas geram QR Codes com menos módulos e maior legibilidade no papel térmico.
@@ -200,42 +203,45 @@ export function QrWizard({
           <div id={wifiPanelId} role="tabpanel" aria-labelledby={wifiTabId} className="space-y-3">
             <div>
               <label htmlFor={ssidId} className="block text-gray-400 mb-1">Nome da Rede (SSID):</label>
-              <input
+              <Input
+                size="sm"
                 id={ssidId}
                 type="text"
                 value={ssid}
                 onChange={(e) => setSsid(e.target.value)}
                 placeholder="Nome do Wi-Fi"
-                className="w-full bg-[#181818] border border-white/10 rounded px-2.5 py-1.5 text-white font-mono focus:outline-none focus:border-blue-500"
+                className="w-full bg-[#181818] border-white/10 px-2.5 py-1.5 font-mono"
               />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label htmlFor={authTypeId} className="block text-gray-400 mb-1">Segurança:</label>
-                <select
+                <Select
+                  size="sm"
                   id={authTypeId}
                   value={authType}
                   onChange={(e) => setAuthType(e.target.value as QrWifiAuth)}
-                  className="w-full bg-[#181818] border border-white/10 rounded px-2.5 py-1.5 text-white focus:outline-none focus:border-blue-500"
+                  className="w-full bg-[#181818] border-white/10 px-2.5 py-1.5"
                 >
                   <option value="WPA">WPA / WPA2 / WPA3</option>
                   <option value="WEP">WEP</option>
                   <option value="nopass">Rede Aberta (Sem senha)</option>
-                </select>
+                </Select>
               </div>
 
               {authType !== 'nopass' && (
                 <div>
                   <label htmlFor={passwordId} className="block text-gray-400 mb-1">Senha:</label>
                   <div className="relative">
-                    <input
+                    <Input
+                      size="sm"
                       id={passwordId}
                       type={showPassword ? 'text' : 'password'}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="Senha da rede"
-                      className="w-full bg-[#181818] border border-white/10 rounded px-2.5 py-1.5 pr-8 text-white font-mono focus:outline-none focus:border-blue-500"
+                      className="w-full bg-[#181818] border-white/10 px-2.5 py-1.5 pr-8 font-mono"
                     />
                     <ToggleButton
                       pressed={showPassword}
@@ -297,24 +303,26 @@ export function QrWizard({
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label htmlFor={contactNameId} className="block text-gray-400 mb-1">Nome completo:</label>
-                <input
+                <Input
+                  size="sm"
                   id={contactNameId}
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Nome"
-                  className="w-full bg-[#181818] border border-white/10 rounded px-2.5 py-1.5 text-white focus:outline-none focus:border-blue-500"
+                  className="w-full bg-[#181818] border-white/10 px-2.5 py-1.5"
                 />
               </div>
               <div>
                 <label htmlFor={contactPhoneId} className="block text-gray-400 mb-1">Telefone:</label>
-                <input
+                <Input
+                  size="sm"
                   id={contactPhoneId}
                   type="tel"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   placeholder="+55 11 99999-8888"
-                  className="w-full bg-[#181818] border border-white/10 rounded px-2.5 py-1.5 text-white font-mono focus:outline-none focus:border-blue-500"
+                  className="w-full bg-[#181818] border-white/10 px-2.5 py-1.5 font-mono"
                 />
               </div>
             </div>
@@ -322,37 +330,40 @@ export function QrWizard({
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label htmlFor={contactEmailId} className="block text-gray-400 mb-1">E-mail:</label>
-                <input
+                <Input
+                  size="sm"
                   id={contactEmailId}
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="contato@empresa.com"
-                  className="w-full bg-[#181818] border border-white/10 rounded px-2.5 py-1.5 text-white font-mono focus:outline-none focus:border-blue-500"
+                  className="w-full bg-[#181818] border-white/10 px-2.5 py-1.5 font-mono"
                 />
               </div>
               <div>
                 <label htmlFor={contactOrgId} className="block text-gray-400 mb-1">Empresa / Organização:</label>
-                <input
+                <Input
+                  size="sm"
                   id={contactOrgId}
                   type="text"
                   value={org}
                   onChange={(e) => setOrg(e.target.value)}
                   placeholder="Empresa Ltda"
-                  className="w-full bg-[#181818] border border-white/10 rounded px-2.5 py-1.5 text-white focus:outline-none focus:border-blue-500"
+                  className="w-full bg-[#181818] border-white/10 px-2.5 py-1.5"
                 />
               </div>
             </div>
 
             <div>
               <label htmlFor={contactNoteId} className="block text-gray-400 mb-1">Nota adicional:</label>
-              <input
+              <Input
+                size="sm"
                 id={contactNoteId}
                 type="text"
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 placeholder="Cargo, setor ou observação"
-                className="w-full bg-[#181818] border border-white/10 rounded px-2.5 py-1.5 text-white focus:outline-none focus:border-blue-500"
+                className="w-full bg-[#181818] border-white/10 px-2.5 py-1.5"
               />
             </div>
           </div>
@@ -377,17 +388,18 @@ export function QrWizard({
           </div>
           <div>
             <label htmlFor={errorCorrectionId} className="block text-gray-400 mb-1">Correção de Erro:</label>
-            <select
+            <Select
+              size="sm"
               id={errorCorrectionId}
               value={errorCorrection}
               onChange={(e) => setErrorCorrection(e.target.value as QrErrorCorrection)}
-              className="w-full bg-[#181818] border border-white/10 rounded px-2.5 py-1.5 text-white focus:outline-none focus:border-blue-500"
+              className="w-full bg-[#181818] border-white/10 px-2.5 py-1.5"
             >
               <option value="L">L (7% recuperação - mais compacto)</option>
               <option value="M">M (15% recuperação - padrão recomendado)</option>
               <option value="Q">Q (25% recuperação)</option>
               <option value="H">H (30% recuperação - maior redundância)</option>
-            </select>
+            </Select>
           </div>
         </div>
 

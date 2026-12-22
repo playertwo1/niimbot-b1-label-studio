@@ -20,6 +20,7 @@ import {
 } from './types/label'
 import type { LabelProfile } from './types/label'
 import { useLabelProfiles } from './hooks/useLabelProfiles'
+import { useDocumentTitle } from './hooks/useDocumentTitle'
 import { defaultHtmlForProfile } from './lib/defaults'
 import { createDirectRowRenderer, resolveBatchRenderConcurrency } from './lib/batch-render'
 import { isPrintCancelledError, printerClient } from './lib/printer-client'
@@ -938,6 +939,12 @@ export function App() {
 
   const selectedTemplate = templates.find((t) => t.id === selectedTemplateId) ?? null
   selectedTemplateRef.current = selectedTemplate
+
+  useDocumentTitle({
+    isPreview,
+    isPrint,
+    templateName: selectedTemplate?.name,
+  })
 
   const activeMaterialConfig = useMemo(() => {
     if (!selectedTemplate?.material_config_id) return null
