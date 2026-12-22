@@ -172,6 +172,46 @@ export const ptBR = {
     bleConnectionFailed: 'Falha na conexão Bluetooth (BLE).',
     serialConnectionFailed: 'Falha na conexão USB / Serial.',
     unknownDevice: 'Impressora desconhecida',
+    detailsButtonLabel: 'Detalhes da impressora e telemetria',
+    detailsTitle: 'Status da Impressora',
+    connectionHealth: 'Conexão',
+    healthOk: 'Sinal estável',
+    heartbeatWarning: 'Sem resposta do heartbeat',
+    heartbeatWarningDetail: (attempts: number) =>
+      attempts > 1
+        ? `A impressora não respondeu às últimas ${attempts} verificações. Reconecte antes de imprimir.`
+        : 'A impressora não respondeu à verificação de status. Reconecte se o envio falhar.',
+    batteryLabel: 'Bateria',
+    batteryValue: (percent: number) => `${percent}%`,
+    batteryUnknown: 'Indisponível',
+    firmwareLabel: 'Firmware',
+    hardwareLabel: 'Hardware',
+    rfidSectionTitle: 'Rolo / Etiqueta RFID',
+    rfidRefresh: 'Atualizar RFID',
+    rfidRefreshing: 'Atualizando…',
+    rfidRemaining: (remaining: number, total: number) => `${remaining} de ${total} restantes`,
+    rfidUsed: (used: number) => `${used} usadas`,
+    rfidConsumablesLabel: 'Tipo de mídia',
+    rfidDetectedSizeLabel: 'Tamanho detectado',
+    rfidApplySize: (widthMm: number, heightMm: number) => `Aplicar ${widthMm}×${heightMm} mm`,
+    rfidApplySizeShort: 'Aplicar ao canvas',
+    rfidNoTag: 'Nenhuma etiqueta RFID detectada. Dimensões manuais e impressão continuam disponíveis.',
+    rfidReadFailed: 'Não foi possível ler os dados RFID agora. Você ainda pode ajustar manualmente e imprimir.',
+    rfidAppliedToast: (name: string) => `Tamanho do rolo aplicado: ${name}.`,
+    rfidAppliedGuardrailToast: (widthMm: number, heightMm: number) =>
+      `Rolo ${widthMm}×${heightMm} mm aplicado. Revise o limite de 48 mm da cabeça B1 nos ajustes.`,
+    consumablesTypes: {
+      withGaps: 'Com espaço (Gap)',
+      black: 'Marca preta',
+      continuous: 'Contínuo',
+      perforated: 'Perfurado',
+      transparent: 'Transparente',
+      pvcTag: 'Etiqueta PVC',
+      blackMarkGap: 'Marca preta + espaço',
+      heatShrinkTube: 'Tubo termoencolhível',
+      unknown: 'Não identificado',
+      other: (code: number) => `Tipo ${code}`,
+    },
   },
   orientation: {
     landscape: 'Paisagem',
@@ -276,6 +316,8 @@ export const ptBR = {
       completed > 0
         ? `Impressão em lote cancelada após ${completed} de ${total} etiqueta(s).`
         : 'Impressão em lote cancelada pelo usuário.',
+    labelTypeLabel: 'Tipo de papel',
+    labelTypeRfidBadge: 'RFID',
   },
   history: {
     title: 'Histórico de Impressão',
@@ -316,6 +358,13 @@ export const ptBR = {
     presetDeletedNotice: (name: string) => `Predefinição "${name}" excluída.`,
     presetDirectionUpdatedNotice: (name: string, directionLabel: string) =>
       `Direção da predefinição "${name}" alterada para ${directionLabel}.`,
+    rfidDetectedTitle: 'Rolo detectado via RFID',
+    rfidDetectedDimensions: (widthMm: number, heightMm: number) => `${widthMm}×${heightMm} mm`,
+    rfidApplyButton: (widthMm: number, heightMm: number) => `Aplicar ${widthMm}×${heightMm} mm`,
+    rfidAppliedMatchedNotice: (name: string) => `Perfil "${name}" selecionado a partir do rolo RFID.`,
+    rfidAppliedCustomNotice: (widthMm: number, heightMm: number) =>
+      `Tamanho personalizado ${widthMm}×${heightMm} mm aplicado a partir do rolo RFID.`,
+    rfidNoTagNotice: 'Rolo sem etiqueta RFID detectada. Selecione o perfil ou digite as dimensões manualmente.',
     orientation: 'Orientação de exibição',
     cornerStyle: 'Estilo dos cantos',
     cornerRounded: 'Arredondado',
