@@ -131,6 +131,7 @@ export function HtmlEditor({
         htmlLang(),
         oneDark,
         EditorView.lineWrapping,
+        EditorView.contentAttributes.of({ 'aria-label': ptBR.htmlEditor.editorLabel }),
         editorLayoutTheme,
         updateListener,
       ],

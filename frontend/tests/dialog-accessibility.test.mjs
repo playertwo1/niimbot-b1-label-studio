@@ -309,8 +309,12 @@ test('IconModal segue padrão WAI-ARIA de tablist, tabpanels, toggles e botões 
   assert.match(src, /aria-pressed=\{curatedCategory === null\}/)
   assert.match(src, /aria-pressed=\{curatedCategory === cat\.name\}/)
 
-  // Clear-search buttons expose aria-label and focus-visible ring
-  assert.equal(src.match(/aria-label="Limpar busca"/g)?.length, 2)
+  // Search inputs delegate accessible clear-search buttons to shared SearchInput primitive
+  assert.equal(src.match(/<SearchInput\b/g)?.length, 2)
+  const searchInputSrc = await readFile(new URL('../src/components/ui/SearchInput.tsx', import.meta.url), 'utf8')
+  assert.match(searchInputSrc, /clearLabel = ptBR\.common\.clearSearch/)
+  assert.match(searchInputSrc, /aria-label=\{clearLabel\}/)
+  assert.match(searchInputSrc, /focus-visible:ring-2/)
 
   // Library category buttons expose type="button" and aria-current
   assert.match(

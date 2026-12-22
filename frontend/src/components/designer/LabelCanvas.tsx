@@ -2869,7 +2869,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
             type="button"
             onClick={resetZoomInternal}
             title={ptBR.canvasControls.resetZoomTitle}
-            aria-label={ptBR.canvasControls.resetZoom}
+            aria-label={ptBR.canvasControls.resetZoomLabel(Math.round(zoom * 100))}
             className="min-w-[44px] min-h-[44px] h-11 px-2 flex items-center justify-center rounded-full sm:rounded text-xs font-medium tabular-nums text-gray-100 hover:bg-white/10 hover:text-white transition-colors touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
           >
             {Math.round(zoom * 100)}%
@@ -2889,6 +2889,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
           <textarea
             ref={textareaRef}
             name="canvas-text-edit"
+            aria-label={ptBR.canvasControls.inlineTextEditLabel}
             autoComplete="off"
             style={textareaStyle}
             value={editingValue}
