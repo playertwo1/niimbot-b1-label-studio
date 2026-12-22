@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { NodeConfig } from './LabelCanvas'
 import type { FrameDefinition } from '../../data/frame-templates'
 import { createBackgroundNode, type BackgroundDefinition } from '../../data/background-node'
+import { DIALOG_FOCUS_FALLBACK_CLASS } from '../ui/formControlStyles'
 import { useDialogAccessibility } from '../ui/useDialogAccessibility'
 import { SearchInput } from '../ui/SearchInput'
 import { ptBR } from '../../i18n/pt-BR'
@@ -168,7 +169,7 @@ export function FrameModal({ onSelect, onSelectBackground, onClose }: FrameModal
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="bg-[#1c1c1c] border border-white/10 rounded-xl shadow-2xl flex flex-col overflow-hidden focus:outline-none"
+        className={`bg-[#1c1c1c] border border-white/10 rounded-xl shadow-2xl flex flex-col overflow-hidden ${DIALOG_FOCUS_FALLBACK_CLASS}`}
         style={{ width: 'min(94vw, 56rem)', maxHeight: '86vh' }}
         onClick={(e) => e.stopPropagation()}
       >

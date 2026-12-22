@@ -35,7 +35,7 @@ test('pt-BR centralizes accessible names for search inputs, canvas controls, HTM
 test('Input.tsx uses React useId() fallback to guarantee label htmlFor association', async () => {
   const src = await readFile(new URL('../src/components/ui/Input.tsx', import.meta.url), 'utf8')
 
-  assert.match(src, /import \{ useId,\s*type InputHTMLAttributes \} from 'react'/)
+  assert.match(src, /import \{[^}]*\buseId\b[^}]*\} from 'react'/)
   assert.match(src, /const generatedId = useId\(\)/)
   assert.match(src, /const inputId = id \?\? generatedId/)
   assert.match(src, /<label htmlFor=\{inputId\}/)

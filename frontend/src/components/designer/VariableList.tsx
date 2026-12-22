@@ -167,7 +167,7 @@ export function VariableList({
         autoCorrect="off"
         autoCapitalize="off"
         aria-label="Variáveis CSV"
-        className="relative z-10 w-full h-full resize-none bg-transparent text-[#d4d4d4] placeholder:text-ink-muted font-mono text-[12px] leading-[18px] px-2.5 py-1 border-0 outline-none focus:ring-1 focus:ring-inset focus:ring-blue-500/40 whitespace-pre overflow-x-auto overflow-y-auto"
+        className="relative z-10 w-full h-full resize-none bg-transparent text-[#d4d4d4] placeholder:text-ink-muted font-mono text-[12px] leading-[18px] px-2.5 py-1 border-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-transparent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400 whitespace-pre overflow-x-auto overflow-y-auto"
       />
     </div>
   )

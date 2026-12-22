@@ -1,5 +1,6 @@
 import { useId, useRef, type InputHTMLAttributes } from 'react'
 import { ptBR } from '../../i18n/pt-BR'
+import { FORM_CONTROL_FOCUS_CLASS } from './formControlStyles'
 
 export interface SearchInputProps
   extends Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type'> {
@@ -51,7 +52,7 @@ export function SearchInput({
           autoComplete={autoComplete}
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          className={`w-full text-xs bg-[#141414] border border-white/10 rounded px-2.5 py-1.5 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 ${value ? 'pr-7' : ''} ${className}`}
+          className={`w-full text-xs bg-[#141414] border border-white/10 rounded px-2.5 py-1.5 text-white placeholder-gray-500 ${FORM_CONTROL_FOCUS_CLASS} ${value ? 'pr-7' : ''} ${className}`.trim()}
           {...props}
         />
         {value && (
