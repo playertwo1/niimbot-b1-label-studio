@@ -1,6 +1,25 @@
 import type { Template } from '../types/project'
 import type { B1LabelType, LabelDisplayOrientation } from '../types/label'
 import type { BasketItem, BasketSummary } from '../types/print-basket'
+import type { PrintProgress } from './printer-client'
+import type { ReviewedPrintExecutionControl } from './print-confirmation'
+
+export interface BasketItemPrintProgress {
+  item: BasketItem
+  itemIndex: number
+  itemNumber: number
+  totalItems: number
+  progress: PrintProgress
+}
+
+function isBasketPrintCancelledError(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    (error as { code?: unknown }).code === 'PRINT_CANCELLED'
+  )
+}
 
 function normalizeBasketLabelType(value: unknown): B1LabelType {
   return value === 1 || value === 2 || value === 5 ? value : 1
@@ -257,57 +276,100 @@ export function updateBasketItemDensity(
 
 export async function executeBasketPrint(params: {
   items: BasketItem[]
-  sendLabelFn: (item: BasketItem) => Promise<void>
+  sendLabelFn: (item: BasketItem, control?: ReviewedPrintExecutionControl) => Promise<void>
   onProgress?: (updatedItems: BasketItem[]) => void
+  onItemProgress?: (progress: BasketItemPrintProgress) => void
+  signal?: AbortSignal
 }): Promise<{
   completedCount: number
   sentItemCount: number
   sentLabels: number
   failedItem?: BasketItem
   stopped: boolean
+  cancelled: boolean
   finalItems: BasketItem[]
 }> {
   const current = params.items.map((it) => ({ ...it }))
-  const hasPrintableItems = current.some((item) => item.status !== 'completed')
+  const printableTotal = current.filter((item) => item.status !== 'completed').length
 
-  if (!hasPrintableItems) {
+  if (printableTotal === 0) {
     return {
       completedCount: current.length,
       sentItemCount: 0,
       sentLabels: 0,
       failedItem: undefined,
       stopped: false,
+      cancelled: false,
       finalItems: current,
     }
   }
 
-  let completedCount = 0
   let sentItemCount = 0
   let sentLabels = 0
   let failedItem: BasketItem | undefined
   let stopped = false
+  let cancelled = false
+  let runItemNumber = 0
 
   for (let i = 0; i < current.length; i++) {
     const item = current[i]
 
     // Skip items already completed in previous runs
     if (item.status === 'completed') {
-      completedCount++
       continue
     }
 
+    if (params.signal?.aborted) {
+      stopped = true
+      cancelled = true
+      break
+    }
+
+    runItemNumber++
+    const currentItemNumber = runItemNumber
+
     item.status = 'sending'
     params.onProgress?.([...current])
+    params.onItemProgress?.({
+      item,
+      itemIndex: i,
+      itemNumber: currentItemNumber,
+      totalItems: printableTotal,
+      progress: {
+        phase: 'sending',
+        percent: 0,
+        page: 1,
+        totalPages: item.quantity,
+      },
+    })
 
     try {
-      await params.sendLabelFn(item)
+      await params.sendLabelFn(item, {
+        signal: params.signal,
+        onProgress: (progress) => {
+          params.onItemProgress?.({
+            item,
+            itemIndex: i,
+            itemNumber: currentItemNumber,
+            totalItems: printableTotal,
+            progress,
+          })
+        },
+      })
       item.status = 'completed'
       item.errorMessage = undefined
-      completedCount++
       sentItemCount++
       sentLabels += item.quantity
       params.onProgress?.([...current])
     } catch (err) {
+      if (isBasketPrintCancelledError(err)) {
+        item.status = 'pending'
+        item.errorMessage = undefined
+        stopped = true
+        cancelled = true
+        params.onProgress?.([...current])
+        break
+      }
       const msg = err instanceof Error ? err.message : String(err)
       item.status = 'failed'
       item.errorMessage = msg
@@ -320,11 +382,12 @@ export async function executeBasketPrint(params: {
   }
 
   return {
-    completedCount,
+    completedCount: current.filter((item) => item.status === 'completed').length,
     sentItemCount,
     sentLabels,
     failedItem,
     stopped,
+    cancelled,
     finalItems: current,
   }
 }

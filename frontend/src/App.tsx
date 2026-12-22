@@ -1569,7 +1569,10 @@ export function App() {
     }
   }, [selectedTemplate, bitmap, labelProfile, activeMaterialConfig, variableValues, activeMaterialPrepareOptions, handleRenderRow, showToast])
 
-  const handlePrintBasketItem = useCallback(async (item: BasketItem) => {
+  const handlePrintBasketItem = useCallback(async (
+    item: BasketItem,
+    control?: ReviewedPrintExecutionControl,
+  ) => {
     const itemProfile = getProfileById(item.labelProfile)
     const calibration = resolveB1CalibrationOffsets({
       offsetTransverseDots: item.offsetTransverseDots,
@@ -1588,7 +1591,7 @@ export function App() {
       bitmap: item.bitmap,
       width: item.bitmapWidth,
       height: item.bitmapHeight,
-    })
+    }, control)
   }, [handlePrint])
 
   // Intercept 'icon' tool: open modal and revert tool to 'select'

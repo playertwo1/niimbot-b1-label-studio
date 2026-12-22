@@ -239,7 +239,7 @@ test('LabelCanvas remounts via canvasSyncNonce and editor state syncs on revert,
 test('handlePrintBasketItem resolves item profile via getProfileById without dereferencing editor labelProfile', async () => {
   const appSource = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8')
   const basketPrintMatch = appSource.match(
-    /const handlePrintBasketItem = useCallback\(async \(item:\s*BasketItem\) => \{([\s\S]*?)\n  \}, \[handlePrint\]\)/
+    /const handlePrintBasketItem = useCallback\(async \(\s*item:\s*BasketItem,\s*control\?:\s*ReviewedPrintExecutionControl,?\s*\) => \{([\s\S]*?)\n  \}, \[handlePrint\]\)/
   )
   assert.ok(basketPrintMatch, 'Expected handlePrintBasketItem callback in App.tsx')
   const body = basketPrintMatch[1]
@@ -249,5 +249,6 @@ test('handlePrintBasketItem resolves item profile via getProfileById without der
   assert.match(body, /printDirection:\s*getEffectivePrintDirection\(itemProfile,\s*item\.displayOrientation\)/)
   assert.match(body, /offsetTransverseDots:\s*item\.offsetTransverseDots/)
   assert.match(body, /offsetFeedDots:\s*item\.offsetFeedDots/)
+  assert.match(body, /await handlePrint\([\s\S]*?,\s*control\)/)
   assert.doesNotMatch(body, /labelProfile!/)
 })
