@@ -228,6 +228,7 @@ export const ptBR = {
   },
   qrWizard: {
     title: 'Assistente de QR Code Guiado',
+    readabilityAnalysisHeading: 'Análise de Leitura:',
   },
   materials: {
     title: 'Configurações de Materiais',

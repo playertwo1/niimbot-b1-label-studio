@@ -915,13 +915,16 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
       {isQR && showQrWizard && (
         <QrWizard
           initialPayload={state.content}
+          initialErrorCorrection={state.errorCorrectionLevel}
+          initialSizeDots={state.width}
           maxCanvasHeight={canvasHeight}
           onClose={() => setShowQrWizard(false)}
-          onApply={(payload, sizeDots) => {
+          onApply={({ payload, targetSizeDots, errorCorrection }) => {
             apply({
               content: payload,
-              width: sizeDots,
-              height: sizeDots,
+              width: targetSizeDots,
+              height: targetSizeDots,
+              errorCorrectionLevel: errorCorrection,
             })
             setShowQrWizard(false)
           }}
