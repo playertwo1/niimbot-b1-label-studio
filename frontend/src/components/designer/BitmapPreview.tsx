@@ -37,18 +37,38 @@ function drawBitmap(
 }
 
 function ZoomDialog({ onClose, children }: { onClose: () => void; children: ReactNode }) {
-  const { dialogRef } = useDialogAccessibility<HTMLDivElement>({ onClose })
+  const { dialogRef, titleId } = useDialogAccessibility<HTMLDivElement>({ onClose })
   return createPortal(
     <div
-      ref={dialogRef}
-      tabIndex={-1}
-      role="dialog"
-      aria-modal="true"
-      aria-label="Prévia ampliada do bitmap"
-      className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 cursor-zoom-out focus:outline-none"
-      onClick={onClose}
+      className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4 cursor-zoom-out"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose()
+      }}
     >
-      {children}
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        className="relative flex flex-col items-center gap-3 max-w-[92vw] max-h-[92vh] focus:outline-none cursor-default"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex w-full items-center justify-between gap-4">
+          <h3 id={titleId} className="text-xs font-semibold text-gray-200">
+            Prévia ampliada do bitmap
+          </h3>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Fechar prévia ampliada"
+            className="rounded border border-white/20 bg-[#2a2a2a] px-2.5 py-1 text-xs text-gray-200 hover:bg-[#3a3a3a] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+          >
+            Fechar ×
+          </button>
+        </div>
+        {children}
+      </div>
     </div>,
     document.body
   )
