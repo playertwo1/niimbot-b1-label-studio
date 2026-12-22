@@ -7,18 +7,11 @@ import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
 import { Modal } from '../ui/Modal'
 import { ToggleButtonGroup } from '../ui/ToggleButtonGroup'
-import { LazyModalBoundary } from '../ui/LazyModalBoundary'
-import { retryableLazy } from '../../lib/retryable-lazy'
 import { STARTER_TEMPLATES_COUNT } from '../../data/starter-templates-meta'
 import { ptBR } from '../../i18n/pt-BR'
+import { formatUiError } from '../../i18n/error-messages'
 import { downloadJsonFile } from '../../lib/json-file-save'
 import { usePortaledMenu } from '../ui/usePortaledMenu'
-
-const TemplateGallery = retryableLazy(() =>
-  import('./TemplateGallery').then((module) => ({
-    default: module.TemplateGallery,
-  }))
-)
 
 interface TemplateDropdownProps {
   templates: Template[]
@@ -29,6 +22,7 @@ interface TemplateDropdownProps {
   onRename: (id: string, name: string) => Promise<void>
   onImport: (data: Omit<Template, 'id' | 'created_at' | 'updated_at'>) => Promise<void>
   onImportError?: (message: string) => void
+  onOpenGallery: () => void
   loading: boolean
 }
 
@@ -51,6 +45,7 @@ export function TemplateDropdown({
   onRename,
   onImport,
   onImportError,
+  onOpenGallery,
   loading,
 }: TemplateDropdownProps) {
   const {
@@ -67,11 +62,15 @@ export function TemplateDropdown({
   const [newProfileId, setNewProfileId] = useState<string>(DEFAULT_PROFILE_ID)
   const [newMode, setNewMode] = useState<'canvas' | 'html'>('canvas')
   const [saving, setSaving] = useState(false)
+  const [createError, setCreateError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [renameValue, setRenameValue] = useState('')
-  const [showGallery, setShowGallery] = useState(false)
+  const [renaming, setRenaming] = useState(false)
+  const [renameError, setRenameError] = useState<string | null>(null)
 
   const formId = useId()
   const profileSelectId = `${formId}-profile`
@@ -88,8 +87,9 @@ export function TemplateDropdown({
   }
 
   const handleCreate = async () => {
-    if (!newName.trim()) return
+    if (saving || !newName.trim()) return
     setSaving(true)
+    setCreateError(null)
     try {
       await onCreate(newName.trim(), newProfileId, newMode)
       setNewName('')
@@ -97,21 +97,40 @@ export function TemplateDropdown({
       setNewMode('canvas')
       setShowCreate(false)
       setOpen(false)
+    } catch (err) {
+      setCreateError(formatUiError(err, ptBR.templateDropdown.createFailed))
     } finally {
       setSaving(false)
     }
   }
 
   const handleDelete = async (id: string) => {
-    await onDelete(id)
-    setConfirmDeleteId(null)
+    if (deleting) return
+    setDeleting(true)
+    setDeleteError(null)
+    try {
+      await onDelete(id)
+      setConfirmDeleteId(null)
+    } catch (err) {
+      setDeleteError(formatUiError(err, ptBR.templateDropdown.deleteFailed))
+    } finally {
+      setDeleting(false)
+    }
   }
 
   const handleRename = async () => {
-    if (!renamingId || !renameValue.trim()) return
-    await onRename(renamingId, renameValue.trim())
-    setRenamingId(null)
-    setRenameValue('')
+    if (renaming || !renamingId || !renameValue.trim()) return
+    setRenaming(true)
+    setRenameError(null)
+    try {
+      await onRename(renamingId, renameValue.trim())
+      setRenamingId(null)
+      setRenameValue('')
+    } catch (err) {
+      setRenameError(formatUiError(err, ptBR.messages.renameFailed))
+    } finally {
+      setRenaming(false)
+    }
   }
 
   const handleExport = (template: Template, e: React.MouseEvent) => {
@@ -248,8 +267,8 @@ export function TemplateDropdown({
                 <button
                   type="button"
                   onClick={() => {
-                    setShowGallery(true)
                     closeMenuForDialog()
+                    onOpenGallery()
                   }}
                   className="w-full flex items-center justify-between px-3 py-2.5 text-xs font-semibold text-blue-200 bg-blue-900/40 hover:bg-blue-900/60 transition-colors border-b border-white/10 text-left"
                 >
@@ -317,6 +336,7 @@ export function TemplateDropdown({
                                   e.stopPropagation()
                                   setRenamingId(template.id)
                                   setRenameValue(template.name)
+                                  setRenameError(null)
                                   closeMenuForDialog()
                                 }}
                                 aria-label={`${ptBR.templateDropdown.rename}: ${template.name}`}
@@ -330,6 +350,7 @@ export function TemplateDropdown({
                                 onClick={(e) => {
                                   e.stopPropagation()
                                   setConfirmDeleteId(template.id)
+                                  setDeleteError(null)
                                   closeMenuForDialog()
                                 }}
                                 aria-label={`${ptBR.templateDropdown.delete}: ${template.name}`}
@@ -348,6 +369,7 @@ export function TemplateDropdown({
                   <button
                     type="button"
                     onClick={() => {
+                      setCreateError(null)
                       setShowCreate(true)
                       closeMenuForDialog()
                     }}
@@ -371,14 +393,29 @@ export function TemplateDropdown({
       </div>
 
       {showCreate && (
-        <Modal title={ptBR.templateDropdown.modalNewTitle} onClose={() => { setShowCreate(false); setNewName('') }}>
+        <Modal
+          title={ptBR.templateDropdown.modalNewTitle}
+          canClose={!saving}
+          onClose={() => {
+            if (saving) return
+            setShowCreate(false)
+            setNewName('')
+            setCreateError(null)
+          }}
+        >
           <div className="flex flex-col gap-4">
             <Input
               id="template-name"
               label={ptBR.templateDropdown.nameLabel}
               value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter') handleCreate() }}
+              onChange={(e) => {
+                setNewName(e.target.value)
+                if (createError) setCreateError(null)
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !saving) void handleCreate()
+              }}
+              disabled={saving}
               autoFocus
               placeholder="Ex.: Caixa 50×30"
             />
@@ -391,7 +428,8 @@ export function TemplateDropdown({
                 id={profileSelectId}
                 value={newProfileId}
                 onChange={(e) => setNewProfileId(e.target.value)}
-                className="w-full bg-[#1e1e1e] border border-white/10 rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-accent"
+                disabled={saving}
+                className="w-full bg-[#1e1e1e] border border-white/10 rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-accent disabled:opacity-50"
               >
                 {builtInProfiles.map((p) => (
                   <option key={p.id} value={p.id}>{p.name}</option>
@@ -416,7 +454,9 @@ export function TemplateDropdown({
               <ToggleButtonGroup
                 ariaLabel={ptBR.templateDropdown.modeLabel}
                 value={newMode}
-                onChange={setNewMode}
+                onChange={(mode) => {
+                  if (!saving) setNewMode(mode)
+                }}
                 className="flex gap-2"
                 buttonClassName="flex-1 py-1.5 rounded text-sm border"
                 activeClassName="border-accent bg-accent/20 text-white"
@@ -428,11 +468,28 @@ export function TemplateDropdown({
               />
             </div>
 
+            {createError && (
+              <div
+                role="alert"
+                className="rounded border border-red-500/50 bg-red-950/50 px-3 py-2 text-xs text-red-200 break-words"
+              >
+                {createError}
+              </div>
+            )}
+
             <div className="flex gap-2 justify-end">
-              <Button variant="ghost" onClick={() => { setShowCreate(false); setNewName('') }}>
+              <Button
+                variant="ghost"
+                disabled={saving}
+                onClick={() => {
+                  setShowCreate(false)
+                  setNewName('')
+                  setCreateError(null)
+                }}
+              >
                 {ptBR.common.cancel}
               </Button>
-              <Button onClick={handleCreate} disabled={saving || !newName.trim()}>
+              <Button onClick={() => void handleCreate()} disabled={saving || !newName.trim()}>
                 {saving ? ptBR.common.saving : ptBR.common.confirm}
               </Button>
             </div>
@@ -441,17 +498,44 @@ export function TemplateDropdown({
       )}
 
       {confirmTarget && (
-        <Modal title={ptBR.templateDropdown.modalDeleteTitle} onClose={() => setConfirmDeleteId(null)}>
+        <Modal
+          title={ptBR.templateDropdown.modalDeleteTitle}
+          canClose={!deleting}
+          onClose={() => {
+            if (deleting) return
+            setConfirmDeleteId(null)
+            setDeleteError(null)
+          }}
+        >
           <div className="flex flex-col gap-4">
             <p className="text-sm text-gray-300">
               Deseja excluir <span className="text-white font-semibold">{confirmTarget.name}</span>? Esta ação não pode ser desfeita.
             </p>
+            {deleteError && (
+              <div
+                role="alert"
+                className="rounded border border-red-500/50 bg-red-950/50 px-3 py-2 text-xs text-red-200 break-words"
+              >
+                {deleteError}
+              </div>
+            )}
             <div className="flex gap-2 justify-end">
-              <Button variant="ghost" onClick={() => setConfirmDeleteId(null)}>
+              <Button
+                variant="ghost"
+                disabled={deleting}
+                onClick={() => {
+                  setConfirmDeleteId(null)
+                  setDeleteError(null)
+                }}
+              >
                 {ptBR.common.cancel}
               </Button>
-              <Button variant="danger" onClick={() => handleDelete(confirmTarget.id)}>
-                {ptBR.common.delete}
+              <Button
+                variant="danger"
+                disabled={deleting}
+                onClick={() => void handleDelete(confirmTarget.id)}
+              >
+                {deleting ? ptBR.templateDropdown.deleting : ptBR.common.delete}
               </Button>
             </div>
           </div>
@@ -459,43 +543,60 @@ export function TemplateDropdown({
       )}
 
       {renameTarget && (
-        <Modal title={ptBR.templateDropdown.modalRenameTitle} onClose={() => { setRenamingId(null); setRenameValue('') }}>
+        <Modal
+          title={ptBR.templateDropdown.modalRenameTitle}
+          canClose={!renaming}
+          onClose={() => {
+            if (renaming) return
+            setRenamingId(null)
+            setRenameValue('')
+            setRenameError(null)
+          }}
+        >
           <div className="flex flex-col gap-4">
             <Input
               id="rename-template"
               label={ptBR.templateDropdown.nameLabel}
               value={renameValue}
-              onChange={(e) => setRenameValue(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter') void handleRename() }}
+              onChange={(e) => {
+                setRenameValue(e.target.value)
+                if (renameError) setRenameError(null)
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !renaming) void handleRename()
+              }}
+              disabled={renaming}
               autoFocus
             />
+            {renameError && (
+              <div
+                role="alert"
+                className="rounded border border-red-500/50 bg-red-950/50 px-3 py-2 text-xs text-red-200 break-words"
+              >
+                {renameError}
+              </div>
+            )}
             <div className="flex gap-2 justify-end">
-              <Button variant="ghost" onClick={() => { setRenamingId(null); setRenameValue('') }}>
+              <Button
+                variant="ghost"
+                disabled={renaming}
+                onClick={() => {
+                  setRenamingId(null)
+                  setRenameValue('')
+                  setRenameError(null)
+                }}
+              >
                 {ptBR.common.cancel}
               </Button>
-              <Button onClick={() => void handleRename()} disabled={!renameValue.trim()}>
-                {ptBR.templateDropdown.rename}
+              <Button
+                onClick={() => void handleRename()}
+                disabled={renaming || !renameValue.trim()}
+              >
+                {renaming ? ptBR.common.saving : ptBR.templateDropdown.rename}
               </Button>
             </div>
           </div>
         </Modal>
-      )}
-
-      {showGallery && (
-        <LazyModalBoundary
-          loadingLabel="Carregando galeria de modelos…"
-          onRetry={TemplateGallery.reset}
-          onClose={() => setShowGallery(false)}
-        >
-          <TemplateGallery
-            templates={templates}
-            selectedTemplateId={selectedTemplateId}
-            loading={loading}
-            onOpenTemplate={onSelectTemplate}
-            onCreateCopy={onImport}
-            onClose={() => setShowGallery(false)}
-          />
-        </LazyModalBoundary>
       )}
     </>
   )

@@ -32,7 +32,7 @@ export function Modal({
   footer,
   size,
   canClose = true,
-  portal = false,
+  portal = true,
   dialogClassName = '',
   bodyClassName = 'px-5 py-4',
 }: ModalProps) {
@@ -46,7 +46,7 @@ export function Modal({
 
   const content = (
     <div
-      className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50"
+      className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 whitespace-normal"
       onClick={(e) => { if (e.target === e.currentTarget && canClose) onClose() }}
     >
       <div
@@ -55,7 +55,7 @@ export function Modal({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className={`bg-[#2a2a2a] rounded-lg shadow-xl w-full flex flex-col max-h-[calc(100dvh-2rem)] overflow-hidden focus:outline-none ${sizeClass} ${dialogClassName}`.trim()}
+        className={`bg-[#2a2a2a] rounded-lg shadow-xl w-full flex flex-col max-h-[calc(100dvh-2rem)] overflow-hidden whitespace-normal focus:outline-none ${sizeClass} ${dialogClassName}`.trim()}
       >
         <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-white/10 shrink-0">
           <h2 id={titleId} className="text-base font-semibold min-w-0 truncate" title={title}>{title}</h2>

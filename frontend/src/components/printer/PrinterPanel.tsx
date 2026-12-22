@@ -1,4 +1,5 @@
-import { memo, useEffect, useRef, useState } from 'react'
+import { memo, useEffect } from 'react'
+import { createPortal } from 'react-dom'
 import Icon from '@mdi/react'
 import { mdiAlertOutline, mdiChevronDown, mdiRefresh } from '@mdi/js'
 import type { PrinterStatus, PrinterTelemetry } from '../../lib/printer-client'
@@ -9,6 +10,7 @@ import {
 } from '../../lib/printer-telemetry'
 import { usePrinterTelemetry } from '../../hooks/usePrinterTelemetry'
 import { ptBR } from '../../i18n/pt-BR'
+import { usePortaledMenu } from '../ui/usePortaledMenu'
 
 export interface PrinterPanelProps {
   status: PrinterStatus
@@ -58,8 +60,15 @@ export const PrinterPanel = memo(function PrinterPanel({
   const liveTelemetry = usePrinterTelemetry()
   const telemetry = telemetryProp ?? liveTelemetry
   const buttonsDisabled = connecting || disabled
-  const [popoverOpen, setPopoverOpen] = useState(false)
-  const containerRef = useRef<HTMLDivElement | null>(null)
+  const {
+    open: popoverOpen,
+    setOpen: setPopoverOpen,
+    position: popoverPos,
+    containerRef,
+    buttonRef,
+    menuRef,
+    toggleMenu,
+  } = usePortaledMenu({ align: 'right', defaultWidth: 288 })
 
   const heartbeatWarning = Boolean(
     status.connected && telemetry && !telemetry.heartbeatHealthy
@@ -87,27 +96,7 @@ export const PrinterPanel = memo(function PrinterPanel({
     if (!status.connected) {
       setPopoverOpen(false)
     }
-  }, [status.connected])
-
-  useEffect(() => {
-    if (!popoverOpen) return
-    const handlePointerDown = (event: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        setPopoverOpen(false)
-      }
-    }
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setPopoverOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', handlePointerDown)
-    document.addEventListener('keydown', handleKeyDown)
-    return () => {
-      document.removeEventListener('mousedown', handlePointerDown)
-      document.removeEventListener('keydown', handleKeyDown)
-    }
-  }, [popoverOpen])
+  }, [status.connected, setPopoverOpen])
 
   if (variant === 'inline') {
     const dotColor = connecting
@@ -263,8 +252,9 @@ export const PrinterPanel = memo(function PrinterPanel({
     >
       {status.connected ? (
         <button
+          ref={buttonRef}
           type="button"
-          onClick={() => setPopoverOpen((prev) => !prev)}
+          onClick={toggleMenu}
           aria-expanded={popoverOpen}
           aria-haspopup="dialog"
           aria-label={ptBR.printer.detailsButtonLabel}
@@ -342,12 +332,23 @@ export const PrinterPanel = memo(function PrinterPanel({
         </button>
       )}
 
-      {status.connected && popoverOpen && (
+      {status.connected && popoverOpen && typeof document !== 'undefined' && createPortal(
         <div
+          ref={menuRef}
           role="dialog"
           aria-label={ptBR.printer.detailsTitle}
           data-testid="printer-details-popover"
-          className="absolute right-0 top-full mt-1.5 z-50 w-72 rounded-lg border border-white/15 bg-[#1e1e1e] p-3 text-xs text-gray-200 shadow-2xl flex flex-col gap-3"
+          style={
+            popoverPos
+              ? {
+                  position: 'fixed',
+                  top: `${popoverPos.top}px`,
+                  left: `${popoverPos.left}px`,
+                  zIndex: 100,
+                }
+              : undefined
+          }
+          className="fixed z-[100] w-[min(18rem,calc(100vw-1rem))] whitespace-normal rounded-lg border border-white/15 bg-[#1e1e1e] p-3 text-xs text-gray-200 shadow-2xl flex flex-col gap-3"
         >
           <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2">
             <div className="min-w-0">
@@ -359,7 +360,10 @@ export const PrinterPanel = memo(function PrinterPanel({
             </div>
             <button
               type="button"
-              onClick={() => setPopoverOpen(false)}
+              onClick={() => {
+                setPopoverOpen(false)
+                buttonRef.current?.focus()
+              }}
               aria-label={ptBR.common.close}
               className="rounded px-1.5 py-0.5 text-gray-400 hover:text-white hover:bg-white/10"
             >
@@ -370,7 +374,7 @@ export const PrinterPanel = memo(function PrinterPanel({
           {heartbeatWarning && (
             <div
               role="alert"
-              className="rounded border border-amber-500/50 bg-amber-950/50 px-2.5 py-2 text-[11px] text-amber-200"
+              className="rounded border border-amber-500/50 bg-amber-950/50 px-2.5 py-2 text-[11px] text-amber-200 break-words"
             >
               {ptBR.printer.heartbeatWarningDetail(telemetry?.heartbeatFailedAttempts ?? 1)}
             </div>
@@ -492,12 +496,13 @@ export const PrinterPanel = memo(function PrinterPanel({
                 )}
               </div>
             ) : (
-              <div className="rounded bg-black/25 border border-white/5 px-2.5 py-2 text-[11px] text-gray-400 leading-relaxed">
+              <div className="rounded bg-black/25 border border-white/5 px-2.5 py-2 text-[11px] text-gray-400 leading-relaxed break-words">
                 {rfidError ? ptBR.printer.rfidReadFailed : ptBR.printer.rfidNoTag}
               </div>
             )}
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   )
