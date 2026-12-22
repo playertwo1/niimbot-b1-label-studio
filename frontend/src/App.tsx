@@ -1514,7 +1514,10 @@ export function App() {
     showToast(`"${selectedTemplate.name}" adicionado à cesta`)
   }, [selectedTemplate, bitmap, labelProfile, activeMaterialConfig, basketItems, bitmapDims, dims, variableValues, activeMaterialPrepareOptions, showToast])
 
-  const handlePrintBasketItem = useCallback(async (item: BasketItem) => {
+  const handlePrintBasketItem = useCallback(async (
+    item: BasketItem,
+    control?: ReviewedPrintExecutionControl,
+  ) => {
     const itemProfile = getProfileById(item.labelProfile)
     const calibration = resolveB1CalibrationOffsets({
       offsetTransverseDots: item.offsetTransverseDots,
@@ -1533,7 +1536,7 @@ export function App() {
       bitmap: item.bitmap,
       width: item.bitmapWidth,
       height: item.bitmapHeight,
-    })
+    }, control)
   }, [handlePrint])
 
   const handleRenderRow = useMemo(

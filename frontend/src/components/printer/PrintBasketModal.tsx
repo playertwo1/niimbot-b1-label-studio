@@ -9,7 +9,9 @@ import {
   updateBasketItemQuantity,
   updateBasketItemDensity,
   executeBasketPrint,
+  type BasketItemPrintProgress,
 } from '../../lib/print-basket'
+import type { ReviewedPrintExecutionControl } from '../../lib/print-confirmation'
 import { bitmapToImageData, prepareB1PrintBitmap, resolveB1CalibrationOffsets } from '../../lib/label-renderer'
 import { getEffectivePrintDirection, getProfileById, type LabelDisplayOrientation } from '../../types/label'
 import type { PrinterStatus, PrinterTelemetry } from '../../lib/printer-client'
@@ -32,7 +34,7 @@ interface PrintBasketModalProps {
   printerConnectionError?: string | null
   onDismissPrinterConnectionError?: () => void
   onUpdateItems: (items: BasketItem[]) => void
-  onPrintItem: (item: BasketItem) => Promise<void>
+  onPrintItem: (item: BasketItem, control?: ReviewedPrintExecutionControl) => Promise<void>
   onClose: () => void
 }
 
@@ -101,11 +103,22 @@ export function PrintBasketModal({
   onClose,
 }: PrintBasketModalProps) {
   const [isExecuting, setIsExecuting] = useState(false)
+  const [cancelling, setCancelling] = useState(false)
+  const [activeItemProgress, setActiveItemProgress] = useState<BasketItemPrintProgress | null>(null)
+  const [cancelledNotice, setCancelledNotice] = useState<string | null>(null)
   const [executionError, setExecutionError] = useState<string | null>(null)
   const [confirmAction, setConfirmAction] = useState<'print' | 'clear' | null>(null)
+  const executingRef = useRef(false)
+  const abortControllerRef = useRef<AbortController | null>(null)
 
   const summary = useMemo(() => getBasketSummary(items), [items])
   const { dialogRef } = useDialogAccessibility<HTMLDivElement>({ onClose, canClose: !isExecuting })
+
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort()
+    }
+  }, [])
 
   const isPrinterReady = printerStatus.connected
   const isBatchCompleted = items.length > 0 && summary.remainingItemCount === 0
@@ -142,18 +155,21 @@ export function PrintBasketModal({
     if (!remaining.some((item) => item.status === 'failed')) {
       setExecutionError(null)
     }
+    setCancelledNotice(null)
     onUpdateItems(remaining)
   }
 
   const handleReprintAll = () => {
     if (isExecuting || summary.completedItemCount === 0) return
     setExecutionError(null)
+    setCancelledNotice(null)
     onUpdateItems(resetBasketItemsForReprint(items))
   }
 
   const handleReprintItem = (id: string) => {
     if (isExecuting) return
     setExecutionError(null)
+    setCancelledNotice(null)
     onUpdateItems(resetBasketItemsForReprint(items, [id]))
   }
 
@@ -166,43 +182,91 @@ export function PrintBasketModal({
     setConfirmAction(null)
     if (isExecuting) return
     setExecutionError(null)
+    setCancelledNotice(null)
     onUpdateItems([])
+  }
+
+  const handleCancelPrint = () => {
+    if (!executingRef.current || cancelling) return
+    setCancelling(true)
+    abortControllerRef.current?.abort()
   }
 
   const handleConfirmPrint = async () => {
     setConfirmAction(null)
-    if (isExecuting || summary.remainingItemCount === 0) return
+    if (executingRef.current || isExecuting || summary.remainingItemCount === 0) return
+    executingRef.current = true
+    const controller = new AbortController()
+    abortControllerRef.current = controller
+    const totalRunItems = summary.remainingItemCount
     setIsExecuting(true)
+    setCancelling(false)
     setExecutionError(null)
+    setCancelledNotice(null)
+    setActiveItemProgress(null)
 
     try {
       const result = await executeBasketPrint({
         items,
         sendLabelFn: onPrintItem,
+        signal: controller.signal,
         onProgress: (updated) => onUpdateItems(updated),
+        onItemProgress: (progress) => setActiveItemProgress(progress),
       })
 
-      if (result.stopped && result.failedItem) {
+      if (result.cancelled) {
+        setCancelledNotice(ptBR.printBasket.printCancelledNotice(result.sentItemCount, totalRunItems))
+      } else if (result.stopped && result.failedItem) {
         const reason = formatErrorMessage(result.failedItem.errorMessage, ptBR.printDialog.printFailed)
         setExecutionError(ptBR.printBasket.interruptedError(result.failedItem.templateName, reason))
       }
     } catch (err) {
       setExecutionError(formatUiError(err, ptBR.printDialog.printFailed))
     } finally {
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null
+      }
+      executingRef.current = false
       setIsExecuting(false)
+      setCancelling(false)
+      setActiveItemProgress(null)
     }
   }
 
+  const activePercent = activeItemProgress?.progress.percent ?? 0
+  const activePhaseLabel = cancelling
+    ? ptBR.printDialog.cancellingStatus
+    : activeItemProgress?.progress.phase === 'printing'
+      ? ((activeItemProgress.progress.totalPages ?? activeItemProgress.item.quantity) > 1
+          ? ptBR.printDialog.printingCopy(
+              activeItemProgress.progress.page,
+              activeItemProgress.progress.totalPages,
+            )
+          : ptBR.printDialog.printingLabel)
+      : ptBR.printDialog.sendingData
+  const activeItemLabel = activeItemProgress
+    ? ptBR.printBasket.itemProgress(
+        activeItemProgress.itemNumber,
+        activeItemProgress.totalItems,
+        activeItemProgress.item.templateName,
+      )
+    : null
+
   return (
     <div
-      ref={dialogRef}
-      tabIndex={-1}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="basket-modal-title"
       className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !isExecuting) onClose()
+      }}
     >
-      <div className="bg-[#222] border border-white/10 rounded-lg max-w-3xl w-full flex flex-col max-h-[90vh] shadow-2xl overflow-hidden text-gray-200">
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="basket-modal-title"
+        className="bg-[#222] border border-white/10 rounded-lg max-w-3xl w-full flex flex-col max-h-[90vh] shadow-2xl overflow-hidden text-gray-200 focus:outline-none"
+      >
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3 border-b border-white/10 bg-[#1c1c1c]">
           <div className="flex items-center gap-2">
@@ -517,6 +581,52 @@ export function PrintBasketModal({
             )}
           </div>
 
+          {isExecuting && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="flex flex-col gap-1.5 rounded border border-white/10 bg-[#161616] px-3 py-2.5"
+            >
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="min-w-0 truncate text-gray-200 font-medium">
+                  {activeItemLabel ? `${activeItemLabel} · ${activePhaseLabel}` : activePhaseLabel}
+                </span>
+                <span className="shrink-0 tabular-nums text-gray-300 font-medium">
+                  {activePercent}%
+                </span>
+              </div>
+              <div
+                role="progressbar"
+                aria-label={ptBR.printBasket.progressBarAriaLabel}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={activePercent}
+                className="h-2 w-full overflow-hidden rounded-full bg-white/10"
+              >
+                <div
+                  className={`h-full rounded-full transition-all duration-150 ${
+                    cancelling
+                      ? 'bg-amber-500'
+                      : activeItemProgress?.progress.phase === 'printing'
+                        ? 'bg-emerald-500'
+                        : 'bg-blue-500'
+                  }`}
+                  style={{ width: `${activePercent}%` }}
+                />
+              </div>
+            </div>
+          )}
+
+          {cancelledNotice && !isExecuting && !executionError && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="min-w-0 break-words px-3 py-2 rounded bg-slate-800/90 border border-white/15 text-gray-200 text-xs"
+            >
+              {cancelledNotice}
+            </div>
+          )}
+
           <div className="flex flex-wrap items-center justify-end gap-2">
             {summary.completedItemCount > 0 && (
               <button
@@ -548,14 +658,24 @@ export function PrintBasketModal({
                 {ptBR.printBasket.clearAll}
               </button>
             )}
-            <button
-              type="button"
-              disabled={isExecuting}
-              onClick={onClose}
-              className="px-3 py-1.5 rounded border border-white/15 text-xs text-gray-300 hover:text-white transition-colors disabled:opacity-30"
-            >
-              {ptBR.printBasket.close}
-            </button>
+            {isExecuting ? (
+              <button
+                type="button"
+                onClick={handleCancelPrint}
+                disabled={cancelling}
+                className="px-3 py-1.5 rounded bg-red-900/60 hover:bg-red-800/70 border border-red-500/40 text-xs text-red-100 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                {cancelling ? ptBR.printDialog.cancelling : ptBR.common.cancel}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-3 py-1.5 rounded border border-white/15 text-xs text-gray-300 hover:text-white transition-colors"
+              >
+                {ptBR.printBasket.close}
+              </button>
+            )}
             <button
               type="button"
               disabled={isExecuting || summary.remainingItemCount === 0 || !isPrinterReady}
@@ -565,7 +685,7 @@ export function PrintBasketModal({
               {isExecuting ? (
                 <>
                   <span className="animate-spin text-sm">⏳</span>
-                  <span>{ptBR.printBasket.printing}</span>
+                  <span>{cancelling ? ptBR.printDialog.cancelling : ptBR.printBasket.printing}</span>
                 </>
               ) : isBatchCompleted ? (
                 <>

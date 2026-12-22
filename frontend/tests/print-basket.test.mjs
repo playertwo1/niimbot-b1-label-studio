@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import {
   validateBasketCompatibility,
@@ -664,4 +665,234 @@ test('createBasketItem e validateBasketCompatibility preservam tipo de mídia B1
   })
   assert.equal(blackVsTransparent.compatible, false)
   assert.match(blackVsTransparent.error, /Tipo de mídia incompatível/)
+})
+
+test('executeBasketPrint encaminha signal e progresso por cópia via onItemProgress', async () => {
+  const item1 = createBasketItem({
+    template: { id: '1', name: 'Modelo Alpha', label_profile: 'simple-50x30', display_orientation: 'top', density: 3 },
+    bitmap: new Uint8Array([0]),
+    width: 1,
+    height: 1,
+    variableValues: {},
+    quantity: 2,
+  })
+  const item2 = createBasketItem({
+    template: { id: '2', name: 'Modelo Beta', label_profile: 'simple-50x30', display_orientation: 'top', density: 3 },
+    bitmap: new Uint8Array([0]),
+    width: 1,
+    height: 1,
+    variableValues: {},
+    quantity: 1,
+  })
+
+  const controller = new AbortController()
+  const receivedSignals = []
+  const progressEvents = []
+
+  const result = await executeBasketPrint({
+    items: [item1, item2],
+    signal: controller.signal,
+    onItemProgress: (event) => {
+      progressEvents.push({
+        itemId: event.item.id,
+        itemNumber: event.itemNumber,
+        totalItems: event.totalItems,
+        phase: event.progress.phase,
+        percent: event.progress.percent,
+        page: event.progress.page,
+        totalPages: event.progress.totalPages,
+      })
+    },
+    sendLabelFn: async (item, control) => {
+      receivedSignals.push(control?.signal)
+      control?.onProgress?.({ phase: 'printing', percent: 50, page: 1, totalPages: item.quantity })
+      control?.onProgress?.({ phase: 'printing', percent: 100, page: item.quantity, totalPages: item.quantity })
+    },
+  })
+
+  assert.equal(result.cancelled, false)
+  assert.equal(result.stopped, false)
+  assert.equal(result.completedCount, 2)
+  assert.equal(result.sentItemCount, 2)
+  assert.equal(result.sentLabels, 3)
+  assert.deepEqual(receivedSignals, [controller.signal, controller.signal])
+  assert.deepEqual(progressEvents, [
+    { itemId: item1.id, itemNumber: 1, totalItems: 2, phase: 'sending', percent: 0, page: 1, totalPages: 2 },
+    { itemId: item1.id, itemNumber: 1, totalItems: 2, phase: 'printing', percent: 50, page: 1, totalPages: 2 },
+    { itemId: item1.id, itemNumber: 1, totalItems: 2, phase: 'printing', percent: 100, page: 2, totalPages: 2 },
+    { itemId: item2.id, itemNumber: 2, totalItems: 2, phase: 'sending', percent: 0, page: 1, totalPages: 1 },
+    { itemId: item2.id, itemNumber: 2, totalItems: 2, phase: 'printing', percent: 50, page: 1, totalPages: 1 },
+    { itemId: item2.id, itemNumber: 2, totalItems: 2, phase: 'printing', percent: 100, page: 1, totalPages: 1 },
+  ])
+})
+
+test('executeBasketPrint com signal já abortado antes de iniciar retorna cancelled sem enviar itens', async () => {
+  const completedItem = {
+    ...createBasketItem({
+      template: { id: '1', name: 'Já Impresso', label_profile: 'simple-50x30', display_orientation: 'top', density: 3 },
+      bitmap: new Uint8Array([0]),
+      width: 1,
+      height: 1,
+      variableValues: {},
+      quantity: 2,
+    }),
+    status: 'completed',
+  }
+  const pendingItem = createBasketItem({
+    template: { id: '2', name: 'Pendente', label_profile: 'simple-50x30', display_orientation: 'top', density: 3 },
+    bitmap: new Uint8Array([0]),
+    width: 1,
+    height: 1,
+    variableValues: {},
+    quantity: 3,
+  })
+
+  const controller = new AbortController()
+  controller.abort()
+
+  let sendCalls = 0
+  let itemProgressCalls = 0
+
+  const result = await executeBasketPrint({
+    items: [completedItem, pendingItem],
+    signal: controller.signal,
+    onItemProgress: () => {
+      itemProgressCalls++
+    },
+    sendLabelFn: async () => {
+      sendCalls++
+    },
+  })
+
+  assert.equal(sendCalls, 0)
+  assert.equal(itemProgressCalls, 0)
+  assert.equal(result.cancelled, true)
+  assert.equal(result.stopped, true)
+  assert.equal(result.failedItem, undefined)
+  assert.equal(result.completedCount, 1)
+  assert.equal(result.sentItemCount, 0)
+  assert.equal(result.sentLabels, 0)
+  assert.equal(result.finalItems[0].status, 'completed')
+  assert.equal(result.finalItems[1].status, 'pending')
+})
+
+test('cancelamento no meio de um item restaura o item interrompido para pending e permite retomada limpa', async () => {
+  const item1 = createBasketItem({
+    template: { id: '1', name: 'Modelo 1', label_profile: 'simple-50x30', display_orientation: 'top', density: 3 },
+    bitmap: new Uint8Array([0]),
+    width: 1,
+    height: 1,
+    variableValues: {},
+    quantity: 2,
+  })
+  const item2 = createBasketItem({
+    template: { id: '2', name: 'Modelo 2', label_profile: 'simple-50x30', display_orientation: 'top', density: 3 },
+    bitmap: new Uint8Array([0]),
+    width: 1,
+    height: 1,
+    variableValues: {},
+    quantity: 4,
+  })
+  const item3 = createBasketItem({
+    template: { id: '3', name: 'Modelo 3', label_profile: 'simple-50x30', display_orientation: 'top', density: 3 },
+    bitmap: new Uint8Array([0]),
+    width: 1,
+    height: 1,
+    variableValues: {},
+    quantity: 1,
+  })
+
+  const controller = new AbortController()
+  const executedFirstRun = []
+  const progressSnapshots = []
+
+  const firstRun = await executeBasketPrint({
+    items: [item1, item2, item3],
+    signal: controller.signal,
+    onProgress: (updated) => {
+      progressSnapshots.push(updated.map((it) => it.status))
+    },
+    sendLabelFn: async (item, control) => {
+      executedFirstRun.push(item.id)
+      if (item.id === item2.id) {
+        controller.abort()
+        assert.equal(control?.signal?.aborted, true)
+        const cancelError = new Error('Print cancelled')
+        cancelError.name = 'PrinterClientError'
+        cancelError.code = 'PRINT_CANCELLED'
+        throw cancelError
+      }
+    },
+  })
+
+  assert.deepEqual(executedFirstRun, [item1.id, item2.id])
+  assert.equal(firstRun.cancelled, true)
+  assert.equal(firstRun.stopped, true)
+  assert.equal(firstRun.failedItem, undefined)
+  assert.equal(firstRun.completedCount, 1)
+  assert.equal(firstRun.sentItemCount, 1)
+  assert.equal(firstRun.sentLabels, 2)
+  assert.equal(firstRun.finalItems[0].status, 'completed')
+  assert.equal(firstRun.finalItems[1].status, 'pending')
+  assert.equal(firstRun.finalItems[1].errorMessage, undefined)
+  assert.equal(firstRun.finalItems[2].status, 'pending')
+  assert.deepEqual(progressSnapshots.at(-1), ['completed', 'pending', 'pending'])
+
+  // Retomada após cancelamento: pula item 1 já impresso e imprime itens 2 e 3
+  const resumedIds = []
+  const resumedProgress = []
+  const secondRun = await executeBasketPrint({
+    items: firstRun.finalItems,
+    onItemProgress: (event) => {
+      resumedProgress.push({ itemId: event.item.id, itemNumber: event.itemNumber, totalItems: event.totalItems })
+    },
+    sendLabelFn: async (item) => {
+      resumedIds.push(item.id)
+    },
+  })
+
+  assert.deepEqual(resumedIds, [item2.id, item3.id])
+  assert.equal(secondRun.cancelled, false)
+  assert.equal(secondRun.stopped, false)
+  assert.equal(secondRun.failedItem, undefined)
+  assert.equal(secondRun.completedCount, 3)
+  assert.equal(secondRun.sentItemCount, 2)
+  assert.equal(secondRun.sentLabels, 5)
+  assert.equal(secondRun.finalItems.every((item) => item.status === 'completed'), true)
+  assert.deepEqual(resumedProgress, [
+    { itemId: item2.id, itemNumber: 1, totalItems: 2 },
+    { itemId: item3.id, itemNumber: 2, totalItems: 2 },
+  ])
+})
+
+test('PrintBasketModal expõe diálogo acessível no card interno, fechamento no backdrop, progressbar e botão Cancelar ativo', async () => {
+  const modalSrc = await readFile(
+    new URL('../src/components/printer/PrintBasketModal.tsx', import.meta.url),
+    'utf8',
+  )
+
+  // Outer backdrop handles click-to-close only when idle; inner card holds dialog ARIA attributes & dialogRef
+  assert.match(
+    modalSrc,
+    /<div\s+className="fixed inset-0[^"]*"\s+onClick=\{\(e\) => \{\s*if \(e\.target === e\.currentTarget && !isExecuting\) onClose\(\)\s*\}\}\s*>\s*<div\s+ref=\{dialogRef\}\s+tabIndex=\{-1\}\s+role="dialog"\s+aria-modal="true"\s+aria-labelledby="basket-modal-title"/,
+  )
+
+  // AbortController managed per run and aborted on cancel & unmount
+  assert.match(modalSrc, /new AbortController\(\)/)
+  assert.match(modalSrc, /abortControllerRef\.current\?\.abort\(\)/)
+  assert.match(modalSrc, /signal:\s*controller\.signal/)
+  assert.match(modalSrc, /onItemProgress:\s*\(progress\) => setActiveItemProgress\(progress\)/)
+
+  // Live status block and accessible progressbar
+  assert.match(modalSrc, /role="status"[\s\S]*?aria-live="polite"/)
+  assert.match(
+    modalSrc,
+    /role="progressbar"[\s\S]*?aria-valuemin=\{0\}[\s\S]*?aria-valuemax=\{100\}[\s\S]*?aria-valuenow=\{activePercent\}/,
+  )
+
+  // Active red Cancel button while executing, disabled while cancelling
+  assert.match(
+    modalSrc,
+    /onClick=\{handleCancelPrint\}[\s\S]*?disabled=\{cancelling\}[\s\S]*?bg-red-900\/60/,
+  )
 })
