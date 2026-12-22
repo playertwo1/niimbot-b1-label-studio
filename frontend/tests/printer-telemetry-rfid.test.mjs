@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
+import { NiimbotAbstractClient } from '@mmote/niimbluelib'
 import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
 
 async function transpileToDataUrl(relativePath, rewrites = []) {
@@ -75,7 +76,9 @@ const { ptBR } = await import(ptBrUrl)
 class TelemetryMockTransport {
   deviceName
   connected = false
+  heartbeatAutoStart = true
   heartbeatStarted = false
+  setHeartbeatAutoStartCalls = []
   startHeartbeatCalls = 0
   stopHeartbeatCalls = 0
   disconnectCalls = 0
@@ -131,8 +134,15 @@ class TelemetryMockTransport {
     return this.connected
   }
 
+  setHeartbeatAutoStart(value) {
+    this.heartbeatAutoStart = Boolean(value)
+    this.setHeartbeatAutoStartCalls.push(this.heartbeatAutoStart)
+  }
+
   isHeartbeatStarted() {
-    return this.heartbeatStarted
+    // Mirrors @mmote/niimbluelib@0.49.1 AbstractClient.isHeartbeatStarted()
+    // where `this.heartbeatTimer === undefined` returns inverted values.
+    return !this.heartbeatStarted
   }
 
   startHeartbeat() {
@@ -149,6 +159,9 @@ class TelemetryMockTransport {
 
   async connect() {
     this.connected = true
+    if (this.heartbeatAutoStart) {
+      this.startHeartbeat()
+    }
     if (this.onConnectEmit) {
       this.onConnectEmit(this)
     }
@@ -211,8 +224,10 @@ test('PrinterClient subscribes to printerinfofetched, heartbeat, heartbeatfailed
 
   await client.connectBluetooth()
 
+  assert.deepEqual(ble.setHeartbeatAutoStartCalls, [false])
   assert.equal(ble.startHeartbeatCalls, 1)
   assert.equal(ble.heartbeatStarted, true)
+  assert.equal(ble.isHeartbeatStarted(), false)
 
   const afterConnect = client.getTelemetry()
   assert.equal(afterConnect.hardwareVersion, '1.2')
@@ -291,7 +306,10 @@ test('PrinterClient.refreshRfidInfo handles success and non-fatal errors without
     statusPollIntervalMs: 5,
   })
   await client.connectSerial()
+  assert.deepEqual(serial.setHeartbeatAutoStartCalls, [false])
   assert.equal(serial.startHeartbeatCalls, 1)
+  assert.equal(serial.heartbeatStarted, true)
+  assert.equal(serial.isHeartbeatStarted(), false)
 
   const summary = await client.refreshRfidInfo()
   assert.equal(summary?.tagPresent, true)
@@ -380,6 +398,145 @@ test('PrinterClient.print pauses heartbeat before sending packets and resumes af
   )
   assert.equal(transport.heartbeatStarted, false)
   assert.ok(!transport.callLog.includes('startHeartbeat'))
+})
+
+test('@mmote/niimbluelib@0.49.1 contract: NiimbotAbstractClient.isHeartbeatStarted() returns inverted state', () => {
+  class ContractClient extends NiimbotAbstractClient {
+    async connect() {
+      return { deviceName: 'Contract-B1' }
+    }
+    async disconnect() {}
+    isConnected() {
+      return true
+    }
+    async sendPacketWaitResponse() {
+      throw new Error('not used in contract test')
+    }
+    async sendRaw() {}
+  }
+
+  const client = new ContractClient()
+  client.setHeartbeatInterval(60_000)
+  try {
+    assert.equal(client.isHeartbeatStarted(), true)
+    client.startHeartbeat()
+    assert.equal(client.isHeartbeatStarted(), false)
+    client.stopHeartbeat()
+    assert.equal(client.isHeartbeatStarted(), true)
+  } finally {
+    client.stopHeartbeat()
+  }
+})
+
+test('PrinterClient keeps heartbeat active and refreshes RFID counts across consecutive Bluetooth and Serial prints', async () => {
+  for (const mode of ['bluetooth', 'serial']) {
+    const transport = new TelemetryMockTransport(`B1-${mode}`)
+    let usedPaper = 30
+    transport.rfidFetchImpl = async () => {
+      usedPaper += 1
+      return {
+        labelRfidInfo: {
+          tagPresent: true,
+          allPaper: 230,
+          usedPaper,
+          consumablesType: 1,
+        },
+        paperInfo: {
+          valid: true,
+          paperWidth: 50,
+          paperHeight: 30,
+        },
+      }
+    }
+
+    const client = new PrinterClient({
+      createBluetoothClient: () => transport,
+      createSerialClient: () => transport,
+      statusPollIntervalMs: 5,
+    })
+
+    if (mode === 'bluetooth') {
+      await client.connectBluetooth()
+    } else {
+      await client.connectSerial()
+    }
+
+    assert.deepEqual(transport.setHeartbeatAutoStartCalls, [false])
+    assert.equal(transport.startHeartbeatCalls, 1)
+    assert.equal(transport.heartbeatStarted, true)
+    assert.equal(transport.isHeartbeatStarted(), false)
+    assert.equal(transport.fetchRfidCalls, 0)
+
+    // Print #1
+    await client.print(new Uint8Array(16).fill(255), 4, 4, { density: 3, quantity: 1 })
+    assert.equal(transport.heartbeatStarted, true)
+    assert.equal(transport.startHeartbeatCalls, 2)
+    assert.equal(transport.fetchRfidCalls, 1)
+    assert.equal(client.getTelemetry().rfid?.usedPaper, 31)
+    assert.equal(client.getTelemetry().rfid?.remainingPaper, 199)
+    assert.equal(client.getTelemetry().rfidError, false)
+
+    // Print #2
+    await client.print(new Uint8Array(16).fill(255), 4, 4, { density: 3, quantity: 1 })
+    assert.equal(transport.heartbeatStarted, true)
+    assert.equal(transport.startHeartbeatCalls, 3)
+    assert.equal(transport.fetchRfidCalls, 2)
+    assert.equal(client.getTelemetry().rfid?.usedPaper, 32)
+    assert.equal(client.getTelemetry().rfid?.remainingPaper, 198)
+    assert.equal(client.getTelemetry().rfidError, false)
+
+    // Print #3 with failing post-print RFID read: non-fatal, sets rfidError, still resumes heartbeat
+    transport.rfidFetchImpl = async () => {
+      throw new Error('RFID read timeout')
+    }
+    await client.print(new Uint8Array(16).fill(255), 4, 4, { density: 3, quantity: 1 })
+    assert.equal(transport.heartbeatStarted, true)
+    assert.equal(transport.startHeartbeatCalls, 4)
+    assert.equal(transport.fetchRfidCalls, 3)
+    assert.equal(client.getTelemetry().rfidError, true)
+    assert.equal(client.getTelemetry().rfidLoading, false)
+
+    await client.disconnect()
+    assert.equal(transport.heartbeatStarted, false)
+  }
+})
+
+test('PrinterClient stops heartbeat on superseded connection without clearing active transport heartbeat state', async () => {
+  let resolveSlowBle
+  const slowBle = new TelemetryMockTransport('Slow-BLE')
+  slowBle.connect = () =>
+    new Promise((resolve) => {
+      resolveSlowBle = () => {
+        slowBle.connected = true
+        resolve({ deviceName: 'Slow-BLE' })
+      }
+    })
+  const fastBle = new TelemetryMockTransport('Fast-BLE')
+  let bleCall = 0
+
+  const client = new PrinterClient({
+    createBluetoothClient: () => (bleCall++ === 0 ? slowBle : fastBle),
+    statusPollIntervalMs: 5,
+  })
+
+  const supersededPromise = client.connectBluetooth()
+  await client.connectBluetooth()
+  assert.equal(fastBle.heartbeatStarted, true)
+  assert.equal(fastBle.startHeartbeatCalls, 1)
+
+  resolveSlowBle()
+  await assert.rejects(
+    () => supersededPromise,
+    (err) => err instanceof PrinterClientError && err.code === 'BLUETOOTH_CONNECTION_SUPERSEDED',
+  )
+  assert.equal(slowBle.heartbeatStarted, false)
+  assert.equal(slowBle.stopHeartbeatCalls, 1)
+
+  // Active fastBle must retain its local heartbeat state across subsequent prints
+  assert.equal(fastBle.heartbeatStarted, true)
+  await client.print(new Uint8Array(16).fill(255), 4, 4, { density: 3, quantity: 1 })
+  assert.equal(fastBle.heartbeatStarted, true)
+  assert.equal(fastBle.startHeartbeatCalls, 2)
 })
 
 test('normalizeBatteryPercent and normalizeCombinedRfidInfo handle 0.49.1 and legacy payloads cleanly', () => {
