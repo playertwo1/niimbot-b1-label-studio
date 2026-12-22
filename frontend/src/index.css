@@ -15,6 +15,13 @@
   --color-border-focus: #60a5fa;
 }
 
+@layer base {
+  :focus-visible {
+    outline: 2px solid #60a5fa;
+    outline-offset: 2px;
+  }
+}
+
 * {
   box-sizing: border-box;
 }
@@ -24,9 +31,4 @@ body {
   background-color: #1a1a1a;
   color: #ffffff;
   font-family: system-ui, -apple-system, sans-serif;
-}
-
-:focus-visible {
-  outline: 2px solid #60a5fa;
-  outline-offset: 2px;
 }

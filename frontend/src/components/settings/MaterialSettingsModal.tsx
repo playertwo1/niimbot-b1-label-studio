@@ -28,7 +28,11 @@ import { useLabelProfiles } from '../../hooks/useLabelProfiles'
 import { ptBR } from '../../i18n/pt-BR'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { IconButton } from '../ui/IconButton'
+import { Input } from '../ui/Input'
 import { NumericDraftInput, type NumericDraftInputHandle } from '../ui/NumericDraftInput'
+import { Select } from '../ui/Select'
+import { Textarea } from '../ui/Textarea'
+import { DIALOG_FOCUS_FALLBACK_CLASS } from '../ui/formControlStyles'
 import { useDialogAccessibility } from '../ui/useDialogAccessibility'
 
 interface MaterialSettingsModalProps {
@@ -236,7 +240,7 @@ export function MaterialSettingsModal({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="bg-[#2a2a2a] border border-white/10 rounded-lg w-full max-w-2xl max-h-[calc(100dvh-2rem)] flex flex-col shadow-2xl overflow-hidden focus:outline-none"
+        className={`bg-[#2a2a2a] border border-white/10 rounded-lg w-full max-w-2xl max-h-[calc(100dvh-2rem)] flex flex-col shadow-2xl overflow-hidden ${DIALOG_FOCUS_FALLBACK_CLASS}`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -287,14 +291,15 @@ export function MaterialSettingsModal({
 
               <div>
                 <label htmlFor={nameId} className="block text-xs text-gray-300 mb-1">Nome ou Referência do Material *</label>
-                <input
+                <Input
+                  size="sm"
                   id={nameId}
                   type="text"
                   maxLength={MAX_MATERIAL_NAME_LENGTH}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Ex.: Vinil Fosco 50×30 ou Papel Contínuo"
-                  className="w-full bg-[#111] border border-control rounded px-3 py-2 text-xs text-white placeholder:text-ink-muted focus:outline-none focus:border-focus"
+                  className="w-full bg-[#111] px-3 py-2"
                   autoFocus
                 />
               </div>
@@ -302,11 +307,12 @@ export function MaterialSettingsModal({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label htmlFor={profileSelectId} className="block text-xs text-gray-300 mb-1">Perfil da Etiqueta *</label>
-                  <select
+                  <Select
+                    size="sm"
                     id={profileSelectId}
                     value={profileId}
                     onChange={(e) => setProfileId(e.target.value)}
-                    className="w-full bg-[#111] border border-control rounded px-3 py-2 text-xs text-white focus:outline-none focus:border-focus"
+                    className="w-full bg-[#111] px-3 py-2"
                   >
                     {builtInProfiles.map((p) => (
                       <option key={p.id} value={p.id}>
@@ -330,7 +336,7 @@ export function MaterialSettingsModal({
                         Personalizado ({activeInlineProfile.name})
                       </option>
                     )}
-                  </select>
+                  </Select>
                 </div>
 
                 <div>
@@ -353,19 +359,20 @@ export function MaterialSettingsModal({
                 <label htmlFor={labelTypeSelectId} className="block text-xs text-gray-300 mb-1">
                   {ptBR.mediaType.label}
                 </label>
-                <select
+                <Select
+                  size="sm"
                   id={labelTypeSelectId}
                   name="material-label-type"
                   value={labelType}
                   onChange={(e) => setLabelType(normalizeB1LabelType(Number(e.target.value)))}
-                  className="w-full bg-[#111] border border-control rounded px-3 py-2 text-xs text-white focus:outline-none focus:border-focus"
+                  className="w-full bg-[#111] px-3 py-2"
                 >
                   {B1_SUPPORTED_LABEL_TYPES.map((typeValue) => (
                     <option key={typeValue} value={typeValue}>
                       {ptBR.mediaType.options[typeValue]}
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -381,7 +388,7 @@ export function MaterialSettingsModal({
                     allowNegative
                     value={offsetX}
                     onCommit={setOffsetX}
-                    className="w-full bg-[#111] border border-control rounded px-3 py-2 text-xs text-white focus:outline-none focus:border-focus"
+                    className="w-full bg-[#111] px-3 py-2"
                   />
                   <span className="text-[10px] text-ink-muted block mt-1">Limite: ±32 pontos (~4 mm). Sem expansão transversal.</span>
                 </div>
@@ -398,7 +405,7 @@ export function MaterialSettingsModal({
                     allowNegative
                     value={offsetY}
                     onCommit={setOffsetY}
-                    className="w-full bg-[#111] border border-control rounded px-3 py-2 text-xs text-white focus:outline-none focus:border-focus"
+                    className="w-full bg-[#111] px-3 py-2"
                   />
                   <span className="text-[10px] text-ink-muted block mt-1">Limite: ±64 pontos (~8 mm).</span>
                 </div>
@@ -406,16 +413,17 @@ export function MaterialSettingsModal({
 
               <div>
                 <label htmlFor={testStatusId} className="block text-xs text-gray-300 mb-1">Status do Teste Físico</label>
-                <select
+                <Select
+                  size="sm"
                   id={testStatusId}
                   value={testStatus}
                   onChange={(e) => setTestStatus(e.target.value as MaterialTestStatus)}
-                  className="w-full bg-[#111] border border-control rounded px-3 py-2 text-xs text-white focus:outline-none focus:border-focus"
+                  className="w-full bg-[#111] px-3 py-2"
                 >
                   <option value="untested">Não testado fisicamente</option>
                   <option value="tested_ok">Aprovado pelo usuário em impressão real</option>
                   <option value="tested_failed">Falhou ou apresentou falhas na B1</option>
-                </select>
+                </Select>
                 <span className="text-[10px] text-ink-muted block mt-1">
                   O aceite físico é específico para estes valores e não é herdado automaticamente.
                 </span>
@@ -423,14 +431,15 @@ export function MaterialSettingsModal({
 
               <div>
                 <label htmlFor={notesId} className="block text-xs text-gray-300 mb-1">Observações do Material (Opcional)</label>
-                <textarea
+                <Textarea
+                  size="sm"
                   id={notesId}
                   rows={2}
                   maxLength={MAX_MATERIAL_NOTES_LENGTH}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="Ex.: Requer secagem rápida; não usar álcool; lote 2026-X."
-                  className="w-full bg-[#111] border border-control rounded px-3 py-2 text-xs text-white placeholder:text-ink-muted focus:outline-none focus:border-focus resize-y"
+                  className="w-full bg-[#111] px-3 py-2 resize-y"
                 />
               </div>
 

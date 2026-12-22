@@ -23,7 +23,7 @@ function LazyModalLoadingOverlay({ loadingLabel, onClose }: LazyModalLoadingOver
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="w-full max-w-xs bg-[#1a1a1a] border border-white/10 rounded-lg shadow-2xl px-5 py-4 text-xs text-gray-200 flex items-center justify-between gap-4 focus:outline-none"
+        className="w-full max-w-xs bg-[#1a1a1a] border border-white/10 rounded-lg shadow-2xl px-5 py-4 text-xs text-gray-200 flex items-center justify-between gap-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-transparent focus-visible:ring-2 focus-visible:ring-blue-400"
       >
         <div
           id={titleId}
@@ -68,7 +68,7 @@ function LazyModalErrorOverlay({ onClose, onRetry }: LazyModalErrorOverlayProps)
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
-        className="w-full max-w-sm bg-[#1a1a1a] border border-red-500/40 rounded-lg shadow-2xl p-5 text-white focus:outline-none"
+        className="w-full max-w-sm bg-[#1a1a1a] border border-red-500/40 rounded-lg shadow-2xl p-5 text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-transparent focus-visible:ring-2 focus-visible:ring-blue-400"
       >
         <h2 id={titleId} className="text-sm font-semibold text-red-300">
           {ptBR.lazyModal.errorTitle}

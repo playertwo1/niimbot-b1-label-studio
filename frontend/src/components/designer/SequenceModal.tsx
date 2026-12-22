@@ -7,7 +7,9 @@ import {
   previewSequence,
   validateSequenceOptions,
 } from '../../lib/sequence-generator'
+import { Input } from '../ui/Input'
 import { Modal } from '../ui/Modal'
+import { Select } from '../ui/Select'
 
 interface SequenceModalProps {
   existingVariables: Variable[]
@@ -123,18 +125,19 @@ export function SequenceModal({
           </label>
           {existingVariables.length > 0 && !isCustomVar ? (
             <div className="flex gap-2">
-              <select
+              <Select
+                size="sm"
                 id={targetVarId}
                 value={selectedVar}
                 onChange={(e) => setSelectedVar(e.target.value)}
-                className="flex-1 bg-[#181818] border border-control rounded px-2.5 py-1.5 text-white focus:outline-none focus:border-focus focus:ring-1 focus:ring-focus"
+                className="flex-1 bg-[#181818] px-2.5 py-1.5"
               >
                 {existingVariables.map((v) => (
                   <option key={v.name} value={v.name}>
                     {v.name}
                   </option>
                 ))}
-              </select>
+              </Select>
               <button
                 type="button"
                 onClick={() => setIsCustomVar(true)}
@@ -146,13 +149,14 @@ export function SequenceModal({
             </div>
           ) : (
             <div className="flex gap-2">
-              <input
+              <Input
+                size="sm"
                 id={targetVarId}
                 type="text"
                 value={customVar}
                 onChange={(e) => setCustomVar(e.target.value)}
                 placeholder="Nome da variável (ex: codigo, serial)"
-                className="flex-1 bg-[#181818] border border-control rounded px-2.5 py-1.5 text-white font-mono placeholder:text-ink-muted focus:outline-none focus:border-focus focus:ring-1 focus:ring-focus"
+                className="flex-1 bg-[#181818] px-2.5 py-1.5 font-mono"
               />
               {existingVariables.length > 0 && (
                 <button
@@ -171,24 +175,26 @@ export function SequenceModal({
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label htmlFor={prefixId} className="block text-gray-400 mb-1">Prefixo (opcional):</label>
-            <input
+            <Input
+              size="sm"
               id={prefixId}
               type="text"
               value={prefix}
               onChange={(e) => setPrefix(e.target.value)}
               placeholder="Ex: CABO-"
-              className="w-full bg-[#181818] border border-control rounded px-2.5 py-1.5 text-white font-mono placeholder:text-ink-muted focus:outline-none focus:border-focus focus:ring-1 focus:ring-focus"
+              className="w-full bg-[#181818] px-2.5 py-1.5 font-mono"
             />
           </div>
           <div>
             <label htmlFor={suffixId} className="block text-gray-400 mb-1">Sufixo (opcional):</label>
-            <input
+            <Input
+              size="sm"
               id={suffixId}
               type="text"
               value={suffix}
               onChange={(e) => setSuffix(e.target.value)}
               placeholder="Ex: -A"
-              className="w-full bg-[#181818] border border-control rounded px-2.5 py-1.5 text-white font-mono placeholder:text-ink-muted focus:outline-none focus:border-focus focus:ring-1 focus:ring-focus"
+              className="w-full bg-[#181818] px-2.5 py-1.5 font-mono"
             />
           </div>
         </div>
@@ -197,36 +203,39 @@ export function SequenceModal({
         <div className="grid grid-cols-3 gap-3">
           <div>
             <label htmlFor={startId} className="block text-gray-400 mb-1">Início:</label>
-            <input
+            <Input
+              size="sm"
               id={startId}
               type="number"
               min="0"
               value={start}
               onChange={(e) => setStart(parseInt(e.target.value, 10) || 0)}
-              className="w-full bg-[#181818] border border-control rounded px-2.5 py-1.5 text-white font-mono focus:outline-none focus:border-focus focus:ring-1 focus:ring-focus"
+              className="w-full bg-[#181818] px-2.5 py-1.5 font-mono"
             />
           </div>
           <div>
             <label htmlFor={stepId} className="block text-gray-400 mb-1">Incremento (+):</label>
-            <input
+            <Input
+              size="sm"
               id={stepId}
               type="number"
               min="1"
               value={step}
               onChange={(e) => setStep(parseInt(e.target.value, 10) || 1)}
-              className="w-full bg-[#181818] border border-control rounded px-2.5 py-1.5 text-white font-mono focus:outline-none focus:border-focus focus:ring-1 focus:ring-focus"
+              className="w-full bg-[#181818] px-2.5 py-1.5 font-mono"
             />
           </div>
           <div>
             <label htmlFor={countId} className="block text-gray-400 mb-1">Quantidade (máx {MAX_SEQUENCE_COUNT}):</label>
-            <input
+            <Input
+              size="sm"
               id={countId}
               type="number"
               min="1"
               max={MAX_SEQUENCE_COUNT}
               value={count}
               onChange={(e) => setCount(parseInt(e.target.value, 10) || 1)}
-              className="w-full bg-[#181818] border border-control rounded px-2.5 py-1.5 text-white font-mono focus:outline-none focus:border-focus focus:ring-1 focus:ring-focus"
+              className="w-full bg-[#181818] px-2.5 py-1.5 font-mono"
             />
           </div>
         </div>
@@ -236,14 +245,15 @@ export function SequenceModal({
           <label htmlFor={minDigitsId} className="block text-gray-400 mb-1">
             Mínimo de dígitos (preenche com zeros à esquerda):
           </label>
-          <input
+          <Input
+            size="sm"
             id={minDigitsId}
             type="number"
             min="0"
             max="10"
             value={minDigits}
             onChange={(e) => setMinDigits(Math.max(0, parseInt(e.target.value, 10) || 0))}
-            className="w-32 bg-[#181818] border border-control rounded px-2.5 py-1.5 text-white font-mono focus:outline-none focus:border-focus focus:ring-1 focus:ring-focus"
+            className="w-32 bg-[#181818] px-2.5 py-1.5 font-mono"
           />
           <span className="ml-2 text-ink-muted text-[11px]">
             Ex: 3 dígitos formata &quot;1&quot; como &quot;001&quot;

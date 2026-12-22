@@ -19,6 +19,7 @@ import { useLabelProfiles } from '../../hooks/useLabelProfiles'
 import { usePrinterTelemetry } from '../../hooks/usePrinterTelemetry'
 import { ptBR } from '../../i18n/pt-BR'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
+import { Select } from '../ui/Select'
 import { ToggleButtonGroup } from '../ui/ToggleButtonGroup'
 import { B1PrintheadGuardrail, CustomLabelSizeEditor } from './CustomLabelSizeEditor'
 
@@ -236,9 +237,10 @@ export function LabelSettings({
 
       <label className="flex flex-col gap-1">
         <span className="text-xs text-gray-400">{ptBR.labelSettings.profile}</span>
-        <select
+        <Select
+          size="sm"
           name="label-profile"
-          className="bg-[#1a1a1a] border border-control rounded px-2 py-1.5 text-xs text-white focus:outline-none focus:border-focus"
+          className="py-1.5"
           value={isCustomMode ? CUSTOM_SIZE_OPTION_VALUE : labelProfile.id}
           onChange={(e) => handleSelectChange(e.target.value)}
         >
@@ -264,7 +266,7 @@ export function LabelSettings({
             </optgroup>
           )}
           <option value={CUSTOM_SIZE_OPTION_VALUE}>{ptBR.labelSettings.customSizeOption}</option>
-        </select>
+        </Select>
       </label>
 
       {isCustomMode && (
@@ -375,10 +377,11 @@ export function LabelSettings({
             </button>
           )}
         </div>
-        <select
+        <Select
+          size="sm"
           id={materialSelectId}
           name="material-config"
-          className="bg-[#1a1a1a] border border-control rounded px-2 py-1.5 text-xs text-white focus:outline-none focus:border-focus"
+          className="py-1.5"
           value={materialConfigId ?? ''}
           onChange={(e) => {
             const val = e.target.value || null
@@ -391,7 +394,7 @@ export function LabelSettings({
               {m.name} ({m.test_status === 'tested_ok' ? 'Aprovado' : m.test_status === 'tested_failed' ? 'Falhou' : 'Não testado'})
             </option>
           ))}
-        </select>
+        </Select>
         {activeMaterial && (
           <div className="text-[10px] text-gray-400 mt-1 flex flex-col gap-0.5 bg-black/20 p-2 rounded border border-white/5">
             <div className="flex justify-between">

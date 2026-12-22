@@ -9,6 +9,7 @@ import {
   parseIsoDate,
   validateDateFieldsOptions,
 } from '../../lib/label-dates'
+import { Input } from '../ui/Input'
 import { Modal } from '../ui/Modal'
 
 interface DateFieldsModalProps {
@@ -121,7 +122,8 @@ export function DateFieldsModal({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label htmlFor={baseDateId} className="block text-gray-400 mb-1">Data:</label>
-              <input
+              <Input
+                size="sm"
                 id={baseDateId}
                 type="date"
                 value={formatCalendarDateToIso(baseDate)}
@@ -129,18 +131,19 @@ export function DateFieldsModal({
                   const parsed = parseIsoDate(e.target.value)
                   if (parsed) setBaseDate(parsed)
                 }}
-                className="w-full bg-[#141414] border border-control rounded px-2.5 py-1.5 text-white font-mono focus:outline-none focus:border-focus focus:ring-1 focus:ring-focus"
+                className="w-full bg-[#141414] px-2.5 py-1.5 font-mono"
               />
             </div>
             <div>
               <label htmlFor={baseVarId} className="block text-gray-400 mb-1">Variável de destino:</label>
-              <input
+              <Input
+                size="sm"
                 id={baseVarId}
                 type="text"
                 value={targetBaseVar}
                 onChange={(e) => setTargetBaseVar(e.target.value)}
                 placeholder="fabricacao"
-                className="w-full bg-[#141414] border border-control rounded px-2.5 py-1.5 text-white font-mono placeholder:text-ink-muted focus:outline-none focus:border-focus focus:ring-1 focus:ring-focus"
+                className="w-full bg-[#141414] px-2.5 py-1.5 font-mono"
               />
             </div>
           </div>
@@ -168,24 +171,26 @@ export function DateFieldsModal({
             <div className="grid grid-cols-2 gap-3 pt-2">
               <div>
                 <label htmlFor={expiryDaysId} className="block text-gray-400 mb-1">Prazo (dias corridos):</label>
-                <input
+                <Input
+                  size="sm"
                   id={expiryDaysId}
                   type="number"
                   min="0"
                   value={expiryDays}
                   onChange={(e) => setExpiryDays(parseInt(e.target.value, 10) || 0)}
-                  className="w-full bg-[#141414] border border-control rounded px-2.5 py-1.5 text-white font-mono focus:outline-none focus:border-focus focus:ring-1 focus:ring-focus"
+                  className="w-full bg-[#141414] px-2.5 py-1.5 font-mono"
                 />
               </div>
               <div>
                 <label htmlFor={expiryVarId} className="block text-gray-400 mb-1">Variável de destino:</label>
-                <input
+                <Input
+                  size="sm"
                   id={expiryVarId}
                   type="text"
                   value={targetExpiryVar}
                   onChange={(e) => setTargetExpiryVar(e.target.value)}
                   placeholder="validade"
-                  className="w-full bg-[#141414] border border-control rounded px-2.5 py-1.5 text-white font-mono placeholder:text-ink-muted focus:outline-none focus:border-focus focus:ring-1 focus:ring-focus"
+                  className="w-full bg-[#141414] px-2.5 py-1.5 font-mono"
                 />
               </div>
             </div>
@@ -207,24 +212,26 @@ export function DateFieldsModal({
             <div className="grid grid-cols-2 gap-3 pt-2">
               <div>
                 <label htmlFor={reviewDaysId} className="block text-gray-400 mb-1">Prazo (dias corridos):</label>
-                <input
+                <Input
+                  size="sm"
                   id={reviewDaysId}
                   type="number"
                   min="0"
                   value={reviewDays}
                   onChange={(e) => setReviewDays(parseInt(e.target.value, 10) || 0)}
-                  className="w-full bg-[#141414] border border-control rounded px-2.5 py-1.5 text-white font-mono focus:outline-none focus:border-focus focus:ring-1 focus:ring-focus"
+                  className="w-full bg-[#141414] px-2.5 py-1.5 font-mono"
                 />
               </div>
               <div>
                 <label htmlFor={reviewVarId} className="block text-gray-400 mb-1">Variável de destino:</label>
-                <input
+                <Input
+                  size="sm"
                   id={reviewVarId}
                   type="text"
                   value={targetReviewVar}
                   onChange={(e) => setTargetReviewVar(e.target.value)}
                   placeholder="revisao"
-                  className="w-full bg-[#141414] border border-control rounded px-2.5 py-1.5 text-white font-mono placeholder:text-ink-muted focus:outline-none focus:border-focus focus:ring-1 focus:ring-focus"
+                  className="w-full bg-[#141414] px-2.5 py-1.5 font-mono"
                 />
               </div>
             </div>

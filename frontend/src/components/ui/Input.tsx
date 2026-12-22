@@ -1,22 +1,42 @@
-import { type InputHTMLAttributes } from 'react'
+import { forwardRef, type InputHTMLAttributes } from 'react'
+import {
+  FORM_CONTROL_BASE_CLASS,
+  FORM_CONTROL_FOCUS_CLASS,
+  FORM_CONTROL_INVALID_BASE_CLASS,
+  FORM_CONTROL_SIZE_CLASSES,
+  type FormControlSize,
+} from './formControlStyles'
 
-interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
+export interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'size'> {
   label?: string
+  size?: FormControlSize
+  invalid?: boolean
 }
 
-export function Input({ label, className = '', id, ...props }: InputProps) {
+export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
+  { label, size = 'md', invalid = false, className = '', id, ...props },
+  ref
+) {
+  const baseClass = invalid ? FORM_CONTROL_INVALID_BASE_CLASS : FORM_CONTROL_BASE_CLASS
+  const inputElement = (
+    <input
+      ref={ref}
+      id={id}
+      className={`${baseClass} ${FORM_CONTROL_SIZE_CLASSES[size]} ${FORM_CONTROL_FOCUS_CLASS} ${className}`.trim()}
+      {...props}
+    />
+  )
+
+  if (!label) {
+    return inputElement
+  }
+
   return (
     <div className="flex flex-col gap-1">
-      {label && (
-        <label htmlFor={id} className="text-sm text-gray-300">
-          {label}
-        </label>
-      )}
-      <input
-        id={id}
-        className={`bg-[#1a1a1a] border border-control rounded px-3 py-1.5 text-sm text-white placeholder:text-ink-muted focus:outline-none focus:border-focus focus:ring-1 focus:ring-focus ${className}`}
-        {...props}
-      />
+      <label htmlFor={id} className="text-sm text-gray-300">
+        {label}
+      </label>
+      {inputElement}
     </div>
   )
-}
+})

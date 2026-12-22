@@ -8,6 +8,8 @@ import { ptBR } from '../../i18n/pt-BR'
 import { CURATED_FONTS } from '../../data/font-families'
 import { ToggleButton, ToggleButtonGroup } from '../ui/ToggleButtonGroup'
 import { NumericDraftInput } from '../ui/NumericDraftInput'
+import { Select } from '../ui/Select'
+import { Textarea } from '../ui/Textarea'
 import {
   BARCODE_FORMATS,
   clampBarcodeFontSize,
@@ -416,9 +418,10 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
 
           <label className="flex flex-col gap-1">
             <span className="text-xs text-ink-secondary">{ptBR.properties.text.content}</span>
-            <textarea
+            <Textarea
+              size="sm"
               name="text-content"
-              className="bg-[#1a1a1a] border border-control rounded px-2 py-1.5 text-xs text-white resize-none focus:outline-none focus:border-focus"
+              className="py-1.5 resize-none"
               rows={3}
               value={state.text}
               onChange={(e) => apply({ text: e.target.value })}
@@ -473,7 +476,7 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
             <span className="text-xs text-gray-400">{ptBR.properties.text.fontSize}</span>
             <NumericDraftInput
               name="font-size"
-              className="bg-[#1a1a1a] border border-control rounded px-2 py-1 text-xs text-white w-full focus:outline-none focus:border-focus"
+              className="w-full"
               value={state.fontSize}
               min={6}
               max={200}
@@ -484,9 +487,10 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
 
           <label className="flex flex-col gap-1">
             <span className="text-xs text-gray-400">{ptBR.properties.text.fontFamily}</span>
-            <select
+            <Select
+              size="sm"
               name="font-family"
-              className="bg-[#1a1a1a] border border-control rounded px-2 py-1.5 text-xs text-white w-full focus:outline-none focus:border-focus"
+              className="py-1.5 w-full"
               value={state.fontFamily}
               onChange={(e) => apply({ fontFamily: e.target.value })}
               style={{ fontFamily: state.fontFamily }}
@@ -522,7 +526,7 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
                   ))}
                 </optgroup>
               )}
-            </select>
+            </Select>
             <div
               className="mt-1 px-2.5 py-1.5 rounded bg-[#111] border border-white/10 text-center text-xs text-gray-200 overflow-hidden text-ellipsis whitespace-nowrap"
               style={{ fontFamily: state.fontFamily }}
@@ -578,7 +582,7 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
                 <span className="text-xs text-ink-secondary">Altura manual</span>
                 <NumericDraftInput
                   name="text-height"
-                  className="bg-[#1a1a1a] border border-control rounded px-2 py-1 text-xs text-white w-full focus:outline-none focus:border-focus"
+                  className="w-full"
                   value={state.height}
                   min={4}
                   allowNegative={false}
@@ -607,9 +611,10 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
           </p>
           <label className="flex flex-col gap-1">
             <span className="text-xs text-ink-secondary">{ptBR.properties.qrBarcode.content}</span>
-            <textarea
+            <Textarea
+              size="sm"
               name="qr-content"
-              className="bg-[#1a1a1a] border border-control rounded px-2 py-1.5 text-xs text-white resize-none focus:outline-none focus:border-focus"
+              className="py-1.5 resize-none"
               rows={3}
               value={state.content}
               onChange={(e) => apply({ content: e.target.value })}
@@ -646,9 +651,10 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
             <>
               <label className="flex flex-col gap-1">
                 <span className="text-xs text-ink-secondary">{ptBR.properties.qrBarcode.barcodeFormat}</span>
-                <select
+                <Select
+                  size="sm"
                   name="barcode-format"
-                  className="bg-[#1a1a1a] border border-control rounded px-2 py-1.5 text-xs text-white w-full focus:outline-none focus:border-focus"
+                  className="py-1.5 w-full"
                   value={state.barcodeFormat}
                   onChange={(e) => apply({ barcodeFormat: normalizeBarcodeFormat(e.target.value) })}
                 >
@@ -657,7 +663,7 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
                       {fmt.label}
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
 
               <label className="flex items-center gap-2 cursor-pointer select-none">
@@ -675,7 +681,7 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
                 <span className="text-xs text-ink-secondary">{ptBR.properties.qrBarcode.captionFontSize}</span>
                 <NumericDraftInput
                   name="barcode-font-size"
-                  className="bg-[#1a1a1a] border border-control rounded px-2 py-1 text-xs text-white w-full focus:outline-none focus:border-focus disabled:opacity-50"
+                  className="w-full"
                   value={state.barcodeFontSize}
                   min={MIN_BARCODE_FONT_SIZE}
                   max={MAX_BARCODE_FONT_SIZE}
@@ -704,7 +710,6 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
               <span className="text-xs text-gray-400">{label}</span>
               <NumericDraftInput
                 name={key}
-                className="bg-[#1a1a1a] border border-control rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-focus"
                 value={state[key]}
                 allowNegative
                 onCommit={(val) => apply({ [key]: val })}
@@ -717,7 +722,6 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
                 <span className="text-xs text-gray-400">Largura (W)</span>
                 <NumericDraftInput
                   name="width"
-                  className="bg-[#1a1a1a] border border-control rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-focus"
                   value={state.width}
                   allowNegative={false}
                   onCommit={(width) => apply({ width })}
@@ -727,7 +731,6 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
                 <span className="text-xs text-gray-400">Altura (H)</span>
                 <NumericDraftInput
                   name="height"
-                  className="bg-[#1a1a1a] border border-control rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-focus"
                   value={state.height}
                   allowNegative={false}
                   onCommit={(height) => apply({ height })}
@@ -740,7 +743,6 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
               <span className="text-xs text-gray-400">Largura (W)</span>
               <NumericDraftInput
                 name="width"
-                className="bg-[#1a1a1a] border border-control rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-focus"
                 value={state.width}
                 allowNegative={false}
                 onCommit={(width) => apply({ width })}
@@ -753,7 +755,6 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
                 <span className="text-xs text-gray-400">Raio X</span>
                 <NumericDraftInput
                   name="radius-x"
-                  className="bg-[#1a1a1a] border border-control rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-focus"
                   value={state.radiusX}
                   allowNegative={false}
                   onCommit={(radiusX) => apply({ radiusX })}
@@ -763,7 +764,6 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
                 <span className="text-xs text-gray-400">Raio Y</span>
                 <NumericDraftInput
                   name="radius-y"
-                  className="bg-[#1a1a1a] border border-control rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-focus"
                   value={state.radiusY}
                   allowNegative={false}
                   onCommit={(radiusY) => apply({ radiusY })}
@@ -775,7 +775,6 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
             <span className="text-xs text-gray-400">{ptBR.properties.transform.rotation}</span>
             <NumericDraftInput
               name="rotation"
-              className="bg-[#1a1a1a] border border-control rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-focus"
               value={state.rotation}
               min={-180}
               max={180}
@@ -813,7 +812,6 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
             <span className="text-xs text-gray-400">{ptBR.properties.style.strokeWidth}</span>
             <NumericDraftInput
               name="stroke-width"
-              className="bg-[#1a1a1a] border border-control rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-focus"
               value={state.strokeWidth}
               min={0}
               max={20}
@@ -926,7 +924,6 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
               <span className="text-xs text-gray-400">{ptBR.properties.line.length}</span>
               <NumericDraftInput
                 name="line-length"
-                className="bg-[#1a1a1a] border border-control rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-focus"
                 value={state.lineLength}
                 min={1}
                 allowNegative={false}
@@ -937,7 +934,6 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
               <span className="text-xs text-gray-400">{ptBR.properties.line.angle}</span>
               <NumericDraftInput
                 name="line-angle"
-                className="bg-[#1a1a1a] border border-control rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-focus"
                 value={state.lineAngle}
                 min={-180}
                 max={180}
@@ -960,7 +956,6 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
             <span className="text-xs text-gray-400">{ptBR.properties.line.thickness}</span>
             <NumericDraftInput
               name="stroke-width"
-              className="bg-[#1a1a1a] border border-control rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-focus"
               value={state.strokeWidth}
               min={1}
               max={20}
