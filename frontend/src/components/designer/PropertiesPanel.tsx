@@ -7,6 +7,7 @@ import type { TextFitResult } from '../../lib/text-fit'
 import { ptBR } from '../../i18n/pt-BR'
 import { CURATED_FONTS } from '../../data/font-families'
 import { ToggleButton, ToggleButtonGroup } from '../ui/ToggleButtonGroup'
+import { NumericDraftInput } from '../ui/NumericDraftInput'
 import {
   BARCODE_FORMATS,
   clampBarcodeFontSize,
@@ -470,15 +471,14 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
 
           <label className="flex flex-col gap-1">
             <span className="text-xs text-gray-400">{ptBR.properties.text.fontSize}</span>
-            <input
-              type="number"
+            <NumericDraftInput
               name="font-size"
-              autoComplete="off"
               className="bg-[#1a1a1a] border border-white/20 rounded px-2 py-1 text-xs text-white w-full focus:outline-none focus:border-accent"
               value={state.fontSize}
               min={6}
               max={200}
-              onChange={(e) => apply({ fontSize: Number(e.target.value) })}
+              allowNegative={false}
+              onCommit={(fontSize) => apply({ fontSize })}
             />
           </label>
 
@@ -576,14 +576,13 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
             <>
               <label className="flex flex-col gap-1">
                 <span className="text-xs text-ink-secondary">Altura manual</span>
-                <input
-                  type="number"
+                <NumericDraftInput
                   name="text-height"
-                  autoComplete="off"
                   className="bg-[#1a1a1a] border border-white/20 rounded px-2 py-1 text-xs text-white w-full focus:outline-none focus:border-accent"
                   value={state.height}
                   min={4}
-                  onChange={(e) => apply({ height: Number(e.target.value) })}
+                  allowNegative={false}
+                  onCommit={(height) => apply({ height })}
                 />
               </label>
               <ToggleButtonGroup
@@ -674,20 +673,16 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
 
               <label className="flex flex-col gap-1">
                 <span className="text-xs text-ink-secondary">{ptBR.properties.qrBarcode.captionFontSize}</span>
-                <input
-                  type="number"
+                <NumericDraftInput
                   name="barcode-font-size"
-                  autoComplete="off"
                   className="bg-[#1a1a1a] border border-white/20 rounded px-2 py-1 text-xs text-white w-full focus:outline-none focus:border-accent disabled:opacity-50"
                   value={state.barcodeFontSize}
                   min={MIN_BARCODE_FONT_SIZE}
                   max={MAX_BARCODE_FONT_SIZE}
-                  onChange={(e) => {
-                    const parsed = Number(e.target.value)
-                    if (Number.isFinite(parsed)) {
-                      apply({ barcodeFontSize: clampBarcodeFontSize(parsed) })
-                    }
-                  }}
+                  allowNegative={false}
+                  normalize={clampBarcodeFontSize}
+                  disabled={!state.barcodeDisplayValue}
+                  onCommit={(barcodeFontSize) => apply({ barcodeFontSize })}
                 />
               </label>
 
@@ -707,13 +702,12 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
           {([['x', 'X'], ['y', 'Y']] as const).map(([key, label]) => (
             <label key={key} className="flex flex-col gap-1">
               <span className="text-xs text-gray-400">{label}</span>
-              <input
-                type="number"
+              <NumericDraftInput
                 name={key}
-                autoComplete="off"
                 className="bg-[#1a1a1a] border border-white/20 rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-accent"
                 value={state[key]}
-                onChange={(e) => apply({ [key]: Number(e.target.value) })}
+                allowNegative
+                onCommit={(val) => apply({ [key]: val })}
               />
             </label>
           ))}
@@ -721,24 +715,22 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
             <>
               <label className="flex flex-col gap-1">
                 <span className="text-xs text-gray-400">Largura (W)</span>
-                <input
-                  type="number"
+                <NumericDraftInput
                   name="width"
-                  autoComplete="off"
                   className="bg-[#1a1a1a] border border-white/20 rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-accent"
                   value={state.width}
-                  onChange={(e) => apply({ width: Number(e.target.value) })}
+                  allowNegative={false}
+                  onCommit={(width) => apply({ width })}
                 />
               </label>
               <label className="flex flex-col gap-1">
                 <span className="text-xs text-gray-400">Altura (H)</span>
-                <input
-                  type="number"
+                <NumericDraftInput
                   name="height"
-                  autoComplete="off"
                   className="bg-[#1a1a1a] border border-white/20 rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-accent"
                   value={state.height}
-                  onChange={(e) => apply({ height: Number(e.target.value) })}
+                  allowNegative={false}
+                  onCommit={(height) => apply({ height })}
                 />
               </label>
             </>
@@ -746,13 +738,12 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
           {!isCircle && !isLine && isText && (
             <label className="flex flex-col gap-1">
               <span className="text-xs text-gray-400">Largura (W)</span>
-              <input
-                type="number"
+              <NumericDraftInput
                 name="width"
-                autoComplete="off"
                 className="bg-[#1a1a1a] border border-white/20 rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-accent"
                 value={state.width}
-                onChange={(e) => apply({ width: Number(e.target.value) })}
+                allowNegative={false}
+                onCommit={(width) => apply({ width })}
               />
             </label>
           )}
@@ -760,39 +751,36 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
             <>
               <label className="flex flex-col gap-1">
                 <span className="text-xs text-gray-400">Raio X</span>
-                <input
-                  type="number"
+                <NumericDraftInput
                   name="radius-x"
-                  autoComplete="off"
                   className="bg-[#1a1a1a] border border-white/20 rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-accent"
                   value={state.radiusX}
-                  onChange={(e) => apply({ radiusX: Number(e.target.value) })}
+                  allowNegative={false}
+                  onCommit={(radiusX) => apply({ radiusX })}
                 />
               </label>
               <label className="flex flex-col gap-1">
                 <span className="text-xs text-gray-400">Raio Y</span>
-                <input
-                  type="number"
+                <NumericDraftInput
                   name="radius-y"
-                  autoComplete="off"
                   className="bg-[#1a1a1a] border border-white/20 rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-accent"
                   value={state.radiusY}
-                  onChange={(e) => apply({ radiusY: Number(e.target.value) })}
+                  allowNegative={false}
+                  onCommit={(radiusY) => apply({ radiusY })}
                 />
               </label>
             </>
           )}
           <label className="flex flex-col gap-1 col-span-2">
             <span className="text-xs text-gray-400">{ptBR.properties.transform.rotation}</span>
-            <input
-              type="number"
+            <NumericDraftInput
               name="rotation"
-              autoComplete="off"
               className="bg-[#1a1a1a] border border-white/20 rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-accent"
               value={state.rotation}
               min={-180}
               max={180}
-              onChange={(e) => apply({ rotation: Number(e.target.value) })}
+              allowNegative
+              onCommit={(rotation) => apply({ rotation })}
             />
           </label>
         </div>
@@ -823,15 +811,14 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
           </label>
           <label className="flex flex-col gap-1">
             <span className="text-xs text-gray-400">{ptBR.properties.style.strokeWidth}</span>
-            <input
-              type="number"
+            <NumericDraftInput
               name="stroke-width"
-              autoComplete="off"
               className="bg-[#1a1a1a] border border-white/20 rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-accent"
               value={state.strokeWidth}
               min={0}
               max={20}
-              onChange={(e) => apply({ strokeWidth: Number(e.target.value) })}
+              allowNegative={false}
+              onCommit={(strokeWidth) => apply({ strokeWidth })}
             />
           </label>
         </section>
@@ -934,27 +921,25 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
           <div className="grid grid-cols-2 gap-2">
             <label className="flex flex-col gap-1">
               <span className="text-xs text-gray-400">{ptBR.properties.line.length}</span>
-              <input
-                type="number"
+              <NumericDraftInput
                 name="line-length"
-                autoComplete="off"
                 className="bg-[#1a1a1a] border border-white/20 rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-accent"
                 value={state.lineLength}
                 min={1}
-                onChange={(e) => apply({ lineLength: Math.max(1, Number(e.target.value)) })}
+                allowNegative={false}
+                onCommit={(lineLength) => apply({ lineLength })}
               />
             </label>
             <label className="flex flex-col gap-1">
               <span className="text-xs text-gray-400">{ptBR.properties.line.angle}</span>
-              <input
-                type="number"
+              <NumericDraftInput
                 name="line-angle"
-                autoComplete="off"
                 className="bg-[#1a1a1a] border border-white/20 rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-accent"
                 value={state.lineAngle}
                 min={-180}
                 max={180}
-                onChange={(e) => apply({ lineAngle: Number(e.target.value) })}
+                allowNegative
+                onCommit={(lineAngle) => apply({ lineAngle })}
               />
             </label>
           </div>
@@ -970,15 +955,14 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
           </label>
           <label className="flex flex-col gap-1">
             <span className="text-xs text-gray-400">{ptBR.properties.line.thickness}</span>
-            <input
-              type="number"
+            <NumericDraftInput
               name="stroke-width"
-              autoComplete="off"
               className="bg-[#1a1a1a] border border-white/20 rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-accent"
               value={state.strokeWidth}
               min={1}
               max={20}
-              onChange={(e) => apply({ strokeWidth: Number(e.target.value) })}
+              allowNegative={false}
+              onCommit={(strokeWidth) => apply({ strokeWidth })}
             />
           </label>
         </section>
