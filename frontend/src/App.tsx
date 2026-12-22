@@ -20,6 +20,7 @@ import {
 } from './types/label'
 import type { LabelProfile } from './types/label'
 import { useLabelProfiles } from './hooks/useLabelProfiles'
+import { useDocumentTitle } from './hooks/useDocumentTitle'
 import { defaultHtmlForProfile } from './lib/defaults'
 import { createDirectRowRenderer, resolveBatchRenderConcurrency } from './lib/batch-render'
 import { isPrintCancelledError, printerClient } from './lib/printer-client'
@@ -740,6 +741,10 @@ export function App() {
     setSelectedTemplateId(template.id)
   }, [])
 
+  const handleToggleTemplateFavorite = useCallback((id: string, favorite: boolean) => {
+    setTemplates((prev) => prev.map((t) => t.id === id ? { ...t, favorite } : t))
+  }, [])
+
   const handleCanvasChange = useCallback((json: string) => {
     if (!selectedTemplateId) return
     setTemplates((prev) =>
@@ -934,6 +939,12 @@ export function App() {
 
   const selectedTemplate = templates.find((t) => t.id === selectedTemplateId) ?? null
   selectedTemplateRef.current = selectedTemplate
+
+  useDocumentTitle({
+    isPreview,
+    isPrint,
+    templateName: selectedTemplate?.name,
+  })
 
   const activeMaterialConfig = useMemo(() => {
     if (!selectedTemplate?.material_config_id) return null
@@ -1978,6 +1989,7 @@ export function App() {
             onRename={handleRenameTemplate}
             onImport={handleImportTemplate}
             onImportError={setError}
+            onToggleTemplateFavorite={handleToggleTemplateFavorite}
             loading={loadingTemplates}
           />
         </div>
@@ -2691,6 +2703,7 @@ export function App() {
               await handleImportTemplate(data)
               setShowGallery(false)
             }}
+            onToggleTemplateFavorite={handleToggleTemplateFavorite}
             onClose={() => setShowGallery(false)}
           />
         </LazyModalBoundary>

@@ -1,3 +1,4 @@
+import { DIALOG_FOCUS_FALLBACK_CLASS } from '../ui/formControlStyles'
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import Icon from '@mdi/react'
 import { mdiAlertOutline, mdiChevronDown, mdiRefresh } from '@mdi/js'
@@ -86,7 +87,7 @@ function PrinterDetailsPopover({
       role="dialog"
       aria-label={ptBR.printer.detailsTitle}
       data-testid="printer-details-popover"
-      className="absolute right-0 top-full mt-1.5 z-50 w-72 rounded-lg border border-white/15 bg-[#1e1e1e] p-3 text-xs text-gray-200 shadow-2xl flex flex-col gap-3 focus:outline-none"
+      className={`absolute right-0 top-full mt-1.5 z-50 w-72 rounded-lg border border-white/15 bg-[#1e1e1e] p-3 text-xs text-gray-200 shadow-2xl flex flex-col gap-3 ${DIALOG_FOCUS_FALLBACK_CLASS}`}
     >
       <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2">
         <div className="min-w-0">

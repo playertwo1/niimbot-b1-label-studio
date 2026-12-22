@@ -47,11 +47,11 @@ function ZoomDialog({ onClose, children }: { onClose: () => void; children: Reac
     >
       <div
         ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        tabIndex={-1}
-        className="relative flex flex-col items-center gap-3 max-w-[92vw] max-h-[92vh] focus:outline-none cursor-default"
+        className="relative flex flex-col items-center gap-3 max-w-[92vw] max-h-[92vh] cursor-default focus-visible:outline focus-visible:outline-2 focus-visible:outline-transparent focus-visible:ring-2 focus-visible:ring-blue-400"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex w-full items-center justify-between gap-4">
@@ -62,7 +62,7 @@ function ZoomDialog({ onClose, children }: { onClose: () => void; children: Reac
             type="button"
             onClick={onClose}
             aria-label="Fechar prévia ampliada"
-            className="rounded border border-white/20 bg-[#2a2a2a] px-2.5 py-1 text-xs text-gray-200 hover:bg-[#3a3a3a] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+            className="rounded border border-white/20 bg-[#2a2a2a] px-2.5 py-1 text-xs text-gray-200 hover:bg-[#3a3a3a] hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-transparent focus-visible:ring-2 focus-visible:ring-blue-400"
           >
             Fechar ×
           </button>

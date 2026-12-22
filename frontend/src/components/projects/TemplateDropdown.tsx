@@ -6,6 +6,7 @@ import { useLabelProfiles } from '../../hooks/useLabelProfiles'
 import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
 import { Modal } from '../ui/Modal'
+import { Select } from '../ui/Select'
 import { ToggleButtonGroup } from '../ui/ToggleButtonGroup'
 import { LazyModalBoundary } from '../ui/LazyModalBoundary'
 import { retryableLazy } from '../../lib/retryable-lazy'
@@ -29,6 +30,7 @@ interface TemplateDropdownProps {
   onRename: (id: string, name: string) => Promise<void>
   onImport: (data: Omit<Template, 'id' | 'created_at' | 'updated_at'>) => Promise<void>
   onImportError?: (message: string) => void
+  onToggleTemplateFavorite?: (id: string, favorite: boolean) => void
   loading: boolean
 }
 
@@ -51,6 +53,7 @@ export function TemplateDropdown({
   onRename,
   onImport,
   onImportError,
+  onToggleTemplateFavorite,
   loading,
 }: TemplateDropdownProps) {
   const {
@@ -387,11 +390,11 @@ export function TemplateDropdown({
               <label htmlFor={profileSelectId} className="text-sm text-gray-300">
                 {ptBR.templateDropdown.profileLabel}
               </label>
-              <select
+              <Select
                 id={profileSelectId}
                 value={newProfileId}
                 onChange={(e) => setNewProfileId(e.target.value)}
-                className="w-full bg-[#1e1e1e] border border-white/10 rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-accent"
+                className="w-full bg-[#1e1e1e] border-white/10 py-2"
               >
                 {builtInProfiles.map((p) => (
                   <option key={p.id} value={p.id}>{p.name}</option>
@@ -408,7 +411,7 @@ export function TemplateDropdown({
                     })}
                   </optgroup>
                 )}
-              </select>
+              </Select>
             </div>
 
             <div className="flex flex-col gap-1">
@@ -493,6 +496,7 @@ export function TemplateDropdown({
             loading={loading}
             onOpenTemplate={onSelectTemplate}
             onCreateCopy={onImport}
+            onToggleTemplateFavorite={onToggleTemplateFavorite}
             onClose={() => setShowGallery(false)}
           />
         </LazyModalBoundary>
