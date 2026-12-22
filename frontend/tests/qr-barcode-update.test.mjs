@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
-import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
 import {
   applyDynamicImageSwap,
   cloneNodesForHistory,
@@ -20,6 +19,7 @@ import {
   validateBarcodeContent,
 } from '../src/lib/canvas-utils.ts'
 import { canPrintBatchReview, prepareBatchRows } from '../src/lib/batch-render.ts'
+import { formatBatchRowError } from '../src/components/printer/PrintDialogHelpers.tsx'
 import { ptBR } from '../src/i18n/pt-BR.ts'
 
 function createDeferred() {
@@ -765,31 +765,14 @@ test('PrintDialog gates single-mode canPrint on !previewError and includes faili
   assert.match(canPrintMatch[0], /reviewBitmap !== null/)
   assert.match(canPrintMatch[0], /!previewError/)
 
-  // Batch onError uses formatBatchRowError to include the 1-based failing row number
-  assert.match(source, /export function formatBatchRowError\(error: unknown, rowIndex: number\): string/)
-  assert.match(source, /setBatchError\(formatBatchRowError\(error, index\)\)/)
-
-  // Execute the actual formatBatchRowError implementation from PrintDialog.tsx
-  const fnStart = source.indexOf('export function formatBatchRowError(')
-  const fnEnd = source.indexOf('function ExpandedBitmapDialog(', fnStart)
-  assert.ok(fnStart > 0 && fnEnd > fnStart, 'Expected formatBatchRowError definition in PrintDialog.tsx')
-  const fnSource = source.slice(fnStart, fnEnd).replace('export function ', 'function ')
-  const compiled = transpileModule(
-    `export function loadHelper(ptBR: any, formatUiError: any) {\n${fnSource}\nreturn formatBatchRowError\n}`,
-    {
-      compilerOptions: {
-        module: ModuleKind.ES2022,
-        target: ScriptTarget.ES2022,
-      },
-    }
-  ).outputText
-  const { loadHelper } = await import(
-    `data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`
+  // Batch onError uses formatBatchRowError (re-exported by PrintDialog.tsx) to include the 1-based failing row number
+  const helpersSource = await readFile(
+    new URL('../src/components/printer/PrintDialogHelpers.tsx', import.meta.url),
+    'utf8',
   )
-  const formatBatchRowError = loadHelper(ptBR, (err, fallback) => {
-    const msg = err instanceof Error ? err.message.trim() : typeof err === 'string' ? err.trim() : ''
-    return msg || fallback
-  })
+  assert.match(helpersSource, /export function formatBatchRowError\(error: unknown, rowIndex: number\): string/)
+  assert.match(source, /export\s*\{[\s\S]*?formatBatchRowError[\s\S]*?\}\s*from\s*'\.\/PrintDialogHelpers'/)
+  assert.match(source, /setBatchError\(formatBatchRowError\(error, index\)\)/)
 
   // Simulate prepareBatchRows with an invalid barcode on row 2 (index 1)
 

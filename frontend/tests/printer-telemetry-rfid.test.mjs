@@ -2,76 +2,34 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { NiimbotAbstractClient } from '@mmote/niimbluelib'
-import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
+import { ptBR } from '../src/i18n/pt-BR.ts'
+import { importWithOverrides } from './helpers/module-overrides.mjs'
 
-async function transpileToDataUrl(relativePath, rewrites = []) {
-  let source = await readFile(new URL(relativePath, import.meta.url), 'utf8')
-  for (const [pattern, replacement] of rewrites) {
-    source = source.replace(pattern, replacement)
-  }
-  const compiled = transpileModule(source, {
-    compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 },
-  }).outputText
-  return 'data:text/javascript;base64,' + Buffer.from(compiled).toString('base64')
-}
-
-const rendererUrl = await transpileToDataUrl('../src/lib/label-renderer.ts')
-const printerClientUrl = await transpileToDataUrl('../src/lib/printer-client.ts', [
-  [
-    /import\s+\{[^}]+\}\s+from\s+'@mmote\/niimbluelib'/,
-    [
-      'class NiimbotBluetoothClient {};',
-      'class NiimbotSerialClient {};',
-      'const LabelType = { Invalid: 0, WithGaps: 1, Black: 2, Continuous: 3, Perforated: 4, Transparent: 5, PvcTag: 6, BlackMarkGap: 10, HeatShrinkTube: 11 };',
-      'const PacketGenerator = {',
-      '  setDensity: (density) => ({ kind: "setDensity", density }),',
-      '  setLabelType: (labelType) => ({ kind: "setLabelType", labelType }),',
-      '  printStart7b: (totalPages, color) => ({ kind: "printStart7b", totalPages, color }),',
-      '  pageStart: () => ({ kind: "pageStart" }),',
-      '  setPageSize6b: (rows, cols, quantity) => ({ kind: "setPageSize6b", rows, cols, quantity }),',
-      '  writeImageData: (image, options) => Array.from({ length: Math.max(1, image?.rows ?? 1) }, (_, row) => ({ kind: "imageRow", row, printheadPixels: options?.printheadPixels })),',
-      '  pageEnd: () => ({ kind: "pageEnd" }),',
-      '};',
-      'const ImageEncoder = { encodeCanvas: (canvas, pageColor, printDirection) => { const dir = printDirection ?? pageColor; const cols = dir === "left" ? (canvas?.height ?? 0) : (canvas?.width ?? 0); const rows = dir === "left" ? (canvas?.width ?? 0) : (canvas?.height ?? 0); return { cols, rows }; } };',
-    ].join(' '),
-  ],
-  [
-    /import\s+\{[^}]+\}\s+from\s+'\.\/label-renderer'/,
-    `import { B1_MAX_PRINT_WIDTH, prepareB1PrintBitmap, resolveB1CalibrationOffsets } from '${rendererUrl}'; const bitmapToCanvas = (bitmap, width, height) => ({ bitmap, width, height });`,
-  ],
-])
-
-const labelUrl = await transpileToDataUrl('../src/types/label.ts')
-const ptBrUrl = await transpileToDataUrl('../src/i18n/pt-BR.ts')
-const mdiStubUrl =
-  'data:text/javascript;base64,' +
-  Buffer.from(
-    [
-      'export const mdiBattery = "battery";',
-      'export const mdiBattery10 = "battery-10";',
-      'export const mdiBattery30 = "battery-30";',
-      'export const mdiBattery50 = "battery-50";',
-      'export const mdiBattery70 = "battery-70";',
-      'export const mdiBattery90 = "battery-90";',
-      'export const mdiBatteryAlertVariantOutline = "battery-alert";',
-      'export const mdiBatteryUnknown = "battery-unknown";',
-    ].join('\n'),
-  ).toString('base64')
-
-const telemetryHelpersUrl = await transpileToDataUrl('../src/lib/printer-telemetry.ts', [
-  [/from '@mdi\/js'/g, `from '${mdiStubUrl}'`],
-  [/from '\.\.\/types\/label'/g, `from '${labelUrl}'`],
-  [/from '\.\.\/i18n\/pt-BR'/g, `from '${ptBrUrl}'`],
-])
+const niimbluelibStubUrl = new URL('./helpers/niimbluelib-stub.mjs', import.meta.url).href
+const labelRendererStubUrl = new URL('./helpers/label-renderer-canvas-stub.mjs', import.meta.url).href
+const mdiBatteryStubUrl = new URL('./helpers/mdi-battery-stub.mjs', import.meta.url).href
 
 const {
   PrinterClient,
   PrinterClientError,
   normalizeBatteryPercent,
   normalizeCombinedRfidInfo,
-} = await import(printerClientUrl)
-const telemetryHelpers = await import(telemetryHelpersUrl)
-const { ptBR } = await import(ptBrUrl)
+} = await importWithOverrides(
+  '../src/lib/printer-client.ts',
+  {
+    '@mmote/niimbluelib': niimbluelibStubUrl,
+    './label-renderer': labelRendererStubUrl,
+  },
+  import.meta.url,
+)
+
+const telemetryHelpers = await importWithOverrides(
+  '../src/lib/printer-telemetry.ts',
+  {
+    '@mdi/js': mdiBatteryStubUrl,
+  },
+  import.meta.url,
+)
 
 class TelemetryMockTransport {
   deviceName
