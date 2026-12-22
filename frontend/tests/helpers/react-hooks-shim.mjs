@@ -41,3 +41,11 @@ export function useEffect(fn, deps) {
 export function useSyncExternalStore(_subscribe, getSnapshot) {
   return getSnapshot()
 }
+
+export function forwardRef(render) {
+  function ForwardRefComponent(props) {
+    return render(props, props?.ref ?? null)
+  }
+  ForwardRefComponent.displayName = render.displayName || render.name || 'ForwardRef'
+  return ForwardRefComponent
+}
