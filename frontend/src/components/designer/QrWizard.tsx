@@ -1,5 +1,6 @@
 import { useId, useState, useMemo } from 'react'
 import type {
+  QrContactFormat,
   QrErrorCorrection,
   QrPayloadMode,
   QrWifiAuth,
@@ -8,6 +9,7 @@ import type {
 import {
   analyzeQrViability,
   buildQrPayload,
+  parseQrPayload,
   validateQrState,
 } from '../../lib/qr-payload'
 import { Modal } from '../ui/Modal'
@@ -15,15 +17,30 @@ import { TabList } from '../ui/TabList'
 import { ToggleButton } from '../ui/ToggleButtonGroup'
 import { ptBR } from '../../i18n/pt-BR'
 
-interface QrWizardProps {
+const MIN_QR_SIZE_DOTS = 48
+const MAX_QR_SIZE_DOTS = 400
+const DEFAULT_QR_SIZE_DOTS = 120
+const VALID_ERROR_CORRECTIONS: readonly QrErrorCorrection[] = ['L', 'M', 'Q', 'H']
+
+export interface QrWizardApplyResult {
+  payload: string
+  targetSizeDots: number
+  errorCorrection: QrErrorCorrection
+}
+
+export interface QrWizardProps {
   initialPayload?: string
+  initialErrorCorrection?: QrErrorCorrection
+  initialSizeDots?: number
   maxCanvasHeight?: number
   onClose: () => void
-  onApply: (payload: string, sizeDots: number) => void
+  onApply: (result: QrWizardApplyResult) => void
 }
 
 export function QrWizard({
   initialPayload = '',
+  initialErrorCorrection = 'M',
+  initialSizeDots,
   maxCanvasHeight = 240,
   onClose,
   onApply,
@@ -48,33 +65,45 @@ export function QrWizard({
   const sizeId = `${formId}-size`
   const errorCorrectionId = `${formId}-error-correction`
 
-  // Detect initial mode from payload if provided
-  const initialMode: QrPayloadMode = initialPayload.startsWith('WIFI:')
-    ? 'wifi'
-    : initialPayload.startsWith('MECARD:') || initialPayload.includes('BEGIN:VCARD')
-    ? 'contact'
-    : 'url'
+  const safeMaxCanvasHeight =
+    Number.isFinite(maxCanvasHeight) && maxCanvasHeight > 0 ? Math.round(maxCanvasHeight) : 240
+  const maxSizeDots = Math.max(MIN_QR_SIZE_DOTS, Math.min(safeMaxCanvasHeight, MAX_QR_SIZE_DOTS))
+  const resolvedInitialSizeDots =
+    typeof initialSizeDots === 'number' && Number.isFinite(initialSizeDots) && initialSizeDots > 0
+      ? Math.min(maxSizeDots, Math.max(MIN_QR_SIZE_DOTS, Math.round(initialSizeDots)))
+      : Math.min(maxSizeDots, Math.max(MIN_QR_SIZE_DOTS, DEFAULT_QR_SIZE_DOTS))
+  const resolvedInitialErrorCorrection: QrErrorCorrection = VALID_ERROR_CORRECTIONS.includes(
+    initialErrorCorrection,
+  )
+    ? initialErrorCorrection
+    : 'M'
 
-  const [mode, setMode] = useState<QrPayloadMode>(initialMode)
-  const [url, setUrl] = useState(initialMode === 'url' && initialPayload ? initialPayload : 'https://')
+  const parsedInitial = useMemo(() => parseQrPayload(initialPayload), [initialPayload])
+
+  const [mode, setMode] = useState<QrPayloadMode>(parsedInitial.mode)
+  const [url, setUrl] = useState(parsedInitial.url.url)
 
   // Wi-Fi
-  const [ssid, setSsid] = useState('')
-  const [password, setPassword] = useState('')
-  const [authType, setAuthType] = useState<QrWifiAuth>('WPA')
-  const [hidden, setHidden] = useState(false)
+  const [ssid, setSsid] = useState(parsedInitial.wifi.ssid)
+  const [password, setPassword] = useState(parsedInitial.wifi.password ?? '')
+  const [authType, setAuthType] = useState<QrWifiAuth>(parsedInitial.wifi.authType)
+  const [hidden, setHidden] = useState(parsedInitial.wifi.hidden ?? false)
   const [showPassword, setShowPassword] = useState(false)
 
   // Contact
-  const [name, setName] = useState('')
-  const [phone, setPhone] = useState('')
-  const [email, setEmail] = useState('')
-  const [org, setOrg] = useState('')
-  const [note, setNote] = useState('')
-  const [contactFormat, setContactFormat] = useState<'mecard' | 'vcard'>('mecard')
+  const [name, setName] = useState(parsedInitial.contact.name)
+  const [phone, setPhone] = useState(parsedInitial.contact.phone ?? '')
+  const [email, setEmail] = useState(parsedInitial.contact.email ?? '')
+  const [org, setOrg] = useState(parsedInitial.contact.org ?? '')
+  const [note, setNote] = useState(parsedInitial.contact.note ?? '')
+  const [contactFormat, setContactFormat] = useState<QrContactFormat>(
+    parsedInitial.contact.format ?? 'mecard',
+  )
 
-  const [errorCorrection, setErrorCorrection] = useState<QrErrorCorrection>('M')
-  const [targetSizeDots, setTargetSizeDots] = useState<number>(120)
+  const [errorCorrection, setErrorCorrection] = useState<QrErrorCorrection>(
+    resolvedInitialErrorCorrection,
+  )
+  const [targetSizeDots, setTargetSizeDots] = useState<number>(resolvedInitialSizeDots)
 
   const state: QrWizardState = {
     mode,
@@ -94,7 +123,7 @@ export function QrWizard({
 
   const handleApply = () => {
     if (!validation.valid || !viability.isViable) return
-    onApply(payload, targetSizeDots)
+    onApply({ payload, targetSizeDots, errorCorrection })
     onClose()
   }
 
@@ -338,8 +367,8 @@ export function QrWizard({
             <input
               id={sizeId}
               type="range"
-              min="64"
-              max={Math.min(maxCanvasHeight, 240)}
+              min={MIN_QR_SIZE_DOTS}
+              max={maxSizeDots}
               step="4"
               value={targetSizeDots}
               onChange={(e) => setTargetSizeDots(parseInt(e.target.value, 10))}
@@ -362,10 +391,10 @@ export function QrWizard({
           </div>
         </div>
 
-        {/* Viability & Metrics Card (§3.4) */}
+        {/* Viability & Metrics Card */}
         <div className="bg-[#181818] border border-white/10 rounded p-3 space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-gray-300 font-semibold">Análise de Leitura (§3.4):</span>
+            <span className="text-gray-300 font-semibold">{ptBR.qrWizard.readabilityAnalysisHeading}</span>
             <span
               className={`px-2 py-0.5 rounded text-[11px] font-bold ${
                 viability.isViable

@@ -205,7 +205,7 @@ test('HtmlEditor surfaces persistent role="alert" banner with retry and notifies
     appSrc,
     /const handleHtmlRenderError = useCallback\([\s\S]*?if \(renderError\) \{\s*setBitmap\(null\)\s*\}/
   )
-  assert.match(appSrc, /onClick=\{handleAddToBasket\}\s*disabled=\{!bitmap\}/)
+  assert.match(appSrc, /onClick=\{handleAddToBasket\}\s*disabled=\{!bitmap \|\| addingToBasket\}/)
   assert.match(appSrc, /onClick=\{\(\) => setShowPrintDialog\(true\)\}\s*disabled=\{!bitmap\}/)
 })
 

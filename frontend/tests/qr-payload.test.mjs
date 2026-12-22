@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import QRCode from 'qrcode'
+import { ptBR } from '../src/i18n/pt-BR.ts'
 import {
   analyzeQrViability,
   buildContactPayload,
@@ -9,6 +11,9 @@ import {
   buildWifiPayload,
   escapeMecard,
   escapeWifi,
+  parseContactPayload,
+  parseQrPayload,
+  parseWifiPayload,
   setQrCodeEngine,
   validateQrState,
 } from '../src/lib/qr-payload.ts'
@@ -119,4 +124,141 @@ test('análise detecta QR inviável quando a densidade fica abaixo de 2.5 dots/m
 
   assert.equal(analysis.isViable, false)
   assert.ok(analysis.warnings.some(w => w.includes('Densidade insuficiente')))
+})
+
+test('parseWifiPayload e parseQrPayload fazem round-trip completo de Wi-Fi com caracteres escapados', () => {
+  const original = {
+    ssid: 'Minha;Rede\\Casa:5G\\',
+    password: 'senha"secreta,123:45;\\',
+    authType: 'WPA',
+    hidden: true,
+  }
+  const payload = buildWifiPayload(original)
+  const parsedWifi = parseWifiPayload(payload)
+  assert.deepEqual(parsedWifi, original)
+
+  const parsedQr = parseQrPayload(payload)
+  assert.equal(parsedQr.mode, 'wifi')
+  assert.deepEqual(parsedQr.wifi, original)
+  assert.equal(buildQrPayload({
+    mode: parsedQr.mode,
+    url: parsedQr.url,
+    wifi: parsedQr.wifi,
+    contact: parsedQr.contact,
+    errorCorrection: 'L',
+    targetSizeDots: 120,
+  }), payload)
+
+  // Rede aberta nopass e ordem alternativa de campos (T antes de S)
+  const openPayload = buildWifiPayload({ ssid: 'Visitantes', authType: 'nopass' })
+  assert.deepEqual(parseWifiPayload(openPayload), {
+    ssid: 'Visitantes',
+    password: '',
+    authType: 'nopass',
+    hidden: false,
+  })
+
+  assert.deepEqual(parseWifiPayload('WIFI:T:WEP;S:Lab\\;01;P:abc\\:123;H:false;;'), {
+    ssid: 'Lab;01',
+    password: 'abc:123',
+    authType: 'WEP',
+    hidden: false,
+  })
+})
+
+test('parseContactPayload e parseQrPayload fazem round-trip completo de MECARD e vCard 3.0', () => {
+  const mecardContact = {
+    name: 'Silva, João',
+    phone: '+55 11 99999-8888',
+    email: 'joao@empresa.com.br',
+    org: 'ACME; "Ltda": BR\\1',
+    note: 'Suporte, Técnico; Nível 2',
+    format: 'mecard',
+  }
+  const mecardPayload = buildContactPayload(mecardContact)
+  assert.deepEqual(parseContactPayload(mecardPayload), mecardContact)
+
+  const parsedMecardQr = parseQrPayload(mecardPayload)
+  assert.equal(parsedMecardQr.mode, 'contact')
+  assert.deepEqual(parsedMecardQr.contact, mecardContact)
+
+  const vcardContact = {
+    name: 'Maria Santos',
+    phone: '+55 11 98888-7777',
+    email: 'maria@empresa.com',
+    org: 'Empresa; Ltda, SA',
+    note: 'Cargo: Gerente; Setor, TI\nRamal 42',
+    format: 'vcard',
+  }
+  const vcardPayload = buildContactPayload(vcardContact)
+  assert.deepEqual(parseContactPayload(vcardPayload), vcardContact)
+
+  const parsedVcardQr = parseQrPayload(vcardPayload)
+  assert.equal(parsedVcardQr.mode, 'contact')
+  assert.deepEqual(parsedVcardQr.contact, vcardContact)
+
+  // vCard com CRLF e parâmetros de tipo (TEL;TYPE=CELL)
+  const externalVcard = [
+    'BEGIN:VCARD',
+    'VERSION:3.0',
+    'FN:Carlos Lima',
+    'ORG:Oficina\\; Central',
+    'TEL;TYPE=CELL:+55 21 97777-6666',
+    'EMAIL;TYPE=WORK:carlos@oficina.br',
+    'NOTE:Plantão\\, 24h',
+    'END:VCARD',
+  ].join('\r\n')
+  assert.deepEqual(parseContactPayload(externalVcard), {
+    name: 'Carlos Lima',
+    phone: '+55 21 97777-6666',
+    email: 'carlos@oficina.br',
+    org: 'Oficina; Central',
+    note: 'Plantão, 24h',
+    format: 'vcard',
+  })
+})
+
+test('parseQrPayload trata URL, vazio e entradas malformadas com fallback seguro sem lançar exceção', () => {
+  const urlParsed = parseQrPayload('https://exemplo.com.br/etiqueta')
+  assert.equal(urlParsed.mode, 'url')
+  assert.equal(urlParsed.url.url, 'https://exemplo.com.br/etiqueta')
+
+  for (const emptyInput of ['', '   ', null, undefined]) {
+    const res = parseQrPayload(emptyInput)
+    assert.equal(res.mode, 'url')
+    assert.equal(res.url.url, 'https://')
+    assert.equal(res.wifi.ssid, '')
+    assert.equal(res.contact.name, '')
+    assert.equal(res.contact.format, 'mecard')
+  }
+
+  for (const malformed of ['WIFI:', 'WIFI:;;;', 'MECARD:', 'MECARD:sem-dois-pontos', 'BEGIN:VCARD\nEND:VCARD']) {
+    assert.equal(parseWifiPayload(malformed), null)
+    assert.equal(parseContactPayload(malformed), null)
+    const fallback = parseQrPayload(malformed)
+    assert.equal(fallback.mode, 'url')
+    assert.equal(fallback.url.url, malformed.trim())
+  }
+})
+
+test('QrWizard e PropertiesPanel sincronizam errorCorrectionLevel, tamanho e não exibem referência interna §3.4', async () => {
+  const wizardSrc = await readFile(
+    new URL('../src/components/designer/QrWizard.tsx', import.meta.url),
+    'utf8',
+  )
+  const panelSrc = await readFile(
+    new URL('../src/components/designer/PropertiesPanel.tsx', import.meta.url),
+    'utf8',
+  )
+
+  assert.doesNotMatch(wizardSrc, /§3\.4/, 'QrWizard não deve expor referência interna §3.4')
+  assert.equal(ptBR.qrWizard.readabilityAnalysisHeading, 'Análise de Leitura:')
+  assert.match(wizardSrc, /ptBR\.qrWizard\.readabilityAnalysisHeading/)
+  assert.match(wizardSrc, /initialErrorCorrection\?: QrErrorCorrection/)
+  assert.match(wizardSrc, /initialSizeDots\?: number/)
+  assert.match(wizardSrc, /onApply\(\{\s*payload,\s*targetSizeDots,\s*errorCorrection\s*\}\)/)
+
+  assert.match(panelSrc, /initialErrorCorrection=\{state\.errorCorrectionLevel\}/)
+  assert.match(panelSrc, /initialSizeDots=\{state\.width\}/)
+  assert.match(panelSrc, /errorCorrectionLevel:\s*errorCorrection/)
 })
