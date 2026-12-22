@@ -801,7 +801,7 @@ test('PrinterClient serializes back-to-back print jobs after cancellation with z
   assert.equal(job2Progress.at(-1)?.percent, 100)
 })
 
-test('PrinterClient propagates errors when printer disconnects mid-job or printEnd fails during cancellation', async () => {
+test('PrinterClient preserves PRINT_CANCELLED when printEnd fails during cancellation and cleans up listeners on mid-job disconnect', async () => {
   const transport = new MockTransportClient('BLE-Failure')
   transport.abstraction = {
     send: async () => ({}),
@@ -819,7 +819,7 @@ test('PrinterClient propagates errors when printer disconnects mid-job or printE
   })
   await client.connectBluetooth()
 
-  // 1. Cancellation failure surfaces actionable error instead of PRINT_CANCELLED
+  // 1. Cancellation preserves PRINT_CANCELLED even when printEnd() rejects
   const controller = new AbortController()
   const printPromise = client.print(new Uint8Array(4).fill(255), 2, 2, { density: 3, quantity: 3 }, {
     signal: controller.signal,
@@ -828,13 +828,12 @@ test('PrinterClient propagates errors when printer disconnects mid-job or printE
   controller.abort()
   await assert.rejects(
     () => printPromise,
-    /GATT Server is disconnected/
+    (err) => err instanceof PrinterClientError && err.code === 'PRINT_CANCELLED'
   )
   assert.equal(transport.listenerCount('printprogress'), 0)
   assert.equal(transport.listenerCount('printpacketprogress'), 0)
 
-  // 2. Mid-job disconnect rejects with PRINTER_NOT_CONNECTED and cleans up listeners
-  const baselineDisconnect = transport.listenerCount('disconnect')
+  // 2. Mid-job disconnect rejects with PRINTER_NOT_CONNECTED and detaches all listeners
   const printPromise2 = client.print(new Uint8Array(4).fill(255), 2, 2, { density: 3, quantity: 3 })
   await new Promise((r) => setTimeout(r, 20))
   transport.connected = false
@@ -844,7 +843,7 @@ test('PrinterClient propagates errors when printer disconnects mid-job or printE
     (err) => err instanceof PrinterClientError && err.code === 'PRINTER_NOT_CONNECTED'
   )
   assert.equal(transport.listenerCount('printprogress'), 0)
-  assert.equal(transport.listenerCount('disconnect'), baselineDisconnect)
+  assert.equal(transport.listenerCount('disconnect'), 0)
 })
 
 test('PrinterClient.print forwards options.labelType (1, 2, 5) to PacketGenerator.setLabelType and defaults to WithGaps (1) when undefined', async () => {
@@ -969,5 +968,341 @@ test('PrinterClient.print deduplicates sending progress on a 640-row bitmap to a
     onProgress: (progress) => eventsJob2.push(progress),
   })
   assert.deepEqual(eventsJob2, eventsJob1)
+})
+
+test('PrinterClient detaches all transport listeners on unexpected disconnect and ignores late telemetry events', async () => {
+  const transport = new MockTransportClient('BLE-UnexpectedDrop')
+  let disconnectCallbackCalls = 0
+  const client = new PrinterClient({
+    createBluetoothClient: () => transport,
+  })
+  client.setDisconnectCallback(() => {
+    disconnectCallbackCalls += 1
+  })
+
+  await client.connectBluetooth()
+  transport.emit('printerinfofetched', {
+    info: { hardwareVersion: '1.0', softwareVersion: '2.0', serial: 'SN-123', modelId: 512, batteryPercents: 80 },
+  })
+  transport.emit('heartbeat', { data: { batteryPercents: 75, paperInserted: true, lidClosed: true } })
+  assert.equal(client.getTelemetry().batteryPercent, 75)
+  assert.equal(client.getTelemetry().serialNumber, 'SN-123')
+
+  // Unexpected drop
+  transport.connected = false
+  transport.emit('disconnect')
+
+  assert.equal(disconnectCallbackCalls, 1)
+  assert.deepEqual(client.getStatus(), { connected: false, deviceName: null, type: null })
+  assert.equal(transport.listenerCount('printerinfofetched'), 0)
+  assert.equal(transport.listenerCount('heartbeat'), 0)
+  assert.equal(transport.listenerCount('heartbeatfailed'), 0)
+  assert.equal(transport.listenerCount('rfidinfofetched'), 0)
+  assert.equal(transport.listenerCount('disconnect'), 0)
+
+  const emptyTelemetry = client.getTelemetry()
+  let telemetryEmissions = 0
+  client.subscribeTelemetry(() => {
+    telemetryEmissions += 1
+  })
+
+  // Late telemetry events from the dropped transport must not mutate disconnected state
+  transport.emit('heartbeat', { data: { batteryPercents: 50, paperInserted: false, lidClosed: false } })
+  transport.emit('printerinfofetched', {
+    info: { hardwareVersion: '9.9', softwareVersion: '9.9', serial: 'LATE-SN', modelId: 999, batteryPercents: 10 },
+  })
+  transport.emit('heartbeatfailed', { failedAttempts: 4 })
+  transport.emit('rfidinfofetched', {
+    info: { labelRfidInfo: { tagPresent: true, allPaper: 100, usedPaper: 10 } },
+  })
+
+  assert.equal(telemetryEmissions, 0)
+  assert.deepEqual(client.getTelemetry(), emptyTelemetry)
+  assert.equal(client.getTelemetry().batteryPercent, null)
+  assert.equal(client.getTelemetry().serialNumber, null)
+  assert.equal(client.getTelemetry().heartbeatHealthy, true)
+  assert.equal(client.getTelemetry().heartbeatFailedAttempts, 0)
+  assert.equal(client.getTelemetry().rfid, null)
+})
+
+test('PrinterClient.disconnect() during an in-flight handshake clears the pending slot, disconnects the late-resolving client, and keeps status disconnected', async () => {
+  let resolveBleConnect
+  const pendingBle = new MockTransportClient('BLE-Pending')
+  pendingBle.startHeartbeatCalls = 0
+  pendingBle.stopHeartbeatCalls = 0
+  pendingBle.startHeartbeat = () => {
+    pendingBle.startHeartbeatCalls += 1
+  }
+  pendingBle.stopHeartbeat = () => {
+    pendingBle.stopHeartbeatCalls += 1
+  }
+  pendingBle.connect = () =>
+    new Promise((resolve) => {
+      resolveBleConnect = () => {
+        pendingBle.connected = true
+        resolve({ deviceName: 'BLE-Pending' })
+      }
+    })
+
+  let resolveSerialConnect
+  const pendingSerial = new MockTransportClient('Serial-Pending')
+  pendingSerial.startHeartbeatCalls = 0
+  pendingSerial.stopHeartbeatCalls = 0
+  pendingSerial.startHeartbeat = () => {
+    pendingSerial.startHeartbeatCalls += 1
+  }
+  pendingSerial.stopHeartbeat = () => {
+    pendingSerial.stopHeartbeatCalls += 1
+  }
+  pendingSerial.connect = () =>
+    new Promise((resolve) => {
+      resolveSerialConnect = () => {
+        pendingSerial.connected = true
+        resolve({ deviceName: 'Serial-Pending' })
+      }
+    })
+
+  const client = new PrinterClient({
+    createBluetoothClient: () => pendingBle,
+    createSerialClient: () => pendingSerial,
+  })
+
+  // 1. Bluetooth handshake interrupted by disconnect()
+  const bleConnectPromise = client.connectBluetooth()
+  assert.equal(typeof resolveBleConnect, 'function')
+  await client.disconnect()
+  assert.deepEqual(client.getStatus(), { connected: false, deviceName: null, type: null })
+  assert.equal(pendingBle.listenerCount('disconnect'), 0)
+
+  resolveBleConnect()
+  await assert.rejects(
+    () => bleConnectPromise,
+    (err) => err instanceof PrinterClientError && err.code === 'BLUETOOTH_CONNECTION_SUPERSEDED',
+  )
+  assert.deepEqual(client.getStatus(), { connected: false, deviceName: null, type: null })
+  assert.equal(pendingBle.isConnected(), false)
+  assert.ok(pendingBle.disconnectCalls >= 1)
+  assert.equal(pendingBle.startHeartbeatCalls, 0)
+
+  // 2. Serial handshake interrupted by disconnect()
+  const serialConnectPromise = client.connectSerial()
+  assert.equal(typeof resolveSerialConnect, 'function')
+  await client.disconnect()
+
+  resolveSerialConnect()
+  await assert.rejects(
+    () => serialConnectPromise,
+    (err) => err instanceof PrinterClientError && err.code === 'SERIAL_CONNECTION_SUPERSEDED',
+  )
+  assert.deepEqual(client.getStatus(), { connected: false, deviceName: null, type: null })
+  assert.equal(pendingSerial.isConnected(), false)
+  assert.ok(pendingSerial.disconnectCalls >= 1)
+  assert.equal(pendingSerial.startHeartbeatCalls, 0)
+})
+
+test('PrinterClient overlapping same-transport and cross-transport connects leave only the newest transport active and disconnect displaced clients', async () => {
+  // 1. Cross-transport overlap during pending connect: BLE starts -> Serial supersedes -> BLE resolves late
+  let resolveSlowBle
+  const slowBle = new MockTransportClient('Slow-BLE')
+  slowBle.connect = () =>
+    new Promise((resolve) => {
+      resolveSlowBle = () => {
+        slowBle.connected = true
+        resolve({ deviceName: 'Slow-BLE' })
+      }
+    })
+  const fastSerial = new MockTransportClient('Fast-Serial')
+
+  const crossClient = new PrinterClient({
+    createBluetoothClient: () => slowBle,
+    createSerialClient: () => fastSerial,
+  })
+
+  const bleAttempt = crossClient.connectBluetooth()
+  const serialName = await crossClient.connectSerial()
+  assert.equal(serialName, 'Fast-Serial')
+  assert.deepEqual(crossClient.getStatus(), {
+    connected: true,
+    deviceName: 'Fast-Serial',
+    type: 'serial',
+  })
+
+  resolveSlowBle()
+  await assert.rejects(
+    () => bleAttempt,
+    (err) => err instanceof PrinterClientError && err.code === 'BLUETOOTH_CONNECTION_SUPERSEDED',
+  )
+  assert.equal(slowBle.isConnected(), false)
+  assert.ok(slowBle.disconnectCalls >= 1)
+  assert.equal(slowBle.listenerCount('disconnect'), 0)
+  assert.deepEqual(crossClient.getStatus(), {
+    connected: true,
+    deviceName: 'Fast-Serial',
+    type: 'serial',
+  })
+
+  // 2. Overlap while awaiting a slow disconnectTransport(): stale caller must not create a client or touch the new peer transport
+  let resolveSlowDisconnect
+  const ble0 = new MockTransportClient('BLE-0')
+  ble0.disconnect = () => {
+    ble0.disconnectCalls += 1
+    ble0.connected = false
+    return new Promise((resolve) => {
+      resolveSlowDisconnect = resolve
+    })
+  }
+  const ble1 = new MockTransportClient('BLE-1')
+  let bleFactoryCalls = 0
+  const serial1 = new MockTransportClient('Serial-1')
+
+  const slowDisconnectClient = new PrinterClient({
+    createBluetoothClient: () => (bleFactoryCalls++ === 0 ? ble0 : ble1),
+    createSerialClient: () => serial1,
+  })
+
+  await slowDisconnectClient.connectBluetooth()
+  assert.equal(slowDisconnectClient.getStatus().deviceName, 'BLE-0')
+
+  // First call begins disconnecting BLE-0 and suspends on ble0.disconnect()
+  const staleBleReconnect = slowDisconnectClient.connectBluetooth()
+  assert.equal(typeof resolveSlowDisconnect, 'function')
+
+  // Newer cross-transport call supersedes before ble0.disconnect() finishes
+  const activeSerialName = await slowDisconnectClient.connectSerial()
+  assert.equal(activeSerialName, 'Serial-1')
+
+  // Now ble0.disconnect() finishes: staleBleReconnect must reject without creating BLE-1 or disconnecting Serial-1
+  resolveSlowDisconnect()
+  await assert.rejects(
+    () => staleBleReconnect,
+    (err) => err instanceof PrinterClientError && err.code === 'BLUETOOTH_CONNECTION_SUPERSEDED',
+  )
+  assert.equal(bleFactoryCalls, 1)
+  assert.equal(serial1.disconnectCalls, 0)
+  assert.deepEqual(slowDisconnectClient.getStatus(), {
+    connected: true,
+    deviceName: 'Serial-1',
+    type: 'serial',
+  })
+})
+
+test('PrinterClient executePrintJob preserves original errors on printEnd failure, throws printEnd errors on success, and settles hanging printEnd promptly on disconnect', async () => {
+  // 1. Mid-print failure preserves original print error even when printEnd() also rejects
+  const failTransport = new MockTransportClient('BLE-MidPrintFail')
+  failTransport.abstraction = {
+    send: async (packet) => {
+      if (packet.kind === 'pageStart') {
+        throw new Error('Packet write failed')
+      }
+      return {}
+    },
+    setPacketTimeout: () => {},
+    setDefaultPacketTimeout: () => {},
+    getPrintStatus: async () => ({ page: 1, pagePrintProgress: 100, pageFeedProgress: 100 }),
+    printEnd: async () => {
+      throw new Error('Secondary printEnd failure')
+    },
+  }
+  const failClient = new PrinterClient({
+    createBluetoothClient: () => failTransport,
+    statusPollIntervalMs: 5,
+  })
+  await failClient.connectBluetooth()
+  await assert.rejects(
+    () => failClient.print(new Uint8Array(4).fill(255), 2, 2, { density: 3, quantity: 1 }),
+    /Packet write failed/,
+  )
+
+  // 2. Successful print still throws printEnd() error
+  const successEndFailTransport = new MockTransportClient('BLE-SuccessEndFail')
+  successEndFailTransport.abstraction = {
+    send: async () => ({}),
+    setPacketTimeout: () => {},
+    setDefaultPacketTimeout: () => {},
+    getPrintStatus: async () => ({ page: 1, pagePrintProgress: 100, pageFeedProgress: 100 }),
+    printEnd: async () => {
+      throw new Error('printEnd ACK failed')
+    },
+  }
+  const successEndFailClient = new PrinterClient({
+    createBluetoothClient: () => successEndFailTransport,
+    statusPollIntervalMs: 5,
+  })
+  await successEndFailClient.connectBluetooth()
+  await assert.rejects(
+    () => successEndFailClient.print(new Uint8Array(4).fill(255), 2, 2, { density: 3, quantity: 1 }),
+    /printEnd ACK failed/,
+  )
+
+  // 3. Disconnecting while protocol.printEnd() hangs during cancellation settles promptly with PRINT_CANCELLED
+  const hangCancelTransport = new MockTransportClient('BLE-HangCancelEnd')
+  let resolveEnteredCancelPrintEnd
+  const enteredCancelPrintEnd = new Promise((resolve) => {
+    resolveEnteredCancelPrintEnd = resolve
+  })
+  hangCancelTransport.abstraction = {
+    send: async () => ({}),
+    setPacketTimeout: () => {},
+    setDefaultPacketTimeout: () => {},
+    getPrintStatus: async () => ({ page: 1, pagePrintProgress: 30, pageFeedProgress: 0 }),
+    printEnd: () => {
+      resolveEnteredCancelPrintEnd()
+      return new Promise(() => {})
+    },
+  }
+  const hangCancelClient = new PrinterClient({
+    createBluetoothClient: () => hangCancelTransport,
+    statusPollIntervalMs: 25,
+  })
+  await hangCancelClient.connectBluetooth()
+
+  const cancelJob = hangCancelClient.print(new Uint8Array(4).fill(255), 2, 2, { density: 3, quantity: 2 })
+  await new Promise((r) => setTimeout(r, 10))
+  const cancelTeardown = hangCancelClient.cancelPrint()
+  await enteredCancelPrintEnd
+
+  hangCancelTransport.connected = false
+  hangCancelTransport.emit('disconnect')
+
+  await cancelTeardown
+  await assert.rejects(
+    () => cancelJob,
+    (err) => err instanceof PrinterClientError && err.code === 'PRINT_CANCELLED',
+  )
+  assert.equal(hangCancelTransport.listenerCount('disconnect'), 0)
+
+  // 4. Disconnecting while protocol.printEnd() hangs after successful print settles promptly with PRINTER_NOT_CONNECTED
+  const hangSuccessTransport = new MockTransportClient('BLE-HangSuccessEnd')
+  let resolveEnteredSuccessPrintEnd
+  const enteredSuccessPrintEnd = new Promise((resolve) => {
+    resolveEnteredSuccessPrintEnd = resolve
+  })
+  hangSuccessTransport.abstraction = {
+    send: async () => ({}),
+    setPacketTimeout: () => {},
+    setDefaultPacketTimeout: () => {},
+    getPrintStatus: async () => ({ page: 1, pagePrintProgress: 100, pageFeedProgress: 100 }),
+    printEnd: () => {
+      resolveEnteredSuccessPrintEnd()
+      return new Promise(() => {})
+    },
+  }
+  const hangSuccessClient = new PrinterClient({
+    createBluetoothClient: () => hangSuccessTransport,
+    statusPollIntervalMs: 5,
+  })
+  await hangSuccessClient.connectBluetooth()
+
+  const successJob = hangSuccessClient.print(new Uint8Array(4).fill(255), 2, 2, { density: 3, quantity: 1 })
+  await enteredSuccessPrintEnd
+
+  hangSuccessTransport.connected = false
+  hangSuccessTransport.emit('disconnect')
+
+  await assert.rejects(
+    () => successJob,
+    (err) => err instanceof PrinterClientError && err.code === 'PRINTER_NOT_CONNECTED',
+  )
+  assert.equal(hangSuccessTransport.listenerCount('disconnect'), 0)
 })
 
