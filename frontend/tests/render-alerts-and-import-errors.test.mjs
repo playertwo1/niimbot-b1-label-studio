@@ -220,8 +220,8 @@ test('LabelCanvas reports decode and FileReader errors for both general images a
   assert.match(appSrc, /onImageImportError=\{setError\}/)
   assert.doesNotMatch(appSrc, /onImageImportError=\{showToast\}/)
 
-  // FeedbackOverlay renders error in role="alert" with dismiss button
-  assert.match(feedbackSrc, /\{error && \(\s*<div[\s\S]*?role="alert"[\s\S]*?onClick=\{onDismissError\}/)
+  // FeedbackOverlay renders error inside persistent role="alert" container with dismiss button
+  assert.match(feedbackSrc, /<div[\s\S]*?role="alert"[\s\S]*?\{error && \([\s\S]*?onClick=\{onDismissError\}/)
 
   // LabelCanvas removes `if (isManualIconUpload)` guard on addImageAt catch and reader.onerror
   const readImageMatch = labelCanvasSrc.match(/const readImage = \(\) => \{[\s\S]*?reader\.readAsDataURL\(file\)\s*\}/)

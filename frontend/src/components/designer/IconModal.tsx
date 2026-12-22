@@ -17,6 +17,7 @@ import type { IconGenerationMetadata } from '../../lib/icon-prompt'
 import type { PersonalIcon } from '../../types/icon'
 import { MyIconsPanel } from './MyIconsPanel'
 import { useDialogAccessibility } from '../ui/useDialogAccessibility'
+import { DEFAULT_STATUS_DEBOUNCE_MS, StatusText } from '../ui/StatusText'
 
 export interface IconModalProps {
   onSelect: (filename: string) => void
@@ -493,9 +494,12 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
                   </button>
                 )}
               </div>
-              <span className="text-[11px] sm:text-xs text-gray-400 whitespace-nowrap">
-                {curatedLoading ? 'Carregando…' : `${curatedFiltered.length} de ${curatedList.length} ícones`}
-              </span>
+              <StatusText
+                as="span"
+                debounceMs={curatedLoading ? 0 : DEFAULT_STATUS_DEBOUNCE_MS}
+                text={curatedLoading ? 'Carregando…' : `${curatedFiltered.length} de ${curatedList.length} ícones`}
+                className="text-[11px] sm:text-xs text-gray-400 whitespace-nowrap"
+              />
               <div className="flex items-center gap-1.5 sm:gap-2 ml-auto shrink-0">
                 <div className="flex items-center bg-[#141414] border border-white/10 rounded p-0.5 text-[11px]">
                   <button
@@ -655,9 +659,12 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
                   </button>
                 )}
               </div>
-              <span className="text-[11px] sm:text-xs text-gray-400 whitespace-nowrap">
-                {libraryLoading ? 'Carregando…' : `${filtered.length} ícones`}
-              </span>
+              <StatusText
+                as="span"
+                debounceMs={libraryLoading ? 0 : DEFAULT_STATUS_DEBOUNCE_MS}
+                text={libraryLoading ? 'Carregando…' : `${filtered.length} ícones`}
+                className="text-[11px] sm:text-xs text-gray-400 whitespace-nowrap"
+              />
               <div className="flex items-center gap-1.5 sm:gap-2 ml-auto shrink-0">
                 <div className="flex items-center bg-[#141414] border border-white/10 rounded p-0.5 text-[11px]">
                   <button
