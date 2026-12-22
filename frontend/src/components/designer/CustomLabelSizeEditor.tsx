@@ -204,7 +204,7 @@ export function CustomLabelSizeEditor({
             onChange={(e) => handleWidthChange(e.target.value)}
             className={`bg-[#1a1a1a] border rounded px-2 py-1 text-xs text-white focus:outline-none ${
               isWidthInRange
-                ? 'border-white/20 focus:border-blue-500'
+                ? 'border-control focus:border-focus focus:ring-1 focus:ring-focus'
                 : 'border-amber-400 focus:border-amber-300'
             }`}
           />
@@ -224,7 +224,7 @@ export function CustomLabelSizeEditor({
             onChange={(e) => handleHeightChange(e.target.value)}
             className={`bg-[#1a1a1a] border rounded px-2 py-1 text-xs text-white focus:outline-none ${
               isHeightInRange
-                ? 'border-white/20 focus:border-blue-500'
+                ? 'border-control focus:border-focus focus:ring-1 focus:ring-focus'
                 : 'border-amber-400 focus:border-amber-300'
             }`}
           />
@@ -251,8 +251,8 @@ export function CustomLabelSizeEditor({
             onClick={() => handleDirectionChange('top')}
             className={`flex-1 text-[11px] px-2 py-1 rounded border transition-colors ${
               printDirection === 'top'
-                ? 'bg-blue-600 text-white border-blue-500'
-                : 'bg-[#1a1a1a] text-gray-300 border-white/20 hover:bg-[#242424]'
+                ? 'bg-accent text-white border-focus'
+                : 'bg-[#1a1a1a] text-gray-300 border-control hover:bg-[#242424]'
             }`}
           >
             {ptBR.labelSettings.printDirectionTop}
@@ -263,8 +263,8 @@ export function CustomLabelSizeEditor({
             onClick={() => handleDirectionChange('left')}
             className={`flex-1 text-[11px] px-2 py-1 rounded border transition-colors ${
               printDirection === 'left'
-                ? 'bg-blue-600 text-white border-blue-500'
-                : 'bg-[#1a1a1a] text-gray-300 border-white/20 hover:bg-[#242424]'
+                ? 'bg-accent text-white border-focus'
+                : 'bg-[#1a1a1a] text-gray-300 border-control hover:bg-[#242424]'
             }`}
           >
             {ptBR.labelSettings.printDirectionLeft}
@@ -278,7 +278,7 @@ export function CustomLabelSizeEditor({
           name="custom-label-type"
           value={selectedLabelType}
           onChange={(e) => handleLabelTypeChange(e.target.value)}
-          className="bg-[#1a1a1a] border border-white/20 rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-blue-500"
+          className="bg-[#1a1a1a] border border-control rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-focus focus:ring-1 focus:ring-focus"
         >
           {B1_SUPPORTED_LABEL_TYPES.map((typeValue) => (
             <option key={typeValue} value={typeValue}>
@@ -315,14 +315,14 @@ export function CustomLabelSizeEditor({
               }
             }}
             placeholder={ptBR.labelSettings.presetNamePlaceholder}
-            className="bg-[#1a1a1a] border border-white/20 rounded px-2 py-1 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-blue-500"
+            className="bg-[#1a1a1a] border border-control rounded px-2 py-1 text-xs text-white placeholder:text-ink-muted focus:outline-none focus:border-focus focus:ring-1 focus:ring-focus"
           />
         </label>
         <button
           type="button"
           disabled={!areDimensionsValid}
           onClick={handleSave}
-          className="w-full text-xs font-medium px-2.5 py-1.5 rounded bg-blue-600 hover:bg-blue-500 text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-blue-600"
+          className="w-full text-xs font-medium px-2.5 py-1.5 rounded bg-accent hover:bg-accent-hover text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-accent"
         >
           {ptBR.labelSettings.saveAsPreset}
         </button>

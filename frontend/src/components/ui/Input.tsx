@@ -14,7 +14,7 @@ export function Input({ label, className = '', id, ...props }: InputProps) {
       )}
       <input
         id={id}
-        className={`bg-[#1a1a1a] border border-white/20 rounded px-3 py-1.5 text-sm text-white placeholder:text-gray-500 focus:outline-none focus:border-accent ${className}`}
+        className={`bg-[#1a1a1a] border border-control rounded px-3 py-1.5 text-sm text-white placeholder:text-ink-muted focus:outline-none focus:border-focus focus:ring-1 focus:ring-focus ${className}`}
         {...props}
       />
     </div>

@@ -128,9 +128,9 @@ export function LayerPanel({
 
   return (
     <div className="flex flex-col gap-2 p-4 border-t border-white/10">
-      <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">{ptBR.layerPanel.title}</p>
+      <p className="text-xs font-semibold text-ink-muted uppercase tracking-wider">{ptBR.layerPanel.title}</p>
       {displayed.length === 0 ? (
-        <p className="text-xs text-gray-500">{ptBR.layerPanel.empty}</p>
+        <p className="text-xs text-ink-muted">{ptBR.layerPanel.empty}</p>
       ) : (
         <ul className="flex flex-col gap-1" aria-label={ptBR.layerPanel.title}>
           {displayed.map((node, index) => {
@@ -151,8 +151,8 @@ export function LayerPanel({
                 onDragEnd={handleDragEnd}
                 className={`flex items-center gap-1.5 px-2 py-1.5 rounded border transition-colors select-none
                   ${isSelected
-                    ? 'border-accent bg-accent/20 text-white'
-                    : 'border-white/10 bg-[#1a1a1a] text-gray-300 hover:border-white/30'
+                    ? 'border-focus bg-accent/20 text-white'
+                    : 'border-control bg-[#1a1a1a] text-gray-200 hover:border-white/60'
                   }
                   ${isDragging ? 'opacity-40' : ''}
                   ${indicator === 'top' ? 'border-t-2 border-t-blue-400' : ''}
@@ -161,7 +161,7 @@ export function LayerPanel({
               >
                 <span
                   aria-hidden="true"
-                  className="text-gray-500 hover:text-gray-300 cursor-grab active:cursor-grabbing flex-shrink-0"
+                  className="text-ink-muted hover:text-gray-200 cursor-grab active:cursor-grabbing flex-shrink-0"
                 >
                   <Icon path={mdiDragVertical} size={0.6} />
                 </span>
@@ -169,7 +169,7 @@ export function LayerPanel({
                   type="button"
                   aria-pressed={isSelected}
                   onClick={() => onSelect(node.id)}
-                  className="flex flex-1 min-w-0 items-center gap-2 text-left rounded px-1 py-0.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                  className="flex flex-1 min-w-0 items-center gap-2 text-left rounded px-1 py-0.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                 >
                   <Icon path={iconForNode(node)} size={0.6} />
                   <span className="text-xs flex-1 truncate">{layerLabel}</span>

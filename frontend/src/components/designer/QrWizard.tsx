@@ -132,7 +132,7 @@ export function QrWizard({
       <button
         type="button"
         onClick={onClose}
-        className="px-3 py-1.5 rounded bg-transparent hover:bg-white/5 text-gray-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+        className="px-3 py-1.5 rounded bg-transparent hover:bg-white/5 text-gray-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
       >
         Cancelar
       </button>
@@ -140,7 +140,7 @@ export function QrWizard({
         type="button"
         disabled={!validation.valid || !viability.isViable}
         onClick={handleApply}
-        className="px-4 py-1.5 rounded bg-blue-600 hover:bg-blue-500 disabled:opacity-40 disabled:hover:bg-blue-600 text-white font-medium transition-colors shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+        className="px-4 py-1.5 rounded bg-accent hover:bg-accent-hover disabled:opacity-40 disabled:hover:bg-accent text-white font-medium transition-colors shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
       >
         Inserir QR Code
       </button>
@@ -188,7 +188,7 @@ export function QrWizard({
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               placeholder="https://exemplo.com.br/item/123"
-              className="w-full bg-[#181818] border border-white/10 rounded px-3 py-2 text-white font-mono focus:outline-none focus:border-blue-500"
+              className="w-full bg-[#181818] border border-control rounded px-3 py-2 text-white font-mono placeholder:text-ink-muted focus:outline-none focus:border-focus focus:ring-1 focus:ring-focus"
             />
             <span className="text-[11px] text-gray-400 block">
               URLs curtas geram QR Codes com menos módulos e maior legibilidade no papel térmico.
@@ -206,7 +206,7 @@ export function QrWizard({
                 value={ssid}
                 onChange={(e) => setSsid(e.target.value)}
                 placeholder="Nome do Wi-Fi"
-                className="w-full bg-[#181818] border border-white/10 rounded px-2.5 py-1.5 text-white font-mono focus:outline-none focus:border-blue-500"
+                className="w-full bg-[#181818] border border-control rounded px-2.5 py-1.5 text-white font-mono placeholder:text-ink-muted focus:outline-none focus:border-focus focus:ring-1 focus:ring-focus"
               />
             </div>
 
@@ -217,7 +217,7 @@ export function QrWizard({
                   id={authTypeId}
                   value={authType}
                   onChange={(e) => setAuthType(e.target.value as QrWifiAuth)}
-                  className="w-full bg-[#181818] border border-white/10 rounded px-2.5 py-1.5 text-white focus:outline-none focus:border-blue-500"
+                  className="w-full bg-[#181818] border border-control rounded px-2.5 py-1.5 text-white focus:outline-none focus:border-focus focus:ring-1 focus:ring-focus"
                 >
                   <option value="WPA">WPA / WPA2 / WPA3</option>
                   <option value="WEP">WEP</option>
@@ -235,7 +235,7 @@ export function QrWizard({
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="Senha da rede"
-                      className="w-full bg-[#181818] border border-white/10 rounded px-2.5 py-1.5 pr-8 text-white font-mono focus:outline-none focus:border-blue-500"
+                      className="w-full bg-[#181818] border border-control rounded px-2.5 py-1.5 pr-8 text-white font-mono placeholder:text-ink-muted focus:outline-none focus:border-focus focus:ring-1 focus:ring-focus"
                     />
                     <ToggleButton
                       pressed={showPassword}
@@ -303,7 +303,7 @@ export function QrWizard({
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Nome"
-                  className="w-full bg-[#181818] border border-white/10 rounded px-2.5 py-1.5 text-white focus:outline-none focus:border-blue-500"
+                  className="w-full bg-[#181818] border border-control rounded px-2.5 py-1.5 text-white placeholder:text-ink-muted focus:outline-none focus:border-focus focus:ring-1 focus:ring-focus"
                 />
               </div>
               <div>
@@ -314,7 +314,7 @@ export function QrWizard({
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   placeholder="+55 11 99999-8888"
-                  className="w-full bg-[#181818] border border-white/10 rounded px-2.5 py-1.5 text-white font-mono focus:outline-none focus:border-blue-500"
+                  className="w-full bg-[#181818] border border-control rounded px-2.5 py-1.5 text-white font-mono placeholder:text-ink-muted focus:outline-none focus:border-focus focus:ring-1 focus:ring-focus"
                 />
               </div>
             </div>
@@ -328,7 +328,7 @@ export function QrWizard({
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="contato@empresa.com"
-                  className="w-full bg-[#181818] border border-white/10 rounded px-2.5 py-1.5 text-white font-mono focus:outline-none focus:border-blue-500"
+                  className="w-full bg-[#181818] border border-control rounded px-2.5 py-1.5 text-white font-mono placeholder:text-ink-muted focus:outline-none focus:border-focus focus:ring-1 focus:ring-focus"
                 />
               </div>
               <div>
@@ -339,7 +339,7 @@ export function QrWizard({
                   value={org}
                   onChange={(e) => setOrg(e.target.value)}
                   placeholder="Empresa Ltda"
-                  className="w-full bg-[#181818] border border-white/10 rounded px-2.5 py-1.5 text-white focus:outline-none focus:border-blue-500"
+                  className="w-full bg-[#181818] border border-control rounded px-2.5 py-1.5 text-white placeholder:text-ink-muted focus:outline-none focus:border-focus focus:ring-1 focus:ring-focus"
                 />
               </div>
             </div>
@@ -352,7 +352,7 @@ export function QrWizard({
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 placeholder="Cargo, setor ou observação"
-                className="w-full bg-[#181818] border border-white/10 rounded px-2.5 py-1.5 text-white focus:outline-none focus:border-blue-500"
+                className="w-full bg-[#181818] border border-control rounded px-2.5 py-1.5 text-white placeholder:text-ink-muted focus:outline-none focus:border-focus focus:ring-1 focus:ring-focus"
               />
             </div>
           </div>
@@ -381,7 +381,7 @@ export function QrWizard({
               id={errorCorrectionId}
               value={errorCorrection}
               onChange={(e) => setErrorCorrection(e.target.value as QrErrorCorrection)}
-              className="w-full bg-[#181818] border border-white/10 rounded px-2.5 py-1.5 text-white focus:outline-none focus:border-blue-500"
+              className="w-full bg-[#181818] border border-control rounded px-2.5 py-1.5 text-white focus:outline-none focus:border-focus focus:ring-1 focus:ring-focus"
             >
               <option value="L">L (7% recuperação - mais compacto)</option>
               <option value="M">M (15% recuperação - padrão recomendado)</option>
@@ -408,15 +408,15 @@ export function QrWizard({
 
           <div className="grid grid-cols-3 gap-2 font-mono text-[11px] text-gray-300 bg-[#121212] p-2 rounded">
             <div>
-              <span className="text-gray-500 block">Matriz:</span>
+              <span className="text-ink-muted block">Matriz:</span>
               {viability.moduleCount}×{viability.moduleCount} mód.
             </div>
             <div>
-              <span className="text-gray-500 block">Quiet Zone:</span>
+              <span className="text-ink-muted block">Quiet Zone:</span>
               +8 mód. (4x4)
             </div>
             <div>
-              <span className="text-gray-500 block">Densidade:</span>
+              <span className="text-ink-muted block">Densidade:</span>
               <span className={viability.actualDotsPerModule >= 3.0 ? 'text-green-400 font-bold' : viability.actualDotsPerModule >= 2.5 ? 'text-amber-400' : 'text-red-400 font-bold'}>
                 {viability.actualDotsPerModule} dots/mód.
               </span>
@@ -434,7 +434,7 @@ export function QrWizard({
 
           {/* Generated payload inspection */}
           <div className="pt-1">
-            <span className="text-gray-500 block text-[10px] mb-0.5">Payload bruto:</span>
+            <span className="text-ink-muted block text-[10px] mb-0.5">Payload bruto:</span>
             <div className="font-mono text-[11px] text-gray-300 bg-[#111] px-2 py-1 rounded truncate">
               {payload || '(vazio)'}
             </div>

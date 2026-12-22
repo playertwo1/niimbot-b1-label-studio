@@ -46,14 +46,14 @@ test('BatchRowSelectionList separates row preview button from print checkbox wit
     assert.equal(checkbox.props['aria-label'], `Selecionar linha ${i + 1} para impressão`)
     assert.equal(checkbox.props.checked, selectedRowIndices.has(i))
     assert.equal(checkbox.props.disabled, false)
-    assert.match(checkbox.props.className, /focus-visible:ring-blue-400/)
+    assert.match(checkbox.props.className, /focus-visible:ring-focus/)
 
     // Independent sibling preview button
     assert.equal(previewButton.type, 'button')
     assert.equal(previewButton.props.type, 'button')
     assert.equal(previewButton.props['aria-current'], i === 1 ? 'true' : undefined)
     assert.equal(previewButton.props.disabled, false)
-    assert.match(previewButton.props.className, /focus-visible:ring-blue-400/)
+    assert.match(previewButton.props.className, /focus-visible:ring-focus/)
   })
 
   // Clicking row 2's preview button updates carousel selection without toggling checkbox

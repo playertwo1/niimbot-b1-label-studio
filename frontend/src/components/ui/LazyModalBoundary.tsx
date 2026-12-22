@@ -36,7 +36,7 @@ function LazyModalLoadingOverlay({ loadingLabel, onClose }: LazyModalLoadingOver
         <button
           type="button"
           onClick={onClose}
-          className="shrink-0 px-3 py-1.5 text-xs rounded border border-white/15 bg-[#2a2a2a] hover:bg-[#383838] text-gray-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+          className="shrink-0 px-3 py-1.5 text-xs rounded border border-control bg-[#2a2a2a] hover:bg-[#383838] text-gray-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
         >
           {ptBR.common.cancel}
         </button>
@@ -80,14 +80,14 @@ function LazyModalErrorOverlay({ onClose, onRetry }: LazyModalErrorOverlayProps)
           <button
             type="button"
             onClick={onClose}
-            className="px-3 py-1.5 text-xs rounded bg-[#333] hover:bg-[#444] text-gray-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+            className="px-3 py-1.5 text-xs rounded bg-[#333] hover:bg-[#444] text-gray-200 border border-control transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
           >
             {ptBR.common.close}
           </button>
           <button
             type="button"
             onClick={onRetry}
-            className="px-3 py-1.5 text-xs rounded bg-blue-600 hover:bg-blue-500 text-white font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+            className="px-3 py-1.5 text-xs rounded bg-accent hover:bg-accent-hover text-white font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
           >
             {ptBR.lazyModal.retry}
           </button>

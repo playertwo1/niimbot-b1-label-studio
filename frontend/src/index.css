@@ -2,6 +2,19 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --color-bg: #1a1a1a;
+  --color-panel: #2a2a2a;
+  --color-accent: #2563eb;
+  --color-accent-hover: #1d4ed8;
+  --color-accent-fg: #60a5fa;
+  --color-ink-primary: #f3f4f6;
+  --color-ink-secondary: #cbd5e1;
+  --color-ink-muted: #a3a3a3;
+  --color-border-control: #808080;
+  --color-border-focus: #60a5fa;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -9,6 +22,11 @@
 body {
   margin: 0;
   background-color: #1a1a1a;
-  color: white;
+  color: #ffffff;
   font-family: system-ui, -apple-system, sans-serif;
+}
+
+:focus-visible {
+  outline: 2px solid #60a5fa;
+  outline-offset: 2px;
 }

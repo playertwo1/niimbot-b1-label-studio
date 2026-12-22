@@ -138,8 +138,8 @@ test('BatchRowSelectionList renders per-row copy badges and dims skipped 0x rows
   assert.equal(row1Cb.props.checked, false)
   assert.equal(row1Badge.props.children, '0× · ignorar')
   const [row1LabelSpan, row1SummarySpan] = React.Children.toArray(row1Btn.props.children)
-  assert.match(row1LabelSpan.props.className, /text-gray-500/)
-  assert.match(row1SummarySpan.props.className, /text-gray-500/)
+  assert.match(row1LabelSpan.props.className, /text-ink-muted/)
+  assert.match(row1SummarySpan.props.className, /text-ink-muted/)
 
   const [row2Cb, , row2Badge] = React.Children.toArray(rows[2].props.children)
   assert.equal(row2Cb.props.checked, true)

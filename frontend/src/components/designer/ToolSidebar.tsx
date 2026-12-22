@@ -49,14 +49,14 @@ export function ToolSidebar({ activeTool, onToolChange, hasSelection, onDelete, 
         onChange={(toolId) => (toolId === 'image' && onImageUpload ? onImageUpload() : onToolChange(toolId))}
         className="flex flex-col items-center gap-1.5 w-full"
         buttonClassName="relative min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center rounded border touch-manipulation"
-        activeClassName="border-accent bg-accent/25 text-white ring-2 ring-blue-500/80 shadow-inner"
+        activeClassName="border-focus bg-accent text-white ring-2 ring-focus shadow-inner"
         inactiveClassName="border-transparent text-ink-secondary hover:bg-white/10 hover:text-white"
         renderOption={(option, isPressed) => (
           <>
             {isPressed && (
               <span
                 aria-hidden="true"
-                className="absolute -left-1.5 top-2 bottom-2 w-1 bg-blue-500 rounded-r-full"
+                className="absolute -left-1.5 top-2 bottom-2 w-1 bg-accent-fg rounded-r-full"
               />
             )}
             {option.label}

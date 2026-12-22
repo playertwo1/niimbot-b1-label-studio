@@ -221,7 +221,7 @@ export function LabelSettings({
                 type="button"
                 onClick={handleApplyRfidSize}
                 data-testid="apply-rfid-dimensions-btn"
-                className="w-full rounded bg-blue-600 hover:bg-blue-500 px-2.5 py-1.5 text-xs font-medium text-white transition-colors"
+                className="w-full rounded bg-accent hover:bg-accent-hover px-2.5 py-1.5 text-xs font-medium text-white transition-colors"
               >
                 {ptBR.labelSettings.rfidApplyButton(rfid.paperWidthMm!, rfid.paperHeightMm!)}
               </button>
@@ -238,7 +238,7 @@ export function LabelSettings({
         <span className="text-xs text-gray-400">{ptBR.labelSettings.profile}</span>
         <select
           name="label-profile"
-          className="bg-[#1a1a1a] border border-white/20 rounded px-2 py-1.5 text-xs text-white focus:outline-none focus:border-accent"
+          className="bg-[#1a1a1a] border border-control rounded px-2 py-1.5 text-xs text-white focus:outline-none focus:border-focus"
           value={isCustomMode ? CUSTOM_SIZE_OPTION_VALUE : labelProfile.id}
           onChange={(e) => handleSelectChange(e.target.value)}
         >
@@ -324,13 +324,13 @@ export function LabelSettings({
           ]}
           className="flex gap-2"
           buttonClassName="flex-1 text-xs px-2 py-1.5 rounded border"
-          activeClassName="bg-blue-600 text-white border-blue-500"
-          inactiveClassName="bg-[#1a1a1a] text-gray-300 border-white/20 hover:bg-[#242424]"
+          activeClassName="bg-accent text-white border-focus"
+          inactiveClassName="bg-[#1a1a1a] text-gray-200 border-control hover:bg-[#242424]"
         />
       </div>
 
       <div className="flex flex-col gap-1">
-        <span className="text-xs text-gray-400">{ptBR.labelSettings.orientation}</span>
+        <span className="text-xs text-ink-muted">{ptBR.labelSettings.orientation}</span>
         <ToggleButtonGroup
           ariaLabel={ptBR.labelSettings.orientation}
           value={displayOrientation}
@@ -341,8 +341,8 @@ export function LabelSettings({
           ]}
           className="flex gap-2"
           buttonClassName="flex-1 text-xs px-2 py-1.5 rounded border"
-          activeClassName="bg-blue-600 text-white border-blue-500"
-          inactiveClassName="bg-[#1a1a1a] text-gray-300 border-white/20 hover:bg-[#242424]"
+          activeClassName="bg-accent text-white border-focus"
+          inactiveClassName="bg-[#1a1a1a] text-gray-200 border-control hover:bg-[#242424]"
         />
       </div>
 
@@ -369,7 +369,7 @@ export function LabelSettings({
             <button
               type="button"
               onClick={onOpenMaterialModal}
-              className="text-[11px] text-blue-400 hover:text-blue-300 underline"
+              className="text-[11px] text-accent-fg hover:text-blue-300 underline"
             >
               Gerenciar...
             </button>
@@ -378,7 +378,7 @@ export function LabelSettings({
         <select
           id={materialSelectId}
           name="material-config"
-          className="bg-[#1a1a1a] border border-white/20 rounded px-2 py-1.5 text-xs text-white focus:outline-none focus:border-accent"
+          className="bg-[#1a1a1a] border border-control rounded px-2 py-1.5 text-xs text-white focus:outline-none focus:border-focus"
           value={materialConfigId ?? ''}
           onChange={(e) => {
             const val = e.target.value || null

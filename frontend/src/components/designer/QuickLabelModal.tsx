@@ -219,7 +219,7 @@ export function QuickLabelModal({ onCreate, onClose }: QuickLabelModalProps) {
         <header className="flex shrink-0 items-center justify-between border-b border-white/10 px-4 py-3">
           <div>
             <h2 id={titleId} className="text-sm font-semibold">Criar etiqueta rápida</h2>
-            <p className="mt-1 text-[11px] text-gray-500">
+            <p className="mt-1 text-[11px] text-ink-muted">
               {step === 'fields' ? '1 de 2 · Conteúdo' : '2 de 2 · Escolha uma composição'}
             </p>
           </div>
@@ -251,26 +251,26 @@ export function QuickLabelModal({ onCreate, onClose }: QuickLabelModalProps) {
                   placeholder="CARREGADOR"
                   aria-required="true"
                   aria-invalid={!!actionError && !title.trim()}
-                  className="mt-1 w-full rounded border border-white/15 bg-[#111] px-3 py-2 text-sm text-white outline-none focus:border-blue-400"
+                  className="mt-1 w-full rounded border border-control bg-[#111] px-3 py-2 text-sm text-white placeholder:text-ink-muted outline-none focus:border-focus focus:ring-1 focus:ring-focus"
                 />
-                <span className="mt-1 block text-[10px] text-gray-500">{title.length}/160 caracteres</span>
+                <span className="mt-1 block text-[10px] text-ink-muted">{title.length}/160 caracteres</span>
               </label>
 
               <label className="block text-xs text-gray-300">
-                Complemento <span className="text-gray-500">(opcional)</span>
+                Complemento <span className="text-ink-muted">(opcional)</span>
                 <input
                   value={complement}
                   maxLength={160}
                   onChange={(event) => { invalidatePreview(); setComplement(event.target.value); setActionError('') }}
                   placeholder="USB-C · 65 W"
-                  className="mt-1 w-full rounded border border-white/15 bg-[#111] px-3 py-2 text-sm text-white outline-none focus:border-blue-400"
+                  className="mt-1 w-full rounded border border-control bg-[#111] px-3 py-2 text-sm text-white placeholder:text-ink-muted outline-none focus:border-focus focus:ring-1 focus:ring-focus"
                 />
-                <span className="mt-1 block text-[10px] text-gray-500">{complement.length}/160 caracteres</span>
+                <span className="mt-1 block text-[10px] text-ink-muted">{complement.length}/160 caracteres</span>
               </label>
 
               <div className="rounded border border-white/10 bg-[#222] p-3">
                 <label htmlFor="quick-label-icon" className="block text-xs text-gray-300">
-                  Ícone PNG local <span className="text-gray-500">(opcional)</span>
+                  Ícone PNG local <span className="text-ink-muted">(opcional)</span>
                 </label>
                 <input
                   id="quick-label-icon"
@@ -279,9 +279,9 @@ export function QuickLabelModal({ onCreate, onClose }: QuickLabelModalProps) {
                   onChange={(event) => void handleIconChange(event)}
                   disabled={isReadingIcon}
                   aria-describedby="quick-label-icon-help"
-                  className="mt-2 block w-full rounded border border-white/10 bg-[#111] p-2 text-[11px] text-gray-200 file:mr-3 file:rounded file:border-0 file:bg-[#333] file:px-2 file:py-1 file:text-gray-100"
+                  className="mt-2 block w-full rounded border border-control bg-[#111] p-2 text-[11px] text-gray-200 file:mr-3 file:rounded file:border-0 file:bg-[#333] file:px-2 file:py-1 file:text-gray-100 focus:border-focus focus:outline-none"
                 />
-                <p id="quick-label-icon-help" className="mt-2 text-[10px] text-gray-500">
+                <p id="quick-label-icon-help" className="mt-2 text-[10px] text-ink-muted">
                   O arquivo é carregado localmente e mantém sua proporção. PNG de até 10 MB.
                 </p>
                 {personalIcons.length > 0 && (
@@ -310,7 +310,7 @@ export function QuickLabelModal({ onCreate, onClose }: QuickLabelModalProps) {
                         setIconName(selected.name)
                         setIconError('')
                       }}
-                      className="mt-1 block w-full rounded border border-white/10 bg-[#111] px-2 py-1.5 text-xs text-white"
+                      className="mt-1 block w-full rounded border border-control bg-[#111] px-2 py-1.5 text-xs text-white focus:border-focus focus:outline-none"
                     >
                       <option value="">Selecionar ícone da biblioteca…</option>
                       {personalIcons.map((pi) => (
@@ -339,7 +339,7 @@ export function QuickLabelModal({ onCreate, onClose }: QuickLabelModalProps) {
                 <button
                   type="button"
                   onClick={requestClose}
-                  className="rounded border border-white/10 bg-[#333] px-3 py-2 text-xs text-gray-200 hover:bg-[#444]"
+                  className="rounded border border-control bg-[#333] px-3 py-2 text-xs text-gray-200 hover:bg-[#444]"
                 >
                   Cancelar
                 </button>
@@ -347,7 +347,7 @@ export function QuickLabelModal({ onCreate, onClose }: QuickLabelModalProps) {
                   type="button"
                   onClick={handleContinue}
                   disabled={isReadingIcon}
-                  className="rounded bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-500 disabled:cursor-wait disabled:opacity-50"
+                  className="rounded bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent-hover disabled:cursor-wait disabled:opacity-50"
                 >
                   Ver três composições
                 </button>
@@ -358,7 +358,7 @@ export function QuickLabelModal({ onCreate, onClose }: QuickLabelModalProps) {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="font-medium text-gray-200">{title.trim()}{complement.trim() ? ` / ${complement.trim()}` : ''}</p>
-                  <p className="mt-1 text-[11px] text-gray-500">
+                  <p className="mt-1 text-[11px] text-ink-muted">
                     As três prévias são renderizadas localmente como bitmap B1. {icon ? 'Com ícone, a proporção do PNG é preservada.' : 'Sem ícone, os textos usam a área livre sem reservar um espaço vazio.'}
                   </p>
                 </div>
@@ -367,7 +367,7 @@ export function QuickLabelModal({ onCreate, onClose }: QuickLabelModalProps) {
                   ref={optionsFocusRef}
                   onClick={() => { invalidatePreview(); setActionError(''); setStep('fields') }}
                   disabled={isCreating}
-                  className="rounded border border-white/10 bg-[#333] px-3 py-2 text-xs text-gray-200 hover:bg-[#444] disabled:opacity-40"
+                  className="rounded border border-control bg-[#333] px-3 py-2 text-xs text-gray-200 hover:bg-[#444] disabled:opacity-40"
                 >
                   Voltar aos campos
                 </button>
@@ -396,7 +396,7 @@ export function QuickLabelModal({ onCreate, onClose }: QuickLabelModalProps) {
                           />
                           <span>
                             <span className="block text-xs font-semibold text-gray-100">{option.label}</span>
-                            <span className="mt-1 block text-[10px] text-gray-500">{option.description}</span>
+                            <span className="mt-1 block text-[10px] text-ink-muted">{option.description}</span>
                           </span>
                         </label>
                         <div className="px-1 pb-1">
@@ -449,13 +449,13 @@ export function QuickLabelModal({ onCreate, onClose }: QuickLabelModalProps) {
 
         {step === 'options' && (
           <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-white/10 px-4 py-3">
-            <p className="text-[10px] text-gray-500">A criação aplica somente após confirmação e abre o novo modelo para edição.</p>
+            <p className="text-[10px] text-ink-muted">A criação aplica somente após confirmação e abre o novo modelo para edição.</p>
             <div className="flex gap-2">
               <button
                 type="button"
                 onClick={requestClose}
                 disabled={isCreating}
-                className="rounded border border-white/10 bg-[#333] px-3 py-2 text-xs text-gray-200 hover:bg-[#444] disabled:opacity-40"
+                className="rounded border border-control bg-[#333] px-3 py-2 text-xs text-gray-200 hover:bg-[#444] disabled:opacity-40"
               >
                 Cancelar
               </button>

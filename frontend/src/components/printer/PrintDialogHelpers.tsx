@@ -98,17 +98,17 @@ export const BatchRowSelectionList = memo(function BatchRowSelectionList({
               checked={isSelected}
               onChange={() => onToggleRow(i)}
               disabled={printing}
-              className="shrink-0 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+              className="shrink-0 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
             />
             <button
               type="button"
               onClick={() => onSelectRow(i)}
               disabled={printing}
               aria-current={i === carouselIndex ? 'true' : undefined}
-              className="flex min-w-0 flex-1 items-center gap-2 rounded px-1 py-0.5 text-left disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+              className="flex min-w-0 flex-1 items-center gap-2 rounded px-1 py-0.5 text-left disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
             >
-              <span className={`shrink-0 ${isDimmed ? 'text-gray-500' : 'text-gray-400'}`}>Linha {i + 1}:</span>
-              <span className={`truncate ${isDimmed ? 'text-gray-500' : 'text-gray-300'}`}>{summary}</span>
+              <span className={`shrink-0 ${isDimmed ? 'text-ink-muted' : 'text-gray-400'}`}>Linha {i + 1}:</span>
+              <span className={`truncate ${isDimmed ? 'text-ink-muted' : 'text-gray-300'}`}>{summary}</span>
             </button>
             {showCopyBadges && (
               <span

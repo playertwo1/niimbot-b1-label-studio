@@ -33,7 +33,7 @@ export function WsStatusDot({ status, onClick }: { status: WsStatus; onClick: ()
       onClick={onClick}
       title={statusLabel}
       aria-label={statusLabel}
-      className="flex items-center gap-1.5 text-xs text-gray-400 hover:text-gray-200 rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#2a2a2a]"
+      className="flex items-center gap-1.5 text-xs text-ink-muted hover:text-gray-200 rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-[#2a2a2a]"
     >
       <span className={`w-2 h-2 rounded-full shrink-0 ${STATUS_DOT[status]}`} aria-hidden="true" />
       <span className="hidden sm:inline">Backend</span>
@@ -60,25 +60,25 @@ export function SettingsPanel({ backendUrl, wsStatus, onSave, onClose, onOpenBac
             onKeyDown={(e) => { if (e.key === 'Enter') onSave(url.trim()) }}
             placeholder="http://192.168.1.100:8000"
           />
-          <p className="mt-1 text-xs text-gray-500">
+          <p className="mt-1 text-xs text-ink-muted">
             Deixe em branco para rodar de forma independente. O navegador se conectará via WebSocket apenas se configurado.
           </p>
         </div>
 
         <div className="flex items-center gap-2 text-xs">
           <span className={`w-2 h-2 rounded-full ${STATUS_DOT[wsStatus]}`} />
-          <span className="text-gray-400">{STATUS_LABEL[wsStatus]}</span>
+          <span className="text-ink-muted">{STATUS_LABEL[wsStatus]}</span>
         </div>
 
         {onOpenBackup && (
           <div className="pt-3 border-t border-white/10 flex items-center justify-between">
             <div>
               <span className="text-xs font-semibold text-gray-200 block">Backup dos Dados</span>
-              <span className="text-[11px] text-gray-400 block">Exportar pacote com modelos, ícones e rascunhos</span>
+              <span className="text-[11px] text-ink-muted block">Exportar pacote com modelos, ícones e rascunhos</span>
             </div>
             <Button
               variant="ghost"
-              className="text-xs border border-white/10"
+              className="text-xs border border-control"
               onClick={() => {
                 onClose()
                 onOpenBackup()

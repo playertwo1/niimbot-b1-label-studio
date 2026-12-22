@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { EditorState } from '@codemirror/state'
+import { EditorState, Prec } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
+import { HighlightStyle, syntaxHighlighting } from '@codemirror/language'
+import { tags } from '@lezer/highlight'
 import { basicSetup } from 'codemirror'
 import { html as htmlLang } from '@codemirror/lang-html'
 import { oneDark } from '@codemirror/theme-one-dark'
@@ -47,7 +49,29 @@ const editorLayoutTheme = EditorView.theme({
     overflow: 'auto',
     fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
   },
-})
+  '.cm-gutters': {
+    color: '#9da5b4',
+  },
+  '.cm-gutterElement': {
+    color: '#9da5b4',
+  },
+}, { dark: true })
+
+const editorContrastHighlightStyle = HighlightStyle.define([
+  { tag: [tags.comment, tags.meta, tags.link], color: '#9aa2b1' },
+  {
+    tag: [
+      tags.tagName,
+      tags.name,
+      tags.deleted,
+      tags.character,
+      tags.propertyName,
+      tags.macroName,
+      tags.heading,
+    ],
+    color: '#f07178',
+  },
+])
 
 export function HtmlEditor({
   templateId,
@@ -130,8 +154,9 @@ export function HtmlEditor({
         basicSetup,
         htmlLang(),
         oneDark,
+        Prec.high(editorLayoutTheme),
+        Prec.high(syntaxHighlighting(editorContrastHighlightStyle)),
         EditorView.lineWrapping,
-        editorLayoutTheme,
         updateListener,
       ],
     })

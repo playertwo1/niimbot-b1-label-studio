@@ -86,7 +86,7 @@ export function SequenceModal({
       <button
         type="button"
         onClick={onClose}
-        className="px-3 py-1.5 rounded bg-transparent hover:bg-white/5 text-gray-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+        className="px-3 py-1.5 rounded bg-transparent hover:bg-white/5 text-gray-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
       >
         Cancelar
       </button>
@@ -97,7 +97,7 @@ export function SequenceModal({
           (existingRowCount > 0 && mode === 'replace' && !confirmReplace)
         }
         onClick={handleGenerate}
-        className="px-4 py-1.5 rounded bg-blue-600 hover:bg-blue-500 disabled:opacity-40 disabled:hover:bg-blue-600 text-white font-medium transition-colors shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+        className="px-4 py-1.5 rounded bg-accent hover:bg-accent-hover disabled:opacity-40 disabled:hover:bg-accent text-white font-medium transition-colors shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
       >
         {existingRowCount > 0 && mode === 'replace' && !confirmReplace
           ? 'Confirmar substituição'
@@ -127,7 +127,7 @@ export function SequenceModal({
                 id={targetVarId}
                 value={selectedVar}
                 onChange={(e) => setSelectedVar(e.target.value)}
-                className="flex-1 bg-[#181818] border border-white/10 rounded px-2.5 py-1.5 text-white focus:outline-none focus:border-blue-500"
+                className="flex-1 bg-[#181818] border border-control rounded px-2.5 py-1.5 text-white focus:outline-none focus:border-focus focus:ring-1 focus:ring-focus"
               >
                 {existingVariables.map((v) => (
                   <option key={v.name} value={v.name}>
@@ -138,7 +138,7 @@ export function SequenceModal({
               <button
                 type="button"
                 onClick={() => setIsCustomVar(true)}
-                className="px-2.5 py-1.5 bg-[#333] hover:bg-[#444] text-gray-300 rounded border border-white/10 transition-colors"
+                className="px-2.5 py-1.5 bg-[#333] hover:bg-[#444] text-gray-300 rounded border border-control transition-colors"
                 title="Criar nova variável"
               >
                 + Nova
@@ -152,13 +152,13 @@ export function SequenceModal({
                 value={customVar}
                 onChange={(e) => setCustomVar(e.target.value)}
                 placeholder="Nome da variável (ex: codigo, serial)"
-                className="flex-1 bg-[#181818] border border-white/10 rounded px-2.5 py-1.5 text-white font-mono focus:outline-none focus:border-blue-500"
+                className="flex-1 bg-[#181818] border border-control rounded px-2.5 py-1.5 text-white font-mono placeholder:text-ink-muted focus:outline-none focus:border-focus focus:ring-1 focus:ring-focus"
               />
               {existingVariables.length > 0 && (
                 <button
                   type="button"
                   onClick={() => setIsCustomVar(false)}
-                  className="px-2.5 py-1.5 bg-[#333] hover:bg-[#444] text-gray-300 rounded border border-white/10 transition-colors"
+                  className="px-2.5 py-1.5 bg-[#333] hover:bg-[#444] text-gray-300 rounded border border-control transition-colors"
                 >
                   Existentes
                 </button>
@@ -177,7 +177,7 @@ export function SequenceModal({
               value={prefix}
               onChange={(e) => setPrefix(e.target.value)}
               placeholder="Ex: CABO-"
-              className="w-full bg-[#181818] border border-white/10 rounded px-2.5 py-1.5 text-white font-mono focus:outline-none focus:border-blue-500"
+              className="w-full bg-[#181818] border border-control rounded px-2.5 py-1.5 text-white font-mono placeholder:text-ink-muted focus:outline-none focus:border-focus focus:ring-1 focus:ring-focus"
             />
           </div>
           <div>
@@ -188,7 +188,7 @@ export function SequenceModal({
               value={suffix}
               onChange={(e) => setSuffix(e.target.value)}
               placeholder="Ex: -A"
-              className="w-full bg-[#181818] border border-white/10 rounded px-2.5 py-1.5 text-white font-mono focus:outline-none focus:border-blue-500"
+              className="w-full bg-[#181818] border border-control rounded px-2.5 py-1.5 text-white font-mono placeholder:text-ink-muted focus:outline-none focus:border-focus focus:ring-1 focus:ring-focus"
             />
           </div>
         </div>
@@ -203,7 +203,7 @@ export function SequenceModal({
               min="0"
               value={start}
               onChange={(e) => setStart(parseInt(e.target.value, 10) || 0)}
-              className="w-full bg-[#181818] border border-white/10 rounded px-2.5 py-1.5 text-white font-mono focus:outline-none focus:border-blue-500"
+              className="w-full bg-[#181818] border border-control rounded px-2.5 py-1.5 text-white font-mono focus:outline-none focus:border-focus focus:ring-1 focus:ring-focus"
             />
           </div>
           <div>
@@ -214,7 +214,7 @@ export function SequenceModal({
               min="1"
               value={step}
               onChange={(e) => setStep(parseInt(e.target.value, 10) || 1)}
-              className="w-full bg-[#181818] border border-white/10 rounded px-2.5 py-1.5 text-white font-mono focus:outline-none focus:border-blue-500"
+              className="w-full bg-[#181818] border border-control rounded px-2.5 py-1.5 text-white font-mono focus:outline-none focus:border-focus focus:ring-1 focus:ring-focus"
             />
           </div>
           <div>
@@ -226,7 +226,7 @@ export function SequenceModal({
               max={MAX_SEQUENCE_COUNT}
               value={count}
               onChange={(e) => setCount(parseInt(e.target.value, 10) || 1)}
-              className="w-full bg-[#181818] border border-white/10 rounded px-2.5 py-1.5 text-white font-mono focus:outline-none focus:border-blue-500"
+              className="w-full bg-[#181818] border border-control rounded px-2.5 py-1.5 text-white font-mono focus:outline-none focus:border-focus focus:ring-1 focus:ring-focus"
             />
           </div>
         </div>
@@ -243,9 +243,9 @@ export function SequenceModal({
             max="10"
             value={minDigits}
             onChange={(e) => setMinDigits(Math.max(0, parseInt(e.target.value, 10) || 0))}
-            className="w-32 bg-[#181818] border border-white/10 rounded px-2.5 py-1.5 text-white font-mono focus:outline-none focus:border-blue-500"
+            className="w-32 bg-[#181818] border border-control rounded px-2.5 py-1.5 text-white font-mono focus:outline-none focus:border-focus focus:ring-1 focus:ring-focus"
           />
-          <span className="ml-2 text-gray-500 text-[11px]">
+          <span className="ml-2 text-ink-muted text-[11px]">
             Ex: 3 dígitos formata &quot;1&quot; como &quot;001&quot;
           </span>
         </div>
@@ -255,7 +255,7 @@ export function SequenceModal({
           <div className="text-gray-400 font-semibold mb-2 flex items-center justify-between">
             <span>Prévia da Sequência:</span>
             {preview && (
-              <span className="text-blue-400 font-mono font-normal">
+              <span className="text-accent-fg font-mono font-normal">
                 {preview.count} etiquetas
               </span>
             )}
@@ -264,12 +264,12 @@ export function SequenceModal({
           {preview ? (
             <div className="space-y-1 font-mono text-sm">
               <div className="flex items-center justify-between bg-[#111] px-2.5 py-1.5 rounded">
-                <span className="text-gray-500 text-xs">Primeira:</span>
+                <span className="text-ink-muted text-xs">Primeira:</span>
                 <span className="text-green-400 font-bold">{preview.first}</span>
               </div>
               {preview.count > 1 && (
                 <div className="flex items-center justify-between bg-[#111] px-2.5 py-1.5 rounded">
-                  <span className="text-gray-500 text-xs">Última:</span>
+                  <span className="text-ink-muted text-xs">Última:</span>
                   <span className="text-green-400 font-bold">{preview.last}</span>
                 </div>
               )}

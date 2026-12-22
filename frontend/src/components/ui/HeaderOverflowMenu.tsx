@@ -84,7 +84,7 @@ export function HeaderOverflowMenu({ items }: HeaderOverflowMenuProps) {
         aria-haspopup="menu"
         aria-expanded={open}
         title={ptBR.header.moreTitle}
-        className="flex items-center gap-1 text-xs px-2.5 py-1.5 bg-[#333] hover:bg-[#444] text-gray-200 rounded transition-colors border border-white/10"
+        className="flex items-center gap-1 text-xs px-2.5 py-1.5 bg-[#333] hover:bg-[#444] text-gray-200 rounded transition-colors border border-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
       >
         <span>{ptBR.header.more}</span>
         <span aria-hidden="true" className="text-gray-400">▾</span>

@@ -236,13 +236,13 @@ export function MyIconsPanel({ generationForNextImport, onGenerationConsumed, on
         </label>
         <label className="text-gray-300">
           Nome
-          <input value={name} onChange={(event) => setName(event.target.value)} maxLength={80} className="mt-1 w-full rounded border border-white/10 bg-[#111] px-2 py-1.5 text-white" />
+          <input value={name} onChange={(event) => setName(event.target.value)} maxLength={80} className="mt-1 w-full rounded border border-control bg-[#111] px-2 py-1.5 text-white focus:border-focus focus:outline-none focus:ring-1 focus:ring-focus" />
         </label>
         <label className="text-gray-300">
           Categorias
-          <input value={categories} onChange={(event) => setCategories(event.target.value)} placeholder="Ex.: Casa, Oficina" className="mt-1 w-full rounded border border-white/10 bg-[#111] px-2 py-1.5 text-white" />
+          <input value={categories} onChange={(event) => setCategories(event.target.value)} placeholder="Ex.: Casa, Oficina" className="mt-1 w-full rounded border border-control bg-[#111] px-2 py-1.5 text-white placeholder:text-ink-muted focus:border-focus focus:outline-none focus:ring-1 focus:ring-focus" />
         </label>
-        <button type="button" disabled={!selectedFile || isSaving} onClick={() => void handleSave()} className="rounded bg-blue-600 px-3 py-2 font-medium text-white hover:bg-blue-500 disabled:opacity-50">
+        <button type="button" disabled={!selectedFile || isSaving} onClick={() => void handleSave()} className="rounded bg-accent px-3 py-2 font-medium text-white hover:bg-accent-hover disabled:opacity-50">
           {isSaving ? 'Salvando…' : 'Salvar ícone'}
         </button>
       </section>
@@ -252,11 +252,11 @@ export function MyIconsPanel({ generationForNextImport, onGenerationConsumed, on
       <div className="flex flex-wrap items-end gap-3">
         <label className="min-w-48 flex-1 text-gray-300">
           Buscar por nome ou categoria
-          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Ex.: caixa, oficina" className="mt-1 w-full rounded border border-white/10 bg-[#111] px-2 py-1.5 text-white placeholder-gray-500" />
+          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Ex.: caixa, oficina" className="mt-1 w-full rounded border border-control bg-[#111] px-2 py-1.5 text-white placeholder:text-ink-muted focus:border-focus focus:outline-none focus:ring-1 focus:ring-focus" />
         </label>
         <label className="text-gray-300">
           Categoria
-          <select value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)} className="mt-1 block rounded border border-white/10 bg-[#111] px-2 py-1.5 text-white">
+          <select value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)} className="mt-1 block rounded border border-control bg-[#111] px-2 py-1.5 text-white focus:border-focus focus:outline-none focus:ring-1 focus:ring-focus">
             <option value="Todas">Todas</option>
             {allCategories.map((category) => <option key={category} value={category}>{category}</option>)}
           </select>
@@ -292,22 +292,22 @@ export function MyIconsPanel({ generationForNextImport, onGenerationConsumed, on
               <div className="min-w-0 flex-1">
                 {editingId === icon.id ? (
                   <div className="space-y-2">
-                    <label className="block text-gray-300">Nome<input value={editName} onChange={(event) => setEditName(event.target.value)} maxLength={80} className="mt-1 w-full rounded border border-white/10 bg-[#111] px-2 py-1 text-white" /></label>
-                    <label className="block text-gray-300">Categorias<input value={editCategories} onChange={(event) => setEditCategories(event.target.value)} className="mt-1 w-full rounded border border-white/10 bg-[#111] px-2 py-1 text-white" /></label>
+                    <label className="block text-gray-300">Nome<input value={editName} onChange={(event) => setEditName(event.target.value)} maxLength={80} className="mt-1 w-full rounded border border-control bg-[#111] px-2 py-1 text-white focus:border-focus focus:outline-none focus:ring-1 focus:ring-focus" /></label>
+                    <label className="block text-gray-300">Categorias<input value={editCategories} onChange={(event) => setEditCategories(event.target.value)} className="mt-1 w-full rounded border border-control bg-[#111] px-2 py-1 text-white focus:border-focus focus:outline-none focus:ring-1 focus:ring-focus" /></label>
                     <div className="flex gap-2">
-                      <button type="button" onClick={() => void handleRename(icon)} className="rounded bg-blue-600 px-2 py-1 text-white">Salvar</button>
-                      <button type="button" onClick={() => setEditingId(null)} className="rounded border border-white/15 px-2 py-1 text-gray-200">Cancelar</button>
+                      <button type="button" onClick={() => void handleRename(icon)} className="rounded bg-accent px-2 py-1 text-white hover:bg-accent-hover">Salvar</button>
+                      <button type="button" onClick={() => setEditingId(null)} className="rounded border border-control px-2 py-1 text-gray-200 hover:bg-white/10">Cancelar</button>
                     </div>
                   </div>
                 ) : (
                   <>
                     <h3 className="truncate font-medium text-white" title={icon.name}>{icon.name}</h3>
-                    <p className="mt-1 truncate text-gray-400" title={icon.categories.join(', ')}>{icon.categories.join(' · ')}</p>
-                    <p className="mt-1 text-[10px] text-gray-500">{icon.width} × {icon.height} px · {icon.source === 'chatgpt-manual' ? 'PNG importado do fluxo ChatGPT' : 'PNG local'}</p>
+                    <p className="mt-1 truncate text-ink-muted" title={icon.categories.join(', ')}>{icon.categories.join(' · ')}</p>
+                    <p className="mt-1 text-[10px] text-ink-muted">{icon.width} × {icon.height} px · {icon.source === 'chatgpt-manual' ? 'PNG importado do fluxo ChatGPT' : 'PNG local'}</p>
                     <div className="mt-2 flex flex-wrap gap-1.5">
-                      <button type="button" onClick={() => onUse(icon)} className="rounded bg-blue-600 px-2 py-1 text-white hover:bg-blue-500">Usar no canvas</button>
-                      <button type="button" aria-label={icon.favorite ? `Remover ${icon.name} dos favoritos` : `Favoritar ${icon.name}`} onClick={() => void handleFavorite(icon)} className="rounded border border-white/15 px-2 py-1 text-gray-200" aria-pressed={icon.favorite}>{icon.favorite ? '★ Favorito' : '☆ Favoritar'}</button>
-                      <button type="button" onClick={() => startEditing(icon)} className="rounded border border-white/15 px-2 py-1 text-gray-200">Renomear</button>
+                      <button type="button" onClick={() => onUse(icon)} className="rounded bg-accent px-2 py-1 text-white hover:bg-accent-hover">Usar no canvas</button>
+                      <button type="button" aria-label={icon.favorite ? `Remover ${icon.name} dos favoritos` : `Favoritar ${icon.name}`} onClick={() => void handleFavorite(icon)} className="rounded border border-control px-2 py-1 text-gray-200 hover:bg-white/10" aria-pressed={icon.favorite}>{icon.favorite ? '★ Favorito' : '☆ Favoritar'}</button>
+                      <button type="button" onClick={() => startEditing(icon)} className="rounded border border-control px-2 py-1 text-gray-200 hover:bg-white/10">Renomear</button>
                       <button type="button" onClick={() => handleDelete(icon)} className="rounded border border-red-400/30 px-2 py-1 text-red-200">Excluir</button>
                     </div>
                   </>

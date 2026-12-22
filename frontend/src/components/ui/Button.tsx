@@ -12,10 +12,10 @@ export function Button({
   children,
   ...props
 }: ButtonProps) {
-  const base = 'inline-flex items-center justify-center rounded font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-accent disabled:opacity-50 disabled:cursor-not-allowed'
+  const base = 'inline-flex items-center justify-center rounded font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-focus disabled:opacity-50 disabled:cursor-not-allowed'
 
   const variants = {
-    primary: 'bg-accent hover:bg-blue-600 text-white',
+    primary: 'bg-accent hover:bg-accent-hover text-white',
     ghost: 'bg-transparent hover:bg-white/10 text-white',
     danger: 'bg-red-600 hover:bg-red-700 text-white',
   }
