@@ -183,7 +183,7 @@ test('handleSaveTemplate persists material_config_id alongside mode and all temp
   const saveBody = saveMatch[1]
 
   for (const expectedField of [
-    /canvas_json:\s*selectedTemplate\.canvas_json/,
+    /canvas_json:\s*flushedCanvasJson\s*\?\?\s*selectedTemplate\.canvas_json/,
     /html:\s*selectedTemplate\.html/,
     /variables:\s*selectedTemplate\.variables/,
     /variable_text:\s*selectedTemplate\.variable_text/,

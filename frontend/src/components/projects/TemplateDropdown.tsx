@@ -30,6 +30,7 @@ interface TemplateDropdownProps {
   onRename: (id: string, name: string) => Promise<void>
   onImport: (data: Omit<Template, 'id' | 'created_at' | 'updated_at'>) => Promise<void>
   onImportError?: (message: string) => void
+  onToggleTemplateFavorite?: (id: string, favorite: boolean) => void
   loading: boolean
 }
 
@@ -52,6 +53,7 @@ export function TemplateDropdown({
   onRename,
   onImport,
   onImportError,
+  onToggleTemplateFavorite,
   loading,
 }: TemplateDropdownProps) {
   const {
@@ -494,6 +496,7 @@ export function TemplateDropdown({
             loading={loading}
             onOpenTemplate={onSelectTemplate}
             onCreateCopy={onImport}
+            onToggleTemplateFavorite={onToggleTemplateFavorite}
             onClose={() => setShowGallery(false)}
           />
         </LazyModalBoundary>

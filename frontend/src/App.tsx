@@ -412,6 +412,7 @@ export function App() {
 
   useEffect(() => {
     return () => {
+      canvasRef.current?.flushCanvasChange()
       void draftQueue.flush()
       if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current)
       if (printSuccessTimeoutRef.current) clearTimeout(printSuccessTimeoutRef.current)
@@ -700,6 +701,22 @@ export function App() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activePrintRow, printRows, isPreview, isPrint])
 
+  const handleSelectTemplate = useCallback((id: string | null) => {
+    const currentId = selectedTemplateIdRef.current
+    if (id !== currentId) {
+      canvasRef.current?.flushCanvasChange()
+      if (currentId) {
+        void draftQueue.flush(currentId)
+      }
+    }
+    setSelectedTemplateId(id)
+  }, [draftQueue])
+
+  const handleOpenPrintDialog = useCallback(() => {
+    canvasRef.current?.flushCanvasChange()
+    setShowPrintDialog(true)
+  }, [])
+
   const handleCreateTemplate = useCallback(async (
     name: string,
     presetId: string,
@@ -720,8 +737,8 @@ export function App() {
       variable_text: null,
     })
     setTemplates((prev) => [...prev, template])
-    setSelectedTemplateId(template.id)
-  }, [])
+    handleSelectTemplate(template.id)
+  }, [handleSelectTemplate])
 
   const handleDeleteTemplate = useCallback(async (id: string) => {
     await draftQueue.discard(id)
@@ -746,7 +763,11 @@ export function App() {
   const handleImportTemplate = useCallback(async (data: Omit<Template, 'id' | 'created_at' | 'updated_at'>) => {
     const template = await db.createTemplate(data)
     setTemplates((prev) => [...prev, template])
-    setSelectedTemplateId(template.id)
+    handleSelectTemplate(template.id)
+  }, [handleSelectTemplate])
+
+  const handleToggleTemplateFavorite = useCallback((id: string, favorite: boolean) => {
+    setTemplates((prev) => prev.map((t) => t.id === id ? { ...t, favorite } : t))
   }, [])
 
   const handleCanvasChange = useCallback((json: string) => {
@@ -938,6 +959,7 @@ export function App() {
   persistCurrentDraftRef.current = async () => {
     const currentId = selectedTemplateIdRef.current
     if (!currentId) return
+    canvasRef.current?.flushCanvasChange()
     await draftQueue.flush(currentId)
   }
 
@@ -1022,6 +1044,7 @@ export function App() {
 
   const handleSwitchMode = useCallback((targetMode: 'canvas' | 'html') => {
     if (!selectedTemplateId || !selectedTemplate || targetMode === editorMode) return
+    canvasRef.current?.flushCanvasChange()
     const notice = targetMode === 'html'
       ? ptBR.messages.modeSwitchToHtml
       : ptBR.messages.modeSwitchToCanvas
@@ -1045,9 +1068,10 @@ export function App() {
 
   const handleSaveTemplate = useCallback(async () => {
     if (!selectedTemplateId || !selectedTemplate) return
+    const flushedCanvasJson = canvasRef.current?.flushCanvasChange() ?? null
     await draftQueue.discard(selectedTemplateId)
     const patch: Partial<Template> = {
-      canvas_json: selectedTemplate.canvas_json,
+      canvas_json: flushedCanvasJson ?? selectedTemplate.canvas_json,
       html: selectedTemplate.html,
       variables: selectedTemplate.variables,
       variable_text: selectedTemplate.variable_text,
@@ -1075,12 +1099,16 @@ export function App() {
 
   const handleSaveTemplateFile = useCallback(async () => {
     if (!selectedTemplate) return
+    const flushedCanvasJson = canvasRef.current?.flushCanvasChange() ?? null
+    const templateToSave = flushedCanvasJson !== null
+      ? { ...selectedTemplate, canvas_json: flushedCanvasJson }
+      : selectedTemplate
 
-    const safeName = selectedTemplate.name.replace(/[\\/:*?"<>|]/g, '_').trim() || 'template'
+    const safeName = templateToSave.name.replace(/[\\/:*?"<>|]/g, '_').trim() || 'template'
     const filename = `${safeName}.json`
 
     try {
-      const { method } = await saveJsonFile(selectedTemplate, {
+      const { method } = await saveJsonFile(templateToSave, {
         filename,
         description: ptBR.messages.jsonFileDescription,
       })
@@ -1495,7 +1523,10 @@ export function App() {
       showToast('Nenhum modelo ou bitmap pronto para adicionar à cesta')
       return
     }
-    const templateSnapshot = selectedTemplate
+    const flushedCanvasJson = canvasRef.current?.flushCanvasChange() ?? null
+    const templateSnapshot = flushedCanvasJson !== null
+      ? { ...selectedTemplate, canvas_json: flushedCanvasJson }
+      : selectedTemplate
     const profileSnapshot = labelProfile
     const prepareOptionsSnapshot = activeMaterialPrepareOptions
     const variableSnapshot = stripCsvControlColumns(variableValues)
@@ -1991,12 +2022,13 @@ export function App() {
           <TemplateDropdown
             templates={templates}
             selectedTemplateId={selectedTemplateId}
-            onSelectTemplate={setSelectedTemplateId}
+            onSelectTemplate={handleSelectTemplate}
             onCreate={handleCreateTemplate}
             onDelete={handleDeleteTemplate}
             onRename={handleRenameTemplate}
             onImport={handleImportTemplate}
             onImportError={setError}
+            onToggleTemplateFavorite={handleToggleTemplateFavorite}
             loading={loadingTemplates}
           />
         </div>
@@ -2107,7 +2139,7 @@ export function App() {
           ) : !selectedTemplate ? (
             <EmptyWorkspace
               templates={templates}
-              onSelectTemplate={setSelectedTemplateId}
+              onSelectTemplate={handleSelectTemplate}
               onOpenGallery={() => setShowGallery(true)}
               onOpenQuickLabel={() => setShowQuickLabelModal(true)}
               onCreateBlankTemplate={() =>
@@ -2234,7 +2266,7 @@ export function App() {
                       <span className="hidden sm:inline">+ Cesta</span>
                     </button>
                     <button
-                      onClick={() => setShowPrintDialog(true)}
+                      onClick={handleOpenPrintDialog}
                       disabled={!bitmap}
                       className="text-[11px] sm:text-xs px-1.5 sm:px-3 py-1 min-h-[32px] sm:min-h-0 bg-green-700 hover:bg-green-600 disabled:opacity-40 disabled:cursor-not-allowed rounded transition-colors font-medium touch-manipulation"
                     >
@@ -2703,13 +2735,14 @@ export function App() {
             selectedTemplateId={selectedTemplateId}
             loading={loadingTemplates}
             onOpenTemplate={(id) => {
-              setSelectedTemplateId(id)
+              handleSelectTemplate(id)
               setShowGallery(false)
             }}
             onCreateCopy={async (data) => {
               await handleImportTemplate(data)
               setShowGallery(false)
             }}
+            onToggleTemplateFavorite={handleToggleTemplateFavorite}
             onClose={() => setShowGallery(false)}
           />
         </LazyModalBoundary>

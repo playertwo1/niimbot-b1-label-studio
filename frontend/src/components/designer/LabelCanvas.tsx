@@ -267,6 +267,7 @@ export interface LabelCanvasHandle {
     vars: Record<string, string>,
     options?: { referenceDate?: Date }
   ) => Promise<{ bitmap: Uint8Array; w: number; h: number }>
+  flushCanvasChange: () => string | null
 }
 
 interface LabelCanvasProps {
@@ -594,6 +595,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
     })
     const renderBitmapRef = useRef<() => Promise<void>>(async () => {})
     const renderControllerRef = useRef<CanvasRenderController | null>(null)
+    const lastEmittedCanvasJsonRef = useRef<string | null>(null)
     const nodeRegenControllerRef = useRef<NodeRegenerationController<string> | null>(null)
     if (!nodeRegenControllerRef.current) {
       nodeRegenControllerRef.current = createNodeRegenerationController<string>({
@@ -1099,7 +1101,9 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
             version: 1,
             nodes: nodesRef.current,
           }
-          onCanvasChangeRef.current(JSON.stringify(data))
+          const json = JSON.stringify(data)
+          lastEmittedCanvasJsonRef.current = json
+          onCanvasChangeRef.current(json)
         },
         renderBitmap: () => renderBitmapRef.current(),
       })
@@ -1861,6 +1865,14 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
       },
       renderBitmapForVariables(vars: Record<string, string>, options?: { referenceDate?: Date }) {
         return renderBitmapForVariables(vars, options)
+      },
+      flushCanvasChange() {
+        lastEmittedCanvasJsonRef.current = null
+        const flushed = renderControllerRef.current?.flushCanvasChange() ?? false
+        if (!flushed) return null
+        const json = lastEmittedCanvasJsonRef.current
+        lastEmittedCanvasJsonRef.current = null
+        return json
       },
     }))
 
