@@ -6,6 +6,7 @@ import { useLabelProfiles } from '../../hooks/useLabelProfiles'
 import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
 import { Modal } from '../ui/Modal'
+import { Select } from '../ui/Select'
 import { ToggleButtonGroup } from '../ui/ToggleButtonGroup'
 import { STARTER_TEMPLATES_COUNT } from '../../data/starter-templates-meta'
 import { ptBR } from '../../i18n/pt-BR'
@@ -424,12 +425,12 @@ export function TemplateDropdown({
               <label htmlFor={profileSelectId} className="text-sm text-gray-300">
                 {ptBR.templateDropdown.profileLabel}
               </label>
-              <select
+              <Select
                 id={profileSelectId}
                 value={newProfileId}
                 onChange={(e) => setNewProfileId(e.target.value)}
                 disabled={saving}
-                className="w-full bg-[#1e1e1e] border border-white/10 rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-accent disabled:opacity-50"
+                className="w-full bg-[#1e1e1e] border-white/10 py-2"
               >
                 {builtInProfiles.map((p) => (
                   <option key={p.id} value={p.id}>{p.name}</option>
@@ -446,7 +447,7 @@ export function TemplateDropdown({
                     })}
                   </optgroup>
                 )}
-              </select>
+              </Select>
             </div>
 
             <div className="flex flex-col gap-1">

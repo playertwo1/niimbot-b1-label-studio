@@ -39,7 +39,7 @@ export function Drawer({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className={`relative z-40 flex h-full w-[300px] max-w-full shrink-0 flex-col overflow-hidden border-l border-white/10 bg-[#2a2a2a] text-white shadow-2xl focus:outline-none ${panelClassName}`}
+        className={`relative z-40 flex h-full w-[300px] max-w-full shrink-0 flex-col overflow-hidden border-l border-white/10 bg-[#2a2a2a] text-white shadow-2xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-transparent focus-visible:ring-2 focus-visible:ring-blue-400 ${panelClassName}`}
       >
         <div className="flex shrink-0 items-center justify-between border-b border-white/10 bg-[#222] px-3 py-2">
           <h2 id={titleId} className="text-xs font-semibold text-gray-300">

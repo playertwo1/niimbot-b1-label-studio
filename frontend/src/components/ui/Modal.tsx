@@ -55,7 +55,7 @@ export function Modal({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className={`bg-[#2a2a2a] rounded-lg shadow-xl w-full flex flex-col max-h-[calc(100dvh-2rem)] overflow-hidden whitespace-normal focus:outline-none ${sizeClass} ${dialogClassName}`.trim()}
+        className={`bg-[#2a2a2a] rounded-lg shadow-xl w-full flex flex-col max-h-[calc(100dvh-2rem)] overflow-hidden whitespace-normal focus-visible:outline focus-visible:outline-2 focus-visible:outline-transparent focus-visible:ring-2 focus-visible:ring-blue-400 ${sizeClass} ${dialogClassName}`.trim()}
       >
         <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-white/10 shrink-0">
           <h2 id={titleId} className="text-base font-semibold min-w-0 truncate" title={title}>{title}</h2>

@@ -7,6 +7,8 @@ import {
   buildLabelCompositionPrompt,
   parseLabelComposition,
 } from '../../lib/label-compose'
+import { Select } from '../ui/Select'
+import { Textarea } from '../ui/Textarea'
 import { useDialogAccessibility } from '../ui/useDialogAccessibility'
 
 export type ComposeIconInput =
@@ -194,13 +196,14 @@ export function LabelComposeModal({
 
           <label className="block text-gray-300">
             Descrição da etiqueta
-            <textarea
+            <Textarea
+              size="sm"
               value={description}
               maxLength={500}
               rows={2}
               onChange={(event) => { setDescription(event.target.value); setFeedback('') }}
               placeholder="Ex.: etiqueta para carregador USB-C, com raio e texto CARREGADOR"
-              className="mt-1 w-full resize-y rounded border border-white/10 bg-[#111] px-2 py-1.5 text-white placeholder-gray-500 focus:border-blue-500 focus:outline-none"
+              className="mt-1 w-full resize-y border-white/10 bg-[#111] py-1.5"
             />
             <span className="mt-1 block text-right text-[10px] text-gray-500">{description.length}/500</span>
           </label>
@@ -220,11 +223,12 @@ export function LabelComposeModal({
             {prompt && (
               <details className="mt-2">
                 <summary className="cursor-pointer text-gray-400">Ver prompt</summary>
-                <textarea
+                <Textarea
+                  size="sm"
                   readOnly
                   rows={7}
                   value={prompt}
-                  className="mt-2 w-full rounded border border-white/10 bg-[#111] px-2 py-1.5 font-mono text-[11px] leading-relaxed text-gray-200"
+                  className="mt-2 w-full border-white/10 bg-[#111] py-1.5 font-mono text-[11px] leading-relaxed text-gray-200"
                 />
               </details>
             )}
@@ -232,13 +236,14 @@ export function LabelComposeModal({
 
           <label className="block text-gray-300">
             JSON da composição
-            <textarea
+            <Textarea
+              size="sm"
               value={json}
               onChange={handleJsonChange}
               rows={9}
               spellCheck={false}
               placeholder="Cole aqui o JSON puro, sem cercas Markdown."
-              className="mt-1 w-full resize-y rounded border border-white/10 bg-[#111] px-2 py-1.5 font-mono text-[11px] leading-relaxed text-white placeholder-gray-500 focus:border-blue-500 focus:outline-none"
+              className="mt-1 w-full resize-y border-white/10 bg-[#111] py-1.5 font-mono text-[11px] leading-relaxed"
             />
           </label>
 
@@ -285,12 +290,13 @@ export function LabelComposeModal({
                   )}
                   <details className="mt-2">
                     <summary className="cursor-pointer text-[10px] text-gray-400">Ver prompt do PNG para cópia manual</summary>
-                    <textarea
+                    <Textarea
+                      size="sm"
                       readOnly
                       rows={6}
                       value={iconPrompt}
                       aria-label={`Prompt manual do PNG para ${object.description}`}
-                      className="mt-2 w-full rounded border border-white/10 bg-[#111] px-2 py-1.5 font-mono text-[10px] leading-relaxed text-gray-200"
+                      className="mt-2 w-full border-white/10 bg-[#111] py-1.5 font-mono text-[10px] leading-relaxed text-gray-200"
                     />
                   </details>
                 </div>
@@ -309,17 +315,18 @@ export function LabelComposeModal({
                   {personalIcons.length > 0 && (
                     <div>
                       <label htmlFor={`${slotId}-personal`} className="block text-[11px] text-gray-400">Ou escolher de Meus ícones</label>
-                      <select
+                      <Select
+                        size="sm"
                         id={`${slotId}-personal`}
                         value={iconInputs[index] && !(iconInputs[index] instanceof File) ? (personalIcons.find((item) => item.originalPng === (iconInputs[index] as { dataUrl: string }).dataUrl)?.id ?? '') : ''}
                         onChange={(event) => handlePersonalIconChange(index, event.target.value)}
-                        className="mt-1 block w-full rounded border border-white/10 bg-[#111] px-2 py-1.5 text-xs text-white"
+                        className="mt-1 block w-full border-white/10 bg-[#111] py-1.5"
                       >
                         <option value="">Selecionar ícone da biblioteca…</option>
                         {personalIcons.map((pi) => (
                           <option key={pi.id} value={pi.id}>{pi.name} ({pi.width}×{pi.height} px)</option>
                         ))}
-                      </select>
+                      </Select>
                     </div>
                   )}
                   <span className="mt-1 block text-[10px] text-gray-400">
