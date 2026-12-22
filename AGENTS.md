@@ -25,3 +25,23 @@ uv run ruff check .
 uv run mypy app tests daemon.py
 uv run python -m unittest discover -s tests -v
 ```
+
+## Empacotamento portátil (Windows) e verificação SHA-256
+
+Para gerar localmente o pacote portátil do Windows (`artifacts/NiimbotLabelStudio-portable-win-x64.zip`) e verificar o checksum SHA-256 como no workflow `.github/workflows/windows-portable-release.yml`:
+
+```powershell
+# Gerar pacote portátil (PowerShell no Windows)
+./scripts/package-portable.ps1
+
+# Gerar artifacts/SHA256SUMS.txt e conferir o hash localmente
+$zipName = 'NiimbotLabelStudio-portable-win-x64.zip'
+$hash = (Get-FileHash -LiteralPath (Join-Path 'artifacts' $zipName) -Algorithm SHA256).Hash.ToLowerInvariant()
+[System.IO.File]::WriteAllText((Join-Path (Resolve-Path -LiteralPath 'artifacts').Path 'SHA256SUMS.txt'), "$hash  $zipName`n", [System.Text.UTF8Encoding]::new($false))
+Get-Content -LiteralPath 'artifacts/SHA256SUMS.txt'
+```
+
+```bash
+# Verificar SHA256SUMS.txt em Linux/macOS/Git Bash
+(cd artifacts && sha256sum -c SHA256SUMS.txt)
+```
