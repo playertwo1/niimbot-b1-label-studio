@@ -19,7 +19,6 @@ interface DateFieldsModalProps {
 }
 
 export function DateFieldsModal({
-  existingVariables: _existingVariables,
   existingRowsCount,
   onClose,
   onApply,

@@ -206,7 +206,9 @@ function sameVariableValues(left: Record<string, string>, right: Record<string, 
 export function App() {
   const { templateId } = useParams<{ templateId?: string }>()
   const isPreview = !!useMatch('/edit/:templateId/preview')
-  const isPrint = !!useMatch('/edit/:templateId/print') || !!useMatch('/print')
+  const isEditPrint = !!useMatch('/edit/:templateId/print')
+  const isRootPrint = !!useMatch('/print')
+  const isPrint = isEditPrint || isRootPrint
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
 
@@ -842,7 +844,7 @@ export function App() {
       const current = templates.find((t) => t.id === selectedTemplateId)
       if (!current) return
 
-      let updatedVariables = [...current.variables]
+      const updatedVariables = [...current.variables]
       if (!updatedVariables.some((v) => v.name === targetVariable)) {
         updatedVariables.push({
           name: targetVariable,
@@ -889,7 +891,7 @@ export function App() {
       const current = templates.find((t) => t.id === selectedTemplateId)
       if (!current) return
 
-      let updatedVariables = [...current.variables]
+      const updatedVariables = [...current.variables]
       for (const [varName, val] of Object.entries(dateEntries)) {
         if (!updatedVariables.some((v) => v.name === varName)) {
           updatedVariables.push({ name: varName, type: 'text', default: val })

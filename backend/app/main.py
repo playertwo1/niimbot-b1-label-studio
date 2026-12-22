@@ -192,8 +192,7 @@ def _validate_density(value: int) -> None:
         raise HTTPException(
             status_code=422,
             detail=(
-                f"density must be between {MIN_PRINT_DENSITY} and "
-                f"{MAX_PRINT_DENSITY}"
+                f"density must be between {MIN_PRINT_DENSITY} and {MAX_PRINT_DENSITY}"
             ),
         )
 
@@ -279,9 +278,7 @@ async def queue_print_image(
     height: Annotated[
         int | None, Query(ge=MIN_IMAGE_DIMENSION, le=MAX_IMAGE_DIMENSION)
     ] = None,
-    density: Annotated[
-        int, Query(ge=MIN_PRINT_DENSITY, le=MAX_PRINT_DENSITY)
-    ] = 3,
+    density: Annotated[int, Query(ge=MIN_PRINT_DENSITY, le=MAX_PRINT_DENSITY)] = 3,
 ) -> dict[str, int]:
     _validate_dimension("width", width)
     _validate_dimension("height", height)
