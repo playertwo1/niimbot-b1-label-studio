@@ -306,7 +306,11 @@ test('PrintDialog.tsx uses ref-backed batch bitmap store, single completion comm
     source,
     /const rowSummaries = useMemo\(\s*\(\) => \(printRows \?\? \[\]\)\.map\(formatBatchRowSummary\),\s*\[printRows\],?\s*\)/,
   )
-  assert.match(source, /const BatchRowSelectionList = memo\(function BatchRowSelectionList\(/)
+  const helpersSource = await readFile(
+    new URL('../src/components/printer/PrintDialogHelpers.tsx', import.meta.url),
+    'utf8',
+  )
+  assert.match(helpersSource, /export const BatchRowSelectionList = memo\(function BatchRowSelectionList\(/)
   assert.match(source, /const toggleRow = useCallback\(/)
   assert.match(source, /const selectCarouselRow = useCallback\(/)
   assert.match(source, /<BatchRowSelectionList[\s\S]*?rowSummaries=\{rowSummaries\}/)

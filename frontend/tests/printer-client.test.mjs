@@ -1,44 +1,23 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
-import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
 import * as realRenderer from '../src/lib/label-renderer.ts'
+import { importWithOverrides } from './helpers/module-overrides.mjs'
+import {
+  encodedCanvases as __encodedCanvases,
+  encoderOverride as __encoderOverride,
+} from './helpers/niimbluelib-stub.mjs'
+import { prepareCalls as __prepareCalls } from './helpers/label-renderer-canvas-stub.mjs'
 
-const rendererUrl = new URL('../src/lib/label-renderer.ts', import.meta.url).href
+const niimbluelibStubUrl = new URL('./helpers/niimbluelib-stub.mjs', import.meta.url).href
+const labelRendererStubUrl = new URL('./helpers/label-renderer-canvas-stub.mjs', import.meta.url).href
 
-const source = await readFile(new URL('../src/lib/printer-client.ts', import.meta.url), 'utf8')
-const stubbedSource = source
-  .replace(
-    /import\s+\{[^}]+\}\s+from\s+'@mmote\/niimbluelib'/,
-    [
-      'export const __encodedCanvases = [];',
-      'export const __encoderOverride = { cols: null };',
-      'class NiimbotBluetoothClient {};',
-      'class NiimbotSerialClient {};',
-      'const LabelType = { Invalid: 0, WithGaps: 1, Black: 2, Continuous: 3, Perforated: 4, Transparent: 5, PvcTag: 6, BlackMarkGap: 10, HeatShrinkTube: 11 };',
-      'const PacketGenerator = {',
-      '  setDensity: (density) => ({ kind: "setDensity", density }),',
-      '  setLabelType: (labelType) => ({ kind: "setLabelType", labelType }),',
-      '  printStart7b: (totalPages, color) => ({ kind: "printStart7b", totalPages, color }),',
-      '  pageStart: () => ({ kind: "pageStart" }),',
-      '  setPageSize6b: (rows, cols, quantity) => ({ kind: "setPageSize6b", rows, cols, quantity }),',
-      '  writeImageData: (image, options) => Array.from({ length: Math.max(1, image?.rows ?? 1) }, (_, row) => ({ kind: "imageRow", row, printheadPixels: options?.printheadPixels })),',
-      '  pageEnd: () => ({ kind: "pageEnd" }),',
-      '};',
-      'const ImageEncoder = { encodeCanvas: (canvas, printDirection) => { __encodedCanvases.push({ bitmap: canvas?.bitmap, width: canvas?.width ?? 0, height: canvas?.height ?? 0, printDirection }); const defaultCols = printDirection === "left" ? (canvas?.height ?? 0) : (canvas?.width ?? 0); return { cols: __encoderOverride.cols ?? defaultCols, rows: printDirection === "left" ? (canvas?.width ?? 0) : (canvas?.height ?? 0) }; } };',
-    ].join(' ')
-  )
-  .replace(
-    /import\s+\{[^}]+\}\s+from\s+'\.\/label-renderer'/,
-    `import { B1_MAX_PRINT_WIDTH, prepareB1PrintBitmap as __realPrepareB1PrintBitmap, resolveB1CalibrationOffsets } from '${rendererUrl}'; export const __prepareCalls = []; const bitmapToCanvas = (bitmap, width, height) => ({ bitmap, width, height }); const prepareB1PrintBitmap = (input) => { __prepareCalls.push(input); return __realPrepareB1PrintBitmap(input); };`
-  )
-
-const compiled = transpileModule(stubbedSource, {
-  compilerOptions: { module: ModuleKind.ES2022, target: ScriptTarget.ES2022 },
-}).outputText
-
-const { PrinterClient, PrinterClientError, __prepareCalls, __encodedCanvases, __encoderOverride } = await import(
-  'data:text/javascript;base64,' + Buffer.from(compiled).toString('base64')
+const { PrinterClient, PrinterClientError } = await importWithOverrides(
+  '../src/lib/printer-client.ts',
+  {
+    '@mmote/niimbluelib': niimbluelibStubUrl,
+    './label-renderer': labelRendererStubUrl,
+  },
+  import.meta.url,
 )
 
 class MockTransportClient {

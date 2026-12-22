@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import React from 'react'
-import { JsxEmit, ModuleKind, ScriptTarget, transpileModule } from 'typescript'
+import { BatchRowSelectionList } from '../src/components/printer/PrintDialogHelpers.tsx'
 import {
   CSV_TIMES_COLUMN,
   MAX_BATCH_ROW_COPIES,
@@ -114,45 +114,7 @@ test('parseRowTimesValue, extractBatchRowCopies, and computeEffectiveRowCopies e
   assert.equal(totalWithMultiplier2, 10)
 })
 
-test('BatchRowSelectionList renders per-row copy badges and dims skipped 0x rows', async () => {
-  const printDialogSource = await readFile(
-    new URL('../src/components/printer/PrintDialog.tsx', import.meta.url),
-    'utf8',
-  )
-  const helpersStart = printDialogSource.indexOf('export interface ClearableCanvas')
-  const helpersEnd = printDialogSource.indexOf('function sameVariableValues(')
-  assert.ok(helpersStart > 0 && helpersEnd > helpersStart)
-
-  const extractedBlock = `
-interface BatchRowSelectionListProps {
-  rowSummaries: readonly string[]
-  rowEffectiveCopies?: readonly number[]
-  showCopyBadges?: boolean
-  skipCopyBadgeLabel?: string
-  selectedRowIndices: ReadonlySet<number>
-  carouselIndex: number
-  printing: boolean
-  onSelectRow: (index: number) => void
-  onToggleRow: (index: number) => void
-}
-export function loadModule(React: any, memo: any) {
-${printDialogSource.slice(helpersStart, helpersEnd).replaceAll('export interface ', 'interface ').replaceAll('export function ', 'function ')}
-  return { BatchRowSelectionList }
-}
-`
-  const compiled = transpileModule(extractedBlock, {
-    compilerOptions: {
-      module: ModuleKind.ES2022,
-      target: ScriptTarget.ES2022,
-      jsx: JsxEmit.React,
-    },
-  }).outputText
-
-  const { loadModule } = await import(
-    `data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`,
-  )
-  const { BatchRowSelectionList } = loadModule(React, React.memo)
-
+test('BatchRowSelectionList renders per-row copy badges and dims skipped 0x rows', () => {
   const tree = BatchRowSelectionList.type({
     rowSummaries: ['nome=Café Arábica', 'nome=Chá Verde', 'nome=Açúcar Mascavo'],
     rowEffectiveCopies: [6, 0, 4],
