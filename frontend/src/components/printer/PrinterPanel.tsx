@@ -154,7 +154,7 @@ export const PrinterPanel = memo(function PrinterPanel({
                   type="button"
                   onClick={onDisconnect}
                   disabled={buttonsDisabled}
-                  className="px-2 py-0.5 bg-red-800 hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-[11px] font-medium rounded transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
+                  className="inline-flex items-center justify-center min-h-6 min-w-6 px-2 py-0.5 bg-red-800 hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-[11px] font-medium rounded transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
                 >
                   {ptBR.printer.disconnect}
                 </button>
@@ -193,7 +193,7 @@ export const PrinterPanel = memo(function PrinterPanel({
                 type="button"
                 onClick={onConnectBLE}
                 disabled={buttonsDisabled}
-                className="px-2 py-0.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-[11px] font-medium rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                className="inline-flex items-center justify-center min-h-6 min-w-6 px-2 py-0.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-[11px] font-medium rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
                 title={ptBR.printer.connectBleTitle}
               >
                 BLE
@@ -202,7 +202,7 @@ export const PrinterPanel = memo(function PrinterPanel({
                 type="button"
                 onClick={onConnectSerial}
                 disabled={buttonsDisabled}
-                className="px-2 py-0.5 bg-purple-700 hover:bg-purple-600 disabled:opacity-50 disabled:cursor-not-allowed text-white text-[11px] font-medium rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
+                className="inline-flex items-center justify-center min-h-6 min-w-6 px-2 py-0.5 bg-purple-700 hover:bg-purple-600 disabled:opacity-50 disabled:cursor-not-allowed text-white text-[11px] font-medium rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
                 title={ptBR.printer.connectUsbTitle}
               >
                 USB
@@ -224,7 +224,7 @@ export const PrinterPanel = memo(function PrinterPanel({
                 onClick={onDismissError}
                 aria-label={ptBR.common.close}
                 title={ptBR.common.close}
-                className="shrink-0 text-red-200/80 hover:text-white font-semibold leading-none px-1 rounded focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-red-300"
+                className="shrink-0 inline-flex items-center justify-center min-h-6 min-w-6 text-red-200/80 hover:text-white font-semibold leading-none px-1 rounded focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-red-300"
               >
                 ×
               </button>
@@ -256,7 +256,7 @@ export const PrinterPanel = memo(function PrinterPanel({
   return (
     <div
       ref={containerRef}
-      className={`relative flex items-center gap-1 sm:gap-2 px-1.5 sm:px-2.5 py-1 rounded border shrink-0 ${headerBorderClass}`}
+      className={`relative flex items-center gap-1 sm:gap-2 px-1.5 sm:px-2.5 py-1 sm:py-0.5 rounded border shrink-0 ${headerBorderClass}`}
       title={`${ptBR.printer.title}: ${statusLabel}`}
       aria-label={`${ptBR.printer.title}: ${statusLabel}`}
       data-testid="header-printer-panel"
@@ -269,7 +269,7 @@ export const PrinterPanel = memo(function PrinterPanel({
           aria-haspopup="dialog"
           aria-label={ptBR.printer.detailsButtonLabel}
           data-testid="header-printer-details-toggle"
-          className="flex items-center gap-1.5 rounded px-0.5 py-0.5 text-left hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+          className="flex items-center justify-center gap-1.5 min-h-6 min-w-6 rounded px-0.5 py-0.5 text-left hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
         >
           <span className={`w-2 h-2 rounded-full shrink-0 ${dotColor}`} aria-hidden="true" />
           <span className="hidden sm:inline text-xs text-gray-200 max-w-[120px] truncate">
@@ -316,7 +316,7 @@ export const PrinterPanel = memo(function PrinterPanel({
             type="button"
             onClick={onConnectBLE}
             disabled={buttonsDisabled}
-            className="hidden sm:inline-block text-xs px-2 py-0.5 bg-blue-700 hover:bg-blue-600 disabled:opacity-50 disabled:cursor-not-allowed rounded transition-colors"
+            className="hidden sm:inline-flex items-center justify-center min-h-6 min-w-6 text-xs px-2 py-0.5 bg-blue-700 hover:bg-blue-600 disabled:opacity-50 disabled:cursor-not-allowed rounded transition-colors"
             title={ptBR.printer.connectBleTitle}
           >
             BLE
@@ -325,7 +325,7 @@ export const PrinterPanel = memo(function PrinterPanel({
             type="button"
             onClick={onConnectSerial}
             disabled={buttonsDisabled}
-            className="hidden sm:inline-block text-xs px-2 py-0.5 bg-purple-700 hover:bg-purple-600 disabled:opacity-50 disabled:cursor-not-allowed rounded transition-colors"
+            className="hidden sm:inline-flex items-center justify-center min-h-6 min-w-6 text-xs px-2 py-0.5 bg-purple-700 hover:bg-purple-600 disabled:opacity-50 disabled:cursor-not-allowed rounded transition-colors"
             title={ptBR.printer.connectUsbTitle}
           >
             USB
@@ -336,7 +336,7 @@ export const PrinterPanel = memo(function PrinterPanel({
         <button
           type="button"
           onClick={onDisconnect}
-          className="hidden sm:inline-block text-xs px-2 py-0.5 bg-red-800 hover:bg-red-700 rounded transition-colors"
+          className="hidden sm:inline-flex items-center justify-center min-h-6 min-w-6 text-xs px-2 py-0.5 bg-red-800 hover:bg-red-700 rounded transition-colors"
         >
           {ptBR.printer.disconnect}
         </button>
@@ -361,7 +361,7 @@ export const PrinterPanel = memo(function PrinterPanel({
               type="button"
               onClick={() => setPopoverOpen(false)}
               aria-label={ptBR.common.close}
-              className="rounded px-1.5 py-0.5 text-gray-400 hover:text-white hover:bg-white/10"
+              className="inline-flex items-center justify-center min-h-6 min-w-6 rounded px-1.5 py-0.5 text-gray-400 hover:text-white hover:bg-white/10"
             >
               ×
             </button>
@@ -420,7 +420,7 @@ export const PrinterPanel = memo(function PrinterPanel({
                   onClick={() => void onRefreshRfid()}
                   disabled={rfidLoading || buttonsDisabled}
                   data-testid="popover-refresh-rfid-btn"
-                  className="inline-flex items-center gap-1 rounded border border-white/15 bg-white/5 px-2 py-0.5 text-[11px] text-gray-200 hover:bg-white/10 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="inline-flex items-center justify-center gap-1 min-h-6 min-w-6 rounded border border-white/15 bg-white/5 px-2 py-0.5 text-[11px] text-gray-200 hover:bg-white/10 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <Icon
                     path={mdiRefresh}

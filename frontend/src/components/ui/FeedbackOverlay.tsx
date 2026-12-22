@@ -39,7 +39,7 @@ export function FeedbackOverlay({
             onClick={onDismissError}
             aria-label={ptBR.common.close}
             title={ptBR.common.close}
-            className="ml-1 shrink-0 text-[#ffdad6]/80 hover:text-white font-semibold text-sm leading-none px-1 py-0.5 rounded transition-colors focus:outline-none focus:ring-1 focus:ring-red-300"
+            className="ml-1 shrink-0 inline-flex items-center justify-center min-h-6 min-w-6 text-[#ffdad6]/80 hover:text-white font-semibold text-sm leading-none px-1 py-0.5 rounded transition-colors focus:outline-none focus:ring-1 focus:ring-red-300"
           >
             ×
           </button>

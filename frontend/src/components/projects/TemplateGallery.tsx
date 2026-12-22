@@ -11,6 +11,7 @@ import { starterTemplates, type StarterTemplateDefinition } from '../../data/sta
 import { EXTRA_STARTER_TEMPLATES } from '../../data/starter-templates-extra'
 import { getCanvasDims, getProfileById } from '../../types/label'
 import { NodeThumbnail } from '../designer/NodeThumbnail'
+import { IconButton } from '../ui/IconButton'
 import { useDialogAccessibility } from '../ui/useDialogAccessibility'
 
 type TemplateData = Omit<Template, 'id' | 'created_at' | 'updated_at'>
@@ -274,7 +275,7 @@ export function TemplateGallery({
             <h2 id={titleId} className="text-base font-semibold">Galeria de etiquetas</h2>
             <p className="mt-0.5 text-xs text-gray-400">Exemplos locais e modelos salvos. Usar um exemplo cria uma cópia editável.</p>
           </div>
-            <button type="button" onClick={onClose} disabled={Boolean(busyKey)} className="rounded px-2 text-xl leading-none text-gray-400 hover:bg-white/5 hover:text-white disabled:opacity-50" aria-label="Fechar galeria">×</button>
+            <IconButton onClick={onClose} disabled={Boolean(busyKey)} className="rounded px-2 text-xl leading-none text-gray-400 hover:bg-white/5 hover:text-white disabled:opacity-50" aria-label="Fechar galeria">×</IconButton>
         </header>
 
         <div className="flex flex-col gap-2.5 border-b border-white/10 px-4 py-3 sm:px-6">

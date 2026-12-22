@@ -20,6 +20,7 @@ import { ptBR } from '../../i18n/pt-BR'
 import { formatDisplayOrientation } from '../../i18n/formatters'
 import { formatErrorMessage, formatUiError } from '../../i18n/error-messages'
 import { useDialogAccessibility } from '../ui/useDialogAccessibility'
+import { IconButton } from '../ui/IconButton'
 import { ToggleButtonGroup } from '../ui/ToggleButtonGroup'
 import { PrinterPanel } from './PrinterPanel'
 import {
@@ -881,15 +882,14 @@ export function PrintDialog({
       >
         <div className="flex items-start justify-between gap-2 px-4 sm:px-5 py-3 border-b border-white/10">
           <h2 id={titleId} className="min-w-0 flex-1 break-words text-sm font-semibold">Revisão da impressão — {template.name}</h2>
-          <button
-            type="button"
+          <IconButton
             onClick={dismiss}
             disabled={printing}
             aria-label="Fechar revisão"
-            className="text-gray-400 hover:text-white disabled:opacity-40 text-lg leading-none rounded px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+            className="shrink-0 text-gray-400 hover:text-white disabled:opacity-40 text-lg leading-none rounded px-1"
           >
             ×
-          </button>
+          </IconButton>
         </div>
 
         {(externalPrintError ?? internalPrintError) && (
@@ -971,7 +971,7 @@ export function PrintDialog({
                     aria-label="Etiqueta anterior"
                     onClick={() => setCarouselIndex((i) => Math.max(0, i - 1))}
                     disabled={printing || carouselIndex === 0}
-                    className="px-2 py-0.5 bg-[#1a1a1a] border border-white/10 rounded disabled:opacity-30 hover:bg-[#242424] disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                    className="inline-flex items-center justify-center min-h-6 min-w-6 px-2 py-0.5 bg-[#1a1a1a] border border-white/10 rounded disabled:opacity-30 hover:bg-[#242424] disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
                   >
                     ←
                   </button>
@@ -981,7 +981,7 @@ export function PrintDialog({
                     aria-label="Próxima etiqueta"
                     onClick={() => setCarouselIndex((i) => Math.min(printRows.length - 1, i + 1))}
                     disabled={printing || carouselIndex === printRows.length - 1}
-                    className="px-2 py-0.5 bg-[#1a1a1a] border border-white/10 rounded disabled:opacity-30 hover:bg-[#242424] disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                    className="inline-flex items-center justify-center min-h-6 min-w-6 px-2 py-0.5 bg-[#1a1a1a] border border-white/10 rounded disabled:opacity-30 hover:bg-[#242424] disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
                   >
                     →
                   </button>

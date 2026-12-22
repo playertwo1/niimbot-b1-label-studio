@@ -11,6 +11,7 @@ import {
 } from '../../lib/quick-label'
 import type { QuickLabelIcon, QuickLabelLayoutId, QuickLabelOption } from '../../lib/quick-label'
 import { getProfileById } from '../../types/label'
+import { IconButton } from '../ui/IconButton'
 import { useDialogAccessibility } from '../ui/useDialogAccessibility'
 
 interface QuickLabelModalProps {
@@ -223,15 +224,14 @@ export function QuickLabelModal({ onCreate, onClose }: QuickLabelModalProps) {
               {step === 'fields' ? '1 de 2 · Conteúdo' : '2 de 2 · Escolha uma composição'}
             </p>
           </div>
-          <button
-            type="button"
+          <IconButton
             onClick={requestClose}
             disabled={isCreating}
             aria-label="Fechar criação rápida"
             className="rounded px-2 text-xl leading-none text-gray-400 hover:bg-white/10 hover:text-white disabled:opacity-40"
           >
             ×
-          </button>
+          </IconButton>
         </header>
 
         <div className="flex-1 space-y-4 overflow-y-auto p-4 text-sm">

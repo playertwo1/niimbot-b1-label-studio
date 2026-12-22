@@ -14,6 +14,7 @@ import {
 } from '@mdi/js'
 import type { NodeConfig } from './LabelCanvas'
 import { ptBR } from '../../i18n/pt-BR'
+import { IconButton } from '../ui/IconButton'
 
 interface LayerPanelProps {
   nodes: NodeConfig[]
@@ -169,29 +170,27 @@ export function LayerPanel({
                   type="button"
                   aria-pressed={isSelected}
                   onClick={() => onSelect(node.id)}
-                  className="flex flex-1 min-w-0 items-center gap-2 text-left rounded px-1 py-0.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                  className="flex flex-1 min-w-0 min-h-6 items-center gap-2 text-left rounded px-1 py-0.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
                 >
                   <Icon path={iconForNode(node)} size={0.6} />
                   <span className="text-xs flex-1 truncate">{layerLabel}</span>
                 </button>
-                <button
-                  type="button"
+                <IconButton
                   aria-label={`${ptBR.layerPanel.moveUp}: ${layerLabel}`}
                   title={ptBR.layerPanel.moveUp}
                   onClick={() => onMoveForward(node.id)}
-                  className="w-5 h-5 flex items-center justify-center rounded hover:bg-white/10 text-gray-400 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 shrink-0"
+                  className="min-h-6 min-w-6 rounded hover:bg-white/10 text-gray-400 hover:text-white shrink-0"
                 >
                   <Icon path={mdiChevronUp} size={0.6} />
-                </button>
-                <button
-                  type="button"
+                </IconButton>
+                <IconButton
                   aria-label={`${ptBR.layerPanel.moveDown}: ${layerLabel}`}
                   title={ptBR.layerPanel.moveDown}
                   onClick={() => onMoveBackward(node.id)}
-                  className="w-5 h-5 flex items-center justify-center rounded hover:bg-white/10 text-gray-400 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 shrink-0"
+                  className="min-h-6 min-w-6 rounded hover:bg-white/10 text-gray-400 hover:text-white shrink-0"
                 >
                   <Icon path={mdiChevronDown} size={0.6} />
-                </button>
+                </IconButton>
               </li>
             )
           })}

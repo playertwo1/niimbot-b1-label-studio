@@ -478,14 +478,14 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
                   placeholder="Buscar ícones (ex: café, wifi, entrega, tesoura)…"
                   value={curatedSearch}
                   onChange={(e) => setCuratedSearch(e.target.value)}
-                  className="w-full text-xs bg-[#141414] border border-white/10 rounded px-2.5 py-1.5 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500"
+                  className="w-full text-xs bg-[#141414] border border-white/10 rounded pl-2.5 pr-8 py-1.5 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500"
                   autoFocus
                 />
                 {curatedSearch && (
                   <button
                     type="button"
                     onClick={() => setCuratedSearch('')}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white text-xs leading-none rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                    className="absolute right-1 top-1/2 -translate-y-1/2 inline-flex items-center justify-center min-h-6 min-w-6 text-gray-400 hover:text-white text-xs leading-none rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
                     title="Limpar busca"
                     aria-label="Limpar busca"
                   >
@@ -502,7 +502,7 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
                     type="button"
                     aria-pressed={iconTheme === 'paper'}
                     onClick={() => setIconTheme('paper')}
-                    className={`px-1.5 sm:px-2 py-0.5 rounded transition-colors ${iconTheme === 'paper' ? 'bg-white text-black font-semibold' : 'text-gray-400 hover:text-white'}`}
+                    className={`inline-flex items-center justify-center min-h-6 min-w-6 px-1.5 sm:px-2 py-0.5 rounded transition-colors ${iconTheme === 'paper' ? 'bg-white text-black font-semibold' : 'text-gray-400 hover:text-white'}`}
                     title="Visualizar como papel branco real"
                   >
                     📄 Branco
@@ -511,7 +511,7 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
                     type="button"
                     aria-pressed={iconTheme === 'dark'}
                     onClick={() => setIconTheme('dark')}
-                    className={`px-1.5 sm:px-2 py-0.5 rounded transition-colors ${iconTheme === 'dark' ? 'bg-blue-600 text-white font-semibold' : 'text-gray-400 hover:text-white'}`}
+                    className={`inline-flex items-center justify-center min-h-6 min-w-6 px-1.5 sm:px-2 py-0.5 rounded transition-colors ${iconTheme === 'dark' ? 'bg-blue-600 text-white font-semibold' : 'text-gray-400 hover:text-white'}`}
                     title="Visualizar em tema escuro"
                   >
                     🌙 Escuro
@@ -524,7 +524,7 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
                       type="button"
                       aria-pressed={iconGridSize === sz}
                       onClick={() => setIconGridSize(sz)}
-                      className={`px-1.5 sm:px-2 py-0.5 rounded transition-colors uppercase ${iconGridSize === sz ? 'bg-blue-600 text-white font-semibold' : 'text-gray-400 hover:text-white'}`}
+                      className={`inline-flex items-center justify-center min-h-6 min-w-6 px-1.5 sm:px-2 py-0.5 rounded transition-colors uppercase ${iconGridSize === sz ? 'bg-blue-600 text-white font-semibold' : 'text-gray-400 hover:text-white'}`}
                       title={`Tamanho ${sz === 'sm' ? 'Pequeno (48px)' : sz === 'md' ? 'Médio (64px)' : 'Grande (84px)'}`}
                     >
                       {sz}
@@ -640,14 +640,14 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
                   placeholder="Buscar ícones da biblioteca (ex: arrow, food, tools)…"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  className="w-full text-xs bg-[#141414] border border-white/10 rounded px-2.5 py-1.5 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500"
+                  className="w-full text-xs bg-[#141414] border border-white/10 rounded pl-2.5 pr-8 py-1.5 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500"
                   autoFocus
                 />
                 {search && (
                   <button
                     type="button"
                     onClick={() => setSearch('')}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white text-xs leading-none rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                    className="absolute right-1 top-1/2 -translate-y-1/2 inline-flex items-center justify-center min-h-6 min-w-6 text-gray-400 hover:text-white text-xs leading-none rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
                     title="Limpar busca"
                     aria-label="Limpar busca"
                   >
@@ -664,7 +664,7 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
                     type="button"
                     aria-pressed={iconTheme === 'paper'}
                     onClick={() => setIconTheme('paper')}
-                    className={`px-1.5 sm:px-2 py-0.5 rounded transition-colors ${iconTheme === 'paper' ? 'bg-white text-black font-semibold' : 'text-gray-400 hover:text-white'}`}
+                    className={`inline-flex items-center justify-center min-h-6 min-w-6 px-1.5 sm:px-2 py-0.5 rounded transition-colors ${iconTheme === 'paper' ? 'bg-white text-black font-semibold' : 'text-gray-400 hover:text-white'}`}
                     title="Fundo branco estilo etiqueta real"
                   >
                     📄 Branco
@@ -673,7 +673,7 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
                     type="button"
                     aria-pressed={iconTheme === 'dark'}
                     onClick={() => setIconTheme('dark')}
-                    className={`px-1.5 sm:px-2 py-0.5 rounded transition-colors ${iconTheme === 'dark' ? 'bg-blue-600 text-white font-semibold' : 'text-gray-400 hover:text-white'}`}
+                    className={`inline-flex items-center justify-center min-h-6 min-w-6 px-1.5 sm:px-2 py-0.5 rounded transition-colors ${iconTheme === 'dark' ? 'bg-blue-600 text-white font-semibold' : 'text-gray-400 hover:text-white'}`}
                     title="Fundo escuro invertido"
                   >
                     🌙 Escuro
@@ -686,7 +686,7 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
                       type="button"
                       aria-pressed={iconGridSize === sz}
                       onClick={() => setIconGridSize(sz)}
-                      className={`px-1.5 sm:px-2 py-0.5 rounded transition-colors uppercase ${iconGridSize === sz ? 'bg-blue-600 text-white font-semibold' : 'text-gray-400 hover:text-white'}`}
+                      className={`inline-flex items-center justify-center min-h-6 min-w-6 px-1.5 sm:px-2 py-0.5 rounded transition-colors uppercase ${iconGridSize === sz ? 'bg-blue-600 text-white font-semibold' : 'text-gray-400 hover:text-white'}`}
                       title={`Tamanho ${sz === 'sm' ? 'Pequeno (48px)' : sz === 'md' ? 'Médio (64px)' : 'Grande (84px)'}`}
                     >
                       {sz}

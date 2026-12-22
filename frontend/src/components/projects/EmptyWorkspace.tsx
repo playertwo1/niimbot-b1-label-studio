@@ -160,7 +160,7 @@ export function EmptyWorkspace({
               <button
                 type="button"
                 onClick={onOpenBackup}
-                className="text-xs font-medium text-blue-300 hover:text-blue-200 underline underline-offset-4 transition-colors rounded focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2 focus:ring-offset-panel"
+                className="inline-flex items-center justify-center min-h-6 min-w-6 px-1 text-xs font-medium text-blue-300 hover:text-blue-200 underline underline-offset-4 transition-colors rounded focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2 focus:ring-offset-panel"
               >
                 {ptBR.emptyWorkspace.restoreBackup}
               </button>
