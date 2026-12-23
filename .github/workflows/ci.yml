@@ -80,3 +80,22 @@ jobs:
 
       - name: Test (unittest)
         run: uv run python -m unittest discover -s tests -v
+
+  launcher:
+    name: Launcher checks
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Test
+        run: dotnet test launcher.Tests/NiimbotLabelStudio.Tests.csproj --configuration Release
+
+      - name: Build
+        run: dotnet build launcher/NiimbotLabelStudio.csproj --configuration Release
