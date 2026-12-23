@@ -12,7 +12,7 @@ import type { MaterialConfig } from '../../types/material'
 import { B1_SUPPORTED_LABEL_TYPES, getEffectivePrintDirection, normalizeB1LabelType } from '../../types/label'
 import { bitmapToImageData, getB1PrepareOptionsFromMaterial, prepareB1PrintBitmap } from '../../lib/label-renderer'
 import { MAX_HTML_BATCH_CONCURRENCY, canPrintBatchReview, prepareBatchRows, resolveBatchRenderConcurrency, type RenderedRowBitmap, type RenderRowOptions } from '../../lib/batch-render'
-import { createPrintPreflightContext } from '../../lib/print-preflight'
+import { createPrintPreflightContext, getRfidPreflightWarnings, hasRfidDimensionMismatch } from '../../lib/print-preflight'
 import { resolveInitialPrintDensity } from '../../lib/remote-bitmap'
 import { computeEffectiveRowCopies, extractBatchRowCopies, stripCsvControlColumns } from '../../lib/variable-csv'
 import { ptBR } from '../../i18n/pt-BR'
@@ -83,6 +83,7 @@ interface PrintDialogProps extends PrintModalConnectionProps {
   onCancelReview?: (variableValues: Record<string, string>) => void
   printError?: string | null
   onPrintError?: (err: string | null) => void
+  onApplyRfidDimensions?: (widthMm: number, heightMm: number, consumablesType?: number) => void
 }
 
 const CAROUSEL_MAX = 20
@@ -185,6 +186,8 @@ export function PrintDialog({
   onDisconnect,
   printerConnectionError = null,
   onDismissPrinterConnectionError,
+  onRefreshRfid,
+  onApplyRfidDimensions,
   labelProfile,
   activeMaterial,
   printRows,
@@ -643,6 +646,25 @@ export function PrintDialog({
     () => selectedRows.reduce((sum, { index }) => sum + (rowEffectiveCopies[index] ?? 1), 0),
     [selectedRows, rowEffectiveCopies],
   )
+  const requestedLabelCount = isBatchMode ? totalBatchLabels : quantity
+  const connectedRfid = printerStatus.connected ? (printerTelemetry?.rfid ?? null) : null
+  const rfidPreflightWarnings = useMemo(
+    () => getRfidPreflightWarnings({
+      profileId: labelProfile.id,
+      labelProfile,
+      rfid: connectedRfid,
+      requestedLabelCount,
+    }),
+    [labelProfile, connectedRfid, requestedLabelCount],
+  )
+  const canApplyRfidSizeInline = Boolean(
+    !bitmapLocked &&
+      onApplyRfidDimensions &&
+      labelProfile.type === 'simple' &&
+      hasRfidDimensionMismatch(labelProfile, connectedRfid) &&
+      typeof connectedRfid?.paperWidthMm === 'number' &&
+      typeof connectedRfid?.paperHeightMm === 'number',
+  )
   const batchPreflightWarnings = useMemo(() => {
     if (!isBatchMode) return []
     const warnings = new Set<string>()
@@ -662,8 +684,8 @@ export function PrintDialog({
     [isBatchMode, invalidTimesRows],
   )
   const warningsToShow = isBatchMode
-    ? [...csvTimesWarnings, ...batchPreflightWarnings]
-    : printPreflightWarnings
+    ? [...rfidPreflightWarnings, ...csvTimesWarnings, ...batchPreflightWarnings]
+    : [...rfidPreflightWarnings, ...printPreflightWarnings]
   const singlePreviewMatches = bitmapLocked || !onRenderRow || sameVariableValues(reviewedVariablesRef.current, variableValues)
   const batchRowsReady = useMemo(
     () => selectedRows.length > 0 && selectedRows.every(({ index }) => batchReviewBitmapsRef.current.has(index)),
@@ -908,6 +930,8 @@ export function PrintDialog({
             onDisconnect={onDisconnect}
             printerConnectionError={printerConnectionError}
             onDismissPrinterConnectionError={onDismissPrinterConnectionError}
+            onRefreshRfid={onRefreshRfid}
+            requestedLabelCount={requestedLabelCount}
           />
 
           <div aria-label="Resumo da etiqueta revisada" className="grid min-w-0 grid-cols-2 gap-1 rounded border border-white/10 bg-[#1e1e1e] px-3 py-2 text-xs text-gray-300">
@@ -947,11 +971,30 @@ export function PrintDialog({
           )}
 
           {warningsToShow.length > 0 && (
-            <div role="status" aria-label="Avisos antes de imprimir" className="flex flex-col gap-1 rounded border border-amber-500/30 bg-amber-950/30 px-3 py-2 text-xs text-amber-200">
+            <div role="status" aria-label="Avisos antes de imprimir" className="flex flex-col gap-1.5 rounded border border-amber-500/30 bg-amber-950/30 px-3 py-2 text-xs text-amber-200">
               <span className="font-semibold">Avisos antes de imprimir</span>
               <ul className="list-disc pl-4">
                 {warningsToShow.map((warning) => <li key={warning}>{warning}</li>)}
               </ul>
+              {canApplyRfidSizeInline && connectedRfid && (
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    disabled={printing}
+                    data-testid="print-dialog-apply-rfid-size-btn"
+                    onClick={() =>
+                      onApplyRfidDimensions?.(
+                        connectedRfid.paperWidthMm!,
+                        connectedRfid.paperHeightMm!,
+                        connectedRfid.consumablesType,
+                      )
+                    }
+                    className="inline-flex items-center justify-center min-h-6 rounded border border-amber-400/50 bg-amber-900/50 hover:bg-amber-800/60 disabled:opacity-50 disabled:cursor-not-allowed px-2.5 py-1 text-[11px] font-medium text-amber-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                  >
+                    {ptBR.printDialog.rfidApplyInlineAction(connectedRfid.paperWidthMm!, connectedRfid.paperHeightMm!)}
+                  </button>
+                </div>
+              )}
             </div>
           )}
 

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef, useMemo, lazy, Suspense } from 'react'
+import { useState, useEffect, useCallback, useRef, useMemo, lazy, Suspense, type ChangeEvent } from 'react'
 import { useParams, useMatch, useSearchParams, useNavigate } from 'react-router'
 import Icon from '@mdi/react'
 import { mdiUndo, mdiRedo } from '@mdi/js'
@@ -107,7 +107,11 @@ import type { MaterialConfig } from './types/material'
 import { VariableList } from './components/designer/VariableList'
 import {
   CSV_TIMES_COLUMN,
+  decodeCsvFileBytes,
+  extractTemplatePlaceholders,
   hasTemplateVariablesContent,
+  normalizeTabularToCsv,
+  parseCsvWithIndex,
   parseRowTimesValue,
   serialize,
   stripCsvControlColumns,
@@ -358,6 +362,7 @@ export function App() {
   const [canvasHistory, setCanvasHistory] = useState({ canUndo: false, canRedo: false })
 
   const canvasRef = useRef<LabelCanvasHandle | null>(null)
+  const csvFileInputRef = useRef<HTMLInputElement | null>(null)
   const toastTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const printSuccessTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const modeSwitchNoticeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -956,6 +961,54 @@ export function App() {
     ],
   )
 
+  const handleImportCsvFile = useCallback(
+    async (e: ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0]
+      e.target.value = ''
+      if (!file || !selectedTemplateId) return
+      try {
+        const buffer = await file.arrayBuffer()
+        const rawText = decodeCsvFileBytes(new Uint8Array(buffer))
+        const normalized = normalizeTabularToCsv(rawText)
+        const parsed = parseCsvWithIndex(normalized.text)
+        if (parsed.variables.length === 0 && parsed.printRows.length === 0) {
+          setError(ptBR.variables.importFailed)
+          return
+        }
+        handleVariablesChange(parsed.variables)
+        handlePrintRowsChange(parsed.printRows)
+        handleVariableTextChange(normalized.text)
+        if (parsed.printRows.length > 0) {
+          setVariableValues(stripCsvControlColumns(parsed.printRows[0]))
+        } else {
+          setVariableValues(
+            Object.fromEntries(parsed.variables.map((v) => [v.name, v.default]))
+          )
+        }
+        setActivePrintRow(0)
+        setIsDirty(true)
+        setVarSyncNonce((n) => n + 1)
+        setVarPaneOpen(true)
+        const delimiterLabel =
+          normalized.delimiter === '\t'
+            ? 'TSV'
+            : normalized.delimiter === ';'
+              ? 'ponto e vírgula'
+              : undefined
+        showToast(ptBR.variables.importSuccess(parsed.printRows.length, delimiterLabel))
+      } catch (err) {
+        setError(formatUiError(err, ptBR.variables.importFailed))
+      }
+    },
+    [
+      selectedTemplateId,
+      handleVariablesChange,
+      handlePrintRowsChange,
+      handleVariableTextChange,
+      showToast,
+    ],
+  )
+
   persistCurrentDraftRef.current = async () => {
     const currentId = selectedTemplateIdRef.current
     if (!currentId) return
@@ -984,6 +1037,15 @@ export function App() {
   const dims = labelProfile && selectedTemplate
     ? getCanvasDims(labelProfile, selectedTemplate.display_orientation)
     : { w: 0, h: 0 }
+  const templatePlaceholders = useMemo(
+    () =>
+      extractTemplatePlaceholders({
+        mode: editorMode,
+        canvasJson: selectedTemplate?.canvas_json,
+        html: selectedTemplate?.html,
+      }),
+    [editorMode, selectedTemplate?.canvas_json, selectedTemplate?.html]
+  )
 
   // Reset route init when template or route changes
   useEffect(() => {
@@ -2363,6 +2425,24 @@ export function App() {
                     </button>
                     {!isPreview && !isPrint && (
                       <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+                        <input
+                          ref={csvFileInputRef}
+                          type="file"
+                          accept=".csv,.tsv,text/csv,text/tab-separated-values"
+                          className="hidden"
+                          onChange={(e) => void handleImportCsvFile(e)}
+                        />
+                        <button
+                          type="button"
+                          data-testid="import-csv-btn"
+                          onClick={() => csvFileInputRef.current?.click()}
+                          title={ptBR.variables.btnImportCsvTitle}
+                          className="text-[11px] min-h-6 min-w-6 px-1.5 sm:px-2 py-0.5 bg-[#333] hover:bg-[#444] text-amber-200 hover:text-white rounded border border-control transition-colors flex items-center justify-center gap-1 whitespace-nowrap"
+                        >
+                          <span aria-hidden="true">📄</span>
+                          <span className="sm:hidden">{ptBR.variables.btnImportCsvShort}</span>
+                          <span className="hidden sm:inline">{ptBR.variables.btnImportCsv}</span>
+                        </button>
                         <button
                           type="button"
                           onClick={() => {
@@ -2405,6 +2485,7 @@ export function App() {
                         activePrintRow={activePrintRow}
                         onPrintRowsChange={isPreview || isPrint ? () => {} : handlePrintRowsChange}
                         onActivePrintRowChange={setActivePrintRow}
+                        templatePlaceholders={templatePlaceholders}
                         syncKey={`${selectedTemplate.id}:${varSyncNonce}`}
                       />
                     </div>
@@ -2472,6 +2553,8 @@ export function App() {
           onConnectBLE={handleConnectBLE}
           onConnectSerial={handleConnectSerial}
           onDisconnect={handleDisconnect}
+          onRefreshRfid={handleRefreshRfid}
+          onApplyRfidDimensions={selectedTemplate && remotePrintReview?.kind !== 'bitmap' ? handleApplyRfidDimensions : undefined}
           printerConnectionError={printerConnectionError}
           onDismissPrinterConnectionError={() => setPrinterConnectionError(null)}
           labelProfile={printDialogLabelProfile}

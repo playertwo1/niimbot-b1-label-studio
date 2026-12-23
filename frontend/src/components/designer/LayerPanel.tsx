@@ -10,6 +10,8 @@ import {
   mdiBarcode,
   mdiChevronUp,
   mdiChevronDown,
+  mdiChevronDoubleUp,
+  mdiChevronDoubleDown,
   mdiDragVertical,
 } from '@mdi/js'
 import { IconButton } from '../ui/IconButton'
@@ -26,6 +28,38 @@ interface LayerPanelProps {
   onMoveToBack: (id: string) => void
   onMoveForward: (id: string) => void
   onMoveBackward: (id: string) => void
+}
+
+export function computeLayerDropReorder(
+  nodeCount: number,
+  draggedDisplayIndex: number,
+  targetDisplayIndex: number,
+  position: 'top' | 'bottom',
+): { fromIndex: number; toIndex: number } | null {
+  if (
+    nodeCount < 2 ||
+    draggedDisplayIndex < 0 ||
+    draggedDisplayIndex >= nodeCount ||
+    targetDisplayIndex < 0 ||
+    targetDisplayIndex >= nodeCount ||
+    draggedDisplayIndex === targetDisplayIndex
+  ) {
+    return null
+  }
+
+  const nextDisplayIndex =
+    draggedDisplayIndex < targetDisplayIndex
+      ? (position === 'top' ? targetDisplayIndex - 1 : targetDisplayIndex)
+      : (position === 'top' ? targetDisplayIndex : targetDisplayIndex + 1)
+
+  if (nextDisplayIndex === draggedDisplayIndex || nextDisplayIndex < 0 || nextDisplayIndex >= nodeCount) {
+    return null
+  }
+
+  return {
+    fromIndex: nodeCount - 1 - draggedDisplayIndex,
+    toIndex: nodeCount - 1 - nextDisplayIndex,
+  }
 }
 
 function iconForNode(node: NodeConfig): string {
@@ -69,6 +103,8 @@ export function LayerPanel({
   selectedIds,
   onSelect,
   onReorder,
+  onMoveToFront,
+  onMoveToBack,
   onMoveForward,
   onMoveBackward,
 }: LayerPanelProps) {
@@ -79,6 +115,12 @@ export function LayerPanel({
   const [dropIndicator, setDropIndicator] = useState<{ index: number; position: 'top' | 'bottom' } | null>(null)
   const dragCounter = useRef(0)
 
+  function getPointerPosition(e: React.DragEvent): 'top' | 'bottom' {
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
+    const midY = rect.top + rect.height / 2
+    return e.clientY < midY ? 'top' : 'bottom'
+  }
+
   function handleDragStart(index: number) {
     setDraggedIndex(index)
     dragCounter.current = 0
@@ -86,9 +128,7 @@ export function LayerPanel({
 
   function handleDragOver(e: React.DragEvent, index: number) {
     e.preventDefault()
-    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
-    const midY = rect.top + rect.height / 2
-    const position: 'top' | 'bottom' = e.clientY < midY ? 'top' : 'bottom'
+    const position = getPointerPosition(e)
     setDropIndicator({ index, position })
   }
 
@@ -106,20 +146,20 @@ export function LayerPanel({
 
   function handleDrop(e: React.DragEvent, targetIndex: number) {
     e.preventDefault()
-    if (draggedIndex === null || draggedIndex === targetIndex) {
-      setDropIndicator(null)
-      return
-    }
+    const currentDragged = draggedIndex
+    const position: 'top' | 'bottom' =
+      dropIndicator?.index === targetIndex ? dropIndicator.position : getPointerPosition(e)
 
-    // Convert display indices to actual node array indices
-    // displayed[0] is nodes[nodes.length - 1]
-    const actualFrom = nodes.length - 1 - draggedIndex
-    const actualTo = nodes.length - 1 - targetIndex
-
-    onReorder(actualFrom, actualTo)
     setDraggedIndex(null)
     setDropIndicator(null)
     dragCounter.current = 0
+
+    if (currentDragged === null) return
+
+    const move = computeLayerDropReorder(nodes.length, currentDragged, targetIndex, position)
+    if (!move) return
+
+    onReorder(move.fromIndex, move.toIndex)
   }
 
   function handleDragEnd() {
@@ -140,6 +180,8 @@ export function LayerPanel({
             const isDragging = draggedIndex === index
             const indicator = dropIndicator?.index === index ? dropIndicator.position : null
             const layerLabel = labelForNode(node)
+            const isFirst = index === 0
+            const isLast = index === displayed.length - 1
 
             return (
               <li
@@ -151,7 +193,7 @@ export function LayerPanel({
                 onDragLeave={handleDragLeave}
                 onDrop={(e) => handleDrop(e, index)}
                 onDragEnd={handleDragEnd}
-                className={`flex items-center gap-1.5 px-2 py-1.5 rounded border transition-colors select-none
+                className={`flex items-center gap-1 px-1.5 py-1 rounded border transition-colors select-none
                   ${isSelected
                     ? 'border-focus bg-accent/20 text-white'
                     : 'border-control bg-[#1a1a1a] text-gray-200 hover:border-white/60'
@@ -165,40 +207,62 @@ export function LayerPanel({
                   aria-hidden="true"
                   className="text-ink-muted hover:text-gray-200 cursor-grab active:cursor-grabbing flex-shrink-0"
                 >
-                  <Icon path={mdiDragVertical} size={0.6} />
+                  <Icon path={mdiDragVertical} size={0.55} />
                 </span>
                 <input
                   type="checkbox"
                   checked={isSelected}
                   onChange={() => onSelect(node.id, { toggle: true })}
                   aria-label={ptBR.layerPanel.toggleSelection(layerLabel)}
-                  className="w-4 h-4 rounded border-white/30 bg-[#1a1a1a] accent-blue-600 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                  className="w-3.5 h-3.5 rounded border-white/30 bg-[#1a1a1a] accent-blue-600 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
                 />
                 <button
                   type="button"
                   aria-pressed={isSelected}
                   onClick={(e) => onSelect(node.id, { toggle: e.shiftKey || e.ctrlKey || e.metaKey })}
-                  className="flex flex-1 min-w-0 min-h-6 items-center gap-2 text-left rounded px-1 py-0.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                  className="flex flex-1 min-w-0 min-h-6 items-center gap-1.5 text-left rounded px-1 py-0.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                 >
-                  <Icon path={iconForNode(node)} size={0.6} />
-                  <span className="text-xs flex-1 truncate">{layerLabel}</span>
+                  <Icon path={iconForNode(node)} size={0.55} className="shrink-0" />
+                  <span className="text-xs flex-1 min-w-0 truncate">{layerLabel}</span>
                 </button>
-                <IconButton
-                  aria-label={`${ptBR.layerPanel.moveUp}: ${layerLabel}`}
-                  title={ptBR.layerPanel.moveUp}
-                  onClick={() => onMoveForward(node.id)}
-                  className="min-h-6 min-w-6 rounded hover:bg-white/10 text-gray-400 hover:text-white shrink-0"
-                >
-                  <Icon path={mdiChevronUp} size={0.6} />
-                </IconButton>
-                <IconButton
-                  aria-label={`${ptBR.layerPanel.moveDown}: ${layerLabel}`}
-                  title={ptBR.layerPanel.moveDown}
-                  onClick={() => onMoveBackward(node.id)}
-                  className="min-h-6 min-w-6 rounded hover:bg-white/10 text-gray-400 hover:text-white shrink-0"
-                >
-                  <Icon path={mdiChevronDown} size={0.6} />
-                </IconButton>
+                <div className="flex items-center shrink-0">
+                  <IconButton
+                    aria-label={`${ptBR.layerPanel.moveToFront}: ${layerLabel}`}
+                    title={ptBR.layerPanel.moveToFront}
+                    disabled={isFirst}
+                    onClick={() => onMoveToFront(node.id)}
+                    className="min-h-6 min-w-6 rounded hover:bg-white/10 text-gray-400 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-gray-400 shrink-0 focus-visible:ring-2 focus-visible:ring-blue-400"
+                  >
+                    <Icon path={mdiChevronDoubleUp} size={0.58} />
+                  </IconButton>
+                  <IconButton
+                    aria-label={`${ptBR.layerPanel.moveUp}: ${layerLabel}`}
+                    title={ptBR.layerPanel.moveUp}
+                    disabled={isFirst}
+                    onClick={() => onMoveForward(node.id)}
+                    className="min-h-6 min-w-6 rounded hover:bg-white/10 text-gray-400 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-gray-400 shrink-0 focus-visible:ring-2 focus-visible:ring-blue-400"
+                  >
+                    <Icon path={mdiChevronUp} size={0.58} />
+                  </IconButton>
+                  <IconButton
+                    aria-label={`${ptBR.layerPanel.moveDown}: ${layerLabel}`}
+                    title={ptBR.layerPanel.moveDown}
+                    disabled={isLast}
+                    onClick={() => onMoveBackward(node.id)}
+                    className="min-h-6 min-w-6 rounded hover:bg-white/10 text-gray-400 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-gray-400 shrink-0 focus-visible:ring-2 focus-visible:ring-blue-400"
+                  >
+                    <Icon path={mdiChevronDown} size={0.58} />
+                  </IconButton>
+                  <IconButton
+                    aria-label={`${ptBR.layerPanel.moveToBack}: ${layerLabel}`}
+                    title={ptBR.layerPanel.moveToBack}
+                    disabled={isLast}
+                    onClick={() => onMoveToBack(node.id)}
+                    className="min-h-6 min-w-6 rounded hover:bg-white/10 text-gray-400 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-gray-400 shrink-0 focus-visible:ring-2 focus-visible:ring-blue-400"
+                  >
+                    <Icon path={mdiChevronDoubleDown} size={0.58} />
+                  </IconButton>
+                </div>
               </li>
             )
           })}

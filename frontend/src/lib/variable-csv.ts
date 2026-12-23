@@ -137,9 +137,69 @@ export interface ParsedCsvIndex {
   rowCopies: number[]
   hasTimesColumn: boolean
   invalidTimesRows: number[]
+  mismatchedColumnRows: number[]
 }
 
-function scanCsvRecords(text: string): CsvRecord[] {
+export type CsvDelimiter = ',' | ';' | '\t'
+
+export interface NormalizeTabularResult {
+  text: string
+  delimiter: CsvDelimiter
+  converted: boolean
+}
+
+function countDelimiterOutsideQuotes(line: string, delimiter: CsvDelimiter): number {
+  let count = 0
+  let inQuotes = false
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i]
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        i += 1
+      } else {
+        inQuotes = !inQuotes
+      }
+    } else if (!inQuotes && ch === delimiter) {
+      count += 1
+    }
+  }
+  return count
+}
+
+export function detectCsvDelimiter(text: string): CsvDelimiter {
+  const clean = text.startsWith('\uFEFF') ? text.slice(1) : text
+  const lines = clean
+    .split(/\r\n|\r|\n/)
+    .filter((line) => line.trim().length > 0)
+    .slice(0, 10)
+  if (lines.length === 0) return ','
+
+  const headerLine = lines[0]
+  const tabHeader = countDelimiterOutsideQuotes(headerLine, '\t')
+  const semiHeader = countDelimiterOutsideQuotes(headerLine, ';')
+  const commaHeader = countDelimiterOutsideQuotes(headerLine, ',')
+
+  // Tab-separated data (e.g. Excel / Google Sheets copy-paste)
+  if (tabHeader > 0) {
+    const tabConsistent = lines.every((line) => countDelimiterOutsideQuotes(line, '\t') === tabHeader)
+    if (tabConsistent || commaHeader === 0) {
+      return '\t'
+    }
+  }
+
+  // Semicolon-separated data (e.g. pt-BR Excel / LibreOffice Calc with decimal commas like 12,90)
+  if (semiHeader > 0) {
+    const semiConsistent = lines.every((line) => countDelimiterOutsideQuotes(line, ';') === semiHeader)
+    const commaConsistent = commaHeader > 0 && lines.every((line) => countDelimiterOutsideQuotes(line, ',') === commaHeader)
+    if (commaHeader === 0 || (semiConsistent && !commaConsistent)) {
+      return ';'
+    }
+  }
+
+  return ','
+}
+
+function scanCsvRecords(text: string, delimiter: CsvDelimiter = ','): CsvRecord[] {
   if (text.length === 0) {
     return []
   }
@@ -213,9 +273,9 @@ function scanCsvRecords(text: string): CsvRecord[] {
           field = field.length > 0 ? field + segment : segment
         }
         // Tolerantly consume any stray characters after closing quote until delimiter or line break
-        if (i < text.length && text[i] !== ',' && text[i] !== '\r' && text[i] !== '\n') {
+        if (i < text.length && text[i] !== delimiter && text[i] !== '\r' && text[i] !== '\n') {
           const strayStart = i
-          while (i < text.length && text[i] !== ',' && text[i] !== '\r' && text[i] !== '\n') {
+          while (i < text.length && text[i] !== delimiter && text[i] !== '\r' && text[i] !== '\n') {
             i += 1
           }
           field += text.slice(strayStart, i)
@@ -224,13 +284,13 @@ function scanCsvRecords(text: string): CsvRecord[] {
       } else {
         // Unquoted field
         const fieldStart = i
-        while (i < text.length && text[i] !== ',' && text[i] !== '\r' && text[i] !== '\n') {
+        while (i < text.length && text[i] !== delimiter && text[i] !== '\r' && text[i] !== '\n') {
           i += 1
         }
         fields.push(text.slice(fieldStart, i))
       }
 
-      if (i < text.length && text[i] === ',') {
+      if (i < text.length && text[i] === delimiter) {
         i += 1 // skip delimiter and parse next field (even if empty at EOL/EOF)
         continue
       }
@@ -269,12 +329,112 @@ export function parseFields(line: string): string[] {
   return records[0]?.fields ?? ['']
 }
 
-export function migrateTsvToCsv(text: string): string {
-  const firstLine = text.split('\n')[0] ?? ''
-  if (firstLine.includes('\t') && !firstLine.includes(',')) {
-    return text.replace(/\t/g, ',')
+export function normalizeTabularToCsv(text: string): NormalizeTabularResult {
+  const hasBom = text.startsWith('\uFEFF')
+  const cleanText = hasBom ? text.slice(1) : text
+  const delimiter = detectCsvDelimiter(cleanText)
+
+  if (delimiter === ',') {
+    return {
+      text: cleanText,
+      delimiter: ',',
+      converted: false,
+    }
   }
-  return text
+
+  const records = scanCsvRecords(cleanText, delimiter)
+  const normalized = records
+    .map((record) => (record.isEmpty ? '' : record.fields.map(quoteField).join(',')))
+    .join('\n')
+
+  return {
+    text: normalized,
+    delimiter,
+    converted: true,
+  }
+}
+
+export function migrateTsvToCsv(text: string): string {
+  const cleanText = text.startsWith('\uFEFF') ? text.slice(1) : text
+  const firstLine = cleanText.split(/\r\n|\r|\n/)[0] ?? ''
+  if (firstLine.includes('\t') && !firstLine.includes(',')) {
+    return normalizeTabularToCsv(cleanText).text
+  }
+  return cleanText
+}
+
+export function decodeCsvFileBytes(bytes: Uint8Array): string {
+  const hasUtf8Bom =
+    bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf
+  const payload = hasUtf8Bom ? bytes.subarray(3) : bytes
+
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(payload)
+  } catch {
+    return new TextDecoder('windows-1252').decode(payload)
+  }
+}
+
+export function extractTemplatePlaceholders(options: {
+  mode: 'canvas' | 'html'
+  canvasJson?: string | null
+  html?: string | null
+}): string[] {
+  const found: string[] = []
+  const seen = new Set<string>()
+  const collect = (raw: unknown) => {
+    if (typeof raw !== 'string' || !raw.includes('{{')) return
+    const regex = /\{\{(\w+)\}\}/g
+    let match: RegExpExecArray | null
+    while ((match = regex.exec(raw)) !== null) {
+      const name = match[1]
+      if (!name || name === 'now' || seen.has(name)) continue
+      seen.add(name)
+      found.push(name)
+    }
+  }
+
+  if (options.mode === 'html') {
+    collect(options.html)
+    return found
+  }
+
+  if (typeof options.canvasJson === 'string' && options.canvasJson.trim().length > 0) {
+    try {
+      const parsed: unknown = JSON.parse(options.canvasJson)
+      const nodes: unknown[] = Array.isArray(parsed)
+        ? parsed
+        : (typeof parsed === 'object' && parsed !== null && Array.isArray((parsed as Record<string, unknown>).nodes)
+          ? ((parsed as Record<string, unknown>).nodes as unknown[])
+          : [])
+      for (const item of nodes) {
+        if (typeof item !== 'object' || item === null) continue
+        const node = item as Record<string, unknown>
+        collect(node.text)
+        collect(node.content)
+      }
+    } catch {
+      // Ignore malformed canvas JSON
+    }
+  }
+
+  return found
+}
+
+export function appendMissingCsvHeaders(text: string, missingHeaders: readonly string[]): string {
+  const cleaned = missingHeaders.map((h) => h.trim()).filter(Boolean)
+  if (cleaned.length === 0) return text
+
+  if (text.trim().length === 0) {
+    return cleaned.map(quoteField).join(',')
+  }
+
+  const newlineIdx = text.search(/\r\n|\r|\n/)
+  const quotedSuffix = cleaned.map(quoteField).join(',')
+  if (newlineIdx === -1) {
+    return `${text},${quotedSuffix}`
+  }
+  return `${text.slice(0, newlineIdx)},${quotedSuffix}${text.slice(newlineIdx)}`
 }
 
 /**
@@ -292,11 +452,16 @@ export function parseCsvWithIndex(text: string): ParsedCsvIndex {
   const dataRows: CsvDataRowIndexEntry[] = []
   const rowCopies: number[] = []
   const invalidTimesRows: number[] = []
+  const mismatchedColumnRows: number[] = []
 
   for (let r = 1; r < records.length; r++) {
     const record = records[r]
     if (record.isEmpty) {
       continue
+    }
+    const rowNumber = printRows.length + 1
+    if (headerColumns.length > 0 && record.fields.length !== headerColumns.length) {
+      mismatchedColumnRows.push(rowNumber)
     }
     const row: Record<string, string> = {}
     for (let c = 0; c < headerColumns.length; c++) {
@@ -306,7 +471,7 @@ export function parseCsvWithIndex(text: string): ParsedCsvIndex {
       const { copies, isInvalid } = parseRowTimesValue(row[CSV_TIMES_COLUMN])
       rowCopies.push(copies)
       if (isInvalid) {
-        invalidTimesRows.push(printRows.length + 1)
+        invalidTimesRows.push(rowNumber)
       }
     } else {
       rowCopies.push(1)
@@ -327,7 +492,16 @@ export function parseCsvWithIndex(text: string): ParsedCsvIndex {
     values[name] = firstRow[name] ?? ''
   }
 
-  return { variables, values, printRows, dataRows, rowCopies, hasTimesColumn, invalidTimesRows }
+  return {
+    variables,
+    values,
+    printRows,
+    dataRows,
+    rowCopies,
+    hasTimesColumn,
+    invalidTimesRows,
+    mismatchedColumnRows,
+  }
 }
 
 export function parseCSV(text: string): {
@@ -337,9 +511,26 @@ export function parseCSV(text: string): {
   rowCopies: number[]
   hasTimesColumn: boolean
   invalidTimesRows: number[]
+  mismatchedColumnRows: number[]
 } {
-  const { variables, values, printRows, rowCopies, hasTimesColumn, invalidTimesRows } = parseCsvWithIndex(text)
-  return { variables, values, printRows, rowCopies, hasTimesColumn, invalidTimesRows }
+  const {
+    variables,
+    values,
+    printRows,
+    rowCopies,
+    hasTimesColumn,
+    invalidTimesRows,
+    mismatchedColumnRows,
+  } = parseCsvWithIndex(text)
+  return {
+    variables,
+    values,
+    printRows,
+    rowCopies,
+    hasTimesColumn,
+    invalidTimesRows,
+    mismatchedColumnRows,
+  }
 }
 
 /**

@@ -9,8 +9,8 @@ import {
   getBatteryLevelTone,
   getConsumablesTypeLabel,
 } from '../../lib/printer-telemetry'
-import { usePrinterTelemetry } from '../../hooks/usePrinterTelemetry'
 import { clampRightAlignedDropdownLeft } from '../../lib/viewport'
+import { usePrinterTelemetry } from '../../hooks/usePrinterTelemetry'
 import { ptBR } from '../../i18n/pt-BR'
 import { useDialogAccessibility } from '../ui/useDialogAccessibility'
 
@@ -27,6 +27,7 @@ export interface PrinterPanelProps {
   telemetry?: PrinterTelemetry
   onRefreshRfid?: () => Promise<void>
   onApplyRfidDimensions?: (widthMm: number, heightMm: number, consumablesType?: number) => void
+  requestedLabelCount?: number
 }
 
 function getBatteryTextColor(percent: number | null): string {
@@ -152,7 +153,7 @@ function PrinterDetailsPopover({
       {heartbeatWarning && (
         <div
           role="alert"
-          className="rounded border border-amber-500/50 bg-amber-950/50 px-2.5 py-2 text-[11px] text-amber-200"
+          className="rounded border border-amber-500/50 bg-amber-950/50 px-2.5 py-2 text-[11px] text-amber-200 break-words"
         >
           {ptBR.printer.heartbeatWarningDetail(telemetry?.heartbeatFailedAttempts ?? 1)}
         </div>
@@ -274,7 +275,7 @@ function PrinterDetailsPopover({
             )}
           </div>
         ) : (
-          <div className="rounded bg-black/25 border border-white/5 px-2.5 py-2 text-[11px] text-gray-400 leading-relaxed">
+          <div className="rounded bg-black/25 border border-white/5 px-2.5 py-2 text-[11px] text-gray-400 leading-relaxed break-words">
             {rfidError ? ptBR.printer.rfidReadFailed : ptBR.printer.rfidNoTag}
           </div>
         )}
@@ -297,6 +298,7 @@ export const PrinterPanel = memo(function PrinterPanel({
   telemetry: telemetryProp,
   onRefreshRfid,
   onApplyRfidDimensions,
+  requestedLabelCount,
 }: PrinterPanelProps) {
   const liveTelemetry = usePrinterTelemetry()
   const telemetry = telemetryProp ?? liveTelemetry
@@ -325,6 +327,18 @@ export const PrinterPanel = memo(function PrinterPanel({
   const remainingPercent = hasRfidCounts
     ? Math.max(0, Math.min(100, Math.round(((rfid!.remainingPaper ?? 0) / (rfid!.allPaper ?? 1)) * 100)))
     : null
+  const isSupplyInsufficient = Boolean(
+    hasRfidCounts &&
+      typeof requestedLabelCount === 'number' &&
+      requestedLabelCount > 0 &&
+      (rfid!.remainingPaper ?? 0) < requestedLabelCount
+  )
+  const isSupplyLow = Boolean(
+    hasRfidCounts &&
+      !isSupplyInsufficient &&
+      remainingPercent !== null &&
+      remainingPercent <= 15
+  )
 
   useEffect(() => {
     if (!status.connected) {
@@ -342,6 +356,11 @@ export const PrinterPanel = memo(function PrinterPanel({
       : status.connected
       ? 'bg-green-400'
       : 'bg-amber-400'
+    const rfidCountBadgeClass = isSupplyInsufficient
+      ? 'bg-red-950/70 border border-red-500/50 text-red-200'
+      : isSupplyLow
+      ? 'bg-amber-950/70 border border-amber-500/50 text-amber-200'
+      : 'bg-white/10 text-gray-200'
 
     return (
       <div className="flex min-w-0 flex-col gap-2" data-testid="inline-printer-connection-bar">
@@ -365,25 +384,54 @@ export const PrinterPanel = memo(function PrinterPanel({
                     <span>{ptBR.printer.batteryValue(batteryPercent)}</span>
                   </span>
                 )}
+                {hasRfidDimensions && (
+                  <span
+                    className="inline-flex items-center rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10px] text-gray-200"
+                    title={`${ptBR.printer.rfidDetectedSizeLabel}: ${rfid!.paperWidthMm}×${rfid!.paperHeightMm} mm`}
+                    data-testid="inline-printer-rfid-size"
+                  >
+                    {rfid!.paperWidthMm}×{rfid!.paperHeightMm} mm
+                  </span>
+                )}
                 {hasRfidCounts && (
                   <span
-                    className="inline-flex items-center rounded bg-white/10 px-1.5 py-0.5 text-[10px] text-gray-200"
+                    className={`inline-flex items-center rounded px-1.5 py-0.5 text-[10px] ${rfidCountBadgeClass}`}
                     data-testid="inline-printer-rfid-count"
                   >
                     {ptBR.printer.rfidRemaining(rfid!.remainingPaper!, rfid!.allPaper!)}
                   </span>
                 )}
               </div>
-              {onDisconnect && (
-                <button
-                  type="button"
-                  onClick={onDisconnect}
-                  disabled={buttonsDisabled}
-                  className="inline-flex items-center justify-center min-h-6 min-w-6 px-2 py-0.5 bg-red-800 hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-[11px] font-medium rounded transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
-                >
-                  {ptBR.printer.disconnect}
-                </button>
-              )}
+              <div className="flex items-center gap-1.5 shrink-0">
+                {onRefreshRfid && (
+                  <button
+                    type="button"
+                    onClick={() => void onRefreshRfid()}
+                    disabled={rfidLoading || buttonsDisabled}
+                    data-testid="inline-refresh-rfid-btn"
+                    title={ptBR.printer.rfidRefresh}
+                    className="inline-flex items-center justify-center gap-1 min-h-6 min-w-6 px-2 py-0.5 rounded border border-white/15 bg-white/5 hover:bg-white/10 disabled:opacity-50 disabled:cursor-not-allowed text-[11px] text-gray-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                  >
+                    <Icon
+                      path={mdiRefresh}
+                      size={0.55}
+                      className={rfidLoading ? 'animate-spin' : ''}
+                      aria-hidden="true"
+                    />
+                    <span>{rfidLoading ? ptBR.printer.rfidRefreshing : ptBR.printer.rfidRefresh}</span>
+                  </button>
+                )}
+                {onDisconnect && (
+                  <button
+                    type="button"
+                    onClick={onDisconnect}
+                    disabled={buttonsDisabled}
+                    className="inline-flex items-center justify-center min-h-6 min-w-6 px-2 py-0.5 bg-red-800 hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-[11px] font-medium rounded transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
+                  >
+                    {ptBR.printer.disconnect}
+                  </button>
+                )}
+              </div>
             </div>
 
             {heartbeatWarning && (
