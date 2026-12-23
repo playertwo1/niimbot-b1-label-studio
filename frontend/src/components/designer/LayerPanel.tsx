@@ -14,6 +14,7 @@ import {
 } from '@mdi/js'
 import type { NodeConfig } from './LabelCanvas'
 import { ptBR } from '../../i18n/pt-BR'
+import { PanelSectionHeading } from '../ui/PanelSectionHeading'
 
 interface LayerPanelProps {
   nodes: NodeConfig[]
@@ -128,7 +129,7 @@ export function LayerPanel({
 
   return (
     <div className="flex flex-col gap-2 p-4 border-t border-white/10">
-      <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">{ptBR.layerPanel.title}</p>
+      <PanelSectionHeading className="text-gray-400">{ptBR.layerPanel.title}</PanelSectionHeading>
       {displayed.length === 0 ? (
         <p className="text-xs text-gray-500">{ptBR.layerPanel.empty}</p>
       ) : (
