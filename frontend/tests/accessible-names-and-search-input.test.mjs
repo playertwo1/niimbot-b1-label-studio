@@ -85,7 +85,7 @@ test('IconModal and FrameModal use SearchInput for curated, library, and decorat
   assert.doesNotMatch(frameModalSrc, /<input[\s\S]*?name="decoration-search"/)
 })
 
-test('HtmlEditor configures EditorView.contentAttributes with Portuguese aria-label', async () => {
+test('HtmlEditor configures EditorView.contentAttributes with Portuguese aria-label and tabindex="0"', async () => {
   const src = await readFile(
     new URL('../src/components/designer/HtmlEditor.tsx', import.meta.url),
     'utf8'
@@ -93,7 +93,7 @@ test('HtmlEditor configures EditorView.contentAttributes with Portuguese aria-la
 
   assert.match(
     src,
-    /EditorView\.contentAttributes\.of\(\{\s*'aria-label':\s*ptBR\.htmlEditor\.editorLabel\s*\}\)/
+    /EditorView\.contentAttributes\.of\(\{\s*'aria-label':\s*ptBR\.htmlEditor\.editorLabel,\s*tabindex:\s*'0',?\s*\}\)/
   )
 })
 
