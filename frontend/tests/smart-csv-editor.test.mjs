@@ -75,10 +75,40 @@ test('extractTemplatePlaceholders extracts unique placeholders from canvas and H
   assert.deepEqual(extractTemplatePlaceholders({ mode: 'html', html }), ['titulo', 'lote'])
 })
 
-test('appendMissingCsvHeaders appends missing placeholder columns cleanly', () => {
+test('appendMissingCsvHeaders appends missing placeholder columns cleanly and pads non-empty data rows', () => {
   assert.equal(appendMissingCsvHeaders('', ['nome', 'codigo']), 'nome,codigo')
-  assert.equal(appendMissingCsvHeaders('nome\nCafé', ['preco', 'lote']), 'nome,preco,lote\nCafé')
   assert.equal(appendMissingCsvHeaders('nome', ['preco']), 'nome,preco')
+
+  const padded = appendMissingCsvHeaders('nome\nCafé', ['preco', 'lote'])
+  assert.equal(padded, 'nome,preco,lote\nCafé,,')
+  assert.deepEqual(parseCsvWithIndex(padded).mismatchedColumnRows, [])
+
+  const multilineCrlf = appendMissingCsvHeaders(
+    '"nome\ncompleto"\r\n"Café"\r\n\r\n"Chá"',
+    ['preco'],
+  )
+  assert.equal(multilineCrlf, '"nome\ncompleto",preco\r\n"Café",\r\n\r\n"Chá",')
+  const parsedMultiline = parseCsvWithIndex(multilineCrlf)
+  assert.deepEqual(parsedMultiline.mismatchedColumnRows, [])
+  assert.deepEqual(parsedMultiline.printRows, [
+    { 'nome\ncompleto': 'Café', preco: '' },
+    { 'nome\ncompleto': 'Chá', preco: '' },
+  ])
+
+  // Preserves CR line endings and trailing newlines
+  const withCrAndTrailing = appendMissingCsvHeaders('nome\rCafé\r\rChá\r', ['preco'])
+  assert.equal(withCrAndTrailing, 'nome,preco\rCafé,\r\rChá,\r')
+  assert.deepEqual(parseCsvWithIndex(withCrAndTrailing).mismatchedColumnRows, [])
+
+  // Skips blank and duplicate header names (both in input and already present)
+  const deduped = appendMissingCsvHeaders('nome,preco\nCafé,12.90', ['', '  ', 'preco', 'lote', 'lote'])
+  assert.equal(deduped, 'nome,preco,lote\nCafé,12.90,')
+  assert.deepEqual(parseCsvWithIndex(deduped).mismatchedColumnRows, [])
+
+  // Preserves pre-existing column mismatches on malformed rows
+  const withMalformed = appendMissingCsvHeaders('nome,codigo\nProd A,001\nProd B\nProd C,003,extra', ['preco'])
+  assert.equal(withMalformed, 'nome,codigo,preco\nProd A,001,\nProd B,\nProd C,003,extra,')
+  assert.deepEqual(parseCsvWithIndex(withMalformed).mismatchedColumnRows, [2, 3])
 })
 
 test('VariableList renders paste handler and inline validation bar without altering active-csv-row-highlight', async () => {
