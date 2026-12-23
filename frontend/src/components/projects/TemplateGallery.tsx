@@ -298,13 +298,13 @@ export function TemplateGallery({
       onMouseDown={(event) => { if (event.target === event.currentTarget && !busyKey) onClose() }}
     >
       <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-lg border border-white/10 bg-[#2a2a2a] shadow-2xl">
-        <header className="flex items-center justify-between border-b border-white/10 px-4 py-3 sm:px-6">
+        <div className="flex items-center justify-between border-b border-white/10 px-4 py-3 sm:px-6">
           <div>
             <h2 id={titleId} className="text-base font-semibold">Galeria de etiquetas</h2>
             <p className="mt-0.5 text-xs text-gray-400">Exemplos locais e modelos salvos. Usar um exemplo cria uma cópia editável.</p>
           </div>
             <button type="button" onClick={onClose} disabled={Boolean(busyKey)} className="rounded px-2 text-xl leading-none text-gray-400 hover:bg-white/5 hover:text-white disabled:opacity-50" aria-label="Fechar galeria">×</button>
-        </header>
+        </div>
 
         <div className="flex flex-col gap-2.5 border-b border-white/10 px-4 py-3 sm:px-6">
           <div className="flex flex-wrap items-end gap-3">

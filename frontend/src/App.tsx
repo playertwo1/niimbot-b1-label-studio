@@ -2016,6 +2016,12 @@ export function App() {
 
   return (
     <div className="flex flex-col h-dvh bg-[#1a1a1a] text-white overflow-hidden">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:px-4 focus:py-2 focus:rounded focus:bg-blue-700 focus:text-white focus:text-sm focus:font-semibold focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-white focus:ring-offset-2 focus:ring-offset-blue-700"
+      >
+        Pular para o conteúdo principal
+      </a>
       {/* Top bar */}
       <header className="relative z-30 flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-2 border-b border-white/10 bg-[#2a2a2a] shrink-0 min-w-0 whitespace-nowrap">
         <h1 className="sr-only sm:not-sr-only text-sm font-semibold tracking-wide shrink-0">{ptBR.header.title}</h1>
@@ -2130,13 +2136,19 @@ export function App() {
       <div className="flex flex-1 overflow-hidden">
         <div className="flex-1 flex overflow-hidden">
           {loadingTemplates ? (
-            <div
-              role="status"
-              aria-live="polite"
-              className="flex-1 flex items-center justify-center text-sm text-ink-muted"
+            <main
+              id="main-content"
+              tabIndex={-1}
+              className="flex-1 flex items-center justify-center focus:outline-none"
             >
-              {ptBR.emptyWorkspace.loading}
-            </div>
+              <div
+                role="status"
+                aria-live="polite"
+                className="text-sm text-ink-muted"
+              >
+                {ptBR.emptyWorkspace.loading}
+              </div>
+            </main>
           ) : !selectedTemplate ? (
             <EmptyWorkspace
               templates={templates}
@@ -2165,7 +2177,11 @@ export function App() {
                   onImageUpload={() => canvasRef.current?.triggerImageUpload()}
                 />
               )}
-              <div className="flex flex-col flex-1 overflow-hidden">
+              <main
+                id="main-content"
+                tabIndex={-1}
+                className="flex flex-col flex-1 overflow-hidden focus:outline-none"
+              >
                 {/* Mode toggle + print toolbar */}
                 <div className="flex flex-nowrap sm:flex-wrap items-center gap-0.5 sm:gap-x-2 sm:gap-y-1.5 px-1 sm:px-3 py-1 sm:py-1.5 border-b border-white/10 bg-[#252525] shrink-0 overflow-x-auto scrollbar-none sm:overflow-visible">
                   <div className="flex items-center gap-0.5 sm:gap-2 shrink-0">
@@ -2395,13 +2411,16 @@ export function App() {
                     </div>
                   )}
                 </div>
-              </div>
+              </main>
 
               {/* Right sidebar */}
               {isDesktopViewport ? (
-                <div className="hidden lg:flex lg:static lg:w-[280px] shrink-0 border-l border-white/10 flex-col overflow-hidden bg-[#2a2a2a]">
+                <aside
+                  aria-label="Inspetor de propriedades e camadas"
+                  className="hidden lg:flex lg:static lg:w-[280px] shrink-0 border-l border-white/10 flex-col overflow-hidden bg-[#2a2a2a]"
+                >
                   {sidebarContent}
-                </div>
+                </aside>
               ) : (
                 mobilePanelOpen && (
                   <Drawer
