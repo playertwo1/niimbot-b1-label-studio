@@ -86,7 +86,6 @@ export const ptBR = {
     resetZoomTitle: 'Redefinir zoom para 100%',
     zoomIn: 'Aumentar zoom',
     zoomInTitle: 'Aumentar zoom',
-    inlineTextEditLabel: 'Editar texto do elemento na etiqueta',
     insertAtCenter: {
       text: 'Inserir texto no centro',
       rect: 'Inserir retângulo no centro',
