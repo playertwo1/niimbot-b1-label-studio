@@ -55,6 +55,7 @@ test('PrinterPanel inline connected state renders Desconectar button respecting 
   const printerPanelSource = await readFile(new URL('../src/components/printer/PrinterPanel.tsx', import.meta.url), 'utf8')
   const printDialogSource = await readFile(new URL('../src/components/printer/PrintDialog.tsx', import.meta.url), 'utf8')
   const printBasketSource = await readFile(new URL('../src/components/printer/PrintBasketModal.tsx', import.meta.url), 'utf8')
+  const sharedSource = await readFile(new URL('../src/components/printer/PrintModalShared.tsx', import.meta.url), 'utf8')
   const appSource = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8')
 
   // Inline connected branch renders Disconnect button when onDisconnect is provided and disables via buttonsDisabled
@@ -66,18 +67,25 @@ test('PrinterPanel inline connected state renders Desconectar button respecting 
     /status\.connected \? \([\s\S]*?\{onDisconnect && \([\s\S]*?<button[\s\S]*?type="button"[\s\S]*?onClick=\{onDisconnect\}[\s\S]*?disabled=\{buttonsDisabled\}[\s\S]*?\{ptBR\.printer\.disconnect\}[\s\S]*?<\/button>[\s\S]*?\)\}/
   )
 
-  // PrintDialog accepts and forwards onDisconnect while disabling during printing
-  assert.match(printDialogSource, /onDisconnect\?:\s*\(\)\s*=>\s*Promise<void>/)
+  // Shared connection props and inline connection bar forward onDisconnect
+  assert.match(sharedSource, /onDisconnect\?:\s*\(\)\s*=>\s*Promise<void>/)
   assert.match(
-    printDialogSource,
-    /<PrinterPanel[\s\S]*?variant="inline"[\s\S]*?disabled=\{printing\}[\s\S]*?onDisconnect=\{onDisconnect\}/
+    sharedSource,
+    /<PrinterPanel[\s\S]*?variant="inline"[\s\S]*?disabled=\{disabled\}[\s\S]*?onDisconnect=\{onDisconnect\}/
   )
 
-  // PrintBasketModal accepts and forwards onDisconnect while disabling during execution
-  assert.match(printBasketSource, /onDisconnect\?:\s*\(\)\s*=>\s*Promise<void>/)
+  // PrintDialog extends shared connection props and forwards onDisconnect while disabling during printing
+  assert.match(printDialogSource, /extends PrintModalConnectionProps/)
+  assert.match(
+    printDialogSource,
+    /<InlinePrinterConnectionBar[\s\S]*?disabled=\{printing\}[\s\S]*?onDisconnect=\{onDisconnect\}/
+  )
+
+  // PrintBasketModal extends shared connection props and forwards onDisconnect while disabling during execution
+  assert.match(printBasketSource, /extends PrintModalConnectionProps/)
   assert.match(
     printBasketSource,
-    /<PrinterPanel[\s\S]*?variant="inline"[\s\S]*?disabled=\{isExecuting\}[\s\S]*?onDisconnect=\{onDisconnect\}/
+    /<InlinePrinterConnectionBar[\s\S]*?disabled=\{isExecuting\}[\s\S]*?onDisconnect=\{onDisconnect\}/
   )
 
   // App.tsx passes handleDisconnect to both modals

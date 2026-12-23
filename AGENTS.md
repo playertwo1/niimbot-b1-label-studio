@@ -14,6 +14,7 @@ Antes de enviar alterações, execute os mesmos comandos do workflow `.github/wo
 # Frontend
 cd frontend
 npm ci
+npm run lint
 npm run typecheck
 npm test
 npm run build

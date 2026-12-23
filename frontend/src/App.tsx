@@ -105,7 +105,13 @@ const MaterialSettingsModal = retryableLazy(() =>
 )
 import type { MaterialConfig } from './types/material'
 import { VariableList } from './components/designer/VariableList'
-import { hasTemplateVariablesContent, serialize } from './lib/variable-csv'
+import {
+  CSV_TIMES_COLUMN,
+  hasTemplateVariablesContent,
+  parseRowTimesValue,
+  serialize,
+  stripCsvControlColumns,
+} from './lib/variable-csv'
 import { BitmapPreview } from './components/designer/BitmapPreview'
 import { ptBR } from './i18n/pt-BR'
 import { formatUiError } from './i18n/error-messages'
@@ -208,7 +214,9 @@ function sameVariableValues(left: Record<string, string>, right: Record<string, 
 export function App() {
   const { templateId } = useParams<{ templateId?: string }>()
   const isPreview = !!useMatch('/edit/:templateId/preview')
-  const isPrint = !!useMatch('/edit/:templateId/print') || !!useMatch('/print')
+  const editPrintMatch = useMatch('/edit/:templateId/print')
+  const rootPrintMatch = useMatch('/print')
+  const isPrint = !!editPrintMatch || !!rootPrintMatch
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
 
@@ -634,9 +642,9 @@ export function App() {
       setPrintRows(rows)
       setActivePrintRow(pendingRestore?.activePrintRow ?? 0)
       if (pendingRestore) {
-        setVariableValues({ ...pendingRestore.variableValues })
+        setVariableValues(stripCsvControlColumns(pendingRestore.variableValues))
       } else if (!isPreview && !isPrint) {
-        setVariableValues(rows[0] ?? {})
+        setVariableValues(stripCsvControlColumns(rows[0]))
       }
       setEditorMode(effective.mode ?? 'canvas')
       setVarPaneOpen(hasTemplateVariablesContent(effective))
@@ -655,9 +663,9 @@ export function App() {
         setPrintRows(rows)
         setActivePrintRow(pendingRestore?.activePrintRow ?? 0)
         if (pendingRestore) {
-          setVariableValues({ ...pendingRestore.variableValues })
+          setVariableValues(stripCsvControlColumns(pendingRestore.variableValues))
         } else if (!isPreview && !isPrint) {
-          setVariableValues(rows[0] ?? {})
+          setVariableValues(stripCsvControlColumns(rows[0]))
         }
         setEditorMode(base.mode ?? 'canvas')
         setVarPaneOpen(hasTemplateVariablesContent(base))
@@ -690,7 +698,7 @@ export function App() {
     }
     if (isPreview || isPrint) return
     const row = printRows[activePrintRow] ?? printRows[0] ?? {}
-    setVariableValues(row)
+    setVariableValues(stripCsvControlColumns(row))
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activePrintRow, printRows, isPreview, isPrint])
 
@@ -865,7 +873,7 @@ export function App() {
       const current = templates.find((t) => t.id === selectedTemplateId)
       if (!current) return
 
-      let updatedVariables = [...current.variables]
+      const updatedVariables = [...current.variables]
       if (!updatedVariables.some((v) => v.name === targetVariable)) {
         updatedVariables.push({
           name: targetVariable,
@@ -912,7 +920,7 @@ export function App() {
       const current = templates.find((t) => t.id === selectedTemplateId)
       if (!current) return
 
-      let updatedVariables = [...current.variables]
+      const updatedVariables = [...current.variables]
       for (const [varName, val] of Object.entries(dateEntries)) {
         if (!updatedVariables.some((v) => v.name === varName)) {
           updatedVariables.push({ name: varName, type: 'text', default: val })
@@ -990,7 +998,9 @@ export function App() {
     routeInitDoneRef.current = true
     const initialValues = Object.keys(urlVars).length > 0
       ? urlVars
-      : selectedTemplate.print_rows?.[0] ?? Object.fromEntries(selectedTemplate.variables.map((variable) => [variable.name, variable.default]))
+      : selectedTemplate.print_rows?.[0]
+        ? stripCsvControlColumns(selectedTemplate.print_rows[0])
+        : Object.fromEntries(selectedTemplate.variables.map((variable) => [variable.name, variable.default]))
     setBitmap(null)
     setVariableValues(initialValues)
     setShowPrintDialog(true)
@@ -1128,7 +1138,7 @@ export function App() {
     setCanvasSelectedIds([])
     setPrintRows(rows)
     setActivePrintRow(0)
-    setVariableValues(rows[0] ?? {})
+    setVariableValues(stripCsvControlColumns(rows[0]))
     setEditorMode(template.mode ?? 'canvas')
     setIsDirty(dirty)
     setVarSyncNonce((n) => n + 1)
@@ -1326,7 +1336,7 @@ export function App() {
             label_profile: template.label_profile,
             bitmap_width: historyBitmap.width,
             bitmap_height: historyBitmap.height,
-            variables_used: { ...printVariables },
+            variables_used: stripCsvControlColumns(printVariables),
             bitmap_png_b64: pngB64,
             printer_name: printerName,
             printed_at: new Date().toISOString(),
@@ -1378,7 +1388,7 @@ export function App() {
             label_profile: template.label_profile,
             bitmap_width: historyBitmap.width,
             bitmap_height: historyBitmap.height,
-            variables_used: row.variables ?? {},
+            variables_used: stripCsvControlColumns(row.variables),
             bitmap_png_b64: await bitmapToPngBase64(historyBitmap.bitmap, historyBitmap.width, historyBitmap.height),
             printer_name: printerName,
             printed_at: new Date().toISOString(),
@@ -1394,7 +1404,7 @@ export function App() {
               label_profile: template.label_profile,
               bitmap_width: historyBitmap.width,
               bitmap_height: historyBitmap.height,
-              variables_used: row.variables ?? {},
+              variables_used: stripCsvControlColumns(row.variables),
               bitmap_png_b64: await bitmapToPngBase64(historyBitmap.bitmap, historyBitmap.width, historyBitmap.height),
               printer_name: printerName,
               printed_at: new Date().toISOString(),
@@ -1423,7 +1433,7 @@ export function App() {
     if (liveTemplate) {
       const mergedVariables: Record<string, string> = {
         ...Object.fromEntries(liveTemplate.variables.map((variable) => [variable.name, variable.default])),
-        ...(job.variables_used ?? {}),
+        ...stripCsvControlColumns(job.variables_used),
       }
       const review: RemotePrintReview = {
         id: ++remoteReviewIdRef.current,
@@ -1490,16 +1500,16 @@ export function App() {
         getSelectedTemplateId: () => selectedTemplateIdRef.current,
         getEditorMode: () => editorModeRef.current,
         getRenderEpoch: () => bitmapRenderEpochRef.current,
-        renderCanvasVariables: async (requestedValues) => {
+        renderCanvasVariables: async (requestedValues, options) => {
           const canvas = canvasRef.current
           if (!canvas) {
             throw new Error(ptBR.messages.canvasNotReadyForPreview)
           }
-          return canvas.renderBitmapForVariables(requestedValues)
+          return canvas.renderBitmapForVariables(requestedValues, options)
         },
-        renderHtml: async (html, w, h, vars) => {
+        renderHtml: async (html, w, h, vars, referenceDate) => {
           const { htmlTo1BitBitmap } = await import('./lib/html-renderer')
-          return htmlTo1BitBitmap(html, w, h, vars)
+          return htmlTo1BitBitmap(html, w, h, vars, referenceDate)
         },
         getDefaultHtml: defaultHtmlForProfile,
         getCanvasSize: (profileId, displayOrientation) =>
@@ -1520,7 +1530,9 @@ export function App() {
       : selectedTemplate
     const profileSnapshot = labelProfile
     const prepareOptionsSnapshot = activeMaterialPrepareOptions
-    const variableSnapshot = { ...variableValues }
+    const variableSnapshot = stripCsvControlColumns(variableValues)
+    const activeRowTimesRaw = printRows[activePrintRow]?.[CSV_TIMES_COLUMN]
+    const initialBasketQuantity = Math.max(1, parseRowTimesValue(activeRowTimesRaw).copies)
     const effectiveLabelType = normalizeB1LabelType(activeMaterialConfig?.label_type ?? profileSnapshot.labelType)
 
     const formatIncompatibilityToast = (existingItems: BasketItem[], fallbackError?: string): string => {
@@ -1590,7 +1602,7 @@ export function App() {
           }),
         labelType: effectiveLabelType,
         density: templateSnapshot.density,
-        quantity: 1,
+        quantity: initialBasketQuantity,
         ...prepareOptionsSnapshot,
       })
 
@@ -1613,7 +1625,7 @@ export function App() {
       addingToBasketRef.current = false
       setAddingToBasket(false)
     }
-  }, [selectedTemplate, bitmap, labelProfile, activeMaterialConfig, variableValues, activeMaterialPrepareOptions, handleRenderRow, showToast])
+  }, [selectedTemplate, bitmap, labelProfile, activeMaterialConfig, variableValues, printRows, activePrintRow, activeMaterialPrepareOptions, handleRenderRow, showToast])
 
   const handlePrintBasketItem = useCallback(async (
     item: BasketItem,

@@ -1,9 +1,15 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
-import type { NodeConfig } from './LabelCanvas'
+import {
+  AUTO_FIT_MIN_FONT_SIZE_FLOOR,
+  clampAutoFitMinFontSize,
+  DEFAULT_AUTO_FIT_MIN_FONT_SIZE,
+  type NodeConfig,
+} from './LabelCanvas'
 import { IconPrepareModal } from './IconPrepareModal'
 import { QrWizard } from './QrWizard'
 import { suggestCanvasTextFit, formatTextFitPreview } from '../../lib/text-fit-canvas'
 import type { TextFitResult } from '../../lib/text-fit'
+import { DYNAMIC_DATE_TOKEN_PRESETS, resolveDynamicDateTokens } from '../../lib/label-dates'
 import { ptBR } from '../../i18n/pt-BR'
 import { CURATED_FONTS } from '../../data/font-families'
 import { ToggleButton, ToggleButtonGroup } from '../ui/ToggleButtonGroup'
@@ -62,9 +68,11 @@ interface ObjState {
   // line
   lineLength: number
   lineAngle: number
-  // text height
+  // text height & auto-fit
   heightMode: 'auto' | 'manual'
   verticalAlign: string
+  autoFit: boolean
+  minFontSize: number
   // qr / barcode
   content: string
   errorCorrectionLevel: 'L' | 'M' | 'Q' | 'H'
@@ -110,6 +118,8 @@ function readState(node: NodeConfig | null): ObjState {
     ditherThreshold: 128,
     heightMode: 'auto' as const,
     verticalAlign: 'top',
+    autoFit: false,
+    minFontSize: DEFAULT_AUTO_FIT_MIN_FONT_SIZE,
     lineLength: 100,
     lineAngle: 0,
     content: '',
@@ -135,6 +145,8 @@ function readState(node: NodeConfig | null): ObjState {
       height: node.heightMode === 'manual' && node.height ? Math.round(node.height) : 0,
       heightMode: node.heightMode ?? 'auto',
       verticalAlign: node.verticalAlign ?? 'top',
+      autoFit: node.autoFit ?? false,
+      minFontSize: clampAutoFitMinFontSize(node.minFontSize, node.fontSize ?? 20),
       text: node.text ?? '',
       fontSize: node.fontSize ?? 20,
       fontWeight: bold ? 'bold' : 'normal',
@@ -209,6 +221,78 @@ function readState(node: NodeConfig | null): ObjState {
   }
 }
 
+function DateTokenQuickInsert({
+  onInsert,
+}: {
+  onInsert: (token: string) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const containerRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const handleClickOutside = (event: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setOpen(false)
+      }
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.stopPropagation()
+        setOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [open])
+
+  const now = open ? new Date() : null
+
+  return (
+    <div ref={containerRef} className="relative">
+      <button
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={ptBR.properties.text.insertDateTokenAriaLabel}
+        onClick={() => setOpen((prev) => !prev)}
+        className="px-2 py-0.5 rounded bg-blue-600/20 border border-blue-400/40 text-blue-300 text-[11px] font-medium flex items-center gap-1 hover:bg-blue-600/30 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+      >
+        <span>{ptBR.properties.text.insertDateToken}</span>
+        <span aria-hidden="true" className="text-[10px] leading-none">{open ? '▴' : '▾'}</span>
+      </button>
+      {open && now && (
+        <div
+          role="menu"
+          className="absolute right-0 top-full mt-1 w-56 bg-[#1f1f23] border border-white/15 rounded-lg shadow-xl z-30 py-1"
+        >
+          {DYNAMIC_DATE_TOKEN_PRESETS.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                onInsert(preset.token)
+                setOpen(false)
+              }}
+              className="w-full px-3 py-1.5 flex items-center justify-between gap-2 text-left hover:bg-white/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400 focus-visible:bg-white/10"
+            >
+              <span className="text-xs text-gray-100">{preset.label}</span>
+              <span className="font-mono text-[11px] text-emerald-400 tabular-nums">
+                {resolveDynamicDateTokens(preset.token, now)}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: PropertiesPanelProps) {
   const isArray = Array.isArray(selectedObject)
   const single = !isArray ? (selectedObject as NodeConfig | null) : null
@@ -222,6 +306,8 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
   const [showIconPrepare, setShowIconPrepare] = useState(false)
   const [showQrWizard, setShowQrWizard] = useState(false)
   const textFitRevisionRef = useRef(0)
+  const textContentRef = useRef<HTMLTextAreaElement>(null)
+  const codeContentRef = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
     textFitRevisionRef.current += 1
@@ -283,6 +369,8 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
         nodePatch.heightMode = next.heightMode
         nodePatch.height = next.heightMode === 'manual' ? next.height : undefined
         nodePatch.verticalAlign = next.heightMode === 'manual' ? next.verticalAlign : undefined
+        nodePatch.autoFit = next.autoFit
+        nodePatch.minFontSize = clampAutoFitMinFontSize(next.minFontSize, next.fontSize)
       }
 
       if (single.type === 'rect') {
@@ -332,13 +420,31 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
     [single, onUpdate, state]
   )
 
+  const insertTokenIntoField = useCallback(
+    (field: 'text' | 'content', token: string) => {
+      const textarea = field === 'text' ? textContentRef.current : codeContentRef.current
+      const currentValue = field === 'text' ? state.text : state.content
+      const start = textarea?.selectionStart ?? currentValue.length
+      const end = textarea?.selectionEnd ?? currentValue.length
+      const nextValue = `${currentValue.slice(0, start)}${token}${currentValue.slice(end)}`
+      apply(field === 'text' ? { text: nextValue } : { content: nextValue })
+      requestAnimationFrame(() => {
+        if (!textarea) return
+        const caret = start + token.length
+        textarea.focus()
+        textarea.setSelectionRange(caret, caret)
+      })
+    },
+    [state.text, state.content, apply],
+  )
+
   const handleSuggestTextFit = async () => {
     if (!single || single.type !== 'text') return
     const requestRevision = textFitRevisionRef.current + 1
     textFitRevisionRef.current = requestRevision
     if (/\{\{[^}]+\}\}/u.test(state.text)) {
       setTextFitResult(null)
-      setTextFitError('Este texto contém variáveis. Substitua por um valor real antes de medir.')
+      setTextFitError(ptBR.properties.text.autoFitVariableHint)
       setIsSuggestingTextFit(false)
       return
     }
@@ -417,9 +523,16 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
         <section className="flex flex-col gap-3">
           <PanelSectionHeading as="h3" variant="subsection">{ptBR.properties.text.title}</PanelSectionHeading>
 
-          <label className="flex flex-col gap-1">
-            <span className="text-xs text-ink-secondary">{ptBR.properties.text.content}</span>
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="prop-text-content" className="text-xs text-ink-secondary">
+                {ptBR.properties.text.content}
+              </label>
+              <DateTokenQuickInsert onInsert={(token) => insertTokenIntoField('text', token)} />
+            </div>
             <Textarea
+              id="prop-text-content"
+              ref={textContentRef}
               size="sm"
               name="text-content"
               className="py-1.5 resize-none"
@@ -427,11 +540,42 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
               value={state.text}
               onChange={(e) => apply({ text: e.target.value })}
             />
-          </label>
+          </div>
 
           <div className="rounded border border-white/10 bg-[#222] p-3">
             <p className="text-xs font-medium text-ink-primary">Ajuste assistido</p>
-            <p className="mt-1 text-[11px] text-ink-muted">Mede com a fonte atual e preserva o texto original. A sugestão só é aplicada quando você confirmar.</p>
+            <div className="mt-2 space-y-2 border-b border-white/10 pb-2.5">
+              <label className="flex items-start gap-2 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  name="text-auto-fit"
+                  className="mt-0.5 h-3.5 w-3.5 rounded border-white/20 bg-[#1a1a1a] accent-blue-500"
+                  checked={state.autoFit}
+                  onChange={(e) => apply({ autoFit: e.target.checked })}
+                />
+                <span className="flex flex-col">
+                  <span className="text-xs text-gray-200 font-medium">{ptBR.properties.text.autoFitToggle}</span>
+                  <span className="text-[11px] text-ink-muted leading-snug">{ptBR.properties.text.autoFitDescription}</span>
+                </span>
+              </label>
+              {state.autoFit && (
+                <label className="flex items-center justify-between gap-2 pl-5">
+                  <span className="text-[11px] text-ink-secondary">{ptBR.properties.text.autoFitMinFontSize}</span>
+                  <NumericDraftInput
+                    size="sm"
+                    name="text-min-font-size"
+                    className="w-20"
+                    value={clampAutoFitMinFontSize(state.minFontSize, state.fontSize)}
+                    min={AUTO_FIT_MIN_FONT_SIZE_FLOOR}
+                    max={Math.max(AUTO_FIT_MIN_FONT_SIZE_FLOOR, state.fontSize)}
+                    allowNegative={false}
+                    normalize={(val) => clampAutoFitMinFontSize(val, state.fontSize)}
+                    onCommit={(minFontSize) => apply({ minFontSize })}
+                  />
+                </label>
+              )}
+            </div>
+            <p className="mt-2.5 text-[11px] text-ink-muted">Mede com a fonte atual e preserva o texto original. A sugestão só é aplicada quando você confirmar.</p>
             <button
               type="button"
               onClick={() => void handleSuggestTextFit()}
@@ -610,9 +754,16 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
           <PanelSectionHeading as="h3" variant="subsection">
             {isQR ? ptBR.properties.qrBarcode.qrTitle : ptBR.properties.qrBarcode.barcodeTitle}
           </PanelSectionHeading>
-          <label className="flex flex-col gap-1">
-            <span className="text-xs text-ink-secondary">{ptBR.properties.qrBarcode.content}</span>
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="prop-code-content" className="text-xs text-ink-secondary">
+                {ptBR.properties.qrBarcode.content}
+              </label>
+              <DateTokenQuickInsert onInsert={(token) => insertTokenIntoField('content', token)} />
+            </div>
             <Textarea
+              id="prop-code-content"
+              ref={codeContentRef}
               size="sm"
               name="qr-content"
               className="py-1.5 resize-none"
@@ -620,7 +771,7 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
               value={state.content}
               onChange={(e) => apply({ content: e.target.value })}
             />
-          </label>
+          </div>
           {isQR && (
             <>
               <button

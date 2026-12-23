@@ -1,8 +1,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo, useId, type RefObject } from 'react'
 import type { Template } from '../../types/project'
-import { isPrintCancelledError, type PrinterStatus, type PrinterTelemetry, type PrintOptions, type PrintProgress } from '../../lib/printer-client'
+import { isPrintCancelledError, type PrintOptions, type PrintProgress } from '../../lib/printer-client'
 import { getConsumablesTypeLabel, resolveEffectiveLabelType } from '../../lib/printer-telemetry'
-import { usePrinterTelemetry } from '../../hooks/usePrinterTelemetry'
 import type {
   ReviewedBatchExecutionControl,
   ReviewedBatchProgress,
@@ -12,10 +11,10 @@ import type { B1LabelType, LabelProfile } from '../../types/label'
 import type { MaterialConfig } from '../../types/material'
 import { B1_SUPPORTED_LABEL_TYPES, getEffectivePrintDirection, normalizeB1LabelType } from '../../types/label'
 import { bitmapToImageData, getB1PrepareOptionsFromMaterial, prepareB1PrintBitmap } from '../../lib/label-renderer'
-import { MAX_HTML_BATCH_CONCURRENCY, canPrintBatchReview, prepareBatchRows, resolveBatchRenderConcurrency, type RenderedRowBitmap } from '../../lib/batch-render'
+import { MAX_HTML_BATCH_CONCURRENCY, canPrintBatchReview, prepareBatchRows, resolveBatchRenderConcurrency, type RenderedRowBitmap, type RenderRowOptions } from '../../lib/batch-render'
 import { createPrintPreflightContext } from '../../lib/print-preflight'
 import { resolveInitialPrintDensity } from '../../lib/remote-bitmap'
-import { CSV_TIMES_COLUMN, computeEffectiveRowCopies, extractBatchRowCopies } from '../../lib/variable-csv'
+import { computeEffectiveRowCopies, extractBatchRowCopies, stripCsvControlColumns } from '../../lib/variable-csv'
 import { ptBR } from '../../i18n/pt-BR'
 import { formatDisplayOrientation } from '../../i18n/formatters'
 import { formatErrorMessage, formatUiError } from '../../i18n/error-messages'
@@ -25,7 +24,13 @@ import { Select } from '../ui/Select'
 import { ToggleButtonGroup } from '../ui/ToggleButtonGroup'
 import { PanelSectionHeading } from '../ui/PanelSectionHeading'
 import { DIALOG_FOCUS_FALLBACK_CLASS } from '../ui/formControlStyles'
-import { PrinterPanel } from './PrinterPanel'
+import {
+  getPrintProgressDisplay,
+  InlinePrinterConnectionBar,
+  PrintExecutionStatusBanners,
+  useResolvedPrinterTelemetry,
+  type PrintModalConnectionProps,
+} from './PrintModalShared'
 import {
   BatchRowSelectionList,
   canExpandBatchPreview,
@@ -46,19 +51,11 @@ export {
   type ClearableCanvas,
 } from './PrintDialogHelpers'
 
-interface PrintDialogProps {
+interface PrintDialogProps extends PrintModalConnectionProps {
   template: Template
   currentBitmap: Uint8Array | null
   bitmapWidth: number
   bitmapHeight: number
-  printerStatus: PrinterStatus
-  printerTelemetry?: PrinterTelemetry
-  connecting?: boolean
-  onConnectBLE?: () => Promise<void>
-  onConnectSerial?: () => Promise<void>
-  onDisconnect?: () => Promise<void>
-  printerConnectionError?: string | null
-  onDismissPrinterConnectionError?: () => void
   labelProfile: LabelProfile
   activeMaterial?: MaterialConfig | null
   printRows?: Record<string, string>[]
@@ -76,7 +73,7 @@ interface PrintDialogProps {
     templateId: string,
     control?: ReviewedBatchExecutionControl
   ) => Promise<void>
-  onRenderRow?: (vars: Record<string, string>) => Promise<{ bitmap: Uint8Array; w: number; h: number }>
+  onRenderRow?: (vars: Record<string, string>, options?: RenderRowOptions) => Promise<{ bitmap: Uint8Array; w: number; h: number }>
   batchRenderConcurrency?: number
   cancelVariableValues?: Record<string, string>
   bitmapLocked?: boolean
@@ -88,7 +85,6 @@ interface PrintDialogProps {
 }
 
 const CAROUSEL_MAX = 20
-const noopAsync = async () => {}
 
 function isSameRenderedPrintProgress(
   prev: PrintProgress | null,
@@ -118,8 +114,7 @@ function isSameRenderedBatchProgress(
 }
 
 function formatBatchRowSummary(row: Record<string, string>): string {
-  return Object.entries(row)
-    .filter(([k]) => k !== CSV_TIMES_COLUMN)
+  return Object.entries(stripCsvControlColumns(row))
     .map(([k, v]) => `${k}=${v.length > 20 ? v.slice(0, 20) + '…' : v}`)
     .join(', ')
 }
@@ -206,8 +201,8 @@ export function PrintDialog({
   printError: externalPrintError,
   onPrintError,
 }: PrintDialogProps) {
-  const livePrinterTelemetry = usePrinterTelemetry()
-  const printerTelemetry = printerTelemetryProp ?? livePrinterTelemetry
+  const printerTelemetry = useResolvedPrinterTelemetry(printerTelemetryProp)
+  const batchReferenceDateRef = useRef<Date>(new Date())
   const [variableValues, setVariableValues] = useState<Record<string, string>>(
     () => initialVariableValues ?? Object.fromEntries(template.variables.map((v) => [v.name, v.default]))
   )
@@ -503,7 +498,7 @@ export function PrintDialog({
     const requestId = ++carouselRenderRequestRef.current
     setCarouselLoading(true)
     setCarouselError(null)
-    onRenderRow(printRows[carouselIndex]).then((result) => {
+    onRenderRow(printRows[carouselIndex], { referenceDate: batchReferenceDateRef.current }).then((result) => {
       if (carouselRenderRequestRef.current !== requestId) return
       // Fix #4 - cap carouselBitmaps at CAROUSEL_MAX entries
       setCarouselBitmaps((prev) => {
@@ -550,7 +545,7 @@ export function PrintDialog({
         await prepareBatchRows({
           indices: missingIndices,
           getRowVars: (index) => printRows[index],
-          renderRow: onRenderRow,
+          renderRow: (vars) => onRenderRow(vars, { referenceDate: batchReferenceDateRef.current }),
           concurrency: effectiveConcurrency,
           isCancelled: () => cancelled,
           onRowRendered: (index, entry) => {
@@ -744,7 +739,7 @@ export function PrintDialog({
           }
           reviewedRows.push({
             templateId: template.id,
-            variables: { ...row },
+            variables: stripCsvControlColumns(row),
             bitmap: rowBitmap,
             width: rendered.w,
             height: rendered.h,
@@ -859,16 +854,12 @@ export function PrintDialog({
   const labelTypeSelectId = `${formId}-label-type`
   const quantityInputId = `${formId}-quantity`
 
-  const activePercent = printProgress?.percent ?? 0
-  const activePhaseLabel = cancelling
-    ? ptBR.printDialog.cancellingStatus
-    : preparing
-      ? 'Preparando revisão…'
-      : printProgress?.phase === 'printing'
-        ? ((printProgress.totalPages ?? (isBatchMode ? batchProgress?.rowQuantity ?? 1 : quantity)) > 1
-            ? ptBR.printDialog.printingCopy(printProgress.page, printProgress.totalPages)
-            : ptBR.printDialog.printingLabel)
-        : ptBR.printDialog.sendingData
+  const { activePercent, activePhaseLabel } = getPrintProgressDisplay({
+    cancelling,
+    preparing,
+    progress: printProgress,
+    fallbackTotalPages: isBatchMode ? batchProgress?.rowQuantity ?? 1 : quantity,
+  })
   const activeBatchRowLabel = isBatchMode && batchProgress
     ? ptBR.printDialog.batchRowProgress(batchProgress.rowNumber, batchProgress.totalRows)
     : null
@@ -907,17 +898,16 @@ export function PrintDialog({
 
         <div className="min-w-0 p-4 sm:p-5 flex flex-col gap-5">
           {/* Printer status & inline connection bar */}
-          <PrinterPanel
-            variant="inline"
-            status={printerStatus}
-            telemetry={printerTelemetry}
+          <InlinePrinterConnectionBar
+            printerStatus={printerStatus}
+            printerTelemetry={printerTelemetry}
             connecting={connecting}
             disabled={printing}
-            onConnectBLE={onConnectBLE ?? noopAsync}
-            onConnectSerial={onConnectSerial ?? noopAsync}
+            onConnectBLE={onConnectBLE}
+            onConnectSerial={onConnectSerial}
             onDisconnect={onDisconnect}
-            connectionError={printerConnectionError}
-            onDismissError={onDismissPrinterConnectionError}
+            printerConnectionError={printerConnectionError}
+            onDismissPrinterConnectionError={onDismissPrinterConnectionError}
           />
 
           <div aria-label="Resumo da etiqueta revisada" className="grid min-w-0 grid-cols-2 gap-1 rounded border border-white/10 bg-[#1e1e1e] px-3 py-2 text-xs text-gray-300">
@@ -1267,47 +1257,19 @@ export function PrintDialog({
         </div>
 
         <div className="sticky bottom-0 z-10 bg-[#2a2a2a] border-t border-white/10">
-          {printing && (
-            <div
-              role="status"
-              aria-live="polite"
-              className="mx-4 sm:mx-5 mt-3 flex flex-col gap-1.5 rounded border border-white/10 bg-[#1e1e1e] px-3 py-2.5"
-            >
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="min-w-0 truncate text-gray-200 font-medium">
-                  {activeBatchRowLabel ? `${activeBatchRowLabel} · ${activePhaseLabel}` : activePhaseLabel}
-                </span>
-                <span className="shrink-0 tabular-nums text-gray-300 font-medium">
-                  {activePercent}%
-                </span>
-              </div>
-              <div
-                role="progressbar"
-                aria-label="Progresso da impressão"
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={activePercent}
-                className="h-2 w-full overflow-hidden rounded-full bg-white/10"
-              >
-                <div
-                  className={`h-full rounded-full transition-all duration-150 ${
-                    cancelling ? 'bg-amber-500' : printProgress?.phase === 'printing' ? 'bg-emerald-500' : 'bg-blue-500'
-                  }`}
-                  style={{ width: `${activePercent}%` }}
-                />
-              </div>
-            </div>
-          )}
-
-          {printCancelledNotice && !printing && !(externalPrintError ?? internalPrintError) && (
-            <div
-              role="status"
-              aria-live="polite"
-              className="mx-4 sm:mx-5 mt-3 min-w-0 break-words px-3 py-2 rounded bg-slate-800/90 border border-white/15 text-gray-200 text-xs"
-            >
-              {printCancelledNotice}
-            </div>
-          )}
+          <PrintExecutionStatusBanners
+            isActive={printing}
+            cancelling={cancelling}
+            phase={printProgress?.phase}
+            activePercent={activePercent}
+            activePhaseLabel={activePhaseLabel}
+            prefixLabel={activeBatchRowLabel}
+            progressAriaLabel="Progresso da impressão"
+            cancelledNotice={printCancelledNotice}
+            hasError={Boolean(externalPrintError ?? internalPrintError)}
+            progressCardClassName="mx-4 sm:mx-5 mt-3 flex flex-col gap-1.5 rounded border border-white/10 bg-[#1e1e1e] px-3 py-2.5"
+            cancelledBannerClassName="mx-4 sm:mx-5 mt-3 min-w-0 break-words px-3 py-2 rounded bg-slate-800/90 border border-white/15 text-gray-200 text-xs"
+          />
 
           <div className="flex flex-wrap items-center justify-end gap-2 px-4 sm:px-5 py-3">
             <button

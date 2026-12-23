@@ -252,6 +252,7 @@ export function parseLabelComposition(
     if (typeof value.text !== 'string' || !value.text.trim() || value.text.length > MAX_TEXT_LENGTH) {
       throw new Error(`${path}.text precisa conter de 1 a ${MAX_TEXT_LENGTH} caracteres.`)
     }
+    // eslint-disable-next-line no-control-regex
     if (/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/u.test(value.text)) {
       throw new Error(`${path}.text contém caracteres de controle inválidos.`)
     }

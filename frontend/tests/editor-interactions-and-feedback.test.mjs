@@ -212,7 +212,7 @@ test('LabelCanvas remounts via canvasSyncNonce and editor state syncs on revert,
   const syncBody = syncHelperMatch[1]
   assert.match(syncBody, /setPrintRows\(rows\)/)
   assert.match(syncBody, /setActivePrintRow\(0\)/)
-  assert.match(syncBody, /setVariableValues\(rows\[0\] \?\? \{\}\)/)
+  assert.match(syncBody, /setVariableValues\(stripCsvControlColumns\(rows\[0\]\)\)/)
   assert.match(syncBody, /setEditorMode\(template\.mode \?\? 'canvas'\)/)
   assert.match(syncBody, /setVarSyncNonce\(\(n\) => n \+ 1\)/)
   assert.match(syncBody, /setCanvasSyncNonce\(\(n\) => n \+ 1\)/)

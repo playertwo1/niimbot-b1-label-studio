@@ -20,10 +20,12 @@ test('PrinterPanel oferece variante inline com botões BLE/USB, bloqueio durante
 
 test('PrintDialog usa barra inline de conexão e sincroniza printHalf na prévia e no preflight', async () => {
   const source = await readFile(new URL('../src/components/printer/PrintDialog.tsx', import.meta.url), 'utf8')
+  const sharedSource = await readFile(new URL('../src/components/printer/PrintModalShared.tsx', import.meta.url), 'utf8')
 
-  // Inline PrinterPanel replaces static disconnected notice
-  assert.match(source, /import \{ PrinterPanel \} from '\.\/PrinterPanel'/)
-  assert.match(source, /<PrinterPanel[\s\S]*?variant="inline"[\s\S]*?disabled=\{printing\}[\s\S]*?connectionError=\{printerConnectionError\}/)
+  // Shared InlinePrinterConnectionBar wraps PrinterPanel variant="inline" and replaces static disconnected notice
+  assert.match(sharedSource, /import \{ PrinterPanel \} from '\.\/PrinterPanel'/)
+  assert.match(sharedSource, /<PrinterPanel[\s\S]*?variant="inline"[\s\S]*?disabled=\{disabled\}[\s\S]*?onDisconnect=\{onDisconnect\}[\s\S]*?connectionError=\{printerConnectionError\}/)
+  assert.match(source, /<InlinePrinterConnectionBar[\s\S]*?disabled=\{printing\}[\s\S]*?printerConnectionError=\{printerConnectionError\}/)
   assert.doesNotMatch(source, /Impressora desconectada\. Conectar não inicia o envio\./)
 
   // drawOnCanvas passes printHalf instead of hardcoded 'both'
@@ -45,8 +47,7 @@ test('PrintDialog usa barra inline de conexão e sincroniza printHalf na prévia
 test('PrintBasketModal usa barra inline de conexão/desconexão e bloqueia durante execução', async () => {
   const source = await readFile(new URL('../src/components/printer/PrintBasketModal.tsx', import.meta.url), 'utf8')
 
-  assert.match(source, /import \{ PrinterPanel \} from '\.\/PrinterPanel'/)
-  assert.match(source, /<PrinterPanel[\s\S]*?variant="inline"[\s\S]*?disabled=\{isExecuting\}[\s\S]*?onDisconnect=\{onDisconnect\}[\s\S]*?connectionError=\{printerConnectionError\}/)
+  assert.match(source, /<InlinePrinterConnectionBar[\s\S]*?disabled=\{isExecuting\}[\s\S]*?onDisconnect=\{onDisconnect\}[\s\S]*?printerConnectionError=\{printerConnectionError\}/)
   assert.doesNotMatch(source, /Impressora não conectada/)
   assert.match(source, /useDialogAccessibility<HTMLDivElement>\(\{ onClose, canClose: !isExecuting \}\)/)
 })

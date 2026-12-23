@@ -48,8 +48,8 @@ export type TextFitResult =
   | {
       status: 'impossible'
       originalText: string
-      minimumFontSize: typeof TEXT_FIT_MIN_FONT_SIZE
-      /** Best available break proposal at 16 px, when measurement succeeded. */
+      minimumFontSize: number
+      /** Best available break proposal at minimumFontSize, when measurement succeeded. */
       lineBreakOffsets: number[]
       lineCount: number
       reason: 'content-exceeds-region'
@@ -182,6 +182,7 @@ export function suggestTextFit(
   region: TextFitRegion,
   typography: TextFitTypography,
   measure: TextFitMeasure,
+  minFontSize: number = TEXT_FIT_MIN_FONT_SIZE,
 ): TextFitResult {
   const invalid = (message: string): TextFitResult => ({ status: 'invalid-input', originalText: text, message })
   if (!Number.isFinite(region.width) || region.width <= 0 || !Number.isFinite(region.height) || region.height <= 0) {
@@ -192,15 +193,19 @@ export function suggestTextFit(
     !typography.fontFamily.trim() || !typography.fontStyle.trim()) {
     return invalid('As propriedades tipográficas são inválidas.')
   }
+  if (!Number.isFinite(minFontSize) || minFontSize <= 0) {
+    return invalid('O tamanho mínimo de fonte é inválido.')
+  }
 
-  const largestSize = Math.max(TEXT_FIT_MIN_FONT_SIZE, Math.floor(typography.fontSize))
+  const floorSize = Math.max(1, Math.floor(minFontSize))
+  const largestSize = Math.max(floorSize, Math.floor(typography.fontSize))
   const resolvedTypography = { ...typography }
   let minimumLayout: WrappedParagraph | undefined
 
   try {
-    for (let fontSize = largestSize; fontSize >= TEXT_FIT_MIN_FONT_SIZE; fontSize -= 1) {
+    for (let fontSize = largestSize; fontSize >= floorSize; fontSize -= 1) {
       const layout = layoutAtSize(text, fontSize, region, resolvedTypography, measure)
-      if (fontSize === TEXT_FIT_MIN_FONT_SIZE) minimumLayout = layout
+      if (fontSize === floorSize) minimumLayout = layout
       if (layout.fits) {
         return {
           status: 'fit',
@@ -222,7 +227,7 @@ export function suggestTextFit(
   return {
     status: 'impossible',
     originalText: text,
-    minimumFontSize: TEXT_FIT_MIN_FONT_SIZE,
+    minimumFontSize: floorSize,
     lineBreakOffsets: minimumLayout?.breaks ?? [],
     lineCount: minimumLayout?.lineCount ?? 1,
     reason: 'content-exceeds-region',

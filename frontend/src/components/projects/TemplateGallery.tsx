@@ -138,10 +138,9 @@ const HtmlTemplateThumbnail = memo(function HtmlTemplateThumbnail({ template }: 
 })
 
 const TemplateThumbnail = memo(function TemplateThumbnail({ template }: { template: TemplateData }) {
-  const nodes = useMemo(() => parseCanvasNodes(template), [template.canvas_json, template.mode])
+  const nodes = useMemo(() => (template.mode === 'html' ? null : parseCanvasNodes(template)), [template])
 
   if (template.mode === 'html') return <HtmlTemplateThumbnail template={template} />
-
   const usable = nodes?.filter((node) => {
     if (!node || typeof node !== 'object' || !('type' in node)) return false
     if (node.type === 'text') return typeof node.text === 'string' && typeof node.fontStyle === 'string' && isFiniteNumber(node.x) && isFiniteNumber(node.y) && isFiniteNumber(node.width) && isFiniteNumber(node.fontSize)
