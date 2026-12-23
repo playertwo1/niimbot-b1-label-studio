@@ -54,8 +54,8 @@ export function TabList<T extends string>({
   idPrefix,
   className = 'flex border-b border-white/10 gap-1 pb-1',
   tabClassName = 'px-3 py-1.5 rounded text-xs font-medium transition-colors',
-  activeTabClassName = 'bg-[#333] text-white border border-white/20',
-  inactiveTabClassName = 'text-gray-400 hover:text-gray-200 hover:bg-[#222]',
+  activeTabClassName = 'bg-[#333] text-white border border-control',
+  inactiveTabClassName = 'text-ink-muted hover:text-gray-200 hover:bg-[#222]',
 }: TabListProps<T>) {
   const generatedPrefix = useId()
   const prefix = idPrefix ?? generatedPrefix
@@ -91,7 +91,7 @@ export function TabList<T extends string>({
             disabled={tab.disabled}
             onClick={() => onChange(tab.value)}
             onKeyDown={(e) => handleKeyDown(e, tab.value)}
-            className={`focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 disabled:opacity-50 disabled:cursor-not-allowed ${tabClassName} ${
+            className={`focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50 disabled:cursor-not-allowed ${tabClassName} ${
               isSelected ? activeTabClassName : inactiveTabClassName
             }`.trim()}
           >

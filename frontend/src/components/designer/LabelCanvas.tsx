@@ -3090,7 +3090,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
             aria-label={ptBR.canvasControls.panMode}
             className={`min-w-[44px] min-h-[44px] w-11 h-11 rounded-full sm:rounded touch-manipulation ${
               panMode
-                ? 'bg-blue-600 text-white'
+                ? 'bg-accent text-white'
                 : 'text-gray-200 hover:bg-white/10 hover:text-white'
             }`}
           >

@@ -106,7 +106,7 @@ export function DateFieldsModal({
       <button
         type="button"
         onClick={onClose}
-        className="px-3 py-1.5 rounded bg-transparent hover:bg-white/5 text-gray-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+        className="px-3 py-1.5 rounded bg-transparent hover:bg-white/5 text-gray-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
       >
         Cancelar
       </button>
@@ -114,7 +114,7 @@ export function DateFieldsModal({
         type="button"
         disabled={!validation.valid}
         onClick={handleApply}
-        className="px-4 py-1.5 rounded bg-blue-600 hover:bg-blue-500 disabled:opacity-40 disabled:hover:bg-blue-600 text-white font-medium transition-colors shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+        className="px-4 py-1.5 rounded bg-accent hover:bg-accent-hover disabled:opacity-40 disabled:hover:bg-accent text-white font-medium transition-colors shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
       >
         Aplicar datas
       </button>
@@ -202,7 +202,7 @@ export function DateFieldsModal({
                     const parsed = parseIsoDate(e.target.value)
                     if (parsed) setBaseDate(parsed)
                   }}
-                  className="w-full bg-[#141414] border-white/10 px-2.5 py-1.5 font-mono"
+                  className="w-full bg-[#141414] px-2.5 py-1.5 font-mono"
                 />
               )}
             </div>
@@ -215,7 +215,7 @@ export function DateFieldsModal({
                 value={targetBaseVar}
                 onChange={(e) => setTargetBaseVar(e.target.value)}
                 placeholder="fabricacao"
-                className="w-full bg-[#141414] border-white/10 px-2.5 py-1.5 font-mono"
+                className="w-full bg-[#141414] px-2.5 py-1.5 font-mono"
               />
             </div>
           </div>
@@ -223,7 +223,7 @@ export function DateFieldsModal({
             <button
               type="button"
               onClick={() => setBaseDate(getTodayCalendarDate())}
-              className="text-[11px] text-blue-400 hover:underline"
+              className="text-[11px] text-accent-fg hover:underline"
             >
               Definir para hoje ({today.day}/{today.month}/{today.year})
             </button>
@@ -252,7 +252,7 @@ export function DateFieldsModal({
                   min="0"
                   value={expiryDays}
                   onChange={(e) => setExpiryDays(parseInt(e.target.value, 10) || 0)}
-                  className="w-full bg-[#141414] border-white/10 px-2.5 py-1.5 font-mono"
+                  className="w-full bg-[#141414] px-2.5 py-1.5 font-mono"
                 />
               </div>
               <div>
@@ -264,7 +264,7 @@ export function DateFieldsModal({
                   value={targetExpiryVar}
                   onChange={(e) => setTargetExpiryVar(e.target.value)}
                   placeholder="validade"
-                  className="w-full bg-[#141414] border-white/10 px-2.5 py-1.5 font-mono"
+                  className="w-full bg-[#141414] px-2.5 py-1.5 font-mono"
                 />
               </div>
             </div>
@@ -293,7 +293,7 @@ export function DateFieldsModal({
                   min="0"
                   value={reviewDays}
                   onChange={(e) => setReviewDays(parseInt(e.target.value, 10) || 0)}
-                  className="w-full bg-[#141414] border-white/10 px-2.5 py-1.5 font-mono"
+                  className="w-full bg-[#141414] px-2.5 py-1.5 font-mono"
                 />
               </div>
               <div>
@@ -305,7 +305,7 @@ export function DateFieldsModal({
                   value={targetReviewVar}
                   onChange={(e) => setTargetReviewVar(e.target.value)}
                   placeholder="revisao"
-                  className="w-full bg-[#141414] border-white/10 px-2.5 py-1.5 font-mono"
+                  className="w-full bg-[#141414] px-2.5 py-1.5 font-mono"
                 />
               </div>
             </div>

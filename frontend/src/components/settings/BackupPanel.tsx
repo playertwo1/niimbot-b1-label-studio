@@ -380,7 +380,7 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
                   checked={includePrintHistory}
                   disabled={busyExport}
                   onChange={(e) => void handleToggleIncludePrintHistory(e.target.checked)}
-                  className="mt-0.5 rounded border-white/20 bg-[#1a1a1a] text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                  className="mt-0.5 rounded border-control bg-[#1a1a1a] accent-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                 />
                 <div className="space-y-0.5">
                   <span className="font-medium text-gray-200">
@@ -398,7 +398,7 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
                   checked={includeRelayUrl}
                   disabled={busyExport}
                   onChange={(e) => setIncludeRelayUrl(e.target.checked)}
-                  className="mt-0.5 rounded border-white/20 bg-[#1a1a1a] text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                  className="mt-0.5 rounded border-control bg-[#1a1a1a] accent-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                 />
                 <div className="min-w-0 space-y-0.5 break-words">
                   <span className="font-medium text-gray-200">
@@ -457,7 +457,7 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
                 type="button"
                 disabled={busyRestore}
                 onClick={() => fileInputRef.current?.click()}
-                className="w-full flex flex-col items-center justify-center border-2 border-dashed border-white/20 hover:border-white/40 bg-[#222] p-4 rounded-lg cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full flex flex-col items-center justify-center border-2 border-dashed border-control hover:border-white/60 bg-[#222] p-4 rounded-lg cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {restoreFilename ? (
                   <div className="flex w-full items-center justify-between gap-3">
@@ -587,7 +587,7 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
                         checked={restoreMode === 'add-copies'}
                         disabled={busyRestore}
                         onChange={() => setRestoreMode('add-copies')}
-                        className="mt-0.5 text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                        className="mt-0.5 accent-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                       />
                       <div>
                         <span className="font-medium text-gray-200">Adicionar como novas cópias (Recomendado)</span>
@@ -605,7 +605,7 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
                         checked={restoreMode === 'replace'}
                         disabled={busyRestore}
                         onChange={() => setRestoreMode('replace')}
-                        className="mt-0.5 text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                        className="mt-0.5 accent-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                       />
                       <div>
                         <span className="font-medium text-yellow-200">Substituir todos os dados atuais</span>
@@ -630,7 +630,7 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
                           checked={restoreIncludeHistory}
                           disabled={busyRestore}
                           onChange={(e) => setRestoreIncludeHistory(e.target.checked)}
-                          className="mt-0.5 rounded border-white/20 bg-[#1a1a1a] text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                          className="mt-0.5 rounded border-control bg-[#1a1a1a] accent-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                         />
                         <span className="text-gray-200">
                           Restaurar histórico de impressão ({restorePreview.printHistoryCount} registros)
@@ -644,7 +644,7 @@ export function BackupPanel({ onClose, onRestoreSuccess }: BackupPanelProps) {
                           checked={restoreIncludeRelay}
                           disabled={busyRestore}
                           onChange={(e) => setRestoreIncludeRelay(e.target.checked)}
-                          className="mt-0.5 rounded border-white/20 bg-[#1a1a1a] text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                          className="mt-0.5 rounded border-control bg-[#1a1a1a] accent-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                         />
                         <div className="min-w-0 space-y-0.5 break-words">
                           <span className="text-gray-200">

@@ -580,7 +580,7 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
               type="button"
               onClick={() => void handleSuggestTextFit()}
               disabled={isSuggestingTextFit || !state.text.trim()}
-              className="mt-2 rounded border border-white/20 px-2 py-1 text-[11px] text-gray-200 hover:bg-white/10 disabled:opacity-50"
+              className="mt-2 rounded border border-control px-2 py-1 text-[11px] text-gray-200 hover:bg-white/10 disabled:opacity-50"
             >
               {isSuggestingTextFit ? 'Medindo…' : 'Sugerir tamanho e quebra'}
             </button>
@@ -599,7 +599,7 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
                   <button
                     type="button"
                     onClick={() => apply({ fontSize: textFitResult.fontSize })}
-                    className="rounded bg-blue-600 px-2 py-1 text-[11px] text-white hover:bg-blue-500"
+                    className="rounded bg-accent px-2 py-1 text-[11px] text-white hover:bg-accent-hover"
                   >
                     Aplicar {textFitResult.fontSize} px
                   </button>
@@ -787,8 +787,8 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
                   ariaLabel={ptBR.properties.qrBarcode.errorCorrection}
                   value={state.errorCorrectionLevel}
                   onChange={(lvl) => apply({ errorCorrectionLevel: lvl })}
-                  activeClassName="bg-blue-600 text-white border-blue-500"
-                  inactiveClassName="bg-[#1a1a1a] text-ink-secondary border-white/20 hover:bg-[#242424] hover:text-white"
+                  activeClassName="bg-accent text-white border-focus"
+                  inactiveClassName="bg-[#1a1a1a] text-ink-secondary border-control hover:bg-[#242424] hover:text-white"
                   options={[
                     { value: 'L', label: 'L', title: '7%' },
                     { value: 'M', label: 'M', title: '15%' },
@@ -822,7 +822,7 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
                 <input
                   type="checkbox"
                   name="barcode-display-value"
-                  className="h-3.5 w-3.5 rounded border-white/20 bg-[#1a1a1a] accent-blue-500"
+                  className="h-3.5 w-3.5 rounded border-control bg-[#1a1a1a] accent-blue-500"
                   checked={state.barcodeDisplayValue}
                   onChange={(e) => apply({ barcodeDisplayValue: e.target.checked })}
                 />
@@ -945,7 +945,7 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
             <input
               type="color"
               name="fill-color"
-              className="w-full h-8 rounded border border-white/20 bg-[#1a1a1a] cursor-pointer"
+              className="w-full h-8 rounded border border-control bg-[#1a1a1a] cursor-pointer"
               value={state.fill}
               onChange={(e) => apply({ fill: e.target.value })}
             />
@@ -955,7 +955,7 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
             <input
               type="color"
               name="stroke-color"
-              className="w-full h-8 rounded border border-white/20 bg-[#1a1a1a] cursor-pointer"
+              className="w-full h-8 rounded border border-control bg-[#1a1a1a] cursor-pointer"
               value={state.stroke}
               onChange={(e) => apply({ stroke: e.target.value })}
             />
@@ -1012,8 +1012,8 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
               }
               className="grid grid-cols-2 gap-1"
               buttonClassName="text-xs py-1 px-1 rounded border capitalize"
-              activeClassName="bg-blue-600 text-white border-blue-500"
-              inactiveClassName="bg-[#1a1a1a] text-ink-secondary border-white/20 hover:bg-[#242424] hover:text-white"
+              activeClassName="bg-accent text-white border-focus"
+              inactiveClassName="bg-[#1a1a1a] text-ink-secondary border-control hover:bg-[#242424] hover:text-white"
               options={[
                 { value: 'threshold', label: 'Threshold' },
                 { value: 'floyd-steinberg', label: 'Floyd-S.' },
@@ -1099,7 +1099,7 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
             <input
               type="color"
               name="line-color"
-              className="w-full h-8 rounded border border-white/20 bg-[#1a1a1a] cursor-pointer"
+              className="w-full h-8 rounded border border-control bg-[#1a1a1a] cursor-pointer"
               value={state.stroke}
               onChange={(e) => apply({ stroke: e.target.value })}
             />

@@ -124,7 +124,7 @@ export function TemplateVersionsModal({ template, onClose, onRestore }: Template
           <span>
             {versions.length} versão(ões) armazenada(s) ({formatByteSize(storageBytes)})
           </span>
-          <span className="text-[11px] text-gray-500">Sem descarte automático</span>
+          <span className="text-[11px] text-ink-muted">Sem descarte automático</span>
         </div>
 
         {loading && (
@@ -170,7 +170,7 @@ export function TemplateVersionsModal({ template, onClose, onRestore }: Template
                   key={v.id}
                   className={`rounded border p-2.5 transition-colors ${
                     isSelected
-                      ? 'border-accent bg-accent/10'
+                      ? 'border-focus bg-accent/10'
                       : 'border-white/10 bg-[#222] hover:border-white/20'
                   }`}
                 >
@@ -209,7 +209,7 @@ export function TemplateVersionsModal({ template, onClose, onRestore }: Template
                         disabled={actionBusy}
                         onClick={() => handleRestoreClick(v)}
                         title="Restaurar esta versão como a atual"
-                        className="px-2 py-1 rounded bg-accent/80 hover:bg-accent text-[11px] text-white font-medium transition-colors"
+                        className="px-2 py-1 rounded bg-accent hover:bg-accent-hover text-[11px] text-white font-medium transition-colors"
                       >
                         Restaurar
                       </button>
@@ -218,7 +218,7 @@ export function TemplateVersionsModal({ template, onClose, onRestore }: Template
                         onClick={() => handleDeleteClick(v)}
                         aria-label={`Excluir versão v${v.version_number}`}
                         title="Excluir esta versão do histórico"
-                        className="p-1 text-gray-500 hover:text-red-400 rounded"
+                        className="p-1 text-ink-muted hover:text-red-400 rounded"
                       >
                         ×
                       </IconButton>

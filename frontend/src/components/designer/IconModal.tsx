@@ -169,12 +169,12 @@ function IconBrowserToolbar({
       {searchInput}
       {status}
       <div className="flex items-center gap-1.5 sm:gap-2 ml-auto shrink-0">
-        <div className="flex items-center bg-[#141414] border border-white/10 rounded p-0.5 text-[11px]">
+        <div className="flex items-center bg-[#141414] border border-control rounded p-0.5 text-[11px]">
           <button
             type="button"
             aria-pressed={iconTheme === 'paper'}
             onClick={() => onIconThemeChange('paper')}
-            className={`inline-flex items-center justify-center min-h-6 min-w-6 px-1.5 sm:px-2 py-0.5 rounded transition-colors ${iconTheme === 'paper' ? 'bg-white text-black font-semibold' : 'text-gray-400 hover:text-white'}`}
+            className={`inline-flex items-center justify-center min-h-6 min-w-6 px-1.5 sm:px-2 py-0.5 rounded transition-colors ${iconTheme === 'paper' ? 'bg-white text-black font-semibold' : 'text-ink-muted hover:text-white'}`}
             title={paperThemeTitle}
           >
             📄 Branco
@@ -183,20 +183,20 @@ function IconBrowserToolbar({
             type="button"
             aria-pressed={iconTheme === 'dark'}
             onClick={() => onIconThemeChange('dark')}
-            className={`inline-flex items-center justify-center min-h-6 min-w-6 px-1.5 sm:px-2 py-0.5 rounded transition-colors ${iconTheme === 'dark' ? 'bg-blue-600 text-white font-semibold' : 'text-gray-400 hover:text-white'}`}
+            className={`inline-flex items-center justify-center min-h-6 min-w-6 px-1.5 sm:px-2 py-0.5 rounded transition-colors ${iconTheme === 'dark' ? 'bg-accent text-white font-semibold' : 'text-ink-muted hover:text-white'}`}
             title={darkThemeTitle}
           >
             🌙 Escuro
           </button>
         </div>
-        <div className="flex items-center bg-[#141414] border border-white/10 rounded p-0.5 text-[11px]">
+        <div className="flex items-center bg-[#141414] border border-control rounded p-0.5 text-[11px]">
           {(['sm', 'md', 'lg'] as const).map((sz) => (
             <button
               key={sz}
               type="button"
               aria-pressed={iconGridSize === sz}
               onClick={() => onIconGridSizeChange(sz)}
-              className={`inline-flex items-center justify-center min-h-6 min-w-6 px-1.5 sm:px-2 py-0.5 rounded transition-colors uppercase ${iconGridSize === sz ? 'bg-blue-600 text-white font-semibold' : 'text-gray-400 hover:text-white'}`}
+              className={`inline-flex items-center justify-center min-h-6 min-w-6 px-1.5 sm:px-2 py-0.5 rounded transition-colors uppercase ${iconGridSize === sz ? 'bg-accent text-white font-semibold' : 'text-ink-muted hover:text-white'}`}
               title={`Tamanho ${sz === 'sm' ? 'Pequeno (48px)' : sz === 'md' ? 'Médio (64px)' : 'Grande (84px)'}`}
             >
               {sz}
@@ -585,8 +585,8 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
                 onClick={() => setCuratedCategory(null)}
                 className={`text-xs px-2.5 py-1 rounded-full whitespace-nowrap transition-colors ${
                   curatedCategory === null
-                    ? 'bg-blue-600 text-white font-medium'
-                    : 'bg-[#2a2a2a] text-gray-300 hover:bg-[#333]'
+                    ? 'bg-accent text-white font-medium'
+                    : 'bg-[#2a2a2a] text-gray-200 hover:bg-[#333]'
                 }`}
               >
                 Todas ({curatedList.length})
@@ -599,8 +599,8 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
                   onClick={() => setCuratedCategory(cat.name)}
                   className={`text-xs px-2.5 py-1 rounded-full whitespace-nowrap transition-colors ${
                     curatedCategory === cat.name
-                      ? 'bg-blue-600 text-white font-medium'
-                      : 'bg-[#2a2a2a] text-gray-300 hover:bg-[#333]'
+                      ? 'bg-accent text-white font-medium'
+                      : 'bg-[#2a2a2a] text-gray-200 hover:bg-[#333]'
                   }`}
                 >
                   {cat.name} ({cat.count})
@@ -661,7 +661,7 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
                           <span className="text-[11px] text-gray-200 font-medium line-clamp-1 leading-tight w-full">
                             {icon.name}
                           </span>
-                          <span className="text-[9px] text-gray-500 mt-0.5">
+                          <span className="text-[9px] text-ink-muted mt-0.5">
                             {icon.category}
                           </span>
                         </button>
@@ -714,7 +714,7 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
                           type="button"
                           aria-current={isActive ? 'true' : undefined}
                           onClick={() => scrollToCategory(cat)}
-                          className={`text-xs px-3 py-1 rounded-full whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 md:w-full md:rounded-none md:text-left md:py-1.5 ${isActive ? 'bg-blue-600 text-white font-medium' : 'bg-[#2a2a2a] md:bg-transparent text-gray-300 hover:bg-[#333]'}`}
+                          className={`text-xs px-3 py-1 rounded-full whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus md:w-full md:rounded-none md:text-left md:py-1.5 ${isActive ? 'bg-accent text-white font-medium' : 'bg-[#2a2a2a] md:bg-transparent text-gray-200 hover:bg-[#333]'}`}
                         >
                           {cat}
                         </button>
@@ -729,7 +729,7 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
                     Carregando biblioteca de ícones…
                   </div>
                 ) : groups.length === 0 ? (
-                  <div className="flex items-center justify-center h-full text-gray-500 text-xs">
+                  <div className="flex items-center justify-center h-full text-ink-muted text-xs">
                     Nenhum ícone corresponde a "{search}"
                   </div>
                 ) : (
@@ -746,7 +746,7 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
                         >
                           <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider bg-[#1a1a1a] py-1">
                             {row.category}
-                            <span className="ml-2 text-gray-600 font-normal normal-case tracking-normal">
+                            <span className="ml-2 text-ink-muted font-normal normal-case tracking-normal">
                               {row.count}
                             </span>
                           </h3>
@@ -807,7 +807,7 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
                 <button
                   type="button"
                   onClick={() => void handleCopyMaster100Prompt()}
-                  className="rounded bg-blue-600 hover:bg-blue-500 text-white font-medium px-3 py-1.5 text-xs transition-colors shadow-sm"
+                  className="rounded bg-accent hover:bg-accent-hover text-white font-medium px-3 py-1.5 text-xs transition-colors shadow-sm"
                 >
                   Copiar Prompt dos 100 Ícones
                 </button>
@@ -827,9 +827,9 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
                 rows={2}
                 placeholder="Ex.: uma caixa de ferramentas"
                 onChange={(event) => { setDescription(event.target.value); setCopyFeedback('') }}
-                className="mt-1 w-full resize-y border-white/10 bg-[#111] py-1.5"
+                className="mt-1 w-full resize-y bg-[#111] py-1.5"
               />
-              <span className="mt-1 block text-right text-[10px] text-gray-500">{description.length}/120</span>
+              <span className="mt-1 block text-right text-[10px] text-ink-muted">{description.length}/120</span>
             </label>
 
             <div className="grid grid-cols-2 gap-3">
@@ -839,7 +839,7 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
                   size="sm"
                   value={style}
                   onChange={(event) => { setStyle(event.target.value as IconPromptStyle); setCopyFeedback('') }}
-                  className="mt-1 w-full border-white/10 bg-[#111] py-1.5"
+                  className="mt-1 w-full bg-[#111] py-1.5"
                 >
                   <option value="silhueta">Silhueta</option>
                   <option value="contorno-grosso">Contorno grosso</option>
@@ -852,7 +852,7 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
                   size="sm"
                   value={simplification}
                   onChange={(event) => { setSimplification(event.target.value as IconPromptSimplification); setCopyFeedback('') }}
-                  className="mt-1 w-full border-white/10 bg-[#111] py-1.5"
+                  className="mt-1 w-full bg-[#111] py-1.5"
                 >
                   <option value="maxima">Máxima</option>
                   <option value="alta">Alta</option>
@@ -870,12 +870,12 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
                     type="button"
                     aria-pressed={variation === item}
                     onClick={() => { setVariation(item); setCopyFeedback('') }}
-                    className={`min-w-9 rounded border px-3 py-1.5 ${variation === item ? 'border-blue-500 bg-blue-600 text-white' : 'border-white/10 bg-[#222] text-gray-300 hover:bg-[#333]'}`}
+                    className={`min-w-9 rounded border px-3 py-1.5 ${variation === item ? 'border-focus bg-accent text-white' : 'border-control bg-[#222] text-gray-200 hover:bg-[#333]'}`}
                   >
                     {item}
                   </button>
                 ))}
-                <span className="self-center ml-2 text-[10px] text-gray-500">Muda o ângulo ou a composição, mantendo o objeto.</span>
+                <span className="self-center ml-2 text-[10px] text-ink-muted">Muda o ângulo ou a composição, mantendo o objeto.</span>
               </div>
             </fieldset>
 
@@ -887,7 +887,7 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
                 rows={8}
                 value={prompt}
                 placeholder="Descreva um objeto para montar o prompt."
-                className="mt-1 w-full resize-y border-white/10 bg-[#111] py-1.5 leading-relaxed text-gray-200 placeholder:text-gray-600"
+                className="mt-1 w-full resize-y bg-[#111] py-1.5 leading-relaxed text-gray-200"
               />
             </label>
 
@@ -896,14 +896,14 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
                 type="button"
                 disabled={!prompt}
                 onClick={() => void handleCopyPrompt()}
-                className="rounded bg-blue-600 px-3 py-2 font-medium text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-40"
+                className="rounded bg-accent px-3 py-2 font-medium text-white hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-40"
               >
                 Copiar prompt
               </button>
               <button
                 type="button"
                 onClick={handleImportPng}
-                className="rounded border border-white/15 bg-[#333] px-3 py-2 text-gray-100 hover:bg-[#444]"
+                className="rounded border border-control bg-[#333] px-3 py-2 text-gray-100 hover:bg-[#444]"
               >
                 Importar PNG
               </button>
@@ -911,7 +911,7 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
                 type="button"
                 disabled={!prompt}
                 onClick={handleSavePngToLibrary}
-                className="rounded border border-white/15 px-3 py-2 text-gray-100 hover:bg-[#444] disabled:cursor-not-allowed disabled:opacity-40"
+                className="rounded border border-control px-3 py-2 text-gray-100 hover:bg-[#444] disabled:cursor-not-allowed disabled:opacity-40"
               >
                 Salvar PNG na biblioteca
               </button>

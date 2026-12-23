@@ -119,7 +119,7 @@ const HtmlTemplateThumbnail = memo(function HtmlTemplateThumbnail({ template }: 
   const srcDoc = useMemo(() => (html ? sanitizeHtmlDocument(html, w, h) : ''), [html, w, h])
 
   if (!html) {
-    return <div className="flex h-24 w-full items-center justify-center rounded border border-white/10 bg-[#f5f5f5] px-3 text-center text-xs text-gray-500">Prévia HTML indisponível.</div>
+    return <div className="flex h-24 w-full items-center justify-center rounded border border-white/10 bg-[#f5f5f5] px-3 text-center text-xs text-gray-700">Prévia HTML indisponível.</div>
   }
 
   const scale = Math.min(96 / h, 320 / w)
@@ -163,7 +163,7 @@ const TemplateThumbnail = memo(function TemplateThumbnail({ template }: { templa
 
   if (!nodes || visibleNodes.length === 0) {
     return (
-      <div className="flex h-24 w-full items-center justify-center rounded border border-white/10 bg-[#f5f5f5] px-3 text-center text-xs text-gray-500">
+      <div className="flex h-24 w-full items-center justify-center rounded border border-white/10 bg-[#f5f5f5] px-3 text-center text-xs text-gray-700">
         Prévia indisponível. Abra o modelo para revisar o conteúdo.
       </div>
     )
@@ -314,11 +314,11 @@ export function TemplateGallery({
           <div className="flex flex-wrap items-end gap-3">
             <label className="flex min-w-[180px] flex-1 flex-col gap-1 text-xs text-gray-300">
               Buscar por nome, categoria ou conteúdo
-              <Input value={search} onChange={(event) => setSearch(event.target.value)} className="border-white/15 py-2" placeholder="Ex.: apothecary, vela, cupom, cabo, cozinha, café" autoFocus />
+              <Input value={search} onChange={(event) => setSearch(event.target.value)} className="py-2" placeholder="Ex.: apothecary, vela, cupom, cabo, cozinha, café" autoFocus />
             </label>
             <label className="flex flex-col gap-1 text-xs text-gray-300">
               Categoria
-              <Select value={category} onChange={(event) => setCategory(event.target.value)} className="min-w-36 border-white/15 py-2">
+              <Select value={category} onChange={(event) => setCategory(event.target.value)} className="min-w-36 py-2">
                 {categories.map((value) => {
                   const count = categoryCounts.get(value) ?? 0
                   return <option key={value} value={value}>{value} ({count})</option>
@@ -341,12 +341,12 @@ export function TemplateGallery({
               className={`rounded border px-3 py-2 text-sm transition-colors ${
                 newOnly
                   ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-200 font-semibold'
-                  : 'border-white/15 text-gray-300 hover:bg-white/5'
+                  : 'border-control text-gray-200 hover:bg-white/5'
               }`}
             >
               {newOnly ? `✨ Novos modelos (${NEW_TEMPLATE_IDS.size})` : `✨ Ver novos modelos (${NEW_TEMPLATE_IDS.size})`}
             </button>
-            <button type="button" disabled={!favoritesLoaded} aria-pressed={favoritesOnly} onClick={() => { setFavoritesOnly((value) => !value); if (!favoritesOnly) setNewOnly(false) }} className={`rounded border px-3 py-2 text-sm ${favoritesOnly ? 'border-yellow-400/40 bg-yellow-400/10 text-yellow-200' : 'border-white/15 text-gray-300 hover:bg-white/5'} disabled:opacity-50`}>
+            <button type="button" disabled={!favoritesLoaded} aria-pressed={favoritesOnly} onClick={() => { setFavoritesOnly((value) => !value); if (!favoritesOnly) setNewOnly(false) }} className={`rounded border px-3 py-2 text-sm ${favoritesOnly ? 'border-yellow-400/60 bg-yellow-400/10 text-yellow-200' : 'border-control text-gray-200 hover:bg-white/5'} disabled:opacity-50`}>
               {favoritesOnly ? '★ Favoritos' : '☆ Mostrar favoritos'}
             </button>
           </div>
@@ -362,11 +362,11 @@ export function TemplateGallery({
                   onClick={() => setCategory(cat)}
                   className={`rounded-full px-2.5 py-1 text-xs transition-colors ${
                     isSelected
-                      ? 'bg-accent font-medium text-white shadow-sm'
-                      : 'bg-white/5 text-gray-300 hover:bg-white/10 hover:text-white'
+                      ? 'bg-accent hover:bg-accent-hover font-medium text-white shadow-sm'
+                      : 'bg-white/5 text-gray-200 hover:bg-white/10 hover:text-white'
                   }`}
                 >
-                  {cat} <span className="text-[10px] opacity-70">({count})</span>
+                  {cat} <span className={`text-[10px] ${isSelected ? 'text-white' : 'text-ink-muted'}`}>({count})</span>
                 </button>
               )
             })}
@@ -388,30 +388,30 @@ export function TemplateGallery({
             <span>
               Exibindo <strong className="text-white">{filteredEntries.length}</strong> de <strong className="text-white">{entries.length}</strong> modelos
               {newOnly && <span> (<strong className="text-emerald-400">✨ 4 Novos Modelos</strong>)</span>}
-              {category !== 'Todas' && <span> na categoria <strong className="text-accent">{category}</strong></span>}
+              {category !== 'Todas' && <span> na categoria <strong className="text-accent-fg">{category}</strong></span>}
               {favoritesOnly && <span> (somente favoritos)</span>}
             </span>
             {(search || category !== 'Todas' || favoritesOnly || newOnly) && (
               <button
                 type="button"
                 onClick={() => { setSearch(''); setCategory('Todas'); setFavoritesOnly(false); setNewOnly(false) }}
-                className="text-xs text-accent hover:underline"
+                className="text-xs text-accent-fg hover:underline"
               >
                 Limpar filtros
               </button>
             )}
           </div>
           {loading ? (
-            <p className="py-10 text-center text-sm text-gray-400">Carregando modelos locais…</p>
+            <p className="py-10 text-center text-sm text-ink-muted">Carregando modelos locais…</p>
           ) : entries.length === 0 ? (
             <div className="rounded border border-dashed border-white/15 py-12 text-center">
               <p className="text-sm text-gray-300">A galeria ainda está vazia.</p>
-              <p className="mt-1 text-xs text-gray-500">Use os controles de criar ou importar modelo no menu de modelos.</p>
+              <p className="mt-1 text-xs text-ink-muted">Use os controles de criar ou importar modelo no menu de modelos.</p>
             </div>
           ) : filteredEntries.length === 0 ? (
             <div className="rounded border border-dashed border-white/15 py-12 text-center">
               <p className="text-sm text-gray-300">Nenhum modelo corresponde a esses filtros.</p>
-              <button type="button" onClick={() => { setSearch(''); setCategory('Todas'); setFavoritesOnly(false); setNewOnly(false) }} className="mt-3 text-xs text-accent hover:underline">Limpar filtros</button>
+              <button type="button" onClick={() => { setSearch(''); setCategory('Todas'); setFavoritesOnly(false); setNewOnly(false) }} className="mt-3 text-xs text-accent-fg hover:underline">Limpar filtros</button>
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -446,11 +446,11 @@ export function TemplateGallery({
                       <p className="mt-2 min-h-9 text-xs leading-4 text-gray-400">{entry.description}</p>
                       <div className="mt-3 flex gap-2">
                         {!entry.isStarter && (
-                          <button type="button" disabled={busy} onClick={() => { onOpenTemplate(entry.id); onClose() }} className="flex-1 rounded border border-white/15 px-2 py-1.5 text-xs text-gray-200 hover:bg-white/5 disabled:opacity-50">
+                          <button type="button" disabled={busy} onClick={() => { onOpenTemplate(entry.id); onClose() }} className="flex-1 rounded border border-control px-2 py-1.5 text-xs text-gray-200 hover:bg-white/5 disabled:opacity-50">
                             {isSelected ? 'Aberto' : 'Abrir'}
                           </button>
                         )}
-                        <button type="button" disabled={busy} onClick={() => void createCopy(entry)} className="flex-1 rounded bg-accent/90 px-2 py-1.5 text-xs font-medium text-white hover:bg-accent disabled:opacity-50">
+                        <button type="button" disabled={busy} onClick={() => void createCopy(entry)} className="flex-1 rounded bg-accent px-2 py-1.5 text-xs font-medium text-white hover:bg-accent-hover disabled:opacity-50">
                           {busyKey === `copy:${entry.key}` ? 'Criando…' : entry.isStarter ? 'Usar exemplo' : 'Duplicar'}
                         </button>
                       </div>

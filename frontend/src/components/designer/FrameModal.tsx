@@ -218,8 +218,8 @@ export function FrameModal({ onSelect, onSelectBackground, onClose }: FrameModal
                   requestAnimationFrame(() => document.getElementById(`decoration-tab-${other}`)?.focus())
                 }
               }}
-              className={`text-xs px-3 py-1.5 rounded-t-md border-b-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
-                tab === t.id ? 'border-blue-500 text-white font-medium' : 'border-transparent text-gray-400 hover:text-gray-200'
+              className={`text-xs px-3 py-1.5 rounded-t-md border-b-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
+                tab === t.id ? 'border-focus text-white font-medium' : 'border-transparent text-ink-muted hover:text-gray-200'
               }`}
             >
               {t.label}
@@ -238,7 +238,7 @@ export function FrameModal({ onSelect, onSelectBackground, onClose }: FrameModal
             value={search}
             onChange={setSearch}
             wrapperClassName="flex-1 min-w-[200px] max-w-sm"
-            className="border-white/15 rounded-lg px-3"
+            className="rounded-lg px-3"
             autoFocus
           />
           <div className="flex items-center gap-1.5 overflow-x-auto py-0.5">
@@ -247,7 +247,7 @@ export function FrameModal({ onSelect, onSelectBackground, onClose }: FrameModal
               onClick={() => setSelectedCategory(null)}
               className={`text-xs px-2.5 py-1 rounded-full whitespace-nowrap transition-colors ${
                 selectedCategory === null
-                  ? 'bg-blue-600 text-white font-medium'
+                  ? 'bg-accent text-white font-medium'
                   : 'bg-[#2e2e2e] text-gray-300 hover:bg-[#383838]'
               }`}
             >
@@ -260,7 +260,7 @@ export function FrameModal({ onSelect, onSelectBackground, onClose }: FrameModal
                 onClick={() => setSelectedCategory(cat)}
                 className={`text-xs px-2.5 py-1 rounded-full whitespace-nowrap transition-colors ${
                   selectedCategory === cat
-                    ? 'bg-blue-600 text-white font-medium'
+                    ? 'bg-accent text-white font-medium'
                     : 'bg-[#2e2e2e] text-gray-300 hover:bg-[#383838]'
                 }`}
               >
@@ -288,7 +288,7 @@ export function FrameModal({ onSelect, onSelectBackground, onClose }: FrameModal
               <button
                 type="button"
                 onClick={() => { setSearch(''); setSelectedCategory(null) }}
-                className="mt-2 text-blue-400 hover:underline"
+                className="mt-2 text-accent-fg hover:underline"
               >
                 Limpar filtros
               </button>
@@ -306,7 +306,7 @@ export function FrameModal({ onSelect, onSelectBackground, onClose }: FrameModal
                     setBackgroundsError(null)
                   }
                 }}
-                className="px-3 py-1.5 rounded bg-blue-600 hover:bg-blue-500 text-white font-medium transition-colors"
+                className="px-3 py-1.5 rounded bg-accent hover:bg-accent-hover text-white font-medium transition-colors"
               >
                 Tentar novamente
               </button>

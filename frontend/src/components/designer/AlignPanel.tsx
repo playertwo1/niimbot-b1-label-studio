@@ -46,7 +46,7 @@ export function AlignPanel({ onAlign, onDistribute }: AlignPanelProps) {
             aria-label={e.title}
             title={e.title}
             onClick={() => onAlign(e.id)}
-            className="px-1.5 py-1.5 rounded border border-white/20 text-xs text-ink-secondary hover:border-accent hover:bg-accent/20 hover:text-white"
+            className="px-1.5 py-1.5 rounded border border-control text-xs text-ink-secondary hover:border-focus hover:bg-accent/20 hover:text-white"
           >
             <Icon path={e.icon} size={0.8} aria-hidden="true" />
           </IconButton>
@@ -60,7 +60,7 @@ export function AlignPanel({ onAlign, onDistribute }: AlignPanelProps) {
             aria-label={e.title}
             title={e.title}
             onClick={() => onDistribute(e.id)}
-            className="px-1.5 py-1.5 rounded border border-white/20 text-xs text-ink-secondary hover:border-accent hover:bg-accent/20 hover:text-white"
+            className="px-1.5 py-1.5 rounded border border-control text-xs text-ink-secondary hover:border-focus hover:bg-accent/20 hover:text-white"
           >
             <Icon path={e.icon} size={0.8} aria-hidden="true" />
           </IconButton>

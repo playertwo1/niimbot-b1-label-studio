@@ -1012,12 +1012,12 @@ export function PrintDialog({
                         Gerando prévia…
                       </div>
                     ) : !batchPreviewReady ? (
-                      <div className="flex min-h-[40px] w-full items-center justify-center py-4 text-xs leading-normal text-gray-500">
+                      <div className="flex min-h-[40px] w-full items-center justify-center py-4 text-xs leading-normal text-ink-muted">
                         Prévia indisponível
                       </div>
                     ) : null}
                   </button>
-                  <p className="text-xs text-gray-500">Linha {carouselIndex + 1}: confira o bitmap antes de imprimir.</p>
+                  <p className="text-xs text-ink-muted">Linha {carouselIndex + 1}: confira o bitmap antes de imprimir.</p>
                 </div>
               </div>
 
@@ -1032,7 +1032,7 @@ export function PrintDialog({
                       type="button"
                       onClick={selectAll}
                       disabled={printing}
-                      className="px-2 py-0.5 bg-[#1a1a1a] border border-white/10 rounded hover:bg-[#242424] text-gray-300"
+                      className="px-2 py-0.5 bg-[#1a1a1a] border border-control rounded hover:bg-[#242424] text-gray-200"
                     >
                       Todas
                     </button>
@@ -1040,7 +1040,7 @@ export function PrintDialog({
                       type="button"
                       onClick={selectNone}
                       disabled={printing}
-                      className="px-2 py-0.5 bg-[#1a1a1a] border border-white/10 rounded hover:bg-[#242424] text-gray-300"
+                      className="px-2 py-0.5 bg-[#1a1a1a] border border-control rounded hover:bg-[#242424] text-gray-200"
                     >
                       Nenhuma
                     </button>
@@ -1078,9 +1078,9 @@ export function PrintDialog({
                     <canvas ref={canvasRef} style={{ imageRendering: 'pixelated', display: 'block' }} />
                   </button>
                 ) : (
-                  <div className="text-xs text-gray-500 py-4">{previewLoading ? 'Gerando prévia…' : 'Prévia indisponível'}</div>
+                  <div className="text-xs text-ink-muted py-4">{previewLoading ? 'Gerando prévia…' : 'Prévia indisponível'}</div>
                 )}
-                <p className="max-w-full break-words text-center text-xs text-gray-500">Esta é a imagem congelada para o envio confirmado.</p>
+                <p className="max-w-full break-words text-center text-xs text-ink-muted">Esta é a imagem congelada para o envio confirmado.</p>
               </div>
 
               {/* Variables - only shown in single mode */}
@@ -1101,7 +1101,7 @@ export function PrintDialog({
                           value={variableValues[v.name] ?? ''}
                           onChange={(e) => updateVariable(v.name, e.target.value)}
                           disabled={bitmapLocked || printing}
-                          className="flex-1 border-white/10"
+                          className="flex-1"
                         />
                       </div>
                     )
@@ -1185,7 +1185,7 @@ export function PrintDialog({
                     onChange={(e) => setManualLabelType(Number(e.target.value))}
                     disabled={printing}
                     data-testid="print-dialog-label-type"
-                    className="flex-1 border-white/10"
+                    className="flex-1"
                   >
                     {B1_SUPPORTED_LABEL_TYPES.map((typeValue: B1LabelType) => (
                       <option key={typeValue} value={typeValue}>
@@ -1211,8 +1211,8 @@ export function PrintDialog({
                   onChange={(opt) => setPrintHalf(opt)}
                   className="flex gap-1"
                   buttonClassName="text-xs px-2.5 py-1 rounded border"
-                  activeClassName="bg-blue-600 text-white border-blue-500"
-                  inactiveClassName="bg-[#1a1a1a] text-ink-secondary border-white/20 hover:bg-[#242424] hover:text-white"
+                  activeClassName="bg-accent text-white border-focus"
+                  inactiveClassName="bg-[#1a1a1a] text-ink-secondary border-control hover:bg-[#242424] hover:text-white"
                   options={[
                     { value: 'both', label: 'Ambas' },
                     { value: 'top', label: 'Superior' },
@@ -1237,7 +1237,7 @@ export function PrintDialog({
                   value={quantity}
                   onChange={(e) => setQuantity(Math.min(99, Math.max(1, Math.floor(Number(e.target.value) || 1))))}
                   disabled={printing}
-                  className="w-20 border-white/10"
+                  className="w-20"
                 />
                 {isBatchMode && hasTimesColumn && (
                   <span className="text-xs text-gray-400">{ptBR.printDialog.timesFromCsvHint}</span>
@@ -1276,10 +1276,10 @@ export function PrintDialog({
               type="button"
               onClick={printing ? handleCancelPrint : dismiss}
               disabled={printing && cancelling}
-              className={`text-xs px-3 py-1.5 rounded transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+              className={`text-xs px-3 py-1.5 rounded border transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
                 printing
-                  ? 'bg-red-900/60 hover:bg-red-800/70 border border-red-500/40 text-red-100'
-                  : 'bg-[#333] hover:bg-[#444]'
+                  ? 'bg-red-900/60 hover:bg-red-800/70 border-red-500/40 text-red-100'
+                  : 'bg-[#333] hover:bg-[#444] border-control text-gray-200'
               }`}
             >
               {printing && cancelling ? ptBR.printDialog.cancelling : 'Cancelar'}
@@ -1288,7 +1288,7 @@ export function PrintDialog({
               type="button"
               onClick={handlePrint}
               disabled={!canPrint}
-              className="text-xs px-4 py-1.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-40 disabled:cursor-not-allowed rounded transition-colors font-medium"
+              className="text-xs px-4 py-1.5 bg-accent hover:bg-accent-hover text-white disabled:opacity-40 disabled:cursor-not-allowed rounded transition-colors font-medium"
             >
               {printing
                 ? cancelling

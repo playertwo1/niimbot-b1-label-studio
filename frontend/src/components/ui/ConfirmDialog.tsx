@@ -17,7 +17,7 @@ export interface ConfirmDialogProps {
 }
 
 const CONFIRM_VARIANT_CLASSES: Record<ConfirmDialogVariant, string> = {
-  primary: 'bg-blue-600 hover:bg-blue-500 text-white',
+  primary: 'bg-accent hover:bg-accent-hover text-white',
   danger: 'bg-red-600 hover:bg-red-500 text-white',
   success: 'bg-green-700 hover:bg-green-600 text-white',
 }
@@ -65,7 +65,7 @@ export function ConfirmDialog({
             type="button"
             disabled={!canClose}
             onClick={onCancel}
-            className="px-3 py-1.5 rounded border border-white/20 text-xs text-ink-secondary hover:text-white hover:border-white/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 disabled:opacity-40"
+            className="px-3 py-1.5 rounded border border-control text-xs text-ink-secondary hover:text-white hover:border-white/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-40"
           >
             {cancelLabel}
           </button>
@@ -73,7 +73,7 @@ export function ConfirmDialog({
             type="button"
             disabled={!canClose}
             onClick={onConfirm}
-            className={`px-4 py-1.5 rounded text-xs font-semibold shadow transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 disabled:opacity-40 disabled:cursor-not-allowed ${CONFIRM_VARIANT_CLASSES[confirmVariant]}`}
+            className={`px-4 py-1.5 rounded text-xs font-semibold shadow transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-40 disabled:cursor-not-allowed ${CONFIRM_VARIANT_CLASSES[confirmVariant]}`}
           >
             {confirmLabel}
           </button>

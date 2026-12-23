@@ -223,7 +223,7 @@ function PrinterDetailsPopover({
                       onClose()
                     }}
                     data-testid="popover-apply-rfid-size-btn"
-                    className="w-full rounded bg-blue-600 hover:bg-blue-500 px-2.5 py-1.5 text-[11px] font-medium text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                    className="w-full rounded bg-accent hover:bg-accent-hover px-2.5 py-1.5 text-[11px] font-medium text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
                   >
                     {ptBR.printer.rfidApplySize(rfid.paperWidthMm!, rfid.paperHeightMm!)}
                   </button>
@@ -388,7 +388,7 @@ export const PrinterPanel = memo(function PrinterPanel({
                 type="button"
                 onClick={onConnectBLE}
                 disabled={buttonsDisabled}
-                className="inline-flex items-center justify-center min-h-6 min-w-6 px-2 py-0.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-[11px] font-medium rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                className="inline-flex items-center justify-center min-h-6 min-w-6 px-2 py-0.5 bg-accent hover:bg-accent-hover disabled:opacity-50 disabled:cursor-not-allowed text-white text-[11px] font-medium rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                 title={ptBR.printer.connectBleTitle}
               >
                 BLE
@@ -465,7 +465,7 @@ export const PrinterPanel = memo(function PrinterPanel({
           aria-haspopup="dialog"
           aria-label={ptBR.printer.detailsButtonAccessibleName(statusLabel, batteryPercent)}
           data-testid="header-printer-details-toggle"
-          className="flex items-center justify-center gap-1.5 min-h-6 min-w-6 rounded px-0.5 py-0.5 text-left hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+          className="flex items-center justify-center gap-1.5 min-h-6 min-w-6 rounded px-0.5 py-0.5 text-left hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
         >
           <span className={`w-2 h-2 rounded-full shrink-0 ${dotColor}`} aria-hidden="true" />
           <span className="hidden sm:inline text-xs text-gray-200 max-w-[120px] truncate">
@@ -512,7 +512,7 @@ export const PrinterPanel = memo(function PrinterPanel({
             type="button"
             onClick={onConnectBLE}
             disabled={buttonsDisabled}
-            className="hidden sm:inline-flex items-center justify-center min-h-6 min-w-6 text-xs px-2 py-0.5 bg-blue-700 hover:bg-blue-600 disabled:opacity-50 disabled:cursor-not-allowed rounded transition-colors"
+            className="hidden sm:inline-flex items-center justify-center min-h-6 min-w-6 text-xs px-2 py-0.5 bg-accent hover:bg-accent-hover disabled:opacity-50 disabled:cursor-not-allowed text-white font-medium rounded transition-colors"
             title={ptBR.printer.connectBleTitle}
           >
             BLE
