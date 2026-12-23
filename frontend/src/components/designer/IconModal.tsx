@@ -17,11 +17,12 @@ import type { IconPromptSimplification, IconPromptStyle, IconPromptVariation } f
 import type { IconGenerationMetadata } from '../../lib/icon-prompt'
 import type { PersonalIcon } from '../../types/icon'
 import { MyIconsPanel } from './MyIconsPanel'
-import { Input } from '../ui/Input'
 import { Select } from '../ui/Select'
 import { Textarea } from '../ui/Textarea'
 import { DIALOG_FOCUS_FALLBACK_CLASS } from '../ui/formControlStyles'
 import { useDialogAccessibility } from '../ui/useDialogAccessibility'
+import { SearchInput } from '../ui/SearchInput'
+import { ptBR } from '../../i18n/pt-BR'
 import { DEFAULT_STATUS_DEBOUNCE_MS, StatusText } from '../ui/StatusText'
 
 export interface IconModalProps {
@@ -141,10 +142,7 @@ async function copyTextWithFeedback(
 }
 
 interface IconBrowserToolbarProps {
-  inputName: string
-  placeholder: string
-  searchValue: string
-  onSearchChange: (value: string) => void
+  searchInput: ReactNode
   status: ReactNode
   iconTheme: 'paper' | 'dark'
   onIconThemeChange: (theme: 'paper' | 'dark') => void
@@ -156,10 +154,7 @@ interface IconBrowserToolbarProps {
 }
 
 function IconBrowserToolbar({
-  inputName,
-  placeholder,
-  searchValue,
-  onSearchChange,
+  searchInput,
   status,
   iconTheme,
   onIconThemeChange,
@@ -171,30 +166,7 @@ function IconBrowserToolbar({
 }: IconBrowserToolbarProps) {
   return (
     <div className={`flex flex-wrap items-center gap-x-2 gap-y-2 sm:gap-3 px-4 ${paddingYClassName} border-b border-white/10 bg-[#222] shrink-0`}>
-      <div className="relative flex-1 min-w-full sm:min-w-[200px] max-w-md">
-        <Input
-          size="sm"
-          type="text"
-          name={inputName}
-          autoComplete="off"
-          placeholder={placeholder}
-          value={searchValue}
-          onChange={(e) => onSearchChange(e.target.value)}
-          className="w-full bg-[#141414] border-white/10 px-2.5 py-1.5"
-          autoFocus
-        />
-        {searchValue && (
-          <button
-            type="button"
-            onClick={() => onSearchChange('')}
-            className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white text-xs leading-none rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-            title="Limpar busca"
-            aria-label="Limpar busca"
-          >
-            ×
-          </button>
-        )}
-      </div>
+      {searchInput}
       {status}
       <div className="flex items-center gap-1.5 sm:gap-2 ml-auto shrink-0">
         <div className="flex items-center bg-[#141414] border border-white/10 rounded p-0.5 text-[11px]">
@@ -576,10 +548,18 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
         {activeTab === 'curated' ? (
           <div id="icon-curated-panel" role="tabpanel" aria-labelledby="icon-tab-curated" className="flex min-h-0 flex-1 flex-col">
             <IconBrowserToolbar
-              inputName="curated-search"
-              placeholder="Buscar ícones (ex: café, wifi, entrega, tesoura)…"
-              searchValue={curatedSearch}
-              onSearchChange={setCuratedSearch}
+              searchInput={(
+                <SearchInput
+                  label={ptBR.iconModal.curatedSearchLabel}
+                  hideLabel
+                  name="curated-search"
+                  placeholder="Buscar ícones (ex: café, wifi, entrega, tesoura)…"
+                  value={curatedSearch}
+                  onChange={setCuratedSearch}
+                  wrapperClassName="flex-1 min-w-full sm:min-w-[200px] max-w-md"
+                  autoFocus
+                />
+              )}
               status={(
                 <StatusText
                   as="span"
@@ -695,10 +675,18 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
         ) : activeTab === 'library' ? (
           <div id="icon-library-panel" role="tabpanel" aria-labelledby="icon-tab-library" className="flex min-h-0 flex-1 flex-col">
             <IconBrowserToolbar
-              inputName="icon-search"
-              placeholder="Buscar ícones da biblioteca (ex: arrow, food, tools)…"
-              searchValue={search}
-              onSearchChange={setSearch}
+              searchInput={(
+                <SearchInput
+                  label={ptBR.iconModal.librarySearchLabel}
+                  hideLabel
+                  name="icon-search"
+                  placeholder="Buscar ícones da biblioteca (ex: arrow, food, tools)…"
+                  value={search}
+                  onChange={setSearch}
+                  wrapperClassName="flex-1 min-w-full sm:min-w-[200px] max-w-md"
+                  autoFocus
+                />
+              )}
               status={(
                 <StatusText
                   as="span"

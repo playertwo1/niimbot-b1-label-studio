@@ -451,6 +451,7 @@ export const PrinterPanel = memo(function PrinterPanel({
   return (
     <div
       ref={containerRef}
+      role="group"
       className={`relative flex items-center gap-1 sm:gap-2 px-1.5 sm:px-2.5 py-1 rounded border shrink-0 ${headerBorderClass}`}
       title={`${ptBR.printer.title}: ${statusLabel}`}
       aria-label={`${ptBR.printer.title}: ${statusLabel}`}
@@ -462,7 +463,7 @@ export const PrinterPanel = memo(function PrinterPanel({
           onClick={() => setPopoverOpen((prev) => !prev)}
           aria-expanded={popoverOpen}
           aria-haspopup="dialog"
-          aria-label={ptBR.printer.detailsButtonLabel}
+          aria-label={ptBR.printer.detailsButtonAccessibleName(statusLabel, batteryPercent)}
           data-testid="header-printer-details-toggle"
           className="flex items-center gap-1.5 rounded px-0.5 py-0.5 text-left hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
         >
