@@ -156,3 +156,55 @@ test('Localization: PropertiesPanel uses ptBR for empty-selection and multi-sele
   assert.match(propsSrc, /ptBR\.properties\.multiSelectionHint\(selectedObject\.length\)/)
   assert.match(ptBrSrc, /emptySelection:\s*'Selecione um elemento para editar as propriedades'/)
 })
+
+test('Tailwind semantic contrast tokens: accent, border-control, and focus meet WCAG 2.2 AA ratios', async () => {
+  const configSrc = await readFile(new URL('../tailwind.config.ts', import.meta.url), 'utf8')
+
+  const accentBlock = configSrc.match(/accent:\s*\{([\s\S]*?)\}/)
+  assert.ok(accentBlock, 'tailwind.config.ts must define structured semantic accent tokens')
+  const accentTokens = Object.fromEntries(
+    Array.from(accentBlock[1].matchAll(/(\w+):\s*'(#[0-9a-fA-F]{3,6})'/g)).map(([, k, v]) => [k, v])
+  )
+
+  assert.equal(accentTokens.DEFAULT, '#2563eb', 'accent.DEFAULT must be #2563eb')
+  assert.equal(accentTokens.hover, '#1d4ed8', 'accent.hover must be #1d4ed8')
+  assert.equal(accentTokens.fg, '#60a5fa', 'accent.fg must be #60a5fa')
+
+  // Primary button white text on accent rest and hover (>= 4.5:1)
+  assert.ok(contrastRatio('#ffffff', accentTokens.DEFAULT) >= 4.5, 'white on accent.DEFAULT must be >= 4.5:1')
+  assert.ok(contrastRatio('#ffffff', accentTokens.hover) >= 4.5, 'white on accent.hover must be >= 4.5:1')
+
+  // Accent foreground text on dark surfaces (>= 4.5:1)
+  for (const bgHex of ['#2a2a2a', '#222222', '#1a1a1a']) {
+    assert.ok(contrastRatio(accentTokens.fg, bgHex) >= 4.5, `accent.fg on ${bgHex} must be >= 4.5:1`)
+  }
+
+  // Control border and focus ring tokens (>= 3.0:1 non-text contrast)
+  const borderBlock = configSrc.match(/borderColor:\s*\{([\s\S]*?)\}/)
+  assert.ok(borderBlock, 'tailwind.config.ts must define borderColor semantic tokens')
+  const borderTokens = Object.fromEntries(
+    Array.from(borderBlock[1].matchAll(/(\w+):\s*'(#[0-9a-fA-F]{3,6})'/g)).map(([, k, v]) => [k, v])
+  )
+  assert.equal(borderTokens.control, '#808080', 'borderColor.control must be #808080')
+  assert.equal(borderTokens.focus, '#60a5fa', 'borderColor.focus must be #60a5fa')
+
+  for (const bgHex of ['#2a2a2a', '#1a1a1a']) {
+    assert.ok(contrastRatio(borderTokens.control, bgHex) >= 3.0, `border-control on ${bgHex} must be >= 3.0:1`)
+    assert.ok(contrastRatio(borderTokens.focus, bgHex) >= 3.0, `border-focus on ${bgHex} must be >= 3.0:1`)
+  }
+})
+
+test('CodeMirror HtmlEditor: applies WCAG AA contrast overrides over oneDark (#282c34)', async () => {
+  const htmlEditorSrc = await readFile(new URL('../src/components/designer/HtmlEditor.tsx', import.meta.url), 'utf8')
+  assert.match(htmlEditorSrc, /Prec\.high\(editorLayoutTheme\)/, 'HtmlEditor must layer gutter theme with Prec.high')
+  assert.match(htmlEditorSrc, /Prec\.high\(syntaxHighlighting\(editorContrastHighlightStyle\)\)/, 'HtmlEditor must layer syntax highlight overrides with Prec.high')
+  assert.match(htmlEditorSrc, /#9da5b4/, 'HtmlEditor gutters must use #9da5b4')
+  assert.match(htmlEditorSrc, /#9aa2b1/, 'HtmlEditor comments must use #9aa2b1')
+  assert.match(htmlEditorSrc, /#f07178/, 'HtmlEditor HTML tags must use #f07178')
+
+  const cmBg = '#282c34'
+  assert.ok(contrastRatio('#9da5b4', cmBg) >= 4.5, 'CodeMirror gutter #9da5b4 on #282c34 must be >= 4.5:1')
+  assert.ok(contrastRatio('#9aa2b1', cmBg) >= 4.5, 'CodeMirror comment #9aa2b1 on #282c34 must be >= 4.5:1')
+  assert.ok(contrastRatio('#f07178', cmBg) >= 4.5, 'CodeMirror tag #f07178 on #282c34 must be >= 4.5:1')
+})
+

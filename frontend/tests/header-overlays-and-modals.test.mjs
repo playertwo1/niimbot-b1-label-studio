@@ -26,32 +26,28 @@ test('Modal defaults portal = true, preserves portal?: boolean opt-out, and rese
   assert.match(modalSrc, /role="dialog"[\s\S]*?whitespace-normal/)
 })
 
-test('PrinterPanel migrates popover to usePortaledMenu with createPortal, viewport-clamped fixed positioning, z-[100], and whitespace-normal', async () => {
+test('PrinterPanel portals its dialog popover with viewport-clamped fixed positioning, z-[100], and whitespace-normal', async () => {
   const src = await readSrc('../src/components/printer/PrinterPanel.tsx')
 
-  // Uses shared usePortaledMenu with right alignment and 288px default width
+  // Stays a dialog: focus trap, Escape, and focus restore come from the shared hook
   assert.match(src, /import \{ createPortal \} from 'react-dom'/)
-  assert.match(src, /import \{ usePortaledMenu \} from '\.\.\/ui\/usePortaledMenu'/)
-  assert.match(src, /usePortaledMenu\(\{\s*align:\s*'right',\s*defaultWidth:\s*288\s*\}\)/)
-
-  // No raw document mousedown/keydown listeners bypassing activeOverlayStack
-  assert.doesNotMatch(src, /document\.addEventListener\('mousedown'/)
+  assert.match(src, /useDialogAccessibility<HTMLDivElement>\(\{ onClose \}\)/)
   assert.doesNotMatch(src, /document\.addEventListener\('keydown'/)
 
-  // Binds containerRef, buttonRef, and menuRef to the required testids
+  // Follows the header panel and clamps to the viewport
   assert.match(src, /ref=\{containerRef\}[\s\S]*?data-testid="header-printer-panel"/)
-  assert.match(src, /ref=\{buttonRef\}[\s\S]*?onClick=\{toggleMenu\}[\s\S]*?data-testid="header-printer-details-toggle"/)
+  assert.match(src, /anchorRef=\{containerRef\}/)
+  assert.match(src, /clampRightAlignedDropdownLeft\(rect\.right, width, window\.innerWidth\)/)
   assert.match(
     src,
-    /createPortal\([\s\S]*?ref=\{menuRef\}[\s\S]*?data-testid="printer-details-popover"[\s\S]*?document\.body\s*\)/
+    /createPortal\([\s\S]*?ref=\{dialogRef\}[\s\S]*?data-testid="printer-details-popover"[\s\S]*?document\.body\s*\)/
   )
 
-  // Fixed viewport-clamped styling, z-[100] above z-40 drawers, responsive width, and whitespace-normal
-  assert.match(src, /position:\s*'fixed'/)
-  assert.match(src, /zIndex:\s*100/)
-  assert.match(src, /z-\[100\]/)
-  assert.match(src, /w-\[min\(18rem,calc\(100vw-1rem\)\)\]/)
-  assert.match(src, /whitespace-normal/)
+  // Clicks inside the portaled dialog must not count as outside clicks
+  assert.match(src, /!anchorRef\.current\?\.contains\(target\) && !dialogRef\.current\?\.contains\(target\)/)
+
+  // Above z-40 drawers, responsive width, and wrapping text
+  assert.match(src, /fixed z-\[100\] w-\[min\(18rem,calc\(100vw-1rem\)\)\] whitespace-normal/)
 })
 
 test('PrinterPanel popover clamps inside 320px to 1440px viewports without horizontal overflow', () => {

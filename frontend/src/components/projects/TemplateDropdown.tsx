@@ -13,6 +13,8 @@ import { ptBR } from '../../i18n/pt-BR'
 import { formatUiError } from '../../i18n/error-messages'
 import { downloadJsonFile } from '../../lib/json-file-save'
 import { usePortaledMenu } from '../ui/usePortaledMenu'
+import { useLiveAnnouncer } from '../ui/LiveAnnouncer'
+import { StatusText } from '../ui/StatusText'
 
 interface TemplateDropdownProps {
   templates: Template[]
@@ -77,6 +79,7 @@ export function TemplateDropdown({
   const profileSelectId = `${formId}-profile`
   const fileInputRef = useRef<HTMLInputElement>(null)
   const { builtInProfiles, customProfiles } = useLabelProfiles()
+  const { announce } = useLiveAnnouncer()
 
   const selectedTemplate = templates.find((t) => t.id === selectedTemplateId)
 
@@ -253,6 +256,7 @@ export function TemplateDropdown({
                     e.stopPropagation()
                     navigator.clipboard.writeText(selectedTemplate.id).then(() => {
                       setCopied(true)
+                      announce(ptBR.templateDropdown.copied, 'polite')
                       setTimeout(() => setCopied(false), 1500)
                     }).catch(() => {})
                   }}
@@ -261,9 +265,12 @@ export function TemplateDropdown({
                 </button>
               </div>
             )}
-            {loading ? (
-              <div className="px-4 py-3 text-xs text-gray-400">{ptBR.templateDropdown.loading}</div>
-            ) : (
+            <StatusText
+              as="div"
+              text={loading ? ptBR.templateDropdown.loading : ''}
+              className="px-4 py-3 text-xs text-gray-400"
+            />
+            {!loading && (
               <>
                 <button
                   type="button"
@@ -283,7 +290,7 @@ export function TemplateDropdown({
                 </button>
                 <div className="max-h-72 overflow-y-auto">
                   {templates.length === 0 ? (
-                    <div className="px-4 py-4 text-xs text-gray-500 text-center">
+                    <div className="px-4 py-4 text-xs text-ink-muted text-center">
                       {ptBR.templateDropdown.noTemplates}
                     </div>
                   ) : (
@@ -314,11 +321,11 @@ export function TemplateDropdown({
                                 <span className={`shrink-0 text-xs px-1.5 py-0.5 rounded ${MODE_COLORS[template.mode]}`}>
                                   {MODE_LABELS[template.mode]}
                                 </span>
-                                <span className="shrink-0 text-xs text-gray-500">
+                                <span className="shrink-0 text-xs text-ink-muted">
                                   {profileById(template.label_profile)?.name ?? template.label_profile}
                                 </span>
                               </span>
-                              <span className="text-xs font-mono text-gray-500 truncate">{template.id}</span>
+                              <span className="text-xs font-mono text-ink-muted truncate">{template.id}</span>
                             </button>
                             <div className="opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 flex items-center gap-1 ml-2 shrink-0 transition-opacity">
                               <button
@@ -430,7 +437,7 @@ export function TemplateDropdown({
                 value={newProfileId}
                 onChange={(e) => setNewProfileId(e.target.value)}
                 disabled={saving}
-                className="w-full bg-[#1e1e1e] border-white/10 py-2"
+                className="w-full bg-[#1e1e1e] py-2"
               >
                 {builtInProfiles.map((p) => (
                   <option key={p.id} value={p.id}>{p.name}</option>
@@ -460,8 +467,8 @@ export function TemplateDropdown({
                 }}
                 className="flex gap-2"
                 buttonClassName="flex-1 py-1.5 rounded text-sm border"
-                activeClassName="border-accent bg-accent/20 text-white"
-                inactiveClassName="border-white/20 text-gray-400 hover:border-white/40 hover:text-white"
+                activeClassName="border-focus bg-accent/20 text-white"
+                inactiveClassName="border-control text-ink-muted hover:border-white/60 hover:text-white"
                 options={[
                   { value: 'canvas', label: MODE_LABELS.canvas },
                   { value: 'html', label: MODE_LABELS.html },

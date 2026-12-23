@@ -1,8 +1,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo, useId, type RefObject } from 'react'
 import type { Template } from '../../types/project'
-import { isPrintCancelledError, type PrinterStatus, type PrinterTelemetry, type PrintOptions, type PrintProgress } from '../../lib/printer-client'
+import { isPrintCancelledError, type PrintOptions, type PrintProgress } from '../../lib/printer-client'
 import { getConsumablesTypeLabel, resolveEffectiveLabelType } from '../../lib/printer-telemetry'
-import { usePrinterTelemetry } from '../../hooks/usePrinterTelemetry'
 import type {
   ReviewedBatchExecutionControl,
   ReviewedBatchProgress,
@@ -12,19 +11,27 @@ import type { B1LabelType, LabelProfile } from '../../types/label'
 import type { MaterialConfig } from '../../types/material'
 import { B1_SUPPORTED_LABEL_TYPES, getEffectivePrintDirection, normalizeB1LabelType } from '../../types/label'
 import { bitmapToImageData, getB1PrepareOptionsFromMaterial, prepareB1PrintBitmap } from '../../lib/label-renderer'
-import { MAX_HTML_BATCH_CONCURRENCY, canPrintBatchReview, prepareBatchRows, resolveBatchRenderConcurrency, type RenderedRowBitmap } from '../../lib/batch-render'
+import { MAX_HTML_BATCH_CONCURRENCY, canPrintBatchReview, prepareBatchRows, resolveBatchRenderConcurrency, type RenderedRowBitmap, type RenderRowOptions } from '../../lib/batch-render'
 import { createPrintPreflightContext } from '../../lib/print-preflight'
 import { resolveInitialPrintDensity } from '../../lib/remote-bitmap'
-import { CSV_TIMES_COLUMN, computeEffectiveRowCopies, extractBatchRowCopies } from '../../lib/variable-csv'
+import { computeEffectiveRowCopies, extractBatchRowCopies, stripCsvControlColumns } from '../../lib/variable-csv'
 import { ptBR } from '../../i18n/pt-BR'
 import { formatDisplayOrientation } from '../../i18n/formatters'
 import { formatErrorMessage, formatUiError } from '../../i18n/error-messages'
 import { useDialogAccessibility } from '../ui/useDialogAccessibility'
+import { IconButton } from '../ui/IconButton'
 import { Input } from '../ui/Input'
 import { Select } from '../ui/Select'
 import { ToggleButtonGroup } from '../ui/ToggleButtonGroup'
+import { PanelSectionHeading } from '../ui/PanelSectionHeading'
 import { DIALOG_FOCUS_FALLBACK_CLASS } from '../ui/formControlStyles'
-import { PrinterPanel } from './PrinterPanel'
+import {
+  getPrintProgressDisplay,
+  InlinePrinterConnectionBar,
+  PrintExecutionStatusBanners,
+  useResolvedPrinterTelemetry,
+  type PrintModalConnectionProps,
+} from './PrintModalShared'
 import {
   BatchRowSelectionList,
   canExpandBatchPreview,
@@ -45,19 +52,11 @@ export {
   type ClearableCanvas,
 } from './PrintDialogHelpers'
 
-interface PrintDialogProps {
+interface PrintDialogProps extends PrintModalConnectionProps {
   template: Template
   currentBitmap: Uint8Array | null
   bitmapWidth: number
   bitmapHeight: number
-  printerStatus: PrinterStatus
-  printerTelemetry?: PrinterTelemetry
-  connecting?: boolean
-  onConnectBLE?: () => Promise<void>
-  onConnectSerial?: () => Promise<void>
-  onDisconnect?: () => Promise<void>
-  printerConnectionError?: string | null
-  onDismissPrinterConnectionError?: () => void
   labelProfile: LabelProfile
   activeMaterial?: MaterialConfig | null
   printRows?: Record<string, string>[]
@@ -75,7 +74,7 @@ interface PrintDialogProps {
     templateId: string,
     control?: ReviewedBatchExecutionControl
   ) => Promise<void>
-  onRenderRow?: (vars: Record<string, string>) => Promise<{ bitmap: Uint8Array; w: number; h: number }>
+  onRenderRow?: (vars: Record<string, string>, options?: RenderRowOptions) => Promise<{ bitmap: Uint8Array; w: number; h: number }>
   batchRenderConcurrency?: number
   cancelVariableValues?: Record<string, string>
   bitmapLocked?: boolean
@@ -87,7 +86,6 @@ interface PrintDialogProps {
 }
 
 const CAROUSEL_MAX = 20
-const noopAsync = async () => {}
 
 function isSameRenderedPrintProgress(
   prev: PrintProgress | null,
@@ -117,8 +115,7 @@ function isSameRenderedBatchProgress(
 }
 
 function formatBatchRowSummary(row: Record<string, string>): string {
-  return Object.entries(row)
-    .filter(([k]) => k !== CSV_TIMES_COLUMN)
+  return Object.entries(stripCsvControlColumns(row))
     .map(([k, v]) => `${k}=${v.length > 20 ? v.slice(0, 20) + '…' : v}`)
     .join(', ')
 }
@@ -157,9 +154,9 @@ function ExpandedBitmapDialog({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex w-full items-center justify-between gap-4">
-          <h3 id={titleId} className="text-xs font-semibold text-gray-200">
+          <h2 id={titleId} className="text-xs font-semibold text-gray-200">
             Prévia ampliada da etiqueta
-          </h3>
+          </h2>
           <button
             type="button"
             onClick={onClose}
@@ -205,8 +202,8 @@ export function PrintDialog({
   printError: externalPrintError,
   onPrintError,
 }: PrintDialogProps) {
-  const livePrinterTelemetry = usePrinterTelemetry()
-  const printerTelemetry = printerTelemetryProp ?? livePrinterTelemetry
+  const printerTelemetry = useResolvedPrinterTelemetry(printerTelemetryProp)
+  const batchReferenceDateRef = useRef<Date>(new Date())
   const [variableValues, setVariableValues] = useState<Record<string, string>>(
     () => initialVariableValues ?? Object.fromEntries(template.variables.map((v) => [v.name, v.default]))
   )
@@ -502,7 +499,7 @@ export function PrintDialog({
     const requestId = ++carouselRenderRequestRef.current
     setCarouselLoading(true)
     setCarouselError(null)
-    onRenderRow(printRows[carouselIndex]).then((result) => {
+    onRenderRow(printRows[carouselIndex], { referenceDate: batchReferenceDateRef.current }).then((result) => {
       if (carouselRenderRequestRef.current !== requestId) return
       // Fix #4 - cap carouselBitmaps at CAROUSEL_MAX entries
       setCarouselBitmaps((prev) => {
@@ -549,7 +546,7 @@ export function PrintDialog({
         await prepareBatchRows({
           indices: missingIndices,
           getRowVars: (index) => printRows[index],
-          renderRow: onRenderRow,
+          renderRow: (vars) => onRenderRow(vars, { referenceDate: batchReferenceDateRef.current }),
           concurrency: effectiveConcurrency,
           isCancelled: () => cancelled,
           onRowRendered: (index, entry) => {
@@ -743,7 +740,7 @@ export function PrintDialog({
           }
           reviewedRows.push({
             templateId: template.id,
-            variables: { ...row },
+            variables: stripCsvControlColumns(row),
             bitmap: rowBitmap,
             width: rendered.w,
             height: rendered.h,
@@ -858,16 +855,12 @@ export function PrintDialog({
   const labelTypeSelectId = `${formId}-label-type`
   const quantityInputId = `${formId}-quantity`
 
-  const activePercent = printProgress?.percent ?? 0
-  const activePhaseLabel = cancelling
-    ? ptBR.printDialog.cancellingStatus
-    : preparing
-      ? 'Preparando revisão…'
-      : printProgress?.phase === 'printing'
-        ? ((printProgress.totalPages ?? (isBatchMode ? batchProgress?.rowQuantity ?? 1 : quantity)) > 1
-            ? ptBR.printDialog.printingCopy(printProgress.page, printProgress.totalPages)
-            : ptBR.printDialog.printingLabel)
-        : ptBR.printDialog.sendingData
+  const { activePercent, activePhaseLabel } = getPrintProgressDisplay({
+    cancelling,
+    preparing,
+    progress: printProgress,
+    fallbackTotalPages: isBatchMode ? batchProgress?.rowQuantity ?? 1 : quantity,
+  })
   const activeBatchRowLabel = isBatchMode && batchProgress
     ? ptBR.printDialog.batchRowProgress(batchProgress.rowNumber, batchProgress.totalRows)
     : null
@@ -884,15 +877,14 @@ export function PrintDialog({
       >
         <div className="flex items-start justify-between gap-2 px-4 sm:px-5 py-3 border-b border-white/10">
           <h2 id={titleId} className="min-w-0 flex-1 break-words text-sm font-semibold">Revisão da impressão — {template.name}</h2>
-          <button
-            type="button"
+          <IconButton
             onClick={dismiss}
             disabled={printing}
             aria-label="Fechar revisão"
-            className="text-gray-400 hover:text-white disabled:opacity-40 text-lg leading-none rounded px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+            className="shrink-0 text-gray-400 hover:text-white disabled:opacity-40 text-lg leading-none rounded px-1"
           >
             ×
-          </button>
+          </IconButton>
         </div>
 
         {(externalPrintError ?? internalPrintError) && (
@@ -906,17 +898,16 @@ export function PrintDialog({
 
         <div className="min-w-0 p-4 sm:p-5 flex flex-col gap-5">
           {/* Printer status & inline connection bar */}
-          <PrinterPanel
-            variant="inline"
-            status={printerStatus}
-            telemetry={printerTelemetry}
+          <InlinePrinterConnectionBar
+            printerStatus={printerStatus}
+            printerTelemetry={printerTelemetry}
             connecting={connecting}
             disabled={printing}
-            onConnectBLE={onConnectBLE ?? noopAsync}
-            onConnectSerial={onConnectSerial ?? noopAsync}
+            onConnectBLE={onConnectBLE}
+            onConnectSerial={onConnectSerial}
             onDisconnect={onDisconnect}
-            connectionError={printerConnectionError}
-            onDismissError={onDismissPrinterConnectionError}
+            printerConnectionError={printerConnectionError}
+            onDismissPrinterConnectionError={onDismissPrinterConnectionError}
           />
 
           <div aria-label="Resumo da etiqueta revisada" className="grid min-w-0 grid-cols-2 gap-1 rounded border border-white/10 bg-[#1e1e1e] px-3 py-2 text-xs text-gray-300">
@@ -974,7 +965,7 @@ export function PrintDialog({
                     aria-label="Etiqueta anterior"
                     onClick={() => setCarouselIndex((i) => Math.max(0, i - 1))}
                     disabled={printing || carouselIndex === 0}
-                    className="px-2 py-0.5 bg-[#1a1a1a] border border-white/10 rounded disabled:opacity-30 hover:bg-[#242424] disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                    className="inline-flex items-center justify-center min-h-6 min-w-6 px-2 py-0.5 bg-[#1a1a1a] border border-white/10 rounded disabled:opacity-30 hover:bg-[#242424] disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
                   >
                     ←
                   </button>
@@ -984,7 +975,7 @@ export function PrintDialog({
                     aria-label="Próxima etiqueta"
                     onClick={() => setCarouselIndex((i) => Math.min(printRows.length - 1, i + 1))}
                     disabled={printing || carouselIndex === printRows.length - 1}
-                    className="px-2 py-0.5 bg-[#1a1a1a] border border-white/10 rounded disabled:opacity-30 hover:bg-[#242424] disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                    className="inline-flex items-center justify-center min-h-6 min-w-6 px-2 py-0.5 bg-[#1a1a1a] border border-white/10 rounded disabled:opacity-30 hover:bg-[#242424] disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
                   >
                     →
                   </button>
@@ -1021,27 +1012,27 @@ export function PrintDialog({
                         Gerando prévia…
                       </div>
                     ) : !batchPreviewReady ? (
-                      <div className="flex min-h-[40px] w-full items-center justify-center py-4 text-xs leading-normal text-gray-500">
+                      <div className="flex min-h-[40px] w-full items-center justify-center py-4 text-xs leading-normal text-ink-muted">
                         Prévia indisponível
                       </div>
                     ) : null}
                   </button>
-                  <p className="text-xs text-gray-500">Linha {carouselIndex + 1}: confira o bitmap antes de imprimir.</p>
+                  <p className="text-xs text-ink-muted">Linha {carouselIndex + 1}: confira o bitmap antes de imprimir.</p>
                 </div>
               </div>
 
               {/* Row selection section */}
               <div className="flex flex-col gap-2">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-gray-400 uppercase tracking-wider">
+                  <PanelSectionHeading as="h3" className="text-gray-400">
                     Linhas ({selectedRows.length} de {printRows.length} selecionadas)
-                  </span>
+                  </PanelSectionHeading>
                   <div className="flex gap-1">
                     <button
                       type="button"
                       onClick={selectAll}
                       disabled={printing}
-                      className="px-2 py-0.5 bg-[#1a1a1a] border border-white/10 rounded hover:bg-[#242424] text-gray-300"
+                      className="px-2 py-0.5 bg-[#1a1a1a] border border-control rounded hover:bg-[#242424] text-gray-200"
                     >
                       Todas
                     </button>
@@ -1049,7 +1040,7 @@ export function PrintDialog({
                       type="button"
                       onClick={selectNone}
                       disabled={printing}
-                      className="px-2 py-0.5 bg-[#1a1a1a] border border-white/10 rounded hover:bg-[#242424] text-gray-300"
+                      className="px-2 py-0.5 bg-[#1a1a1a] border border-control rounded hover:bg-[#242424] text-gray-200"
                     >
                       Nenhuma
                     </button>
@@ -1087,15 +1078,15 @@ export function PrintDialog({
                     <canvas ref={canvasRef} style={{ imageRendering: 'pixelated', display: 'block' }} />
                   </button>
                 ) : (
-                  <div className="text-xs text-gray-500 py-4">{previewLoading ? 'Gerando prévia…' : 'Prévia indisponível'}</div>
+                  <div className="text-xs text-ink-muted py-4">{previewLoading ? 'Gerando prévia…' : 'Prévia indisponível'}</div>
                 )}
-                <p className="max-w-full break-words text-center text-xs text-gray-500">Esta é a imagem congelada para o envio confirmado.</p>
+                <p className="max-w-full break-words text-center text-xs text-ink-muted">Esta é a imagem congelada para o envio confirmado.</p>
               </div>
 
               {/* Variables - only shown in single mode */}
               {template.variables.length > 0 && (
                 <div className="flex flex-col gap-2">
-                  <span className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Variáveis</span>
+                  <PanelSectionHeading as="h3" className="text-gray-400">Variáveis</PanelSectionHeading>
                   {template.variables.map((v, index) => {
                     const varInputId = `${formId}-var-${index}`
                     return (
@@ -1110,7 +1101,7 @@ export function PrintDialog({
                           value={variableValues[v.name] ?? ''}
                           onChange={(e) => updateVariable(v.name, e.target.value)}
                           disabled={bitmapLocked || printing}
-                          className="flex-1 border-white/10"
+                          className="flex-1"
                         />
                       </div>
                     )
@@ -1146,7 +1137,7 @@ export function PrintDialog({
                 </div>
               </div>
             )}
-            <span className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Opções</span>
+            <PanelSectionHeading as="h3" className="text-gray-400">Opções</PanelSectionHeading>
             <div className="flex items-center gap-3">
               <label htmlFor={densityInputId} className="text-xs text-gray-300 w-28 shrink-0">Densidade ({density})</label>
               <input
@@ -1194,7 +1185,7 @@ export function PrintDialog({
                     onChange={(e) => setManualLabelType(Number(e.target.value))}
                     disabled={printing}
                     data-testid="print-dialog-label-type"
-                    className="flex-1 border-white/10"
+                    className="flex-1"
                   >
                     {B1_SUPPORTED_LABEL_TYPES.map((typeValue: B1LabelType) => (
                       <option key={typeValue} value={typeValue}>
@@ -1220,8 +1211,8 @@ export function PrintDialog({
                   onChange={(opt) => setPrintHalf(opt)}
                   className="flex gap-1"
                   buttonClassName="text-xs px-2.5 py-1 rounded border"
-                  activeClassName="bg-blue-600 text-white border-blue-500"
-                  inactiveClassName="bg-[#1a1a1a] text-ink-secondary border-white/20 hover:bg-[#242424] hover:text-white"
+                  activeClassName="bg-accent text-white border-focus"
+                  inactiveClassName="bg-[#1a1a1a] text-ink-secondary border-control hover:bg-[#242424] hover:text-white"
                   options={[
                     { value: 'both', label: 'Ambas' },
                     { value: 'top', label: 'Superior' },
@@ -1246,7 +1237,7 @@ export function PrintDialog({
                   value={quantity}
                   onChange={(e) => setQuantity(Math.min(99, Math.max(1, Math.floor(Number(e.target.value) || 1))))}
                   disabled={printing}
-                  className="w-20 border-white/10"
+                  className="w-20"
                 />
                 {isBatchMode && hasTimesColumn && (
                   <span className="text-xs text-gray-400">{ptBR.printDialog.timesFromCsvHint}</span>
@@ -1266,57 +1257,29 @@ export function PrintDialog({
         </div>
 
         <div className="sticky bottom-0 z-10 bg-[#2a2a2a] border-t border-white/10">
-          {printing && (
-            <div
-              role="status"
-              aria-live="polite"
-              className="mx-4 sm:mx-5 mt-3 flex flex-col gap-1.5 rounded border border-white/10 bg-[#1e1e1e] px-3 py-2.5"
-            >
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="min-w-0 truncate text-gray-200 font-medium">
-                  {activeBatchRowLabel ? `${activeBatchRowLabel} · ${activePhaseLabel}` : activePhaseLabel}
-                </span>
-                <span className="shrink-0 tabular-nums text-gray-300 font-medium">
-                  {activePercent}%
-                </span>
-              </div>
-              <div
-                role="progressbar"
-                aria-label="Progresso da impressão"
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={activePercent}
-                className="h-2 w-full overflow-hidden rounded-full bg-white/10"
-              >
-                <div
-                  className={`h-full rounded-full transition-all duration-150 ${
-                    cancelling ? 'bg-amber-500' : printProgress?.phase === 'printing' ? 'bg-emerald-500' : 'bg-blue-500'
-                  }`}
-                  style={{ width: `${activePercent}%` }}
-                />
-              </div>
-            </div>
-          )}
-
-          {printCancelledNotice && !printing && !(externalPrintError ?? internalPrintError) && (
-            <div
-              role="status"
-              aria-live="polite"
-              className="mx-4 sm:mx-5 mt-3 min-w-0 break-words px-3 py-2 rounded bg-slate-800/90 border border-white/15 text-gray-200 text-xs"
-            >
-              {printCancelledNotice}
-            </div>
-          )}
+          <PrintExecutionStatusBanners
+            isActive={printing}
+            cancelling={cancelling}
+            phase={printProgress?.phase}
+            activePercent={activePercent}
+            activePhaseLabel={activePhaseLabel}
+            prefixLabel={activeBatchRowLabel}
+            progressAriaLabel="Progresso da impressão"
+            cancelledNotice={printCancelledNotice}
+            hasError={Boolean(externalPrintError ?? internalPrintError)}
+            progressCardClassName="mx-4 sm:mx-5 mt-3 flex flex-col gap-1.5 rounded border border-white/10 bg-[#1e1e1e] px-3 py-2.5"
+            cancelledBannerClassName="mx-4 sm:mx-5 mt-3 min-w-0 break-words px-3 py-2 rounded bg-slate-800/90 border border-white/15 text-gray-200 text-xs"
+          />
 
           <div className="flex flex-wrap items-center justify-end gap-2 px-4 sm:px-5 py-3">
             <button
               type="button"
               onClick={printing ? handleCancelPrint : dismiss}
               disabled={printing && cancelling}
-              className={`text-xs px-3 py-1.5 rounded transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+              className={`text-xs px-3 py-1.5 rounded border transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
                 printing
-                  ? 'bg-red-900/60 hover:bg-red-800/70 border border-red-500/40 text-red-100'
-                  : 'bg-[#333] hover:bg-[#444]'
+                  ? 'bg-red-900/60 hover:bg-red-800/70 border-red-500/40 text-red-100'
+                  : 'bg-[#333] hover:bg-[#444] border-control text-gray-200'
               }`}
             >
               {printing && cancelling ? ptBR.printDialog.cancelling : 'Cancelar'}
@@ -1325,7 +1288,7 @@ export function PrintDialog({
               type="button"
               onClick={handlePrint}
               disabled={!canPrint}
-              className="text-xs px-4 py-1.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-40 disabled:cursor-not-allowed rounded transition-colors font-medium"
+              className="text-xs px-4 py-1.5 bg-accent hover:bg-accent-hover text-white disabled:opacity-40 disabled:cursor-not-allowed rounded transition-colors font-medium"
             >
               {printing
                 ? cancelling

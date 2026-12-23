@@ -299,7 +299,7 @@ export function MaterialSettingsModal({
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Ex.: Vinil Fosco 50×30 ou Papel Contínuo"
-                  className="w-full bg-[#111] border-white/15 px-3 py-2"
+                  className="w-full bg-[#111] px-3 py-2"
                   autoFocus
                 />
               </div>
@@ -312,7 +312,7 @@ export function MaterialSettingsModal({
                     id={profileSelectId}
                     value={profileId}
                     onChange={(e) => setProfileId(e.target.value)}
-                    className="w-full bg-[#111] border-white/15 px-3 py-2"
+                    className="w-full bg-[#111] px-3 py-2"
                   >
                     {builtInProfiles.map((p) => (
                       <option key={p.id} value={p.id}>
@@ -365,7 +365,7 @@ export function MaterialSettingsModal({
                   name="material-label-type"
                   value={labelType}
                   onChange={(e) => setLabelType(normalizeB1LabelType(Number(e.target.value)))}
-                  className="w-full bg-[#111] border-white/15 px-3 py-2"
+                  className="w-full bg-[#111] px-3 py-2"
                 >
                   {B1_SUPPORTED_LABEL_TYPES.map((typeValue) => (
                     <option key={typeValue} value={typeValue}>
@@ -388,9 +388,9 @@ export function MaterialSettingsModal({
                     allowNegative
                     value={offsetX}
                     onCommit={setOffsetX}
-                    className="w-full bg-[#111] border-white/15 px-3 py-2"
+                    className="w-full bg-[#111] px-3 py-2"
                   />
-                  <span className="text-[10px] text-gray-500 block mt-1">Limite: ±32 pontos (~4 mm). Sem expansão transversal.</span>
+                  <span className="text-[10px] text-ink-muted block mt-1">Limite: ±32 pontos (~4 mm). Sem expansão transversal.</span>
                 </div>
 
                 <div>
@@ -405,9 +405,9 @@ export function MaterialSettingsModal({
                     allowNegative
                     value={offsetY}
                     onCommit={setOffsetY}
-                    className="w-full bg-[#111] border-white/15 px-3 py-2"
+                    className="w-full bg-[#111] px-3 py-2"
                   />
-                  <span className="text-[10px] text-gray-500 block mt-1">Limite: ±64 pontos (~8 mm).</span>
+                  <span className="text-[10px] text-ink-muted block mt-1">Limite: ±64 pontos (~8 mm).</span>
                 </div>
               </div>
 
@@ -418,13 +418,13 @@ export function MaterialSettingsModal({
                   id={testStatusId}
                   value={testStatus}
                   onChange={(e) => setTestStatus(e.target.value as MaterialTestStatus)}
-                  className="w-full bg-[#111] border-white/15 px-3 py-2"
+                  className="w-full bg-[#111] px-3 py-2"
                 >
                   <option value="untested">Não testado fisicamente</option>
                   <option value="tested_ok">Aprovado pelo usuário em impressão real</option>
                   <option value="tested_failed">Falhou ou apresentou falhas na B1</option>
                 </Select>
-                <span className="text-[10px] text-gray-500 block mt-1">
+                <span className="text-[10px] text-ink-muted block mt-1">
                   O aceite físico é específico para estes valores e não é herdado automaticamente.
                 </span>
               </div>
@@ -439,7 +439,7 @@ export function MaterialSettingsModal({
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="Ex.: Requer secagem rápida; não usar álcool; lote 2026-X."
-                  className="w-full bg-[#111] border-white/15 px-3 py-2 resize-y"
+                  className="w-full bg-[#111] px-3 py-2 resize-y"
                 />
               </div>
 
@@ -447,14 +447,14 @@ export function MaterialSettingsModal({
                 <button
                   type="button"
                   onClick={() => setIsEditing(false)}
-                  className="px-3 py-1.5 rounded border border-white/15 text-xs text-gray-300 hover:bg-white/5 transition-colors"
+                  className="px-3 py-1.5 rounded border border-control text-xs text-gray-200 hover:bg-white/5 transition-colors"
                 >
                   Cancelar
                 </button>
                 <button
                   type="button"
                   onClick={handleSaveForm}
-                  className="px-4 py-1.5 rounded bg-blue-600 hover:bg-blue-500 text-xs font-medium text-white transition-colors"
+                  className="px-4 py-1.5 rounded bg-accent hover:bg-accent-hover text-xs font-medium text-white transition-colors"
                 >
                   Salvar Material
                 </button>
@@ -464,22 +464,22 @@ export function MaterialSettingsModal({
             /* Lista de Materiais */
             <div className="flex flex-col gap-3">
               <div className="flex items-center justify-between pb-2 border-b border-white/10">
-                <span className="text-xs text-gray-400">
+                <span className="text-xs text-ink-muted">
                   {materials.length} material(is) cadastrado(s)
                 </span>
                 <button
                   type="button"
                   onClick={startCreate}
-                  className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-xs text-white rounded font-medium transition-colors flex items-center gap-1"
+                  className="px-3 py-1.5 bg-accent hover:bg-accent-hover text-xs text-white rounded font-medium transition-colors flex items-center gap-1"
                 >
                   <span>+ Novo Material</span>
                 </button>
               </div>
 
               {loading ? (
-                <div className="py-8 text-center text-xs text-gray-400">{ptBR.common.loading}</div>
+                <div className="py-8 text-center text-xs text-ink-muted">{ptBR.common.loading}</div>
               ) : materials.length === 0 ? (
-                <div className="py-8 text-center text-xs text-gray-500 border border-dashed border-white/10 rounded">
+                <div className="py-8 text-center text-xs text-ink-muted border border-dashed border-white/10 rounded">
                   Nenhum material cadastrado.
                 </div>
               ) : (
@@ -501,7 +501,7 @@ export function MaterialSettingsModal({
                             <div className="flex items-center gap-2">
                               <h4 className="text-xs font-semibold text-white">{mat.name}</h4>
                               {isSelected && (
-                                <span className="text-[10px] bg-blue-600 text-white px-1.5 py-0.2 rounded font-bold">
+                                <span className="text-[10px] bg-accent text-white px-1.5 py-0.2 rounded font-bold">
                                   Ativo
                                 </span>
                               )}
@@ -520,8 +520,8 @@ export function MaterialSettingsModal({
                                 onClick={() => handleSelect(mat)}
                                 className={`text-xs px-2.5 py-1 rounded transition-colors ${
                                   isSelected
-                                    ? 'bg-blue-600 text-white'
-                                    : 'bg-[#333] hover:bg-[#444] text-gray-200 border border-white/10'
+                                    ? 'bg-accent text-white'
+                                    : 'bg-[#333] hover:bg-[#444] text-gray-200 border border-control'
                                 }`}
                               >
                                 {isSelected ? 'Selecionado' : 'Selecionar'}
@@ -531,7 +531,7 @@ export function MaterialSettingsModal({
                               aria-label={`Editar material ${mat.name}`}
                               title="Editar valores deste material"
                               onClick={() => startEdit(mat)}
-                              className="text-xs px-2 py-1 bg-[#333] hover:bg-[#444] text-gray-300 rounded border border-white/10"
+                              className="text-xs px-2 py-1 bg-[#333] hover:bg-[#444] text-gray-200 rounded border border-control"
                             >
                               ✎
                             </IconButton>

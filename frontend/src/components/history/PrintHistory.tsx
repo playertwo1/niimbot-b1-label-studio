@@ -140,7 +140,7 @@ export function PrintHistory({ templates, onReprint, onClose }: PrintHistoryProp
               </button>
             </div>
           ) : jobs.length === 0 ? (
-            <div className="flex items-center justify-center h-32 text-gray-500 text-sm">{ptBR.history.noJobs}</div>
+            <div className="flex items-center justify-center h-32 text-ink-muted text-sm">{ptBR.history.noJobs}</div>
           ) : (
             <ul className="divide-y divide-white/10">
               {jobs.map((job) => {
@@ -169,7 +169,7 @@ export function PrintHistory({ templates, onReprint, onClose }: PrintHistoryProp
                           style={{ imageRendering: 'pixelated' }}
                         />
                       ) : (
-                        <span className="text-gray-500 text-[10px] text-center px-1">{ptBR.history.noImg}</span>
+                        <span className="text-ink-muted text-[10px] text-center px-1">{ptBR.history.noImg}</span>
                       )}
                     </div>
 
@@ -236,10 +236,10 @@ export function PrintHistory({ templates, onReprint, onClose }: PrintHistoryProp
                           type="button"
                           disabled={isDisabled}
                           onClick={() => void handleReprintClick(job)}
-                          className={`shrink-0 text-xs font-medium px-2.5 py-1 rounded border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
+                          className={`shrink-0 text-xs font-medium px-2.5 py-1 rounded border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
                             display.reprintMode === 'unavailable'
-                              ? 'border-white/10 bg-white/5 text-gray-500 cursor-not-allowed'
-                              : 'border-white/15 bg-[#292a2d] hover:bg-[#343538] hover:border-white/30 text-gray-100 disabled:opacity-50'
+                              ? 'border-white/10 bg-white/5 text-ink-muted cursor-not-allowed'
+                              : 'border-control bg-[#292a2d] hover:bg-[#343538] hover:border-white/60 text-gray-100 disabled:opacity-50'
                           }`}
                         >
                           {isReprinting ? ptBR.common.loading : actionLabel}

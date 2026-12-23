@@ -11,6 +11,7 @@ import {
 } from '@mdi/js'
 import { ptBR } from '../../i18n/pt-BR'
 import { IconButton } from '../ui/IconButton'
+import { PanelSectionHeading } from '../ui/PanelSectionHeading'
 
 export type AlignDirection = 'left' | 'center-h' | 'right' | 'top' | 'middle-v' | 'bottom'
 export type DistributeDirection = 'horizontal' | 'vertical'
@@ -37,7 +38,7 @@ const DISTRIBUTE_ENTRIES = [
 export function AlignPanel({ onAlign, onDistribute }: AlignPanelProps) {
   return (
     <div className="flex flex-col gap-2 px-4 pt-4">
-      <p className="text-xs font-semibold text-ink-secondary uppercase tracking-wider">{ptBR.align.alignSelection}</p>
+      <PanelSectionHeading>{ptBR.align.alignSelection}</PanelSectionHeading>
       <div className="grid grid-cols-3 gap-1">
         {ALIGN_ENTRIES.map((e) => (
           <IconButton
@@ -45,13 +46,13 @@ export function AlignPanel({ onAlign, onDistribute }: AlignPanelProps) {
             aria-label={e.title}
             title={e.title}
             onClick={() => onAlign(e.id)}
-            className="px-1.5 py-1.5 rounded border border-white/20 text-xs text-ink-secondary hover:border-accent hover:bg-accent/20 hover:text-white"
+            className="px-1.5 py-1.5 rounded border border-control text-xs text-ink-secondary hover:border-focus hover:bg-accent/20 hover:text-white"
           >
             <Icon path={e.icon} size={0.8} aria-hidden="true" />
           </IconButton>
         ))}
       </div>
-      <p className="text-xs font-semibold text-ink-secondary uppercase tracking-wider mt-1">{ptBR.align.distributeSelection}</p>
+      <PanelSectionHeading className="mt-1">{ptBR.align.distributeSelection}</PanelSectionHeading>
       <div className="grid grid-cols-2 gap-1">
         {DISTRIBUTE_ENTRIES.map((e) => (
           <IconButton
@@ -59,7 +60,7 @@ export function AlignPanel({ onAlign, onDistribute }: AlignPanelProps) {
             aria-label={e.title}
             title={e.title}
             onClick={() => onDistribute(e.id)}
-            className="px-1.5 py-1.5 rounded border border-white/20 text-xs text-ink-secondary hover:border-accent hover:bg-accent/20 hover:text-white"
+            className="px-1.5 py-1.5 rounded border border-control text-xs text-ink-secondary hover:border-focus hover:bg-accent/20 hover:text-white"
           >
             <Icon path={e.icon} size={0.8} aria-hidden="true" />
           </IconButton>

@@ -105,7 +105,13 @@ const MaterialSettingsModal = retryableLazy(() =>
 )
 import type { MaterialConfig } from './types/material'
 import { VariableList } from './components/designer/VariableList'
-import { hasTemplateVariablesContent, serialize } from './lib/variable-csv'
+import {
+  CSV_TIMES_COLUMN,
+  hasTemplateVariablesContent,
+  parseRowTimesValue,
+  serialize,
+  stripCsvControlColumns,
+} from './lib/variable-csv'
 import { BitmapPreview } from './components/designer/BitmapPreview'
 import { ptBR } from './i18n/pt-BR'
 import { formatUiError } from './i18n/error-messages'
@@ -137,6 +143,7 @@ const PrintBasketModal = retryableLazy(() =>
   }))
 )
 import { FeedbackOverlay } from './components/ui/FeedbackOverlay'
+import { StatusText } from './components/ui/StatusText'
 import { HeaderOverflowMenu } from './components/ui/HeaderOverflowMenu'
 import type { HeaderOverflowMenuItem } from './components/ui/HeaderOverflowMenu'
 import type { BasketItem } from './types/print-basket'
@@ -207,7 +214,9 @@ function sameVariableValues(left: Record<string, string>, right: Record<string, 
 export function App() {
   const { templateId } = useParams<{ templateId?: string }>()
   const isPreview = !!useMatch('/edit/:templateId/preview')
-  const isPrint = !!useMatch('/edit/:templateId/print') || !!useMatch('/print')
+  const editPrintMatch = useMatch('/edit/:templateId/print')
+  const rootPrintMatch = useMatch('/print')
+  const isPrint = !!editPrintMatch || !!rootPrintMatch
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
 
@@ -404,6 +413,7 @@ export function App() {
 
   useEffect(() => {
     return () => {
+      canvasRef.current?.flushCanvasChange()
       void draftQueue.flush()
       if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current)
       if (printSuccessTimeoutRef.current) clearTimeout(printSuccessTimeoutRef.current)
@@ -632,9 +642,9 @@ export function App() {
       setPrintRows(rows)
       setActivePrintRow(pendingRestore?.activePrintRow ?? 0)
       if (pendingRestore) {
-        setVariableValues({ ...pendingRestore.variableValues })
+        setVariableValues(stripCsvControlColumns(pendingRestore.variableValues))
       } else if (!isPreview && !isPrint) {
-        setVariableValues(rows[0] ?? {})
+        setVariableValues(stripCsvControlColumns(rows[0]))
       }
       setEditorMode(effective.mode ?? 'canvas')
       setVarPaneOpen(hasTemplateVariablesContent(effective))
@@ -653,9 +663,9 @@ export function App() {
         setPrintRows(rows)
         setActivePrintRow(pendingRestore?.activePrintRow ?? 0)
         if (pendingRestore) {
-          setVariableValues({ ...pendingRestore.variableValues })
+          setVariableValues(stripCsvControlColumns(pendingRestore.variableValues))
         } else if (!isPreview && !isPrint) {
-          setVariableValues(rows[0] ?? {})
+          setVariableValues(stripCsvControlColumns(rows[0]))
         }
         setEditorMode(base.mode ?? 'canvas')
         setVarPaneOpen(hasTemplateVariablesContent(base))
@@ -688,9 +698,25 @@ export function App() {
     }
     if (isPreview || isPrint) return
     const row = printRows[activePrintRow] ?? printRows[0] ?? {}
-    setVariableValues(row)
+    setVariableValues(stripCsvControlColumns(row))
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activePrintRow, printRows, isPreview, isPrint])
+
+  const handleSelectTemplate = useCallback((id: string | null) => {
+    const currentId = selectedTemplateIdRef.current
+    if (id !== currentId) {
+      canvasRef.current?.flushCanvasChange()
+      if (currentId) {
+        void draftQueue.flush(currentId)
+      }
+    }
+    setSelectedTemplateId(id)
+  }, [draftQueue])
+
+  const handleOpenPrintDialog = useCallback(() => {
+    canvasRef.current?.flushCanvasChange()
+    setShowPrintDialog(true)
+  }, [])
 
   const handleCreateTemplate = useCallback(async (
     name: string,
@@ -712,8 +738,8 @@ export function App() {
       variable_text: null,
     })
     setTemplates((prev) => [...prev, template])
-    setSelectedTemplateId(template.id)
-  }, [])
+    handleSelectTemplate(template.id)
+  }, [handleSelectTemplate])
 
   const handleDeleteTemplate = useCallback(async (id: string) => {
     await draftQueue.discard(id)
@@ -737,7 +763,11 @@ export function App() {
   const handleImportTemplate = useCallback(async (data: Omit<Template, 'id' | 'created_at' | 'updated_at'>) => {
     const template = await db.createTemplate(data)
     setTemplates((prev) => [...prev, template])
-    setSelectedTemplateId(template.id)
+    handleSelectTemplate(template.id)
+  }, [handleSelectTemplate])
+
+  const handleToggleTemplateFavorite = useCallback((id: string, favorite: boolean) => {
+    setTemplates((prev) => prev.map((t) => t.id === id ? { ...t, favorite } : t))
   }, [])
 
   const handleCanvasChange = useCallback((json: string) => {
@@ -842,7 +872,7 @@ export function App() {
       const current = templates.find((t) => t.id === selectedTemplateId)
       if (!current) return
 
-      let updatedVariables = [...current.variables]
+      const updatedVariables = [...current.variables]
       if (!updatedVariables.some((v) => v.name === targetVariable)) {
         updatedVariables.push({
           name: targetVariable,
@@ -889,7 +919,7 @@ export function App() {
       const current = templates.find((t) => t.id === selectedTemplateId)
       if (!current) return
 
-      let updatedVariables = [...current.variables]
+      const updatedVariables = [...current.variables]
       for (const [varName, val] of Object.entries(dateEntries)) {
         if (!updatedVariables.some((v) => v.name === varName)) {
           updatedVariables.push({ name: varName, type: 'text', default: val })
@@ -929,6 +959,7 @@ export function App() {
   persistCurrentDraftRef.current = async () => {
     const currentId = selectedTemplateIdRef.current
     if (!currentId) return
+    canvasRef.current?.flushCanvasChange()
     await draftQueue.flush(currentId)
   }
 
@@ -966,7 +997,9 @@ export function App() {
     routeInitDoneRef.current = true
     const initialValues = Object.keys(urlVars).length > 0
       ? urlVars
-      : selectedTemplate.print_rows?.[0] ?? Object.fromEntries(selectedTemplate.variables.map((variable) => [variable.name, variable.default]))
+      : selectedTemplate.print_rows?.[0]
+        ? stripCsvControlColumns(selectedTemplate.print_rows[0])
+        : Object.fromEntries(selectedTemplate.variables.map((variable) => [variable.name, variable.default]))
     setBitmap(null)
     setVariableValues(initialValues)
     setShowPrintDialog(true)
@@ -1011,6 +1044,7 @@ export function App() {
 
   const handleSwitchMode = useCallback((targetMode: 'canvas' | 'html') => {
     if (!selectedTemplateId || !selectedTemplate || targetMode === editorMode) return
+    canvasRef.current?.flushCanvasChange()
     const notice = targetMode === 'html'
       ? ptBR.messages.modeSwitchToHtml
       : ptBR.messages.modeSwitchToCanvas
@@ -1034,9 +1068,10 @@ export function App() {
 
   const handleSaveTemplate = useCallback(async () => {
     if (!selectedTemplateId || !selectedTemplate) return
+    const flushedCanvasJson = canvasRef.current?.flushCanvasChange() ?? null
     await draftQueue.discard(selectedTemplateId)
     const patch: Partial<Template> = {
-      canvas_json: selectedTemplate.canvas_json,
+      canvas_json: flushedCanvasJson ?? selectedTemplate.canvas_json,
       html: selectedTemplate.html,
       variables: selectedTemplate.variables,
       variable_text: selectedTemplate.variable_text,
@@ -1064,12 +1099,16 @@ export function App() {
 
   const handleSaveTemplateFile = useCallback(async () => {
     if (!selectedTemplate) return
+    const flushedCanvasJson = canvasRef.current?.flushCanvasChange() ?? null
+    const templateToSave = flushedCanvasJson !== null
+      ? { ...selectedTemplate, canvas_json: flushedCanvasJson }
+      : selectedTemplate
 
-    const safeName = selectedTemplate.name.replace(/[\\/:*?"<>|]/g, '_').trim() || 'template'
+    const safeName = templateToSave.name.replace(/[\\/:*?"<>|]/g, '_').trim() || 'template'
     const filename = `${safeName}.json`
 
     try {
-      const { method } = await saveJsonFile(selectedTemplate, {
+      const { method } = await saveJsonFile(templateToSave, {
         filename,
         description: ptBR.messages.jsonFileDescription,
       })
@@ -1098,7 +1137,7 @@ export function App() {
     setCanvasSelectedIds([])
     setPrintRows(rows)
     setActivePrintRow(0)
-    setVariableValues(rows[0] ?? {})
+    setVariableValues(stripCsvControlColumns(rows[0]))
     setEditorMode(template.mode ?? 'canvas')
     setIsDirty(dirty)
     setVarSyncNonce((n) => n + 1)
@@ -1296,7 +1335,7 @@ export function App() {
             label_profile: template.label_profile,
             bitmap_width: historyBitmap.width,
             bitmap_height: historyBitmap.height,
-            variables_used: { ...printVariables },
+            variables_used: stripCsvControlColumns(printVariables),
             bitmap_png_b64: pngB64,
             printer_name: printerName,
             printed_at: new Date().toISOString(),
@@ -1348,7 +1387,7 @@ export function App() {
             label_profile: template.label_profile,
             bitmap_width: historyBitmap.width,
             bitmap_height: historyBitmap.height,
-            variables_used: row.variables ?? {},
+            variables_used: stripCsvControlColumns(row.variables),
             bitmap_png_b64: await bitmapToPngBase64(historyBitmap.bitmap, historyBitmap.width, historyBitmap.height),
             printer_name: printerName,
             printed_at: new Date().toISOString(),
@@ -1364,7 +1403,7 @@ export function App() {
               label_profile: template.label_profile,
               bitmap_width: historyBitmap.width,
               bitmap_height: historyBitmap.height,
-              variables_used: row.variables ?? {},
+              variables_used: stripCsvControlColumns(row.variables),
               bitmap_png_b64: await bitmapToPngBase64(historyBitmap.bitmap, historyBitmap.width, historyBitmap.height),
               printer_name: printerName,
               printed_at: new Date().toISOString(),
@@ -1393,7 +1432,7 @@ export function App() {
     if (liveTemplate) {
       const mergedVariables: Record<string, string> = {
         ...Object.fromEntries(liveTemplate.variables.map((variable) => [variable.name, variable.default])),
-        ...(job.variables_used ?? {}),
+        ...stripCsvControlColumns(job.variables_used),
       }
       const review: RemotePrintReview = {
         id: ++remoteReviewIdRef.current,
@@ -1460,16 +1499,16 @@ export function App() {
         getSelectedTemplateId: () => selectedTemplateIdRef.current,
         getEditorMode: () => editorModeRef.current,
         getRenderEpoch: () => bitmapRenderEpochRef.current,
-        renderCanvasVariables: async (requestedValues) => {
+        renderCanvasVariables: async (requestedValues, options) => {
           const canvas = canvasRef.current
           if (!canvas) {
             throw new Error(ptBR.messages.canvasNotReadyForPreview)
           }
-          return canvas.renderBitmapForVariables(requestedValues)
+          return canvas.renderBitmapForVariables(requestedValues, options)
         },
-        renderHtml: async (html, w, h, vars) => {
+        renderHtml: async (html, w, h, vars, referenceDate) => {
           const { htmlTo1BitBitmap } = await import('./lib/html-renderer')
-          return htmlTo1BitBitmap(html, w, h, vars)
+          return htmlTo1BitBitmap(html, w, h, vars, referenceDate)
         },
         getDefaultHtml: defaultHtmlForProfile,
         getCanvasSize: (profileId, displayOrientation) =>
@@ -1484,10 +1523,15 @@ export function App() {
       showToast('Nenhum modelo ou bitmap pronto para adicionar à cesta')
       return
     }
-    const templateSnapshot = selectedTemplate
+    const flushedCanvasJson = canvasRef.current?.flushCanvasChange() ?? null
+    const templateSnapshot = flushedCanvasJson !== null
+      ? { ...selectedTemplate, canvas_json: flushedCanvasJson }
+      : selectedTemplate
     const profileSnapshot = labelProfile
     const prepareOptionsSnapshot = activeMaterialPrepareOptions
-    const variableSnapshot = { ...variableValues }
+    const variableSnapshot = stripCsvControlColumns(variableValues)
+    const activeRowTimesRaw = printRows[activePrintRow]?.[CSV_TIMES_COLUMN]
+    const initialBasketQuantity = Math.max(1, parseRowTimesValue(activeRowTimesRaw).copies)
     const effectiveLabelType = normalizeB1LabelType(activeMaterialConfig?.label_type ?? profileSnapshot.labelType)
 
     const formatIncompatibilityToast = (existingItems: BasketItem[], fallbackError?: string): string => {
@@ -1557,7 +1601,7 @@ export function App() {
           }),
         labelType: effectiveLabelType,
         density: templateSnapshot.density,
-        quantity: 1,
+        quantity: initialBasketQuantity,
         ...prepareOptionsSnapshot,
       })
 
@@ -1580,7 +1624,7 @@ export function App() {
       addingToBasketRef.current = false
       setAddingToBasket(false)
     }
-  }, [selectedTemplate, bitmap, labelProfile, activeMaterialConfig, variableValues, activeMaterialPrepareOptions, handleRenderRow, showToast])
+  }, [selectedTemplate, bitmap, labelProfile, activeMaterialConfig, variableValues, printRows, activePrintRow, activeMaterialPrepareOptions, handleRenderRow, showToast])
 
   const handlePrintBasketItem = useCallback(async (
     item: BasketItem,
@@ -1956,7 +2000,7 @@ export function App() {
           <LayerPanel
             nodes={canvasNodes}
             selectedIds={canvasSelectedIds}
-            onSelect={(id) => canvasRef.current?.selectNode(id)}
+            onSelect={(id, options) => canvasRef.current?.selectNode(id, options)}
             onReorder={(from, to) => canvasRef.current?.reorderNodes(from, to)}
             onMoveToFront={(id) => canvasRef.current?.moveToFront(id)}
             onMoveToBack={(id) => canvasRef.current?.moveToBack(id)}
@@ -1971,6 +2015,12 @@ export function App() {
 
   return (
     <div className="flex flex-col h-dvh bg-[#1a1a1a] text-white overflow-hidden">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:px-4 focus:py-2 focus:rounded focus:bg-blue-700 focus:text-white focus:text-sm focus:font-semibold focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-white focus:ring-offset-2 focus:ring-offset-blue-700"
+      >
+        Pular para o conteúdo principal
+      </a>
       {/* Top bar */}
       <header className="relative z-30 flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-2 border-b border-white/10 bg-[#2a2a2a] shrink-0 min-w-0 whitespace-nowrap">
         <h1 className="sr-only sm:not-sr-only text-sm font-semibold tracking-wide shrink-0">{ptBR.header.title}</h1>
@@ -1978,7 +2028,7 @@ export function App() {
           <TemplateDropdown
             templates={templates}
             selectedTemplateId={selectedTemplateId}
-            onSelectTemplate={setSelectedTemplateId}
+            onSelectTemplate={handleSelectTemplate}
             onCreate={handleCreateTemplate}
             onDelete={handleDeleteTemplate}
             onRename={handleRenameTemplate}
@@ -1998,12 +2048,12 @@ export function App() {
             >
               <span>📂</span>
               <span>Modelos Prontos</span>
-              <span className="rounded-full bg-blue-500/50 px-1.5 py-0.2 text-[10px] text-white font-mono">{STARTER_TEMPLATES_COUNT}</span>
+              <span className="rounded-full bg-accent-hover px-1.5 py-0.2 text-[10px] text-white font-mono">{STARTER_TEMPLATES_COUNT}</span>
             </button>
             <button
               type="button"
               onClick={() => setShowQuickLabelModal(true)}
-              className="hidden sm:inline-flex rounded border border-white/10 bg-[#333] px-2.5 py-1.5 text-xs text-gray-200 transition-colors hover:bg-[#444] shrink-0"
+              className="hidden sm:inline-flex rounded border border-control bg-[#333] px-2.5 py-1.5 text-xs text-gray-200 transition-colors hover:bg-[#444] shrink-0"
             >
               Criar etiqueta rápida
             </button>
@@ -2013,10 +2063,10 @@ export function App() {
           <div className={`items-center gap-1 sm:gap-1.5 shrink-0 ${isDirty ? 'flex' : 'hidden sm:flex'}`}>
             <button
               onClick={handleSaveTemplate}
-              className={`flex items-center gap-1 text-xs px-2 sm:px-2.5 py-1.5 rounded border border-white/10 transition-colors ${
+              className={`flex items-center gap-1 text-xs px-2 sm:px-2.5 py-1.5 rounded border transition-colors ${
                 isDirty
-                  ? 'bg-accent hover:bg-accent/80 text-white'
-                  : 'bg-[#333] hover:bg-[#444] text-gray-300'
+                  ? 'bg-accent hover:bg-accent-hover text-white border-transparent'
+                  : 'bg-[#333] hover:bg-[#444] text-gray-200 border-control'
               }`}
             >
               {isDirty && <span className="w-1.5 h-1.5 rounded-full bg-white inline-block" />}
@@ -2026,7 +2076,7 @@ export function App() {
               <button
                   type="button"
                   onClick={() => setShowRevertConfirm(true)}
-                  className="hidden sm:inline-block text-xs px-2.5 py-1.5 bg-[#333] hover:bg-[#444] text-gray-400 hover:text-gray-200 rounded border border-white/10 transition-colors"
+                  className="hidden sm:inline-block text-xs px-2.5 py-1.5 bg-[#333] hover:bg-[#444] text-ink-muted hover:text-gray-200 rounded border border-control transition-colors"
               >
                 {ptBR.common.revert}
               </button>
@@ -2052,7 +2102,7 @@ export function App() {
               ? 'bg-blue-900/40 hover:bg-blue-800/40 border-blue-500/50 text-blue-200'
               : basketSummary.completedItemCount > 0
               ? 'bg-green-900/30 hover:bg-green-800/35 border-green-500/40 text-green-200'
-              : 'bg-[#333] hover:bg-[#444] border-white/10 text-gray-300'
+              : 'bg-[#333] hover:bg-[#444] border-control text-gray-200'
           }`}
           title={ptBR.header.basketTitle}
           aria-label={ptBR.header.basket}
@@ -2060,7 +2110,7 @@ export function App() {
           <span aria-hidden="true">🧺</span>
           <span className="hidden sm:inline">{ptBR.header.basket}</span>
           {basketSummary.remainingLabels > 0 ? (
-            <span className="px-1.5 py-0.2 text-[10px] rounded-full bg-blue-600 text-white font-bold">
+            <span className="px-1.5 py-0.2 text-[10px] rounded-full bg-accent text-white font-bold">
               {basketSummary.remainingLabels}
             </span>
           ) : basketSummary.completedItemCount > 0 ? (
@@ -2085,17 +2135,23 @@ export function App() {
       <div className="flex flex-1 overflow-hidden">
         <div className="flex-1 flex overflow-hidden">
           {loadingTemplates ? (
-            <div
-              role="status"
-              aria-live="polite"
-              className="flex-1 flex items-center justify-center text-sm text-ink-muted"
+            <main
+              id="main-content"
+              tabIndex={-1}
+              className="flex-1 flex items-center justify-center focus:outline-none"
             >
-              {ptBR.emptyWorkspace.loading}
-            </div>
+              <div
+                role="status"
+                aria-live="polite"
+                className="text-sm text-ink-muted"
+              >
+                {ptBR.emptyWorkspace.loading}
+              </div>
+            </main>
           ) : !selectedTemplate ? (
             <EmptyWorkspace
               templates={templates}
-              onSelectTemplate={setSelectedTemplateId}
+              onSelectTemplate={handleSelectTemplate}
               onOpenGallery={() => setShowGallery(true)}
               onOpenQuickLabel={() => setShowQuickLabelModal(true)}
               onCreateBlankTemplate={() =>
@@ -2120,20 +2176,24 @@ export function App() {
                   onImageUpload={() => canvasRef.current?.triggerImageUpload()}
                 />
               )}
-              <div className="flex flex-col flex-1 overflow-hidden">
+              <main
+                id="main-content"
+                tabIndex={-1}
+                className="flex flex-col flex-1 overflow-hidden focus:outline-none"
+              >
                 {/* Mode toggle + print toolbar */}
                 <div className="flex flex-nowrap sm:flex-wrap items-center gap-0.5 sm:gap-x-2 sm:gap-y-1.5 px-1 sm:px-3 py-1 sm:py-1.5 border-b border-white/10 bg-[#252525] shrink-0 overflow-x-auto scrollbar-none sm:overflow-visible">
                   <div className="flex items-center gap-0.5 sm:gap-2 shrink-0">
                     <div className="flex items-center gap-0.5 sm:gap-2">
-                      <span className="hidden sm:inline text-xs text-gray-400">{ptBR.header.mode}</span>
+                      <span className="hidden sm:inline text-xs text-ink-muted">{ptBR.header.mode}</span>
                       <button
                         type="button"
                         aria-pressed={editorMode === 'canvas'}
                         onClick={() => handleSwitchMode('canvas')}
-                        className={`text-[11px] sm:text-xs px-1.5 sm:px-2.5 py-1 min-h-[32px] sm:min-h-0 rounded font-mono transition-colors touch-manipulation ${
+                        className={`text-[11px] sm:text-xs px-1.5 sm:px-2.5 py-1 min-h-[32px] sm:min-h-0 rounded border font-mono transition-colors touch-manipulation ${
                           editorMode === 'canvas'
-                            ? 'bg-blue-600 text-white'
-                            : 'bg-[#333] text-gray-300 hover:bg-[#444]'
+                            ? 'bg-accent hover:bg-accent-hover text-white border-transparent'
+                            : 'bg-[#333] text-gray-200 border-control hover:bg-[#444]'
                         }`}
                       >
                         Canvas
@@ -2142,10 +2202,10 @@ export function App() {
                         type="button"
                         aria-pressed={editorMode === 'html'}
                         onClick={() => handleSwitchMode('html')}
-                        className={`text-[11px] sm:text-xs px-1.5 sm:px-2.5 py-1 min-h-[32px] sm:min-h-0 rounded font-mono transition-colors touch-manipulation ${
+                        className={`text-[11px] sm:text-xs px-1.5 sm:px-2.5 py-1 min-h-[32px] sm:min-h-0 rounded border font-mono transition-colors touch-manipulation ${
                           editorMode === 'html'
-                            ? 'bg-blue-600 text-white'
-                            : 'bg-[#333] text-gray-300 hover:bg-[#444]'
+                            ? 'bg-accent hover:bg-accent-hover text-white border-transparent'
+                            : 'bg-[#333] text-gray-200 border-control hover:bg-[#444]'
                         }`}
                       >
                         HTML
@@ -2159,7 +2219,7 @@ export function App() {
                           disabled={!canvasHistory.canUndo}
                           title={ptBR.canvasControls.undoTitle}
                           aria-label={ptBR.canvasControls.undo}
-                          className="min-w-[28px] min-h-[32px] w-7 h-8 flex items-center justify-center rounded border border-white/10 bg-[#333] text-gray-200 hover:bg-[#444] hover:text-white transition-colors touch-manipulation disabled:opacity-40 disabled:cursor-not-allowed"
+                          className="min-w-[28px] min-h-[32px] w-7 h-8 flex items-center justify-center rounded border border-control bg-[#333] text-gray-200 hover:bg-[#444] hover:text-white transition-colors touch-manipulation disabled:opacity-40 disabled:cursor-not-allowed"
                         >
                           <Icon path={mdiUndo} size={0.7} />
                         </button>
@@ -2169,7 +2229,7 @@ export function App() {
                           disabled={!canvasHistory.canRedo}
                           title={ptBR.canvasControls.redoTitle}
                           aria-label={ptBR.canvasControls.redo}
-                          className="min-w-[28px] min-h-[32px] w-7 h-8 flex items-center justify-center rounded border border-white/10 bg-[#333] text-gray-200 hover:bg-[#444] hover:text-white transition-colors touch-manipulation disabled:opacity-40 disabled:cursor-not-allowed"
+                          className="min-w-[28px] min-h-[32px] w-7 h-8 flex items-center justify-center rounded border border-control bg-[#333] text-gray-200 hover:bg-[#444] hover:text-white transition-colors touch-manipulation disabled:opacity-40 disabled:cursor-not-allowed"
                         >
                           <Icon path={mdiRedo} size={0.7} />
                         </button>
@@ -2181,16 +2241,18 @@ export function App() {
                         aria-haspopup="dialog"
                         onClick={() => setShowLabelComposeModal(true)}
                         title={ptBR.header.composeGpt}
-                        aria-label={ptBR.header.composeGpt}
-                        className="shrink-0 text-center rounded border border-white/15 bg-[#333] px-1.5 sm:px-2.5 py-1 min-h-[32px] sm:min-h-0 text-[11px] sm:text-xs text-gray-100 transition-colors hover:bg-[#444] touch-manipulation"
+                        aria-label={isNarrowViewport ? ptBR.header.composeGptMobileLabel : ptBR.header.composeGpt}
+                        className="shrink-0 text-center rounded border border-control bg-[#333] px-1.5 sm:px-2.5 py-1 min-h-[32px] sm:min-h-0 text-[11px] sm:text-xs text-gray-100 transition-colors hover:bg-[#444] touch-manipulation"
                       >
                         <span className="sm:hidden" aria-hidden="true">{ptBR.header.composeGptShort}</span>
                         <span className="hidden sm:inline">{ptBR.header.composeGpt}</span>
                       </button>
                     )}
-                    {modeSwitchNotice && (
-                      <span className="text-xs text-yellow-400/80 whitespace-nowrap">{modeSwitchNotice}</span>
-                    )}
+                    <StatusText
+                      as="span"
+                      text={modeSwitchNotice}
+                      className="text-xs text-yellow-400/80 whitespace-nowrap"
+                    />
                   </div>
                   <div className="flex items-center gap-0.5 sm:gap-2 ml-auto shrink-0">
                     <button
@@ -2198,10 +2260,10 @@ export function App() {
                       onClick={() => setMobilePanelOpen((v) => !v)}
                       aria-expanded={mobilePanelOpen}
                       aria-controls={MOBILE_DRAWER_ID}
-                      className={`lg:hidden text-[11px] sm:text-xs px-1.5 sm:px-2.5 py-1 min-h-[32px] sm:min-h-0 rounded border transition-colors flex items-center gap-1 touch-manipulation ${
+                      className={`lg:hidden text-[11px] sm:text-xs px-1.5 sm:px-2.5 py-1 min-h-[32px] min-w-6 sm:min-h-6 rounded border transition-colors flex items-center justify-center gap-1 touch-manipulation ${
                         mobilePanelOpen
-                          ? 'bg-accent text-white border-accent'
-                          : 'bg-[#333] hover:bg-[#444] text-gray-200 border-white/10'
+                          ? 'bg-accent text-white border-focus'
+                          : 'bg-[#333] hover:bg-[#444] text-gray-200 border-control'
                       }`}
                       title={ptBR.header.mobilePanelToggleTitle}
                       aria-label={ptBR.header.mobilePanelToggleLabel}
@@ -2214,7 +2276,7 @@ export function App() {
                       onClick={handleAddToBasket}
                       disabled={!bitmap || addingToBasket}
                       aria-busy={addingToBasket || undefined}
-                      className="text-[11px] sm:text-xs px-1.5 sm:px-2.5 py-1 min-h-[32px] sm:min-h-0 bg-[#333] hover:bg-[#444] text-blue-200 hover:text-white disabled:opacity-40 rounded border border-white/10 transition-colors flex items-center gap-1 font-medium touch-manipulation"
+                      className="text-[11px] sm:text-xs px-1.5 sm:px-2.5 py-1 min-h-[32px] sm:min-h-0 bg-[#333] hover:bg-[#444] text-blue-200 hover:text-white disabled:opacity-40 rounded border border-control transition-colors flex items-center gap-1 font-medium touch-manipulation"
                       title={ptBR.header.addToBasketTitle}
                       aria-label="Adicionar à cesta"
                     >
@@ -2222,7 +2284,7 @@ export function App() {
                       <span className="hidden sm:inline">+ Cesta</span>
                     </button>
                     <button
-                      onClick={() => setShowPrintDialog(true)}
+                      onClick={handleOpenPrintDialog}
                       disabled={!bitmap}
                       className="text-[11px] sm:text-xs px-1.5 sm:px-3 py-1 min-h-[32px] sm:min-h-0 bg-green-700 hover:bg-green-600 disabled:opacity-40 disabled:cursor-not-allowed rounded transition-colors font-medium touch-manipulation"
                     >
@@ -2278,13 +2340,13 @@ export function App() {
 
                 {/* Variable pane */}
                 <div className="border-t border-white/10 shrink-0">
-                  <div className="flex items-center justify-between gap-1.5 px-2 sm:px-3 py-1 bg-[#222] min-w-0">
+                  <div className="flex items-center justify-between gap-1.5 px-2 sm:px-3 py-[3px] bg-[#222] min-w-0">
                     <button
                       type="button"
                       aria-expanded={varPaneOpen}
                       aria-controls="variables-pane"
                       onClick={() => setVarPaneOpen((v) => !v)}
-                      className="flex items-center gap-1.5 sm:gap-2 px-1.5 sm:px-2 py-0.5 rounded border border-transparent hover:border-white/20 text-xs font-medium text-ink-secondary hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 transition-colors min-w-0"
+                      className="flex items-center gap-1.5 sm:gap-2 min-h-6 min-w-6 px-1.5 sm:px-2 py-0.5 rounded border border-transparent hover:border-control text-xs font-medium text-ink-secondary hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus transition-colors min-w-0"
                     >
                       <span aria-hidden="true" className="shrink-0">{varPaneOpen ? '▼' : '▶'}</span>
                       <span className="whitespace-nowrap">{ptBR.variables.title}</span>
@@ -2308,7 +2370,7 @@ export function App() {
                             setShowSequenceModal(true)
                           }}
                           title="Gerar numeração sequencial para o lote"
-                          className="text-[11px] px-1.5 sm:px-2 py-0.5 bg-[#333] hover:bg-[#444] text-blue-300 hover:text-white rounded border border-white/10 transition-colors flex items-center gap-1 whitespace-nowrap"
+                          className="text-[11px] min-h-6 min-w-6 px-1.5 sm:px-2 py-0.5 bg-[#333] hover:bg-[#444] text-blue-300 hover:text-white rounded border border-control transition-colors flex items-center justify-center gap-1 whitespace-nowrap"
                         >
                           <span aria-hidden="true">🔢</span>
                           <span className="sm:hidden">Seq.</span>
@@ -2321,7 +2383,7 @@ export function App() {
                             setShowDateFieldsModal(true)
                           }}
                           title="Calcular datas de fabricação e validade"
-                          className="text-[11px] px-1.5 sm:px-2 py-0.5 bg-[#333] hover:bg-[#444] text-emerald-300 hover:text-white rounded border border-white/10 transition-colors flex items-center gap-1 whitespace-nowrap"
+                          className="text-[11px] min-h-6 min-w-6 px-1.5 sm:px-2 py-0.5 bg-[#333] hover:bg-[#444] text-emerald-300 hover:text-white rounded border border-control transition-colors flex items-center justify-center gap-1 whitespace-nowrap"
                         >
                           <span aria-hidden="true">📅</span>
                           <span className="sm:hidden">Datas</span>
@@ -2348,13 +2410,16 @@ export function App() {
                     </div>
                   )}
                 </div>
-              </div>
+              </main>
 
               {/* Right sidebar */}
               {isDesktopViewport ? (
-                <div className="hidden lg:flex lg:static lg:w-[280px] shrink-0 border-l border-white/10 flex-col overflow-hidden bg-[#2a2a2a]">
+                <aside
+                  aria-label="Inspetor de propriedades e camadas"
+                  className="hidden lg:flex lg:static lg:w-[280px] shrink-0 border-l border-white/10 flex-col overflow-hidden bg-[#2a2a2a]"
+                >
                   {sidebarContent}
-                </div>
+                </aside>
               ) : (
                 mobilePanelOpen && (
                   <Drawer
@@ -2691,13 +2756,14 @@ export function App() {
             selectedTemplateId={selectedTemplateId}
             loading={loadingTemplates}
             onOpenTemplate={(id) => {
-              setSelectedTemplateId(id)
+              handleSelectTemplate(id)
               setShowGallery(false)
             }}
             onCreateCopy={async (data) => {
               await handleImportTemplate(data)
               setShowGallery(false)
             }}
+            onToggleTemplateFavorite={handleToggleTemplateFavorite}
             onClose={() => setShowGallery(false)}
           />
         </LazyModalBoundary>

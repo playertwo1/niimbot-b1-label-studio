@@ -169,7 +169,7 @@ export function LabelComposeModal({
         aria-labelledby="label-compose-title"
         className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-lg border border-white/10 bg-[#1a1a1a] text-white shadow-2xl"
       >
-        <header className="flex shrink-0 items-center justify-between border-b border-white/10 bg-[#2a2a2a] px-4 py-3">
+        <div className="flex shrink-0 items-center justify-between border-b border-white/10 bg-[#2a2a2a] px-4 py-3">
           <div>
             <h2 id="label-compose-title" className="text-sm font-semibold">Compor etiqueta com ChatGPT</h2>
             <p className="mt-1 text-[11px] text-gray-400">{profileName} · canvas {width} × {height} px</p>
@@ -182,7 +182,7 @@ export function LabelComposeModal({
           >
             ×
           </button>
-        </header>
+        </div>
 
         <div className="flex-1 space-y-4 overflow-y-auto p-4 text-xs">
           <ol className="list-decimal space-y-1 pl-5 text-gray-300">
@@ -192,7 +192,7 @@ export function LabelComposeModal({
             <li>Salve manualmente cada PNG anexado na resposta e importe-o no slot correspondente, conferindo a ordem/descrição indicada.</li>
             <li>Se o ChatGPT não gerar ou anexar algum PNG, use o prompt alternativo desse slot para pedir a imagem, salve-a e importe-a aqui.</li>
           </ol>
-          <p className="text-gray-500">O app não chama o ChatGPT nem qualquer serviço externo. O prompt principal solicita JSON e PNGs no mesmo uso; geração, anexos e salvamento acontecem manualmente no ChatGPT externo.</p>
+          <p className="text-ink-muted">O app não chama o ChatGPT nem qualquer serviço externo. O prompt principal solicita JSON e PNGs no mesmo uso; geração, anexos e salvamento acontecem manualmente no ChatGPT externo.</p>
 
           <label className="block text-gray-300">
             Descrição da etiqueta
@@ -203,9 +203,9 @@ export function LabelComposeModal({
               rows={2}
               onChange={(event) => { setDescription(event.target.value); setFeedback('') }}
               placeholder="Ex.: etiqueta para carregador USB-C, com raio e texto CARREGADOR"
-              className="mt-1 w-full resize-y border-white/10 bg-[#111] py-1.5"
+              className="mt-1 w-full resize-y bg-[#111] py-1.5"
             />
-            <span className="mt-1 block text-right text-[10px] text-gray-500">{description.length}/500</span>
+            <span className="mt-1 block text-right text-[10px] text-ink-muted">{description.length}/500</span>
           </label>
 
           <div>
@@ -215,7 +215,7 @@ export function LabelComposeModal({
               onClick={() => void handleCopyPrompt()}
               aria-label="Copiar prompt de composição e geração de PNGs"
               title="Copiar prompt de composição e geração de PNGs"
-              className="rounded bg-blue-600 px-3 py-2 font-medium text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-40"
+              className="rounded bg-accent px-3 py-2 font-medium text-white hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-40"
             >
               Copiar prompt completo
             </button>
@@ -243,7 +243,7 @@ export function LabelComposeModal({
               rows={9}
               spellCheck={false}
               placeholder="Cole aqui o JSON puro, sem cercas Markdown."
-              className="mt-1 w-full resize-y border-white/10 bg-[#111] py-1.5 font-mono text-[11px] leading-relaxed"
+              className="mt-1 w-full resize-y bg-[#111] py-1.5 font-mono text-[11px] leading-relaxed"
             />
           </label>
 
@@ -270,7 +270,7 @@ export function LabelComposeModal({
               >
                 <div>
                   <p className="font-medium text-gray-200">Slot de PNG {index + 1}: {object.description}</p>
-                  <p className="mt-1 text-[10px] text-gray-500">Área do ícone no layout: {object.width} × {object.height} px.</p>
+                  <p className="mt-1 text-[10px] text-ink-muted">Área do ícone no layout: {object.width} × {object.height} px.</p>
                 </div>
 
                 <div>
@@ -339,17 +339,17 @@ export function LabelComposeModal({
 
           {actionError && <p role="alert" className="rounded border border-red-500/40 bg-red-950/30 p-2 text-red-200">{actionError}</p>}
           {json.trim() && !validation.error && validation.composition && iconCount > 0 && (
-            <p className="text-[10px] text-gray-500">Se alterar o JSON, selecione novamente os PNGs dos ícones.</p>
+            <p className="text-[10px] text-ink-muted">Se alterar o JSON, selecione novamente os PNGs dos ícones.</p>
           )}
         </div>
 
         <footer className="flex shrink-0 justify-end gap-2 border-t border-white/10 px-4 py-3">
-          <button type="button" onClick={onClose} className="rounded border border-white/15 px-3 py-2 text-gray-200 hover:bg-white/10">Cancelar</button>
+          <button type="button" onClick={onClose} className="rounded border border-control px-3 py-2 text-gray-200 hover:bg-white/10">Cancelar</button>
           <button
             type="button"
             disabled={!canInsert}
             onClick={() => void handleInsert()}
-            className="rounded bg-blue-600 px-3 py-2 font-medium text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-40"
+            className="rounded bg-accent px-3 py-2 font-medium text-white hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-40"
           >
             {isInserting ? 'Validando PNGs…' : 'Inserir objetos no canvas'}
           </button>

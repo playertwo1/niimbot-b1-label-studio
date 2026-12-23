@@ -2,11 +2,13 @@ import { useEffect, useMemo, useState } from 'react'
 import type { NodeConfig } from './LabelCanvas'
 import type { FrameDefinition } from '../../data/frame-templates'
 import { createBackgroundNode, type BackgroundDefinition } from '../../data/background-node'
-import { Input } from '../ui/Input'
 import { DIALOG_FOCUS_FALLBACK_CLASS } from '../ui/formControlStyles'
 import { useDialogAccessibility } from '../ui/useDialogAccessibility'
+import { SearchInput } from '../ui/SearchInput'
+import { ptBR } from '../../i18n/pt-BR'
 import { NodeThumbnail } from './NodeThumbnail'
 import { normalizeSearch } from '../../lib/search-text'
+import { DEFAULT_STATUS_DEBOUNCE_MS, StatusText } from '../ui/StatusText'
 
 export interface FrameModalProps {
   onSelect: (frame: FrameDefinition) => void
@@ -143,6 +145,13 @@ export function FrameModal({ onSelect, onSelectBackground, onClose }: FrameModal
     })
   }, [items, selectedCategory, search])
 
+  const showEmpty = !isLoading && !activeError && filtered.length === 0
+  const statusMessage = isLoading
+    ? (tab === 'frames' ? 'Carregando molduras…' : 'Carregando fundos…')
+    : showEmpty
+      ? `${tab === 'frames' ? 'Nenhuma moldura encontrada' : 'Nenhum fundo encontrado'}${search ? ` para "${search}"` : ''}.`
+      : ''
+
   const switchTab = (next: DecorationTab) => {
     setTab(next)
     setSelectedCategory(null)
@@ -209,8 +218,8 @@ export function FrameModal({ onSelect, onSelectBackground, onClose }: FrameModal
                   requestAnimationFrame(() => document.getElementById(`decoration-tab-${other}`)?.focus())
                 }
               }}
-              className={`text-xs px-3 py-1.5 rounded-t-md border-b-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
-                tab === t.id ? 'border-blue-500 text-white font-medium' : 'border-transparent text-gray-400 hover:text-gray-200'
+              className={`text-xs px-3 py-1.5 rounded-t-md border-b-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
+                tab === t.id ? 'border-focus text-white font-medium' : 'border-transparent text-ink-muted hover:text-gray-200'
               }`}
             >
               {t.label}
@@ -221,15 +230,15 @@ export function FrameModal({ onSelect, onSelectBackground, onClose }: FrameModal
         <div role="tabpanel" id="decoration-tabpanel" aria-labelledby={`decoration-tab-${tab}`} className="flex flex-col min-h-0 flex-1">
         {/* Search & Category Filter */}
         <div className="flex flex-wrap items-center gap-2.5 px-5 py-2.5 border-b border-white/10 bg-[#202020] shrink-0">
-          <Input
-            size="sm"
-            type="text"
+          <SearchInput
+            label={tab === 'frames' ? ptBR.frameModal.framesSearchLabel : ptBR.frameModal.backgroundsSearchLabel}
+            hideLabel
             name="decoration-search"
-            autoComplete="off"
             placeholder={tab === 'frames' ? 'Buscar moldura (ex: dupla, botica, alerta, cabos)…' : 'Buscar fundo (ex: listras, flores, estrelas)…'}
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="flex-1 min-w-[200px] max-w-sm bg-[#141414] border-white/15 rounded-lg px-3 py-1.5"
+            onChange={setSearch}
+            wrapperClassName="flex-1 min-w-[200px] max-w-sm"
+            className="rounded-lg px-3"
             autoFocus
           />
           <div className="flex items-center gap-1.5 overflow-x-auto py-0.5">
@@ -238,7 +247,7 @@ export function FrameModal({ onSelect, onSelectBackground, onClose }: FrameModal
               onClick={() => setSelectedCategory(null)}
               className={`text-xs px-2.5 py-1 rounded-full whitespace-nowrap transition-colors ${
                 selectedCategory === null
-                  ? 'bg-blue-600 text-white font-medium'
+                  ? 'bg-accent text-white font-medium'
                   : 'bg-[#2e2e2e] text-gray-300 hover:bg-[#383838]'
               }`}
             >
@@ -251,7 +260,7 @@ export function FrameModal({ onSelect, onSelectBackground, onClose }: FrameModal
                 onClick={() => setSelectedCategory(cat)}
                 className={`text-xs px-2.5 py-1 rounded-full whitespace-nowrap transition-colors ${
                   selectedCategory === cat
-                    ? 'bg-blue-600 text-white font-medium'
+                    ? 'bg-accent text-white font-medium'
                     : 'bg-[#2e2e2e] text-gray-300 hover:bg-[#383838]'
                 }`}
               >
@@ -263,11 +272,29 @@ export function FrameModal({ onSelect, onSelectBackground, onClose }: FrameModal
 
         {/* Frames Grid */}
         <div className="flex-1 overflow-y-auto p-5">
-          {isLoading ? (
-            <div className="flex flex-col items-center justify-center py-16 text-gray-400 text-xs">
-              <p>{tab === 'frames' ? 'Carregando molduras…' : 'Carregando fundos…'}</p>
-            </div>
-          ) : activeError ? (
+          <div
+            className={
+              isLoading || showEmpty
+                ? 'flex flex-col items-center justify-center py-16 text-gray-400 text-xs'
+                : 'sr-only'
+            }
+          >
+            <StatusText
+              as="p"
+              text={statusMessage}
+              debounceMs={isLoading ? 0 : DEFAULT_STATUS_DEBOUNCE_MS}
+            />
+            {showEmpty && (
+              <button
+                type="button"
+                onClick={() => { setSearch(''); setSelectedCategory(null) }}
+                className="mt-2 text-accent-fg hover:underline"
+              >
+                Limpar filtros
+              </button>
+            )}
+          </div>
+          {activeError ? (
             <div role="alert" className="flex flex-col items-center justify-center py-16 text-red-300 text-xs text-center gap-3">
               <p>{activeError}</p>
               <button
@@ -279,23 +306,12 @@ export function FrameModal({ onSelect, onSelectBackground, onClose }: FrameModal
                     setBackgroundsError(null)
                   }
                 }}
-                className="px-3 py-1.5 rounded bg-blue-600 hover:bg-blue-500 text-white font-medium transition-colors"
+                className="px-3 py-1.5 rounded bg-accent hover:bg-accent-hover text-white font-medium transition-colors"
               >
                 Tentar novamente
               </button>
             </div>
-          ) : filtered.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-16 text-gray-400 text-xs">
-              <p>{tab === 'frames' ? 'Nenhuma moldura encontrada' : 'Nenhum fundo encontrado'}{search ? <> para "{search}"</> : null}.</p>
-              <button
-                type="button"
-                onClick={() => { setSearch(''); setSelectedCategory(null) }}
-                className="mt-2 text-blue-400 hover:underline"
-              >
-                Limpar filtros
-              </button>
-            </div>
-          ) : (
+          ) : !isLoading && filtered.length > 0 ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {filtered.map((item) => (
                 <button
@@ -324,7 +340,7 @@ export function FrameModal({ onSelect, onSelectBackground, onClose }: FrameModal
                 </button>
               ))}
             </div>
-          )}
+          ) : null}
         </div>
 
         </div>

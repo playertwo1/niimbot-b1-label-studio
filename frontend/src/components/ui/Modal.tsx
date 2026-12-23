@@ -64,7 +64,7 @@ export function Modal({
             onClick={() => { if (canClose) onClose() }}
             disabled={!canClose}
             aria-label={ptBR.common.close}
-            className="shrink-0 text-gray-400 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-gray-400 transition-colors text-xl leading-none rounded px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+            className="shrink-0 inline-flex items-center justify-center min-h-6 min-w-6 text-gray-400 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-gray-400 transition-colors text-xl leading-none rounded px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
           >
             ×
           </button>

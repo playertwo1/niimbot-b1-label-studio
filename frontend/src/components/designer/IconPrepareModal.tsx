@@ -224,13 +224,13 @@ export function IconPrepareModal({ node, onApply, onClose }: IconPrepareModalPro
         aria-labelledby="icon-prepare-title"
         className="flex max-h-[94vh] w-full max-w-5xl flex-col overflow-hidden rounded-lg border border-white/10 bg-[#1a1a1a] shadow-2xl"
       >
-        <header className="flex shrink-0 items-center justify-between border-b border-white/10 bg-[#262626] px-4 py-3">
+        <div className="flex shrink-0 items-center justify-between border-b border-white/10 bg-[#262626] px-4 py-3">
           <div>
             <h2 id="icon-prepare-title" className="text-sm font-semibold text-white">Preparar imagem para B1</h2>
             <p className="mt-1 text-[11px] text-gray-400">O original será preservado. O preview usa processamento 1-bit sem dithering.</p>
           </div>
           <button type="button" onClick={onClose} aria-label="Cancelar e fechar" className="flex h-8 w-8 items-center justify-center rounded text-xl text-gray-400 hover:bg-white/10 hover:text-white">×</button>
-        </header>
+        </div>
 
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
           {loadError && <p role="alert" className="rounded border border-red-500/30 bg-red-950/30 p-3 text-xs text-red-200">{loadError}</p>}
@@ -270,12 +270,12 @@ export function IconPrepareModal({ node, onApply, onClose }: IconPrepareModalPro
                   <input type="range" min={0} max={255} step={1} value={preparation.threshold} onChange={(event) => setPreparation((current) => ({ ...current, threshold: Number(event.target.value) }))} />
                 </label>
                 <label className="flex flex-col gap-1 text-xs text-gray-300">Engrossamento (pontos)
-                  <select value={preparation.thickening} onChange={(event) => setPreparation((current) => ({ ...current, thickening: Number(event.target.value) as 0 | 1 | 2 }))} className="rounded border border-white/15 bg-[#111] px-2 py-1.5 text-white">
+                  <select value={preparation.thickening} onChange={(event) => setPreparation((current) => ({ ...current, thickening: Number(event.target.value) as 0 | 1 | 2 }))} className="rounded border border-control bg-[#111] px-2 py-1.5 text-white focus:border-focus focus:outline-none focus:ring-1 focus:ring-focus">
                     <option value={0}>0 — sem engrossar</option><option value={1}>1 ponto</option><option value={2}>2 pontos</option>
                   </select>
                 </label>
               </div>
-              <p className="text-[11px] text-gray-500">A imagem mantém a proporção dentro do tamanho final do objeto; nenhum ajuste estica o desenho.</p>
+              <p className="text-[11px] text-ink-muted">A imagem mantém a proporção dentro do tamanho final do objeto; nenhum ajuste estica o desenho.</p>
 
               <section aria-label="Diagnósticos do processamento" className="space-y-1">
                 {!raster.result.diagnostics.hasInk && <p role="status" className="text-xs text-amber-200">O resultado não contém pixels pretos. Ajuste o limiar ou o recorte.</p>}
@@ -291,10 +291,10 @@ export function IconPrepareModal({ node, onApply, onClose }: IconPrepareModalPro
         </div>
 
         <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-[#222] px-4 py-3">
-          <button type="button" onClick={reset} disabled={!source} className="rounded border border-white/15 px-3 py-2 text-xs text-gray-200 hover:bg-white/10 disabled:opacity-40">Restaurar parâmetros iniciais</button>
+          <button type="button" onClick={reset} disabled={!source} className="rounded border border-control px-3 py-2 text-xs text-gray-200 hover:bg-white/10 disabled:opacity-40">Restaurar parâmetros iniciais</button>
           <div className="flex gap-2">
-            <button type="button" onClick={onClose} className="rounded border border-white/15 px-4 py-2 text-xs text-gray-200 hover:bg-white/10">Cancelar</button>
-            <button type="button" disabled={!raster?.result} onClick={() => raster?.result && onApply({ crop: { ...preparation.crop }, threshold: preparation.threshold, thickening: preparation.thickening })} className="rounded bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-500 disabled:opacity-40">Aplicar preparação</button>
+            <button type="button" onClick={onClose} className="rounded border border-control px-4 py-2 text-xs text-gray-200 hover:bg-white/10">Cancelar</button>
+            <button type="button" disabled={!raster?.result} onClick={() => raster?.result && onApply({ crop: { ...preparation.crop }, threshold: preparation.threshold, thickening: preparation.thickening })} className="rounded bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent-hover disabled:opacity-40">Aplicar preparação</button>
           </div>
         </footer>
       </section>

@@ -11,8 +11,8 @@ export interface ToggleButtonProps
 export function ToggleButton({
   pressed,
   className = '',
-  activeClassName = 'border-accent bg-accent/20 text-white',
-  inactiveClassName = 'border-white/20 text-ink-muted hover:border-white/40 hover:text-white',
+  activeClassName = 'border-focus bg-accent/20 text-white',
+  inactiveClassName = 'border-control text-ink-muted hover:border-white/60 hover:text-white',
   children,
   ...props
 }: ToggleButtonProps) {
@@ -20,7 +20,7 @@ export function ToggleButton({
     <button
       type="button"
       aria-pressed={pressed}
-      className={`transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 disabled:opacity-50 disabled:cursor-not-allowed ${
+      className={`transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50 disabled:cursor-not-allowed ${
         pressed ? activeClassName : inactiveClassName
       } ${className}`.trim()}
       {...props}
@@ -59,8 +59,8 @@ export function ToggleButtonGroup<T extends string>({
   disabled = false,
   className = 'flex gap-1',
   buttonClassName = 'flex-1 py-1 rounded text-xs border',
-  activeClassName = 'border-accent bg-accent/20 text-white',
-  inactiveClassName = 'border-white/20 text-ink-muted hover:border-white/40 hover:text-white',
+  activeClassName = 'border-focus bg-accent/20 text-white',
+  inactiveClassName = 'border-control text-ink-muted hover:border-white/60 hover:text-white',
   renderOption,
 }: ToggleButtonGroupProps<T>) {
   return (

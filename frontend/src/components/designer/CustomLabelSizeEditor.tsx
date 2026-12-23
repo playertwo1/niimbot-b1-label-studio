@@ -247,8 +247,8 @@ export function CustomLabelSizeEditor({
             onClick={() => handleDirectionChange('top')}
             className={`flex-1 text-[11px] px-2 py-1 rounded border transition-colors ${
               printDirection === 'top'
-                ? 'bg-blue-600 text-white border-blue-500'
-                : 'bg-[#1a1a1a] text-gray-300 border-white/20 hover:bg-[#242424]'
+                ? 'bg-accent text-white border-focus'
+                : 'bg-[#1a1a1a] text-gray-300 border-control hover:bg-[#242424]'
             }`}
           >
             {ptBR.labelSettings.printDirectionTop}
@@ -259,8 +259,8 @@ export function CustomLabelSizeEditor({
             onClick={() => handleDirectionChange('left')}
             className={`flex-1 text-[11px] px-2 py-1 rounded border transition-colors ${
               printDirection === 'left'
-                ? 'bg-blue-600 text-white border-blue-500'
-                : 'bg-[#1a1a1a] text-gray-300 border-white/20 hover:bg-[#242424]'
+                ? 'bg-accent text-white border-focus'
+                : 'bg-[#1a1a1a] text-gray-300 border-control hover:bg-[#242424]'
             }`}
           >
             {ptBR.labelSettings.printDirectionLeft}
@@ -318,7 +318,7 @@ export function CustomLabelSizeEditor({
           type="button"
           disabled={!areDimensionsValid}
           onClick={handleSave}
-          className="w-full text-xs font-medium px-2.5 py-1.5 rounded bg-blue-600 hover:bg-blue-500 text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-blue-600"
+          className="w-full text-xs font-medium px-2.5 py-1.5 rounded bg-accent hover:bg-accent-hover text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-accent"
         >
           {ptBR.labelSettings.saveAsPreset}
         </button>

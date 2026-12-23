@@ -12,13 +12,15 @@ import {
   mdiChevronDown,
   mdiDragVertical,
 } from '@mdi/js'
+import { IconButton } from '../ui/IconButton'
 import type { NodeConfig } from './LabelCanvas'
 import { ptBR } from '../../i18n/pt-BR'
+import { PanelSectionHeading } from '../ui/PanelSectionHeading'
 
 interface LayerPanelProps {
   nodes: NodeConfig[]
   selectedIds: string[]
-  onSelect: (id: string) => void
+  onSelect: (id: string, options?: { toggle?: boolean }) => void
   onReorder: (fromIndex: number, toIndex: number) => void
   onMoveToFront: (id: string) => void
   onMoveToBack: (id: string) => void
@@ -128,9 +130,9 @@ export function LayerPanel({
 
   return (
     <div className="flex flex-col gap-2 p-4 border-t border-white/10">
-      <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">{ptBR.layerPanel.title}</p>
+      <PanelSectionHeading className="text-ink-muted">{ptBR.layerPanel.title}</PanelSectionHeading>
       {displayed.length === 0 ? (
-        <p className="text-xs text-gray-500">{ptBR.layerPanel.empty}</p>
+        <p className="text-xs text-ink-muted">{ptBR.layerPanel.empty}</p>
       ) : (
         <ul className="flex flex-col gap-1" aria-label={ptBR.layerPanel.title}>
           {displayed.map((node, index) => {
@@ -151,8 +153,8 @@ export function LayerPanel({
                 onDragEnd={handleDragEnd}
                 className={`flex items-center gap-1.5 px-2 py-1.5 rounded border transition-colors select-none
                   ${isSelected
-                    ? 'border-accent bg-accent/20 text-white'
-                    : 'border-white/10 bg-[#1a1a1a] text-gray-300 hover:border-white/30'
+                    ? 'border-focus bg-accent/20 text-white'
+                    : 'border-control bg-[#1a1a1a] text-gray-200 hover:border-white/60'
                   }
                   ${isDragging ? 'opacity-40' : ''}
                   ${indicator === 'top' ? 'border-t-2 border-t-blue-400' : ''}
@@ -161,37 +163,42 @@ export function LayerPanel({
               >
                 <span
                   aria-hidden="true"
-                  className="text-gray-500 hover:text-gray-300 cursor-grab active:cursor-grabbing flex-shrink-0"
+                  className="text-ink-muted hover:text-gray-200 cursor-grab active:cursor-grabbing flex-shrink-0"
                 >
                   <Icon path={mdiDragVertical} size={0.6} />
                 </span>
+                <input
+                  type="checkbox"
+                  checked={isSelected}
+                  onChange={() => onSelect(node.id, { toggle: true })}
+                  aria-label={ptBR.layerPanel.toggleSelection(layerLabel)}
+                  className="w-4 h-4 rounded border-white/30 bg-[#1a1a1a] accent-blue-600 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                />
                 <button
                   type="button"
                   aria-pressed={isSelected}
-                  onClick={() => onSelect(node.id)}
-                  className="flex flex-1 min-w-0 items-center gap-2 text-left rounded px-1 py-0.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                  onClick={(e) => onSelect(node.id, { toggle: e.shiftKey || e.ctrlKey || e.metaKey })}
+                  className="flex flex-1 min-w-0 min-h-6 items-center gap-2 text-left rounded px-1 py-0.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                 >
                   <Icon path={iconForNode(node)} size={0.6} />
                   <span className="text-xs flex-1 truncate">{layerLabel}</span>
                 </button>
-                <button
-                  type="button"
+                <IconButton
                   aria-label={`${ptBR.layerPanel.moveUp}: ${layerLabel}`}
                   title={ptBR.layerPanel.moveUp}
                   onClick={() => onMoveForward(node.id)}
-                  className="w-5 h-5 flex items-center justify-center rounded hover:bg-white/10 text-gray-400 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 shrink-0"
+                  className="min-h-6 min-w-6 rounded hover:bg-white/10 text-gray-400 hover:text-white shrink-0"
                 >
                   <Icon path={mdiChevronUp} size={0.6} />
-                </button>
-                <button
-                  type="button"
+                </IconButton>
+                <IconButton
                   aria-label={`${ptBR.layerPanel.moveDown}: ${layerLabel}`}
                   title={ptBR.layerPanel.moveDown}
                   onClick={() => onMoveBackward(node.id)}
-                  className="w-5 h-5 flex items-center justify-center rounded hover:bg-white/10 text-gray-400 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 shrink-0"
+                  className="min-h-6 min-w-6 rounded hover:bg-white/10 text-gray-400 hover:text-white shrink-0"
                 >
                   <Icon path={mdiChevronDown} size={0.6} />
-                </button>
+                </IconButton>
               </li>
             )
           })}

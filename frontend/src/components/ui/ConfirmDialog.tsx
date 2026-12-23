@@ -17,7 +17,7 @@ export interface ConfirmDialogProps {
 }
 
 const CONFIRM_VARIANT_CLASSES: Record<ConfirmDialogVariant, string> = {
-  primary: 'bg-blue-600 hover:bg-blue-500 text-white',
+  primary: 'bg-accent hover:bg-accent-hover text-white',
   danger: 'bg-red-600 hover:bg-red-500 text-white',
   success: 'bg-green-700 hover:bg-green-600 text-white',
 }
@@ -54,9 +54,9 @@ export function ConfirmDialog({
         aria-describedby={descriptionId}
         className="bg-[#262626] border border-white/20 rounded-lg max-w-md w-full p-5 space-y-4 shadow-2xl text-ink-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-transparent focus-visible:ring-2 focus-visible:ring-blue-400"
       >
-        <h3 id={titleId} className="text-sm font-bold text-white flex items-center gap-2">
+        <h2 id={titleId} className="text-sm font-bold text-white flex items-center gap-2">
           {title}
-        </h3>
+        </h2>
         <div id={descriptionId} className="space-y-2 text-xs text-ink-secondary leading-relaxed">
           {children}
         </div>
@@ -65,7 +65,7 @@ export function ConfirmDialog({
             type="button"
             disabled={!canClose}
             onClick={onCancel}
-            className="px-3 py-1.5 rounded border border-white/20 text-xs text-ink-secondary hover:text-white hover:border-white/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 disabled:opacity-40"
+            className="px-3 py-1.5 rounded border border-control text-xs text-ink-secondary hover:text-white hover:border-white/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-40"
           >
             {cancelLabel}
           </button>
@@ -73,7 +73,7 @@ export function ConfirmDialog({
             type="button"
             disabled={!canClose}
             onClick={onConfirm}
-            className={`px-4 py-1.5 rounded text-xs font-semibold shadow transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 disabled:opacity-40 disabled:cursor-not-allowed ${CONFIRM_VARIANT_CLASSES[confirmVariant]}`}
+            className={`px-4 py-1.5 rounded text-xs font-semibold shadow transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-40 disabled:cursor-not-allowed ${CONFIRM_VARIANT_CLASSES[confirmVariant]}`}
           >
             {confirmLabel}
           </button>

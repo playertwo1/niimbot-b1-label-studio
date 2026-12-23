@@ -7,12 +7,13 @@ export async function htmlTo1BitBitmap(
   html: string,
   w: number,
   h: number,
-  variableValues: Record<string, string>
+  variableValues: Record<string, string>,
+  referenceDate?: Date,
 ): Promise<{ bitmap: Uint8Array; width: number; height: number }> {
   const escapedValues = Object.fromEntries(
     Object.entries(variableValues).map(([k, v]) => [k, escapeHtml(v)])
   )
-  const processedHtml = applyVariables(html, escapedValues)
+  const processedHtml = applyVariables(html, escapedValues, referenceDate)
   const safeHtml = sanitizeHtmlDocument(processedHtml, w, h)
 
   const iframe = document.createElement('iframe')

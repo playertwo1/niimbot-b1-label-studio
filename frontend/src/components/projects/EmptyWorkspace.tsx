@@ -6,6 +6,7 @@ import { getProfileById } from '../../types/label'
 import { STARTER_TEMPLATES_COUNT } from '../../data/starter-templates-meta'
 import { ptBR } from '../../i18n/pt-BR'
 import { sortRecentTemplates } from '../../lib/workspace-state'
+import { PanelSectionHeading } from '../ui/PanelSectionHeading'
 
 export interface EmptyWorkspaceProps {
   templates: Template[]
@@ -50,7 +51,11 @@ export function EmptyWorkspace({
   }
 
   return (
-    <main className="flex-1 flex items-center justify-center p-4 sm:p-6 bg-bg overflow-y-auto">
+    <main
+      id="main-content"
+      tabIndex={-1}
+      className="flex-1 flex items-center justify-center p-4 sm:p-6 bg-bg overflow-y-auto focus:outline-none"
+    >
       <section
         aria-labelledby="empty-workspace-heading"
         className="w-full max-w-[560px] bg-panel border border-white/10 rounded-xl p-5 sm:p-8 flex flex-col items-center text-center my-auto shadow-lg"
@@ -83,9 +88,9 @@ export function EmptyWorkspace({
 
         {hasSavedTemplates && (
           <div className="w-full mb-5 text-left">
-            <p className="text-xs font-medium uppercase tracking-wider text-ink-muted mb-2 px-1">
+            <PanelSectionHeading as="h3" variant="subsection" className="mb-2 px-1">
               {ptBR.emptyWorkspace.savedListTitle}
-            </p>
+            </PanelSectionHeading>
             <ul className="flex flex-col gap-1.5 max-h-48 overflow-y-auto pr-0.5">
               {recentTemplates.map((tpl) => {
                 const profile = getProfileById(tpl.label_profile)
@@ -94,7 +99,7 @@ export function EmptyWorkspace({
                     <button
                       type="button"
                       onClick={() => onSelectTemplate(tpl.id)}
-                      className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#333] hover:bg-[#3e3e3e] border border-white/10 text-left transition-colors focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2 focus:ring-offset-panel"
+                      className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#333] hover:bg-[#3e3e3e] border border-control text-left transition-colors focus:outline-none focus:ring-2 focus:ring-focus focus:ring-offset-2 focus:ring-offset-panel"
                     >
                       <span className="text-sm font-medium text-ink-primary truncate">
                         {tpl.name}
@@ -127,7 +132,7 @@ export function EmptyWorkspace({
               <button
                 type="button"
                 onClick={onOpenGallery}
-                className="w-full py-2.5 px-4 rounded-lg bg-accent hover:bg-blue-600 text-white text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2 focus:ring-offset-panel"
+                className="w-full py-2.5 px-4 rounded-lg bg-accent hover:bg-accent-hover text-white text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-focus focus:ring-offset-2 focus:ring-offset-panel"
               >
                 {ptBR.emptyWorkspace.exploreGallery(STARTER_TEMPLATES_COUNT)}
               </button>
@@ -136,7 +141,7 @@ export function EmptyWorkspace({
                 <button
                   type="button"
                   onClick={onOpenQuickLabel}
-                  className="w-full py-2.5 px-4 rounded-lg bg-[#333] hover:bg-[#444] text-ink-primary text-sm font-medium border border-white/10 transition-colors focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2 focus:ring-offset-panel"
+                  className="w-full py-2.5 px-4 rounded-lg bg-[#333] hover:bg-[#444] text-ink-primary text-sm font-medium border border-control transition-colors focus:outline-none focus:ring-2 focus:ring-focus focus:ring-offset-2 focus:ring-offset-panel"
                 >
                   {ptBR.emptyWorkspace.quickLabel}
                 </button>
@@ -144,7 +149,7 @@ export function EmptyWorkspace({
                   type="button"
                   onClick={() => void handleCreateBlank()}
                   disabled={creatingBlank}
-                  className="w-full py-2.5 px-4 rounded-lg bg-[#333] hover:bg-[#444] text-ink-primary text-sm font-medium border border-white/10 transition-colors focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2 focus:ring-offset-panel disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-full py-2.5 px-4 rounded-lg bg-[#333] hover:bg-[#444] text-ink-primary text-sm font-medium border border-control transition-colors focus:outline-none focus:ring-2 focus:ring-focus focus:ring-offset-2 focus:ring-offset-panel disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {creatingBlank
                     ? ptBR.emptyWorkspace.creatingBlank
@@ -160,7 +165,7 @@ export function EmptyWorkspace({
               <button
                 type="button"
                 onClick={onOpenBackup}
-                className="text-xs font-medium text-blue-300 hover:text-blue-200 underline underline-offset-4 transition-colors rounded focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2 focus:ring-offset-panel"
+                className="inline-flex items-center justify-center min-h-6 min-w-6 px-1 text-xs font-medium text-accent-fg hover:text-blue-200 underline underline-offset-4 transition-colors rounded focus:outline-none focus:ring-2 focus:ring-focus focus:ring-offset-2 focus:ring-offset-panel"
               >
                 {ptBR.emptyWorkspace.restoreBackup}
               </button>

@@ -919,6 +919,10 @@ test('PrintBasketModal expõe diálogo acessível no card interno, fechamento no
     new URL('../src/components/printer/PrintBasketModal.tsx', import.meta.url),
     'utf8',
   )
+  const sharedSrc = await readFile(
+    new URL('../src/components/printer/PrintModalShared.tsx', import.meta.url),
+    'utf8',
+  )
 
   // Outer backdrop handles click-to-close only when idle; inner card holds dialog ARIA attributes & dialogRef
   assert.match(
@@ -932,10 +936,11 @@ test('PrintBasketModal expõe diálogo acessível no card interno, fechamento no
   assert.match(modalSrc, /signal:\s*controller\.signal/)
   assert.match(modalSrc, /onItemProgress:\s*\(progress\) => setActiveItemProgress\(progress\)/)
 
-  // Live status block and accessible progressbar
-  assert.match(modalSrc, /role="status"[\s\S]*?aria-live="polite"/)
+  // Live status block and accessible progressbar via shared PrintExecutionStatusBanners
+  assert.match(modalSrc, /<PrintExecutionStatusBanners[\s\S]*?isActive=\{isExecuting\}[\s\S]*?activePercent=\{activePercent\}/)
+  assert.match(sharedSrc, /role="status"[\s\S]*?aria-live="polite"/)
   assert.match(
-    modalSrc,
+    sharedSrc,
     /role="progressbar"[\s\S]*?aria-valuemin=\{0\}[\s\S]*?aria-valuemax=\{100\}[\s\S]*?aria-valuenow=\{activePercent\}/,
   )
 

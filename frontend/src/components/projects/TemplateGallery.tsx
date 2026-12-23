@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { memo, useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { NodeConfig } from '../designer/LabelCanvas'
 import type { Template } from '../../types/project'
@@ -12,6 +12,7 @@ import { starterTemplates, type StarterTemplateDefinition } from '../../data/sta
 import { EXTRA_STARTER_TEMPLATES } from '../../data/starter-templates-extra'
 import { getCanvasDims, getProfileById } from '../../types/label'
 import { NodeThumbnail } from '../designer/NodeThumbnail'
+import { IconButton } from '../ui/IconButton'
 import { Input } from '../ui/Input'
 import { Select } from '../ui/Select'
 import { useDialogAccessibility } from '../ui/useDialogAccessibility'
@@ -24,6 +25,7 @@ interface TemplateGalleryProps {
   loading: boolean
   onOpenTemplate: (id: string) => void
   onCreateCopy: (data: TemplateData) => Promise<void>
+  onToggleTemplateFavorite?: (id: string, favorite: boolean) => void
   onClose: () => void
 }
 
@@ -42,6 +44,29 @@ interface GalleryEntry {
 }
 
 const NEW_TEMPLATE_IDS = new Set(EXTRA_STARTER_TEMPLATES.map((starter) => starter.id))
+const STARTER_TEMPLATE_DATA = new Map<string, TemplateData>(
+  starterTemplates.map((starter) => [
+    starter.id,
+    { ...starter.content, category: starter.category, favorite: false },
+  ]),
+)
+const savedTemplateDataCache = new WeakMap<Template, TemplateData>()
+
+function getSavedTemplateData(template: Template): TemplateData {
+  const cached = savedTemplateDataCache.get(template)
+  if (cached) return cached
+  const content: TemplateData = { ...template }
+  delete (content as Partial<Template>).id
+  delete (content as Partial<Template>).created_at
+  delete (content as Partial<Template>).updated_at
+  const data: TemplateData = {
+    ...content,
+    category: template.category?.trim() || 'Outros',
+    favorite: template.favorite ?? false,
+  }
+  savedTemplateDataCache.set(template, data)
+  return data
+}
 
 function starterEntry(starter: StarterTemplateDefinition, favorites: Set<string>): GalleryEntry {
   return {
@@ -55,12 +80,11 @@ function starterEntry(starter: StarterTemplateDefinition, favorites: Set<string>
     favorite: favorites.has(starter.id),
     isStarter: true,
     isNew: NEW_TEMPLATE_IDS.has(starter.id),
-    template: { ...starter.content, category: starter.category, favorite: false },
+    template: STARTER_TEMPLATE_DATA.get(starter.id) ?? { ...starter.content, category: starter.category, favorite: false },
   }
 }
 
 function savedEntry(template: Template, favoriteOverride?: boolean): GalleryEntry {
-  const { id: _id, created_at: _createdAt, updated_at: _updatedAt, ...content } = template
   return {
     key: `saved:${template.id}`,
     id: template.id,
@@ -71,7 +95,7 @@ function savedEntry(template: Template, favoriteOverride?: boolean): GalleryEntr
     labelProfile: template.label_profile,
     favorite: favoriteOverride ?? template.favorite ?? false,
     isStarter: false,
-    template: { ...content, category: template.category?.trim() || 'Outros', favorite: favoriteOverride ?? template.favorite ?? false },
+    template: getSavedTemplateData(template),
   }
 }
 
@@ -90,15 +114,16 @@ function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value)
 }
 
-function HtmlTemplateThumbnail({ template }: { template: TemplateData }) {
-  const html = template.html?.trim()
+const HtmlTemplateThumbnail = memo(function HtmlTemplateThumbnail({ template }: { template: TemplateData }) {
+  const html = template.html?.trim() ?? ''
+  const { w, h } = getCanvasDims(getProfileById(template.label_profile), template.display_orientation)
+  const srcDoc = useMemo(() => (html ? sanitizeHtmlDocument(html, w, h) : ''), [html, w, h])
+
   if (!html) {
-    return <div className="flex h-24 w-full items-center justify-center rounded border border-white/10 bg-[#f5f5f5] px-3 text-center text-xs text-gray-500">Prévia HTML indisponível.</div>
+    return <div className="flex h-24 w-full items-center justify-center rounded border border-white/10 bg-[#f5f5f5] px-3 text-center text-xs text-gray-700">Prévia HTML indisponível.</div>
   }
 
-  const { w, h } = getCanvasDims(getProfileById(template.label_profile), template.display_orientation)
   const scale = Math.min(96 / h, 320 / w)
-  const srcDoc = useMemo(() => sanitizeHtmlDocument(html, w, h), [html, w, h])
   return (
     <div className="relative flex h-24 w-full items-center justify-center overflow-hidden rounded border border-white/10 bg-white">
       <iframe
@@ -115,12 +140,12 @@ function HtmlTemplateThumbnail({ template }: { template: TemplateData }) {
       <span className="pointer-events-none absolute bottom-1 right-1 rounded bg-black/60 px-1.5 py-0.5 text-[9px] text-white">HTML local · links externos bloqueados</span>
     </div>
   )
-}
+})
 
-function TemplateThumbnail({ template }: { template: TemplateData }) {
+const TemplateThumbnail = memo(function TemplateThumbnail({ template }: { template: TemplateData }) {
+  const nodes = useMemo(() => (template.mode === 'html' ? null : parseCanvasNodes(template)), [template])
+
   if (template.mode === 'html') return <HtmlTemplateThumbnail template={template} />
-
-  const nodes = useMemo(() => parseCanvasNodes(template), [template.canvas_json, template.mode])
   const usable = nodes?.filter((node) => {
     if (!node || typeof node !== 'object' || !('type' in node)) return false
     if (node.type === 'text') return typeof node.text === 'string' && typeof node.fontStyle === 'string' && isFiniteNumber(node.x) && isFiniteNumber(node.y) && isFiniteNumber(node.width) && isFiniteNumber(node.fontSize)
@@ -139,7 +164,7 @@ function TemplateThumbnail({ template }: { template: TemplateData }) {
 
   if (!nodes || visibleNodes.length === 0) {
     return (
-      <div className="flex h-24 w-full items-center justify-center rounded border border-white/10 bg-[#f5f5f5] px-3 text-center text-xs text-gray-500">
+      <div className="flex h-24 w-full items-center justify-center rounded border border-white/10 bg-[#f5f5f5] px-3 text-center text-xs text-gray-700">
         Prévia indisponível. Abra o modelo para revisar o conteúdo.
       </div>
     )
@@ -150,7 +175,7 @@ function TemplateThumbnail({ template }: { template: TemplateData }) {
       {visibleNodes.map((node) => <NodeThumbnail key={node.id} node={node} />)}
     </svg>
   )
-}
+})
 
 export function TemplateGallery({
   templates,
@@ -158,6 +183,7 @@ export function TemplateGallery({
   loading,
   onOpenTemplate,
   onCreateCopy,
+  onToggleTemplateFavorite,
   onClose,
 }: TemplateGalleryProps) {
   const [search, setSearch] = useState('')
@@ -177,33 +203,30 @@ export function TemplateGallery({
 
   useEffect(() => {
     let active = true
-    void Promise.all([
-      db.getSetting(STARTER_FAVORITES_SETTING_KEY).then((canonical) =>
-        canonical !== null ? canonical : db.getSetting(LEGACY_STARTER_FAVORITES_SETTING_KEY),
-      ),
-      db.listTemplates(),
-    ]).then(([stored, saved]) => {
-      if (!active) return
-      setSavedFavorites(Object.fromEntries(saved.map((template) => [template.id, template.favorite ?? false])))
-      if (!stored) {
-        setFavoritesLoaded(true)
-        return
-      }
-      try {
-        const ids: unknown = JSON.parse(stored)
-        if (!Array.isArray(ids) || !ids.every((id) => typeof id === 'string')) {
-          setError('O formato dos favoritos locais é inválido.')
+    void db.getSetting(STARTER_FAVORITES_SETTING_KEY)
+      .then((canonical) => (canonical !== null ? canonical : db.getSetting(LEGACY_STARTER_FAVORITES_SETTING_KEY)))
+      .then((stored) => {
+        if (!active) return
+        if (!stored) {
+          setFavoritesLoaded(true)
           return
         }
-        setStarterFavorites(new Set(ids))
-      } catch {
-        setError('Não foi possível ler os favoritos dos exemplos locais.')
-        return
-      }
-      setFavoritesLoaded(true)
-    }).catch(() => {
-      if (active) setError('Não foi possível carregar os favoritos. Tente novamente.')
-    })
+        try {
+          const ids: unknown = JSON.parse(stored)
+          if (!Array.isArray(ids) || !ids.every((id) => typeof id === 'string')) {
+            setError('O formato dos favoritos locais é inválido.')
+            return
+          }
+          setStarterFavorites(new Set(ids))
+        } catch {
+          setError('Não foi possível ler os favoritos dos exemplos locais.')
+          return
+        }
+        setFavoritesLoaded(true)
+      })
+      .catch(() => {
+        if (active) setError('Não foi possível carregar os favoritos. Tente novamente.')
+      })
     return () => { active = false }
   }, [favoriteLoadAttempt])
 
@@ -213,6 +236,13 @@ export function TemplateGallery({
     return [...builtIn, ...saved]
   }, [templates, starterFavorites, savedFavorites])
   const categories = useMemo(() => ['Todas', ...Array.from(new Set(entries.map((entry) => entry.category))).sort((a, b) => a.localeCompare(b, 'pt-BR'))], [entries])
+  const categoryCounts = useMemo(() => {
+    const counts = new Map<string, number>([['Todas', entries.length]])
+    for (const entry of entries) {
+      counts.set(entry.category, (counts.get(entry.category) ?? 0) + 1)
+    }
+    return counts
+  }, [entries])
   const filteredEntries = useMemo(() => {
     const query = search.trim().toLocaleLowerCase('pt-BR')
     return entries.filter((entry) => {
@@ -236,6 +266,7 @@ export function TemplateGallery({
       } else {
         await db.updateTemplate(entry.id, { favorite: nextFavorite })
         setSavedFavorites((previous) => ({ ...previous, [entry.id]: nextFavorite }))
+        onToggleTemplateFavorite?.(entry.id, nextFavorite)
       }
     } catch (cause) {
       setError(cause instanceof Error ? `Não foi possível salvar o favorito: ${cause.message}` : 'Não foi possível salvar o favorito. Tente novamente.')
@@ -271,26 +302,26 @@ export function TemplateGallery({
       className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-3 sm:p-6 whitespace-normal"
       onMouseDown={(event) => { if (event.target === event.currentTarget && !busyKey) onClose() }}
     >
-      <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-lg border border-white/10 bg-[#2a2a2a] shadow-2xl whitespace-normal">
-        <header className="flex items-center justify-between border-b border-white/10 px-4 py-3 sm:px-6">
+      <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-lg border border-white/10 bg-[#2a2a2a] shadow-2xl">
+        <div className="flex items-center justify-between border-b border-white/10 px-4 py-3 sm:px-6">
           <div>
             <h2 id={titleId} className="text-base font-semibold">Galeria de etiquetas</h2>
             <p className="mt-0.5 text-xs text-gray-400">Exemplos locais e modelos salvos. Usar um exemplo cria uma cópia editável.</p>
           </div>
-            <button type="button" onClick={onClose} disabled={Boolean(busyKey)} className="rounded px-2 text-xl leading-none text-gray-400 hover:bg-white/5 hover:text-white disabled:opacity-50" aria-label="Fechar galeria">×</button>
-        </header>
+            <IconButton onClick={onClose} disabled={Boolean(busyKey)} className="rounded px-2 text-xl leading-none text-gray-400 hover:bg-white/5 hover:text-white disabled:opacity-50" aria-label="Fechar galeria">×</IconButton>
+        </div>
 
         <div className="flex flex-col gap-2.5 border-b border-white/10 px-4 py-3 sm:px-6">
           <div className="flex flex-wrap items-end gap-3">
             <label className="flex min-w-[180px] flex-1 flex-col gap-1 text-xs text-gray-300">
               Buscar por nome, categoria ou conteúdo
-              <Input value={search} onChange={(event) => setSearch(event.target.value)} className="border-white/15 py-2" placeholder="Ex.: apothecary, vela, cupom, cabo, cozinha, café" autoFocus />
+              <Input value={search} onChange={(event) => setSearch(event.target.value)} className="py-2" placeholder="Ex.: apothecary, vela, cupom, cabo, cozinha, café" autoFocus />
             </label>
             <label className="flex flex-col gap-1 text-xs text-gray-300">
               Categoria
-              <Select value={category} onChange={(event) => setCategory(event.target.value)} className="min-w-36 border-white/15 py-2">
+              <Select value={category} onChange={(event) => setCategory(event.target.value)} className="min-w-36 py-2">
                 {categories.map((value) => {
-                  const count = value === 'Todas' ? entries.length : entries.filter((e) => e.category === value).length
+                  const count = categoryCounts.get(value) ?? 0
                   return <option key={value} value={value}>{value} ({count})</option>
                 })}
               </Select>
@@ -311,12 +342,12 @@ export function TemplateGallery({
               className={`rounded border px-3 py-2 text-sm transition-colors ${
                 newOnly
                   ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-200 font-semibold'
-                  : 'border-white/15 text-gray-300 hover:bg-white/5'
+                  : 'border-control text-gray-200 hover:bg-white/5'
               }`}
             >
               {newOnly ? `✨ Novos modelos (${NEW_TEMPLATE_IDS.size})` : `✨ Ver novos modelos (${NEW_TEMPLATE_IDS.size})`}
             </button>
-            <button type="button" disabled={!favoritesLoaded} aria-pressed={favoritesOnly} onClick={() => { setFavoritesOnly((value) => !value); if (!favoritesOnly) setNewOnly(false) }} className={`rounded border px-3 py-2 text-sm ${favoritesOnly ? 'border-yellow-400/40 bg-yellow-400/10 text-yellow-200' : 'border-white/15 text-gray-300 hover:bg-white/5'} disabled:opacity-50`}>
+            <button type="button" disabled={!favoritesLoaded} aria-pressed={favoritesOnly} onClick={() => { setFavoritesOnly((value) => !value); if (!favoritesOnly) setNewOnly(false) }} className={`rounded border px-3 py-2 text-sm ${favoritesOnly ? 'border-yellow-400/60 bg-yellow-400/10 text-yellow-200' : 'border-control text-gray-200 hover:bg-white/5'} disabled:opacity-50`}>
               {favoritesOnly ? '★ Favoritos' : '☆ Mostrar favoritos'}
             </button>
           </div>
@@ -324,7 +355,7 @@ export function TemplateGallery({
           <div className="flex flex-wrap items-center gap-1.5 pt-1">
             {categories.map((cat) => {
               const isSelected = category === cat
-              const count = cat === 'Todas' ? entries.length : entries.filter((e) => e.category === cat).length
+              const count = categoryCounts.get(cat) ?? 0
               return (
                 <button
                   key={cat}
@@ -332,11 +363,11 @@ export function TemplateGallery({
                   onClick={() => setCategory(cat)}
                   className={`rounded-full px-2.5 py-1 text-xs transition-colors ${
                     isSelected
-                      ? 'bg-accent font-medium text-white shadow-sm'
-                      : 'bg-white/5 text-gray-300 hover:bg-white/10 hover:text-white'
+                      ? 'bg-accent hover:bg-accent-hover font-medium text-white shadow-sm'
+                      : 'bg-white/5 text-gray-200 hover:bg-white/10 hover:text-white'
                   }`}
                 >
-                  {cat} <span className="text-[10px] opacity-70">({count})</span>
+                  {cat} <span className={`text-[10px] ${isSelected ? 'text-white' : 'text-ink-muted'}`}>({count})</span>
                 </button>
               )
             })}
@@ -358,30 +389,30 @@ export function TemplateGallery({
             <span>
               Exibindo <strong className="text-white">{filteredEntries.length}</strong> de <strong className="text-white">{entries.length}</strong> modelos
               {newOnly && <span> (<strong className="text-emerald-400">✨ 4 Novos Modelos</strong>)</span>}
-              {category !== 'Todas' && <span> na categoria <strong className="text-accent">{category}</strong></span>}
+              {category !== 'Todas' && <span> na categoria <strong className="text-accent-fg">{category}</strong></span>}
               {favoritesOnly && <span> (somente favoritos)</span>}
             </span>
             {(search || category !== 'Todas' || favoritesOnly || newOnly) && (
               <button
                 type="button"
                 onClick={() => { setSearch(''); setCategory('Todas'); setFavoritesOnly(false); setNewOnly(false) }}
-                className="text-xs text-accent hover:underline"
+                className="text-xs text-accent-fg hover:underline"
               >
                 Limpar filtros
               </button>
             )}
           </div>
           {loading ? (
-            <p className="py-10 text-center text-sm text-gray-400">Carregando modelos locais…</p>
+            <p className="py-10 text-center text-sm text-ink-muted">Carregando modelos locais…</p>
           ) : entries.length === 0 ? (
             <div className="rounded border border-dashed border-white/15 py-12 text-center">
               <p className="text-sm text-gray-300">A galeria ainda está vazia.</p>
-              <p className="mt-1 text-xs text-gray-500">Use os controles de criar ou importar modelo no menu de modelos.</p>
+              <p className="mt-1 text-xs text-ink-muted">Use os controles de criar ou importar modelo no menu de modelos.</p>
             </div>
           ) : filteredEntries.length === 0 ? (
             <div className="rounded border border-dashed border-white/15 py-12 text-center">
               <p className="text-sm text-gray-300">Nenhum modelo corresponde a esses filtros.</p>
-              <button type="button" onClick={() => { setSearch(''); setCategory('Todas'); setFavoritesOnly(false); setNewOnly(false) }} className="mt-3 text-xs text-accent hover:underline">Limpar filtros</button>
+              <button type="button" onClick={() => { setSearch(''); setCategory('Todas'); setFavoritesOnly(false); setNewOnly(false) }} className="mt-3 text-xs text-accent-fg hover:underline">Limpar filtros</button>
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -416,11 +447,11 @@ export function TemplateGallery({
                       <p className="mt-2 min-h-9 text-xs leading-4 text-gray-400">{entry.description}</p>
                       <div className="mt-3 flex gap-2">
                         {!entry.isStarter && (
-                          <button type="button" disabled={busy} onClick={() => { onOpenTemplate(entry.id); onClose() }} className="flex-1 rounded border border-white/15 px-2 py-1.5 text-xs text-gray-200 hover:bg-white/5 disabled:opacity-50">
+                          <button type="button" disabled={busy} onClick={() => { onOpenTemplate(entry.id); onClose() }} className="flex-1 rounded border border-control px-2 py-1.5 text-xs text-gray-200 hover:bg-white/5 disabled:opacity-50">
                             {isSelected ? 'Aberto' : 'Abrir'}
                           </button>
                         )}
-                        <button type="button" disabled={busy} onClick={() => void createCopy(entry)} className="flex-1 rounded bg-accent/90 px-2 py-1.5 text-xs font-medium text-white hover:bg-accent disabled:opacity-50">
+                        <button type="button" disabled={busy} onClick={() => void createCopy(entry)} className="flex-1 rounded bg-accent px-2 py-1.5 text-xs font-medium text-white hover:bg-accent-hover disabled:opacity-50">
                           {busyKey === `copy:${entry.key}` ? 'Criando…' : entry.isStarter ? 'Usar exemplo' : 'Duplicar'}
                         </button>
                       </div>

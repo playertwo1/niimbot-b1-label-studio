@@ -8,10 +8,12 @@ import {
   MAX_BATCH_ROW_COPIES,
   computeEffectiveRowCopies,
   extractBatchRowCopies,
+  isCsvControlColumn,
   parseCSV,
   parseCsvWithIndex,
   parseRowTimesValue,
   serialize,
+  stripCsvControlColumns,
 } from '../src/lib/variable-csv.ts'
 import { ptBR } from '../src/i18n/pt-BR.ts'
 
@@ -138,8 +140,8 @@ test('BatchRowSelectionList renders per-row copy badges and dims skipped 0x rows
   assert.equal(row1Cb.props.checked, false)
   assert.equal(row1Badge.props.children, '0× · ignorar')
   const [row1LabelSpan, row1SummarySpan] = React.Children.toArray(row1Btn.props.children)
-  assert.match(row1LabelSpan.props.className, /text-gray-500/)
-  assert.match(row1SummarySpan.props.className, /text-gray-500/)
+  assert.match(row1LabelSpan.props.className, /text-ink-muted/)
+  assert.match(row1SummarySpan.props.className, /text-ink-muted/)
 
   const [row2Cb, , row2Badge] = React.Children.toArray(rows[2].props.children)
   assert.equal(row2Cb.props.checked, true)
@@ -149,6 +151,10 @@ test('BatchRowSelectionList renders per-row copy badges and dims skipped 0x rows
 test('PrintDialog and App wire batch copies-per-row input, $times warnings, per-copy progress, and physical label totals', async () => {
   const dialogSource = await readFile(
     new URL('../src/components/printer/PrintDialog.tsx', import.meta.url),
+    'utf8',
+  )
+  const sharedSource = await readFile(
+    new URL('../src/components/printer/PrintModalShared.tsx', import.meta.url),
     'utf8',
   )
   const appSource = await readFile(
@@ -163,13 +169,25 @@ test('PrintDialog and App wire batch copies-per-row input, $times warnings, per-
   assert.match(dialogSource, /ptBR\.printDialog\.printBatchButton\(totalBatchLabels\)/)
   assert.match(dialogSource, /ptBR\.printDialog\.invalidTimesWarning\(invalidTimesRows\)/)
 
-  // Batch mode does not hardcode quantity to 1 and enables printingCopy progress
+  // Batch mode does not hardcode quantity to 1 and enables printingCopy progress via shared progress display
   assert.doesNotMatch(dialogSource, /quantity:\s*isBatchMode\s*\?\s*1\s*:\s*quantity/)
   assert.doesNotMatch(dialogSource, /!isBatchMode && \(printProgress\.totalPages/)
-  assert.match(dialogSource, /ptBR\.printDialog\.printingCopy\(printProgress\.page, printProgress\.totalPages\)/)
+  assert.match(dialogSource, /getPrintProgressDisplay\(/)
+  assert.match(dialogSource, /<PrintExecutionStatusBanners[\s\S]*?activePhaseLabel=\{activePhaseLabel\}/)
+  assert.match(sharedSource, /ptBR\.printDialog\.printingCopy\(progress\.page, progress\.totalPages\)/)
 
   // App.tsx reports totalLabels and completedLabels for batch success and cancellation
   assert.match(appSource, /completedLabels \+= rowOptions\.quantity/)
   assert.match(appSource, /ptBR\.messages\.batchPrintCancelled\(completedLabels, totalLabels\)/)
   assert.match(appSource, /ptBR\.messages\.batchPrintSuccess\(totalLabels, printerName\)/)
+})
+
+test('isCsvControlColumn and stripCsvControlColumns remove $times while preserving user variables', () => {
+  assert.equal(isCsvControlColumn('$times'), true)
+  assert.equal(isCsvControlColumn(' $times '), true)
+  assert.equal(isCsvControlColumn('nome'), false)
+
+  const cleaned = stripCsvControlColumns({ nome: 'Café', lote: 'L1', $times: '4' })
+  assert.deepEqual(cleaned, { nome: 'Café', lote: 'L1' })
+  assert.equal('$times' in cleaned, false)
 })

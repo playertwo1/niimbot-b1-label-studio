@@ -161,7 +161,7 @@ test('EmptyWorkspace component contract: lazy starter count, inline actions, sav
   assert.match(src, /onOpenBackup/)
   assert.match(src, /onSelectTemplate/)
   assert.match(src, /!readOnly/, 'must hide creation actions in readOnly (preview/print) routes')
-  assert.match(src, /focus:ring-2 focus:ring-accent/, 'must provide visible keyboard focus rings')
+  assert.match(src, /focus:ring-2 focus:ring-focus/, 'must provide visible keyboard focus rings')
   assert.doesNotMatch(src, /\btext-gray-[56]00\b/, 'must avoid low-contrast gray text tokens')
 })
 

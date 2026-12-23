@@ -15,6 +15,7 @@ export const ptBR = {
     loading: 'Carregando…',
     error: 'Erro',
     revert: 'Reverter',
+    clearSearch: 'Limpar busca',
   },
   header: {
     title: 'Niimbot Label Designer',
@@ -33,6 +34,7 @@ export const ptBR = {
     mode: 'Modo:',
     composeGpt: 'Compor etiqueta com ChatGPT',
     composeGptShort: 'IA',
+    composeGptMobileLabel: 'IA: Compor etiqueta com ChatGPT',
     galleryMenuItem: (count: number) => `📂 Modelos Prontos (${count})`,
     connectPrinterBle: 'Conectar impressora (BLE)',
     connectPrinterUsb: 'Conectar impressora (USB)',
@@ -61,20 +63,37 @@ export const ptBR = {
   },
   canvasControls: {
     toolbarLabel: 'Controles do canvas',
+    canvasRegionLabel: 'Área de trabalho da etiqueta',
+    canvasKeyboardHint:
+      'Use Enter ou Espaço para inserir a ferramenta ativa no centro. Use as setas para mover elementos selecionados ou deslocar a visualização quando o modo mão estiver ativo ou nada estiver selecionado. Segure Shift para passos maiores.',
+    inlineTextEditLabel: 'Editar texto da etiqueta',
     undo: 'Desfazer',
     undoTitle: 'Desfazer (Ctrl+Z)',
     redo: 'Refazer',
     redoTitle: 'Refazer (Ctrl+Shift+Z)',
     panMode: 'Modo mão',
     panModeTitle: 'Mover visualização (Espaço + arrastar)',
+    panLeft: 'Mover visualização para a esquerda',
+    panRight: 'Mover visualização para a direita',
+    panUp: 'Mover visualização para cima',
+    panDown: 'Mover visualização para baixo',
     fitToView: 'Ajustar à tela',
     fitToViewTitle: 'Ajustar etiqueta à tela',
     zoomOut: 'Diminuir zoom',
     zoomOutTitle: 'Diminuir zoom',
     resetZoom: 'Redefinir zoom para 100%',
+    resetZoomLabel: (percent: number) => `${percent}% - Redefinir zoom para 100%`,
     resetZoomTitle: 'Redefinir zoom para 100%',
     zoomIn: 'Aumentar zoom',
     zoomInTitle: 'Aumentar zoom',
+    insertAtCenter: {
+      text: 'Inserir texto no centro',
+      rect: 'Inserir retângulo no centro',
+      circle: 'Inserir círculo no centro',
+      line: 'Inserir linha no centro',
+      qr: 'Inserir QR Code no centro',
+      barcode: 'Inserir código de barras no centro',
+    },
   },
   codePlacement: {
     qrTitle: 'Inserir QR Code',
@@ -106,6 +125,12 @@ export const ptBR = {
       valignTop: 'Topo',
       valignMiddle: 'Meio',
       valignBottom: 'Base',
+      autoFitToggle: 'Ajustar fonte automaticamente',
+      autoFitDescription: 'Reduz o tamanho da fonte quando valores longos do lote não cabem na caixa.',
+      autoFitMinFontSize: 'Tamanho mínimo (px)',
+      autoFitVariableHint: 'Este texto contém variáveis. Ative "Ajustar fonte automaticamente" acima para ajustar cada linha do lote.',
+      insertDateToken: '+ Data / Hora',
+      insertDateTokenAriaLabel: 'Inserir token dinâmico de data ou hora',
     },
     qrBarcode: {
       qrTitle: 'QR Code',
@@ -173,6 +198,10 @@ export const ptBR = {
     serialConnectionFailed: 'Falha na conexão USB / Serial.',
     unknownDevice: 'Impressora desconhecida',
     detailsButtonLabel: 'Detalhes da impressora e telemetria',
+    detailsButtonAccessibleName: (deviceName: string, batteryPercent: number | null) =>
+      batteryPercent !== null
+        ? `${deviceName} ${batteryPercent}% - Detalhes da impressora e telemetria`
+        : `${deviceName} - Detalhes da impressora e telemetria`,
     detailsTitle: 'Status da Impressora',
     connectionHealth: 'Conexão',
     healthOk: 'Sinal estável',
@@ -236,6 +265,15 @@ export const ptBR = {
   },
   htmlEditor: {
     rendering: 'Renderizando…',
+    editorLabel: 'Editor de código HTML da etiqueta',
+  },
+  iconModal: {
+    curatedSearchLabel: 'Buscar ícones selecionados',
+    librarySearchLabel: 'Buscar ícones da biblioteca',
+  },
+  frameModal: {
+    framesSearchLabel: 'Buscar molduras',
+    backgroundsSearchLabel: 'Buscar fundos',
   },
   printBasket: {
     title: 'Cesta com Vários Modelos',
@@ -346,6 +384,7 @@ export const ptBR = {
     empty: 'Nenhum objeto na etiqueta.',
     moveUp: 'Mover para cima',
     moveDown: 'Mover para baixo',
+    toggleSelection: (label: string) => `Selecionar camada ${label}`,
   },
   labelSettings: {
     title: 'Configurações da Etiqueta',

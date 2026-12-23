@@ -196,6 +196,7 @@ test('PropertiesPanel migrates all numeric inputs to NumericDraftInput and disab
 
   const expectedNames = [
     'name="font-size"',
+    'name="text-min-font-size"',
     'name="text-height"',
     'name="barcode-font-size"',
     'name={key}',
@@ -212,8 +213,8 @@ test('PropertiesPanel migrates all numeric inputs to NumericDraftInput and disab
     assert.ok(src.includes(nameAttr), `Expected PropertiesPanel to preserve ${nameAttr}`)
   }
 
-  // All 14 JSX NumericDraftInput usages (x/y share one .map, width and stroke-width each appear twice across mutually exclusive node branches)
-  assert.equal((src.match(/<NumericDraftInput\b/g) ?? []).length, 14)
+  // All 15 JSX NumericDraftInput usages (including auto-fit-min-font-size; x/y share one .map, width and stroke-width each appear twice across mutually exclusive node branches)
+  assert.equal((src.match(/<NumericDraftInput\b/g) ?? []).length, 15)
 
   // barcode-font-size passes disabled={!state.barcodeDisplayValue} and normalize={clampBarcodeFontSize}
   assert.match(
