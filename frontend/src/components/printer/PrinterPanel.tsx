@@ -1,5 +1,6 @@
 import { DIALOG_FOCUS_FALLBACK_CLASS } from '../ui/formControlStyles'
-import { memo, useCallback, useEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type MutableRefObject, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
 import Icon from '@mdi/react'
 import { mdiAlertOutline, mdiChevronDown, mdiRefresh } from '@mdi/js'
 import type { PrinterStatus, PrinterTelemetry } from '../../lib/printer-client'
@@ -8,6 +9,7 @@ import {
   getBatteryLevelTone,
   getConsumablesTypeLabel,
 } from '../../lib/printer-telemetry'
+import { clampRightAlignedDropdownLeft } from '../../lib/viewport'
 import { usePrinterTelemetry } from '../../hooks/usePrinterTelemetry'
 import { ptBR } from '../../i18n/pt-BR'
 import { useDialogAccessibility } from '../ui/useDialogAccessibility'
@@ -25,7 +27,12 @@ export interface PrinterPanelProps {
   telemetry?: PrinterTelemetry
   onRefreshRfid?: () => Promise<void>
   onApplyRfidDimensions?: (widthMm: number, heightMm: number, consumablesType?: number) => void
+  requestedLabelCount?: number
 }
+
+const POPOVER_DEFAULT_WIDTH = 288
+const POPOVER_VIEWPORT_MARGIN = 8
+const POPOVER_OFFSET_Y = 6
 
 function getBatteryTextColor(percent: number | null): string {
   const tone = getBatteryLevelTone(percent)
@@ -45,6 +52,8 @@ function getBatteryBarColor(percent: number | null): string {
 
 interface PrinterDetailsPopoverProps {
   onClose: () => void
+  anchorRef: RefObject<HTMLElement>
+  popoverElementRef: MutableRefObject<HTMLDivElement | null>
   statusLabel: string
   dotColor: string
   heartbeatWarning: boolean
@@ -63,6 +72,8 @@ interface PrinterDetailsPopoverProps {
 
 function PrinterDetailsPopover({
   onClose,
+  anchorRef,
+  popoverElementRef,
   statusLabel,
   dotColor,
   heartbeatWarning,
@@ -79,15 +90,63 @@ function PrinterDetailsPopover({
   onApplyRfidDimensions,
 }: PrinterDetailsPopoverProps) {
   const { dialogRef } = useDialogAccessibility<HTMLDivElement>({ onClose })
+  const [coords, setCoords] = useState<{ top: number; left: number } | null>(null)
 
-  return (
+  const updatePosition = useCallback(() => {
+    const anchor = anchorRef.current
+    if (!anchor || typeof window === 'undefined') return
+    const rect = anchor.getBoundingClientRect()
+    const measuredWidth = dialogRef.current?.offsetWidth || POPOVER_DEFAULT_WIDTH
+    const clampedWidth = Math.min(measuredWidth, Math.max(0, window.innerWidth - POPOVER_VIEWPORT_MARGIN * 2))
+    const left = clampRightAlignedDropdownLeft(
+      rect.right,
+      clampedWidth,
+      window.innerWidth,
+      POPOVER_VIEWPORT_MARGIN,
+    )
+    setCoords({
+      top: Math.round(rect.bottom + POPOVER_OFFSET_Y),
+      left: Math.round(left),
+    })
+  }, [anchorRef, dialogRef])
+
+  useLayoutEffect(() => {
+    popoverElementRef.current = dialogRef.current
+    updatePosition()
+    return () => {
+      popoverElementRef.current = null
+    }
+  }, [dialogRef, popoverElementRef, updatePosition])
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const handleReposition = () => updatePosition()
+    window.addEventListener('resize', handleReposition)
+    window.addEventListener('scroll', handleReposition, true)
+    return () => {
+      window.removeEventListener('resize', handleReposition)
+      window.removeEventListener('scroll', handleReposition, true)
+    }
+  }, [updatePosition])
+
+  const content = (
     <div
       ref={dialogRef}
       tabIndex={-1}
       role="dialog"
       aria-label={ptBR.printer.detailsTitle}
       data-testid="printer-details-popover"
-      className={`absolute right-0 top-full mt-1.5 z-50 w-72 rounded-lg border border-white/15 bg-[#1e1e1e] p-3 text-xs text-gray-200 shadow-2xl flex flex-col gap-3 ${DIALOG_FOCUS_FALLBACK_CLASS}`}
+      style={
+        coords
+          ? {
+              position: 'fixed',
+              top: `${coords.top}px`,
+              left: `${coords.left}px`,
+              zIndex: 100,
+            }
+          : undefined
+      }
+      className={`fixed z-[100] w-[min(18rem,calc(100vw-1rem))] whitespace-normal rounded-lg border border-white/15 bg-[#1e1e1e] p-3 text-xs text-gray-200 shadow-2xl flex flex-col gap-3 ${DIALOG_FOCUS_FALLBACK_CLASS}`}
     >
       <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2">
         <div className="min-w-0">
@@ -110,7 +169,7 @@ function PrinterDetailsPopover({
       {heartbeatWarning && (
         <div
           role="alert"
-          className="rounded border border-amber-500/50 bg-amber-950/50 px-2.5 py-2 text-[11px] text-amber-200"
+          className="rounded border border-amber-500/50 bg-amber-950/50 px-2.5 py-2 text-[11px] text-amber-200 break-words"
         >
           {ptBR.printer.heartbeatWarningDetail(telemetry?.heartbeatFailedAttempts ?? 1)}
         </div>
@@ -232,13 +291,15 @@ function PrinterDetailsPopover({
             )}
           </div>
         ) : (
-          <div className="rounded bg-black/25 border border-white/5 px-2.5 py-2 text-[11px] text-gray-400 leading-relaxed">
+          <div className="rounded bg-black/25 border border-white/5 px-2.5 py-2 text-[11px] text-gray-400 leading-relaxed break-words">
             {rfidError ? ptBR.printer.rfidReadFailed : ptBR.printer.rfidNoTag}
           </div>
         )}
       </div>
     </div>
   )
+
+  return typeof document !== 'undefined' ? createPortal(content, document.body) : content
 }
 
 export const PrinterPanel = memo(function PrinterPanel({
@@ -254,12 +315,14 @@ export const PrinterPanel = memo(function PrinterPanel({
   telemetry: telemetryProp,
   onRefreshRfid,
   onApplyRfidDimensions,
+  requestedLabelCount,
 }: PrinterPanelProps) {
   const liveTelemetry = usePrinterTelemetry()
   const telemetry = telemetryProp ?? liveTelemetry
   const buttonsDisabled = connecting || disabled
   const [popoverOpen, setPopoverOpen] = useState(false)
   const containerRef = useRef<HTMLDivElement | null>(null)
+  const popoverElementRef = useRef<HTMLDivElement | null>(null)
 
   const heartbeatWarning = Boolean(
     status.connected && telemetry && !telemetry.heartbeatHealthy
@@ -282,6 +345,18 @@ export const PrinterPanel = memo(function PrinterPanel({
   const remainingPercent = hasRfidCounts
     ? Math.max(0, Math.min(100, Math.round(((rfid!.remainingPaper ?? 0) / (rfid!.allPaper ?? 1)) * 100)))
     : null
+  const isSupplyInsufficient = Boolean(
+    hasRfidCounts &&
+      typeof requestedLabelCount === 'number' &&
+      requestedLabelCount > 0 &&
+      (rfid!.remainingPaper ?? 0) < requestedLabelCount
+  )
+  const isSupplyLow = Boolean(
+    hasRfidCounts &&
+      !isSupplyInsufficient &&
+      remainingPercent !== null &&
+      remainingPercent <= 15
+  )
 
   useEffect(() => {
     if (!status.connected) {
@@ -294,7 +369,10 @@ export const PrinterPanel = memo(function PrinterPanel({
   useEffect(() => {
     if (!popoverOpen) return
     const handlePointerDown = (event: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+      const target = event.target as Node
+      const insideContainer = containerRef.current?.contains(target) ?? false
+      const insidePopover = popoverElementRef.current?.contains(target) ?? false
+      if (!insideContainer && !insidePopover) {
         setPopoverOpen(false)
       }
     }
@@ -312,6 +390,11 @@ export const PrinterPanel = memo(function PrinterPanel({
       : status.connected
       ? 'bg-green-400'
       : 'bg-amber-400'
+    const rfidCountBadgeClass = isSupplyInsufficient
+      ? 'bg-red-950/70 border border-red-500/50 text-red-200'
+      : isSupplyLow
+      ? 'bg-amber-950/70 border border-amber-500/50 text-amber-200'
+      : 'bg-white/10 text-gray-200'
 
     return (
       <div className="flex min-w-0 flex-col gap-2" data-testid="inline-printer-connection-bar">
@@ -335,25 +418,54 @@ export const PrinterPanel = memo(function PrinterPanel({
                     <span>{ptBR.printer.batteryValue(batteryPercent)}</span>
                   </span>
                 )}
+                {hasRfidDimensions && (
+                  <span
+                    className="inline-flex items-center rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10px] text-gray-200"
+                    title={`${ptBR.printer.rfidDetectedSizeLabel}: ${rfid!.paperWidthMm}×${rfid!.paperHeightMm} mm`}
+                    data-testid="inline-printer-rfid-size"
+                  >
+                    {rfid!.paperWidthMm}×{rfid!.paperHeightMm} mm
+                  </span>
+                )}
                 {hasRfidCounts && (
                   <span
-                    className="inline-flex items-center rounded bg-white/10 px-1.5 py-0.5 text-[10px] text-gray-200"
+                    className={`inline-flex items-center rounded px-1.5 py-0.5 text-[10px] ${rfidCountBadgeClass}`}
                     data-testid="inline-printer-rfid-count"
                   >
                     {ptBR.printer.rfidRemaining(rfid!.remainingPaper!, rfid!.allPaper!)}
                   </span>
                 )}
               </div>
-              {onDisconnect && (
-                <button
-                  type="button"
-                  onClick={onDisconnect}
-                  disabled={buttonsDisabled}
-                  className="inline-flex items-center justify-center min-h-6 min-w-6 px-2 py-0.5 bg-red-800 hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-[11px] font-medium rounded transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
-                >
-                  {ptBR.printer.disconnect}
-                </button>
-              )}
+              <div className="flex items-center gap-1.5 shrink-0">
+                {onRefreshRfid && (
+                  <button
+                    type="button"
+                    onClick={() => void onRefreshRfid()}
+                    disabled={rfidLoading || buttonsDisabled}
+                    data-testid="inline-refresh-rfid-btn"
+                    title={ptBR.printer.rfidRefresh}
+                    className="inline-flex items-center justify-center gap-1 min-h-6 min-w-6 px-2 py-0.5 rounded border border-white/15 bg-white/5 hover:bg-white/10 disabled:opacity-50 disabled:cursor-not-allowed text-[11px] text-gray-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                  >
+                    <Icon
+                      path={mdiRefresh}
+                      size={0.55}
+                      className={rfidLoading ? 'animate-spin' : ''}
+                      aria-hidden="true"
+                    />
+                    <span>{rfidLoading ? ptBR.printer.rfidRefreshing : ptBR.printer.rfidRefresh}</span>
+                  </button>
+                )}
+                {onDisconnect && (
+                  <button
+                    type="button"
+                    onClick={onDisconnect}
+                    disabled={buttonsDisabled}
+                    className="inline-flex items-center justify-center min-h-6 min-w-6 px-2 py-0.5 bg-red-800 hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-[11px] font-medium rounded transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
+                  >
+                    {ptBR.printer.disconnect}
+                  </button>
+                )}
+              </div>
             </div>
 
             {heartbeatWarning && (
@@ -541,6 +653,8 @@ export const PrinterPanel = memo(function PrinterPanel({
       {status.connected && popoverOpen && (
         <PrinterDetailsPopover
           onClose={closePopover}
+          anchorRef={containerRef}
+          popoverElementRef={popoverElementRef}
           statusLabel={statusLabel}
           dotColor={dotColor}
           heartbeatWarning={heartbeatWarning}

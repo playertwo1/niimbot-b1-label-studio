@@ -173,7 +173,30 @@ export const ptBR = {
     title: 'Variáveis',
     btnSequence: '+ Sequência',
     btnDates: '+ Datas',
+    btnImportCsv: 'Importar CSV',
+    btnImportCsvShort: 'CSV',
+    btnImportCsvTitle: 'Importar arquivo .csv ou .tsv (UTF-8 / Windows-1252)',
     csvPlaceholder: 'nome,codigo\nProduto A,001',
+    delimiterConvertedTsv: 'Colagem tabulada (TSV) convertida para CSV.',
+    delimiterConvertedSemicolon: 'Separador ";" convertido para CSV.',
+    importSuccess: (rows: number, delimiterLabel?: string) =>
+      delimiterLabel
+        ? `CSV importado (${rows === 1 ? '1 linha' : `${rows} linhas`}, ${delimiterLabel}).`
+        : `CSV importado (${rows === 1 ? '1 linha' : `${rows} linhas`}).`,
+    importFailed: 'Não foi possível ler o arquivo CSV/TSV.',
+    validationInvalidTimes: (rows: readonly number[]) =>
+      rows.length === 1
+        ? `$times inválido na linha ${rows[0]}`
+        : `$times inválido nas linhas ${rows.join(', ')}`,
+    validationColumnMismatch: (rows: readonly number[]) =>
+      rows.length === 1
+        ? `Colunas divergentes na linha ${rows[0]}`
+        : `Colunas divergentes nas linhas ${rows.join(', ')}`,
+    validationMissingPlaceholders: (names: readonly string[]) =>
+      names.length === 1
+        ? `Variável sem coluna: {{${names[0]}}}`
+        : `Variáveis sem coluna: ${names.map((n) => `{{${n}}}`).join(', ')}`,
+    addMissingColumns: '+ Adicionar colunas',
     countSummary: (varCount: number, rowCount: number) => {
       if (varCount === 0 && rowCount === 0) return '0'
       const parts: string[] = []
@@ -364,6 +387,22 @@ export const ptBR = {
         : 'Impressão em lote cancelada pelo usuário.',
     labelTypeLabel: 'Tipo de papel',
     labelTypeRfidBadge: 'RFID',
+    rfidSizeMismatchWarning: (
+      templateWidthMm: number,
+      templateHeightMm: number,
+      rfidWidthMm: number,
+      rfidHeightMm: number,
+      isNonSimpleProfile: boolean,
+    ) =>
+      isNonSimpleProfile
+        ? `O rolo RFID detectado mede ${rfidWidthMm}×${rfidHeightMm} mm, mas este modelo usa um perfil composto de ${templateWidthMm}×${templateHeightMm} mm. Confira o rolo antes de imprimir.`
+        : `O rolo RFID detectado mede ${rfidWidthMm}×${rfidHeightMm} mm, mas o perfil do modelo é ${templateWidthMm}×${templateHeightMm} mm.`,
+    rfidInsufficientSupplyWarning: (requestedLabels: number, remainingLabels: number) =>
+      remainingLabels === 0
+        ? `O rolo RFID indica 0 etiquetas restantes, mas o trabalho solicita ${requestedLabels} ${requestedLabels === 1 ? 'etiqueta' : 'etiquetas'}.`
+        : `O trabalho solicita ${requestedLabels} ${requestedLabels === 1 ? 'etiqueta' : 'etiquetas'}, mas o rolo RFID indica apenas ${remainingLabels} ${remainingLabels === 1 ? 'restante' : 'restantes'}.`,
+    rfidApplyInlineAction: (widthMm: number, heightMm: number) =>
+      `Aplicar tamanho do rolo (${widthMm}×${heightMm} mm)`,
   },
   history: {
     title: 'Histórico de Impressão',
@@ -382,8 +421,10 @@ export const ptBR = {
   layerPanel: {
     title: 'Camadas',
     empty: 'Nenhum objeto na etiqueta.',
+    moveToFront: 'Trazer para frente',
     moveUp: 'Mover para cima',
     moveDown: 'Mover para baixo',
+    moveToBack: 'Enviar para trás',
     toggleSelection: (label: string) => `Selecionar camada ${label}`,
   },
   labelSettings: {
@@ -449,6 +490,9 @@ export const ptBR = {
     nameLabel: 'Nome do modelo',
     profileLabel: 'Perfil da etiqueta',
     modeLabel: 'Modo',
+    deleting: 'Excluindo…',
+    createFailed: 'Não foi possível criar o modelo.',
+    deleteFailed: 'Não foi possível excluir o modelo.',
     importInvalidFile: 'Arquivo de modelo inválido: campos obrigatórios ausentes.',
     importFailed: 'Falha ao importar o modelo. Verifique se o arquivo JSON é válido.',
   },

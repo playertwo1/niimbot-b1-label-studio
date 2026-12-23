@@ -1,4 +1,5 @@
 import { Component, Suspense, useId, type ErrorInfo, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { ptBR } from '../../i18n/pt-BR'
 import { useDialogAccessibility } from './useDialogAccessibility'
 
@@ -10,9 +11,9 @@ interface LazyModalLoadingOverlayProps {
 function LazyModalLoadingOverlay({ loadingLabel, onClose }: LazyModalLoadingOverlayProps) {
   const { dialogRef, titleId } = useDialogAccessibility<HTMLDivElement>({ onClose })
 
-  return (
+  const content = (
     <div
-      className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4"
+      className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 whitespace-normal"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}
@@ -23,7 +24,7 @@ function LazyModalLoadingOverlay({ loadingLabel, onClose }: LazyModalLoadingOver
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="w-full max-w-xs bg-[#1a1a1a] border border-white/10 rounded-lg shadow-2xl px-5 py-4 text-xs text-gray-200 flex items-center justify-between gap-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-transparent focus-visible:ring-2 focus-visible:ring-blue-400"
+        className="w-full max-w-xs bg-[#1a1a1a] border border-white/10 rounded-lg shadow-2xl px-5 py-4 text-xs text-gray-200 flex items-center justify-between gap-4 whitespace-normal focus-visible:outline focus-visible:outline-2 focus-visible:outline-transparent focus-visible:ring-2 focus-visible:ring-blue-400"
       >
         <div
           id={titleId}
@@ -43,6 +44,8 @@ function LazyModalLoadingOverlay({ loadingLabel, onClose }: LazyModalLoadingOver
       </div>
     </div>
   )
+
+  return typeof document !== 'undefined' ? createPortal(content, document.body) : content
 }
 
 interface LazyModalErrorOverlayProps {
@@ -54,9 +57,9 @@ function LazyModalErrorOverlay({ onClose, onRetry }: LazyModalErrorOverlayProps)
   const { dialogRef, titleId } = useDialogAccessibility<HTMLDivElement>({ onClose })
   const descriptionId = useId()
 
-  return (
+  const content = (
     <div
-      className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4"
+      className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 whitespace-normal"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}
@@ -68,7 +71,7 @@ function LazyModalErrorOverlay({ onClose, onRetry }: LazyModalErrorOverlayProps)
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
-        className="w-full max-w-sm bg-[#1a1a1a] border border-red-500/40 rounded-lg shadow-2xl p-5 text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-transparent focus-visible:ring-2 focus-visible:ring-blue-400"
+        className="w-full max-w-sm bg-[#1a1a1a] border border-red-500/40 rounded-lg shadow-2xl p-5 text-white whitespace-normal focus-visible:outline focus-visible:outline-2 focus-visible:outline-transparent focus-visible:ring-2 focus-visible:ring-blue-400"
       >
         <h2 id={titleId} className="text-sm font-semibold text-red-300">
           {ptBR.lazyModal.errorTitle}
@@ -95,6 +98,8 @@ function LazyModalErrorOverlay({ onClose, onRetry }: LazyModalErrorOverlayProps)
       </div>
     </div>
   )
+
+  return typeof document !== 'undefined' ? createPortal(content, document.body) : content
 }
 
 interface ErrorBoundaryProps {

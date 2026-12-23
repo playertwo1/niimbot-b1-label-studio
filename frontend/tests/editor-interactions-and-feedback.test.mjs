@@ -68,10 +68,11 @@ test('layer reordering inverts indices only once in LayerPanel and guards bounds
     readFile(new URL('../src/components/designer/LabelCanvas.tsx', import.meta.url), 'utf8'),
   ])
 
-  // LayerPanel performs the single display-to-array conversion
-  assert.match(layerPanelSource, /const actualFrom = nodes\.length - 1 - draggedIndex/)
-  assert.match(layerPanelSource, /const actualTo = nodes\.length - 1 - targetIndex/)
-  assert.match(layerPanelSource, /onReorder\(actualFrom,\s*actualTo\)/)
+  // LayerPanel performs the single display-to-array conversion via computeLayerDropReorder
+  assert.match(layerPanelSource, /export function computeLayerDropReorder\(/)
+  assert.match(layerPanelSource, /fromIndex:\s*nodeCount - 1 - draggedDisplayIndex/)
+  assert.match(layerPanelSource, /toIndex:\s*nodeCount - 1 - nextDisplayIndex/)
+  assert.match(layerPanelSource, /onReorder\(move\.fromIndex,\s*move\.toIndex\)/)
 
   // LabelCanvasHandle.reorderNodes uses actual array indices (fromIndex, toIndex)
   assert.match(labelCanvasSource, /reorderNodes:\s*\(fromIndex:\s*number,\s*toIndex:\s*number\)\s*=>\s*void/)

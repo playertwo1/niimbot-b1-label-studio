@@ -1,18 +1,30 @@
-import { getProfileById, type LabelPrintDirection } from '../types/label'
+import { getProfileById, getProfileDimensionsMm, type LabelPrintDirection, type LabelProfile } from '../types/label'
 import { getB1PrepareWindow, type B1PrepareOptions, type B1PrintHalf } from './label-renderer'
+import { ptBR } from '../i18n/pt-BR'
 
 const SMALL_TEXT_WARNING = 'Texto abaixo de 16 px pode perder legibilidade; aumente a fonte.'
 const CROP_WARNING = 'Arte fora da janela útil de 384 pontos será cortada; reposicione.'
 const FINE_DETAIL_WARNING = 'Possível traço de 1 ponto no ícone (heurística); confira em 1:1 e engrosse.'
 const CALIBRATION_WARNING = 'Perfil 50×30 sem calibração no papel; confira o offset após a grade.'
+const RFID_DIMENSION_TOLERANCE_MM = 0.5
+
+export interface PrintPreflightRfidInput {
+  tagPresent?: boolean
+  paperWidthMm?: number
+  paperHeightMm?: number
+  remainingPaper?: number
+}
 
 export interface PrintPreflightContextOptions {
   canvasJson: string | null | undefined
   printDirection: LabelPrintDirection
   profileId: string
+  labelProfile?: LabelProfile
   printHalf?: B1PrintHalf
   offsetTransverseDots?: number
   offsetFeedDots?: number
+  rfid?: PrintPreflightRfidInput | null
+  requestedLabelCount?: number
 }
 
 export interface PrintPreflightBitmapInput {
@@ -254,17 +266,89 @@ function hasFineDetailWarning(
   })
 }
 
+export function hasRfidDimensionMismatch(
+  profile: LabelProfile,
+  rfid: PrintPreflightRfidInput | null | undefined,
+): boolean {
+  if (!rfid?.tagPresent) return false
+  const rfidWidth = rfid.paperWidthMm
+  const rfidHeight = rfid.paperHeightMm
+  if (
+    typeof rfidWidth !== 'number' ||
+    typeof rfidHeight !== 'number' ||
+    !Number.isFinite(rfidWidth) ||
+    !Number.isFinite(rfidHeight) ||
+    rfidWidth <= 0 ||
+    rfidHeight <= 0
+  ) {
+    return false
+  }
+  const { widthMm: templateWidthMm, heightMm: templateHeightMm } = getProfileDimensionsMm(profile)
+  const directMatch =
+    Math.abs(rfidWidth - templateWidthMm) <= RFID_DIMENSION_TOLERANCE_MM &&
+    Math.abs(rfidHeight - templateHeightMm) <= RFID_DIMENSION_TOLERANCE_MM
+  const rotatedMatch =
+    Math.abs(rfidWidth - templateHeightMm) <= RFID_DIMENSION_TOLERANCE_MM &&
+    Math.abs(rfidHeight - templateWidthMm) <= RFID_DIMENSION_TOLERANCE_MM
+  return !directMatch && !rotatedMatch
+}
+
+export function getRfidPreflightWarnings(options: {
+  profileId: string
+  labelProfile?: LabelProfile
+  rfid?: PrintPreflightRfidInput | null
+  requestedLabelCount?: number
+}): string[] {
+  const { rfid, requestedLabelCount } = options
+  if (!rfid?.tagPresent) return []
+
+  const warnings: string[] = []
+  const profile = options.labelProfile ?? getProfileById(options.profileId)
+  if (hasRfidDimensionMismatch(profile, rfid)) {
+    const { widthMm: templateWidthMm, heightMm: templateHeightMm } = getProfileDimensionsMm(profile)
+    warnings.push(
+      ptBR.printDialog.rfidSizeMismatchWarning(
+        templateWidthMm,
+        templateHeightMm,
+        rfid.paperWidthMm!,
+        rfid.paperHeightMm!,
+        profile.type !== 'simple',
+      ),
+    )
+  }
+
+  if (
+    typeof rfid.remainingPaper === 'number' &&
+    Number.isInteger(rfid.remainingPaper) &&
+    rfid.remainingPaper >= 0 &&
+    typeof requestedLabelCount === 'number' &&
+    Number.isFinite(requestedLabelCount) &&
+    requestedLabelCount > 0 &&
+    rfid.remainingPaper < requestedLabelCount
+  ) {
+    warnings.push(ptBR.printDialog.rfidInsufficientSupplyWarning(requestedLabelCount, rfid.remainingPaper))
+  }
+
+  return warnings
+}
+
 export function createPrintPreflightContext(options: PrintPreflightContextOptions): PrintPreflightContext {
   const nodes = parseCanvasNodes(options.canvasJson)
   const hasSmallText = hasSmallTextNode(nodes)
   const iconCandidateNodes = nodes.filter(isIconCandidateNode)
   const hasCalibration = needsCalibrationWarning(options.profileId)
+  const rfidWarnings = getRfidPreflightWarnings({
+    profileId: options.profileId,
+    labelProfile: options.labelProfile,
+    rfid: options.rfid,
+    requestedLabelCount: options.requestedLabelCount,
+  })
   const printHalf = options.printHalf ?? 'both'
   const prepareOptions: B1PrepareOptions = {
     offsetTransverseDots: options.offsetTransverseDots,
     offsetFeedDots: options.offsetFeedDots,
   }
-  const staticWarnings: string[] = []
+  const staticWarnings: string[] = [...rfidWarnings]
   if (hasSmallText) staticWarnings.push(SMALL_TEXT_WARNING)
   if (hasCalibration) staticWarnings.push(CALIBRATION_WARNING)
 
@@ -280,7 +364,7 @@ export function createPrintPreflightContext(options: PrintPreflightContextOption
       return [...cached.warnings]
     }
 
-    const warnings: string[] = []
+    const warnings: string[] = [...rfidWarnings]
     if (
       hasBlackPixelsInCroppedArea(
         bitmap,
@@ -318,9 +402,12 @@ export function getPrintPreflightWarnings(options: PrintPreflightOptions): strin
     canvasJson: options.canvasJson,
     printDirection: options.printDirection,
     profileId: options.profileId,
+    labelProfile: options.labelProfile,
     printHalf: options.printHalf,
     offsetTransverseDots: options.offsetTransverseDots,
     offsetFeedDots: options.offsetFeedDots,
+    rfid: options.rfid,
+    requestedLabelCount: options.requestedLabelCount,
   }).getWarnings({
     bitmap: options.bitmap,
     bitmapWidth: options.bitmapWidth,

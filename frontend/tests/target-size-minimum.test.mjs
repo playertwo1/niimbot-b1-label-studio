@@ -42,7 +42,7 @@ test('LayerPanel uses IconButton and >=24x24px targets for selection and move co
   assert.match(layerSrc, /import \{ IconButton \} from '\.\.\/ui\/IconButton'/)
   assert.doesNotMatch(layerSrc, /\bw-5 h-5\b/, 'LayerPanel must not use undersized w-5 h-5 buttons')
   assert.match(layerSrc, /aria-pressed=\{isSelected\}[\s\S]*?\bmin-h-6\b/, 'Layer selection button must enforce min-h-6')
-  assert.equal((layerSrc.match(/<IconButton\b/g) ?? []).length, 2, 'LayerPanel must use IconButton for move-up and move-down controls')
+  assert.equal((layerSrc.match(/<IconButton\b/g) ?? []).length, 4, 'LayerPanel must use IconButton for move-to-front, move-up, move-down, and move-to-back controls')
 })
 
 test('PrinterPanel, PrintDialog, QuickLabelModal, TemplateGallery, IconModal, EmptyWorkspace, and App enforce >=24x24px targets', async () => {

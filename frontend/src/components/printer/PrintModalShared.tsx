@@ -12,6 +12,7 @@ export interface PrintModalConnectionProps {
   onDisconnect?: () => Promise<void>
   printerConnectionError?: string | null
   onDismissPrinterConnectionError?: () => void
+  onRefreshRfid?: () => Promise<void>
 }
 
 export const noopAsync = async () => {}
@@ -25,6 +26,7 @@ export function useResolvedPrinterTelemetry(
 
 export interface InlinePrinterConnectionBarProps extends PrintModalConnectionProps {
   disabled?: boolean
+  requestedLabelCount?: number
 }
 
 export function InlinePrinterConnectionBar({
@@ -37,6 +39,8 @@ export function InlinePrinterConnectionBar({
   onDisconnect,
   printerConnectionError = null,
   onDismissPrinterConnectionError,
+  onRefreshRfid,
+  requestedLabelCount,
 }: InlinePrinterConnectionBarProps) {
   const resolvedTelemetry = useResolvedPrinterTelemetry(printerTelemetryProp)
   return (
@@ -51,6 +55,8 @@ export function InlinePrinterConnectionBar({
       onDisconnect={onDisconnect}
       connectionError={printerConnectionError}
       onDismissError={onDismissPrinterConnectionError}
+      onRefreshRfid={onRefreshRfid}
+      requestedLabelCount={requestedLabelCount}
     />
   )
 }
