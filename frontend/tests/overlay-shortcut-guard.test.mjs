@@ -300,3 +300,32 @@ test('TemplateGallery e QuickLabelModal usam useDialogAccessibility sem listener
   assert.match(quickSrc, /id=\{titleId\}/)
   assert.doesNotMatch(quickSrc, /addEventListener\('keydown'/)
 })
+
+test('DateTokenQuickInsert reuses useMenuFocus and isTopmostOverlay and restores focus on Escape', async () => {
+  const propertiesSrc = await readFile(
+    new URL('../src/components/designer/PropertiesPanel.tsx', import.meta.url),
+    'utf8'
+  )
+
+  assert.match(propertiesSrc, /import\s*\{\s*useMenuFocus\s*\}\s*from\s*'\.\.\/ui\/useMenuFocus'/)
+  assert.match(propertiesSrc, /import\s*\{\s*isTopmostOverlay\s*\}\s*from\s*'\.\.\/ui\/useDialogAccessibility'/)
+
+  const dateTokenBlock =
+    propertiesSrc.match(/function DateTokenQuickInsert[\s\S]*?(?=export function PropertiesPanel)/)?.[0] ?? ''
+  assert.ok(dateTokenBlock.length > 0, 'PropertiesPanel must define DateTokenQuickInsert')
+  assert.match(dateTokenBlock, /const buttonRef = useRef<HTMLButtonElement>\(null\)/)
+  assert.match(dateTokenBlock, /const menuRef = useRef<HTMLDivElement>\(null\)/)
+  assert.match(
+    dateTokenBlock,
+    /const menuOverlayId = useMenuFocus\(open, menuRef, buttonRef, \(\) => setOpen\(false\), true\)/
+  )
+  assert.match(
+    dateTokenBlock,
+    /if \(event\.key === 'Escape' && isTopmostOverlay\(menuOverlayId\)\)[\s\S]*?event\.preventDefault\(\)[\s\S]*?event\.stopPropagation\(\)[\s\S]*?setOpen\(false\)[\s\S]*?buttonRef\.current\?\.focus\(\)/
+  )
+  assert.match(dateTokenBlock, /<button[\s\S]*?ref=\{buttonRef\}/)
+  assert.match(
+    dateTokenBlock,
+    /<div[\s\S]*?ref=\{menuRef\}[\s\S]*?role="menu"[\s\S]*?aria-label=\{ptBR\.properties\.text\.insertDateTokenAriaLabel\}/
+  )
+})

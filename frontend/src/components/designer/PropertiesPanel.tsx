@@ -17,6 +17,8 @@ import { NumericDraftInput } from '../ui/NumericDraftInput'
 import { PanelSectionHeading } from '../ui/PanelSectionHeading'
 import { Select } from '../ui/Select'
 import { Textarea } from '../ui/Textarea'
+import { useMenuFocus } from '../ui/useMenuFocus'
+import { isTopmostOverlay } from '../ui/useDialogAccessibility'
 import {
   BARCODE_FORMATS,
   clampBarcodeFontSize,
@@ -228,6 +230,9 @@ function DateTokenQuickInsert({
 }) {
   const [open, setOpen] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const menuOverlayId = useMenuFocus(open, menuRef, buttonRef, () => setOpen(false), true)
 
   useEffect(() => {
     if (!open) return
@@ -237,9 +242,11 @@ function DateTokenQuickInsert({
       }
     }
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && isTopmostOverlay(menuOverlayId)) {
+        event.preventDefault()
         event.stopPropagation()
         setOpen(false)
+        buttonRef.current?.focus()
       }
     }
     document.addEventListener('mousedown', handleClickOutside)
@@ -248,26 +255,29 @@ function DateTokenQuickInsert({
       document.removeEventListener('mousedown', handleClickOutside)
       document.removeEventListener('keydown', handleKeyDown)
     }
-  }, [open])
+  }, [open, menuOverlayId])
 
   const now = open ? new Date() : null
 
   return (
     <div ref={containerRef} className="relative">
       <button
+        ref={buttonRef}
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={ptBR.properties.text.insertDateTokenAriaLabel}
         onClick={() => setOpen((prev) => !prev)}
-        className="px-2 py-0.5 rounded bg-blue-600/20 border border-blue-400/40 text-blue-300 text-[11px] font-medium flex items-center gap-1 hover:bg-blue-600/30 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+        className="min-h-6 px-2 py-0.5 rounded bg-blue-600/20 border border-blue-400/40 text-blue-300 text-[11px] font-medium flex items-center gap-1 hover:bg-blue-600/30 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
       >
         <span>{ptBR.properties.text.insertDateToken}</span>
         <span aria-hidden="true" className="text-[10px] leading-none">{open ? '▴' : '▾'}</span>
       </button>
       {open && now && (
         <div
+          ref={menuRef}
           role="menu"
+          aria-label={ptBR.properties.text.insertDateTokenAriaLabel}
           className="absolute right-0 top-full mt-1 w-56 bg-[#1f1f23] border border-white/15 rounded-lg shadow-xl z-30 py-1"
         >
           {DYNAMIC_DATE_TOKEN_PRESETS.map((preset) => (
