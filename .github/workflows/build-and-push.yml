@@ -22,6 +22,8 @@ jobs:
   build:
     name: Build (${{ matrix.service }})
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
 
     strategy:
       fail-fast: false
@@ -95,21 +97,26 @@ jobs:
 
       - name: PR build summary
         if: github.event_name == 'pull_request'
+        env:
+          SERVICE: ${{ matrix.service }}
+          IMAGE_TAGS: ${{ steps.meta.outputs.tags }}
         run: |
           {
-            echo "### ${{ matrix.service }}"
+            echo "### ${SERVICE}"
             echo
-            echo "Pushed: \`false\`"
+            echo 'Pushed: `false`'
             echo
             echo '```'
-            echo "${{ steps.meta.outputs.tags }}"
+            printf '%s\n' "${IMAGE_TAGS}"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
   publish:
     name: Publish (${{ matrix.service }})
     needs: build
-    if: github.event_name != 'pull_request'
+    if: >-
+      (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))) ||
+      github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -149,7 +156,6 @@ jobs:
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=semver,pattern={{major}},enable=${{ !startsWith(github.ref, 'refs/tags/v0.') }}
-            type=ref,event=pr
           labels: |
             org.opencontainers.image.title=niimbot-label-designer-${{ matrix.service }}
 
@@ -196,14 +202,18 @@ jobs:
           push-to-registry: true
 
       - name: Summary
+        env:
+          SERVICE: ${{ matrix.service }}
+          IMAGE_TAGS: ${{ steps.meta.outputs.tags }}
+          IMAGE_DIGEST: ${{ steps.push.outputs.digest }}
         run: |
           {
-            echo "### ${{ matrix.service }}"
+            echo "### ${SERVICE}"
             echo
-            echo "Pushed: \`true\`"
-            echo "Digest: \`${{ steps.push.outputs.digest }}\`"
+            echo 'Pushed: `true`'
+            echo "Digest: \`${IMAGE_DIGEST}\`"
             echo
             echo '```'
-            echo "${{ steps.meta.outputs.tags }}"
+            printf '%s\n' "${IMAGE_TAGS}"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
