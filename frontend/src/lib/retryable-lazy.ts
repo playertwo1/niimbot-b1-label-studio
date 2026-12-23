@@ -1,8 +1,9 @@
-import { createElement, lazy, type ComponentProps, type ComponentType, type ReactElement } from 'react'
+import { createElement, lazy, type ComponentType, type ReactElement, type ReactNode } from 'react'
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- matches React.lazy's ComponentType<any> constraint
-export interface RetryableLazyComponent<T extends ComponentType<any>> {
-  (props: ComponentProps<T>): ReactElement
+type LazyProps<T> = T extends (props: infer P) => ReactNode ? P : never
+
+export interface RetryableLazyComponent<T extends (props: never) => ReactNode> {
+  (props: LazyProps<T>): ReactElement
   reset: () => void
 }
 
@@ -12,18 +13,18 @@ export interface RetryableLazyComponent<T extends ComponentType<any>> {
  * React.lazy instance so the next render re-invokes `loader` without
  * interfering with React's Suspense -> ErrorBoundary rejection handoff.
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- matches React.lazy's ComponentType<any> constraint
-export function retryableLazy<T extends ComponentType<any>>(
+export function retryableLazy<T extends (props: never) => ReactNode>(
   loader: () => Promise<{ default: T }>
 ): RetryableLazyComponent<T> {
-  let LazyComponent = lazy(loader)
+  const typedLoader = loader as unknown as () => Promise<{ default: ComponentType<object> }>
+  let LazyComponent = lazy(typedLoader)
 
   const reset = () => {
-    LazyComponent = lazy(loader)
+    LazyComponent = lazy(typedLoader)
   }
 
-  function RetryableLazyWrapper(props: ComponentProps<T>): ReactElement {
-    return createElement(LazyComponent, props)
+  function RetryableLazyWrapper(props: LazyProps<T>): ReactElement {
+    return createElement(LazyComponent, props as object)
   }
 
   RetryableLazyWrapper.reset = reset

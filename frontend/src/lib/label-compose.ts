@@ -171,6 +171,22 @@ export function buildLabelCompositionIconPrompt(options: LabelCompositionIconPro
   ].join('\n\n')
 }
 
+function hasInvalidControlChars(text: string): boolean {
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i)
+    if (
+      code <= 0x08
+      || code === 0x0b
+      || code === 0x0c
+      || (code >= 0x0e && code <= 0x1f)
+      || code === 0x7f
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
 export function parseLabelComposition(
   json: string,
   dimensions: LabelCompositionDimensions,
@@ -252,8 +268,7 @@ export function parseLabelComposition(
     if (typeof value.text !== 'string' || !value.text.trim() || value.text.length > MAX_TEXT_LENGTH) {
       throw new Error(`${path}.text precisa conter de 1 a ${MAX_TEXT_LENGTH} caracteres.`)
     }
-    // eslint-disable-next-line no-control-regex
-    if (/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/u.test(value.text)) {
+    if (hasInvalidControlChars(value.text)) {
       throw new Error(`${path}.text contém caracteres de controle inválidos.`)
     }
     if (!Number.isInteger(value.fontSize) || (value.fontSize as number) < 8 || (value.fontSize as number) > dimensions.height) {

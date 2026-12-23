@@ -23,6 +23,7 @@ npm run build
 cd backend
 uv sync --frozen
 uv run ruff check .
+uv run ruff format --check .
 uv run mypy app tests daemon.py
 uv run python -m unittest discover -s tests -v
 

@@ -53,7 +53,10 @@ const savedTemplateDataCache = new WeakMap<Template, TemplateData>()
 function getSavedTemplateData(template: Template): TemplateData {
   const cached = savedTemplateDataCache.get(template)
   if (cached) return cached
-  const { id: _id, created_at: _createdAt, updated_at: _updatedAt, ...content } = template
+  const content: TemplateData = { ...template }
+  delete (content as Partial<Template>).id
+  delete (content as Partial<Template>).created_at
+  delete (content as Partial<Template>).updated_at
   const data: TemplateData = {
     ...content,
     category: template.category?.trim() || 'Outros',

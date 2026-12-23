@@ -31,14 +31,21 @@ const VARIATION_DIRECTIONS: Record<IconPromptVariation, string> = {
   3: 'use uma composição geométrica vertical ou diagonal para o mesmo objeto, preservando seus traços mais reconhecíveis',
 }
 
+function replaceControlChars(input: string): string {
+  let result = ''
+  for (let i = 0; i < input.length; i += 1) {
+    const code = input.charCodeAt(i)
+    result += code <= 0x1f || code === 0x7f ? ' ' : input[i]
+  }
+  return result
+}
+
 function normalizeDescription(description: string): string {
   if (typeof description !== 'string') {
     throw new TypeError('A descrição do ícone precisa ser um texto.')
   }
 
-  const normalized = description
-    // eslint-disable-next-line no-control-regex
-    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+  const normalized = replaceControlChars(description)
     .replace(/\s+/g, ' ')
     .trim()
 
