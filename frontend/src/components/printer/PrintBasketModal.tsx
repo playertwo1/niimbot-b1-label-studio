@@ -14,26 +14,21 @@ import {
 import type { ReviewedPrintExecutionControl } from '../../lib/print-confirmation'
 import { bitmapToImageData, prepareB1PrintBitmap, resolveB1CalibrationOffsets } from '../../lib/label-renderer'
 import { getEffectivePrintDirection, getProfileById, type LabelDisplayOrientation } from '../../types/label'
-import type { PrinterStatus, PrinterTelemetry } from '../../lib/printer-client'
-import { usePrinterTelemetry } from '../../hooks/usePrinterTelemetry'
 import { ptBR } from '../../i18n/pt-BR'
 import { formatLabelProfileName, formatProfileSummary } from '../../i18n/formatters'
 import { formatErrorMessage, formatUiError } from '../../i18n/error-messages'
 import { useDialogAccessibility } from '../ui/useDialogAccessibility'
 import { IconButton } from '../ui/IconButton'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
-import { PrinterPanel } from './PrinterPanel'
+import {
+  getPrintProgressDisplay,
+  InlinePrinterConnectionBar,
+  PrintExecutionStatusBanners,
+  type PrintModalConnectionProps,
+} from './PrintModalShared'
 
-interface PrintBasketModalProps {
+interface PrintBasketModalProps extends PrintModalConnectionProps {
   items: BasketItem[]
-  printerStatus: PrinterStatus
-  printerTelemetry?: PrinterTelemetry
-  connecting?: boolean
-  onConnectBLE?: () => Promise<void>
-  onConnectSerial?: () => Promise<void>
-  onDisconnect?: () => Promise<void>
-  printerConnectionError?: string | null
-  onDismissPrinterConnectionError?: () => void
   onUpdateItems: (items: BasketItem[]) => void
   onPrintItem: (item: BasketItem, control?: ReviewedPrintExecutionControl) => Promise<void>
   onClose: () => void
@@ -92,7 +87,7 @@ function BasketItemPreview({
 export function PrintBasketModal({
   items,
   printerStatus,
-  printerTelemetry: printerTelemetryProp,
+  printerTelemetry,
   connecting = false,
   onConnectBLE,
   onConnectSerial,
@@ -103,8 +98,6 @@ export function PrintBasketModal({
   onPrintItem,
   onClose,
 }: PrintBasketModalProps) {
-  const livePrinterTelemetry = usePrinterTelemetry()
-  const printerTelemetry = printerTelemetryProp ?? livePrinterTelemetry
   const [isExecuting, setIsExecuting] = useState(false)
   const [cancelling, setCancelling] = useState(false)
   const [activeItemProgress, setActiveItemProgress] = useState<BasketItemPrintProgress | null>(null)
@@ -236,17 +229,11 @@ export function PrintBasketModal({
     }
   }
 
-  const activePercent = activeItemProgress?.progress.percent ?? 0
-  const activePhaseLabel = cancelling
-    ? ptBR.printDialog.cancellingStatus
-    : activeItemProgress?.progress.phase === 'printing'
-      ? ((activeItemProgress.progress.totalPages ?? activeItemProgress.item.quantity) > 1
-          ? ptBR.printDialog.printingCopy(
-              activeItemProgress.progress.page,
-              activeItemProgress.progress.totalPages,
-            )
-          : ptBR.printDialog.printingLabel)
-      : ptBR.printDialog.sendingData
+  const { activePercent, activePhaseLabel } = getPrintProgressDisplay({
+    cancelling,
+    progress: activeItemProgress?.progress,
+    fallbackTotalPages: activeItemProgress?.item.quantity ?? 1,
+  })
   const activeItemLabel = activeItemProgress
     ? ptBR.printBasket.itemProgress(
         activeItemProgress.itemNumber,
@@ -268,7 +255,7 @@ export function PrintBasketModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="basket-modal-title"
-        className="bg-[#222] border border-white/10 rounded-lg max-w-3xl w-full flex flex-col max-h-[90vh] shadow-2xl overflow-hidden text-gray-200 focus:outline-none"
+        className="bg-[#222] border border-white/10 rounded-lg max-w-3xl w-full flex flex-col max-h-[90vh] shadow-2xl overflow-hidden text-gray-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-transparent focus-visible:ring-2 focus-visible:ring-blue-400"
       >
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3 border-b border-white/10 bg-[#1c1c1c]">
@@ -296,17 +283,16 @@ export function PrintBasketModal({
 
         {/* Inline printer status & connection controls */}
         <div className="px-5 pt-4 shrink-0">
-          <PrinterPanel
-            variant="inline"
-            status={printerStatus}
-            telemetry={printerTelemetry}
+          <InlinePrinterConnectionBar
+            printerStatus={printerStatus}
+            printerTelemetry={printerTelemetry}
             connecting={connecting}
             disabled={isExecuting}
-            onConnectBLE={onConnectBLE ?? (async () => {})}
-            onConnectSerial={onConnectSerial ?? (async () => {})}
+            onConnectBLE={onConnectBLE}
+            onConnectSerial={onConnectSerial}
             onDisconnect={onDisconnect}
-            connectionError={printerConnectionError}
-            onDismissError={onDismissPrinterConnectionError}
+            printerConnectionError={printerConnectionError}
+            onDismissPrinterConnectionError={onDismissPrinterConnectionError}
           />
         </div>
 
@@ -584,51 +570,19 @@ export function PrintBasketModal({
             )}
           </div>
 
-          {isExecuting && (
-            <div
-              role="status"
-              aria-live="polite"
-              className="flex flex-col gap-1.5 rounded border border-white/10 bg-[#161616] px-3 py-2.5"
-            >
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="min-w-0 truncate text-gray-200 font-medium">
-                  {activeItemLabel ? `${activeItemLabel} · ${activePhaseLabel}` : activePhaseLabel}
-                </span>
-                <span className="shrink-0 tabular-nums text-gray-300 font-medium">
-                  {activePercent}%
-                </span>
-              </div>
-              <div
-                role="progressbar"
-                aria-label={ptBR.printBasket.progressBarAriaLabel}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={activePercent}
-                className="h-2 w-full overflow-hidden rounded-full bg-white/10"
-              >
-                <div
-                  className={`h-full rounded-full transition-all duration-150 ${
-                    cancelling
-                      ? 'bg-amber-500'
-                      : activeItemProgress?.progress.phase === 'printing'
-                        ? 'bg-emerald-500'
-                        : 'bg-blue-500'
-                  }`}
-                  style={{ width: `${activePercent}%` }}
-                />
-              </div>
-            </div>
-          )}
-
-          {cancelledNotice && !isExecuting && !executionError && (
-            <div
-              role="status"
-              aria-live="polite"
-              className="min-w-0 break-words px-3 py-2 rounded bg-slate-800/90 border border-white/15 text-gray-200 text-xs"
-            >
-              {cancelledNotice}
-            </div>
-          )}
+          <PrintExecutionStatusBanners
+            isActive={isExecuting}
+            cancelling={cancelling}
+            phase={activeItemProgress?.progress.phase}
+            activePercent={activePercent}
+            activePhaseLabel={activePhaseLabel}
+            prefixLabel={activeItemLabel}
+            progressAriaLabel={ptBR.printBasket.progressBarAriaLabel}
+            cancelledNotice={cancelledNotice}
+            hasError={Boolean(executionError)}
+            progressCardClassName="flex flex-col gap-1.5 rounded border border-white/10 bg-[#161616] px-3 py-2.5"
+            cancelledBannerClassName="min-w-0 break-words px-3 py-2 rounded bg-slate-800/90 border border-white/15 text-gray-200 text-xs"
+          />
 
           <div className="flex flex-wrap items-center justify-end gap-2">
             {summary.completedItemCount > 0 && (

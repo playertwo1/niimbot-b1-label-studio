@@ -9,6 +9,7 @@ import {
 } from '@mdi/js'
 import { ptBR } from '../../i18n/pt-BR'
 import { IconButton } from '../ui/IconButton'
+import { PanelSectionHeading } from '../ui/PanelSectionHeading'
 
 export type AlignDocDirection =
   | 'left'
@@ -40,7 +41,7 @@ const ENTRIES: AlignEntry[] = [
 export function DocAlignPanel({ onAlign }: DocAlignPanelProps) {
   return (
     <div className="flex flex-col gap-2 px-4 pt-4">
-      <p className="text-xs font-semibold text-ink-secondary uppercase tracking-wider">{ptBR.align.alignToDoc}</p>
+      <PanelSectionHeading>{ptBR.align.alignToDoc}</PanelSectionHeading>
       <div className="grid grid-cols-3 gap-1">
         {ENTRIES.map((e) => (
           <IconButton

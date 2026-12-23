@@ -1,6 +1,7 @@
 import {
   forwardRef,
   useEffect,
+  useId,
   useImperativeHandle,
   useRef,
   useCallback,
@@ -9,6 +10,7 @@ import {
   type ChangeEvent,
   type CSSProperties,
   type FormEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
 } from 'react'
 import Icon from '@mdi/react'
 import {
@@ -18,6 +20,10 @@ import {
   mdiMagnifyPlusOutline,
   mdiHandBackRightOutline,
   mdiFitToScreenOutline,
+  mdiChevronLeft,
+  mdiChevronRight,
+  mdiChevronUp,
+  mdiChevronDown,
 } from '@mdi/js'
 import {
   Stage,
@@ -33,6 +39,7 @@ import Konva from 'konva'
 import type { Template } from '../../types/project'
 import { getCanvasDims, getEffectivePrintDirection } from '../../types/label'
 import { insertBackground, insertFrame, isDecorationId } from '../../lib/decoration-layers'
+import { suggestTextFit } from '../../lib/text-fit'
 import type { LabelProfile, LabelDisplayOrientation } from '../../types/label'
 import {
   applyVariables,
@@ -80,6 +87,7 @@ import type { Tool } from './ToolSidebar'
 import type { AlignDirection, DistributeDirection } from './AlignPanel'
 import type { AlignDocDirection } from './DocAlignPanel'
 import { Button } from '../ui/Button'
+import { IconButton } from '../ui/IconButton'
 import { Input } from '../ui/Input'
 import { Modal } from '../ui/Modal'
 import { ptBR } from '../../i18n/pt-BR'
@@ -103,6 +111,21 @@ const GENERAL_IMAGE_ACCEPT = '.png,.jpg,.jpeg,.svg,image/*'
 const MIN_ZOOM = 0.25
 const MAX_ZOOM = 8
 const ZOOM_BUTTON_STEP = 1.25
+const PAN_STEP_PX = 48
+const PAN_STEP_SHIFT_PX = 120
+
+type PlacementTool = 'text' | 'rect' | 'circle' | 'line' | 'qr' | 'barcode'
+
+function isPlacementTool(tool: Tool): tool is PlacementTool {
+  return (
+    tool === 'text' ||
+    tool === 'rect' ||
+    tool === 'circle' ||
+    tool === 'line' ||
+    tool === 'qr' ||
+    tool === 'barcode'
+  )
+}
 
 export interface ManualIconUploadOptions {
   source: 'chatgpt-manual'
@@ -113,6 +136,20 @@ export interface ImageB1Preparation {
   crop: { x: number; y: number; width: number; height: number }
   threshold: number
   thickening: 0 | 1 | 2
+}
+
+export const AUTO_FIT_MIN_FONT_SIZE_FLOOR = 8
+export const DEFAULT_AUTO_FIT_MIN_FONT_SIZE = 12
+
+export function clampAutoFitMinFontSize(value: unknown, maxFontSize: number): number {
+  const safeMax = Number.isFinite(maxFontSize)
+    ? Math.max(AUTO_FIT_MIN_FONT_SIZE_FLOOR, Math.floor(maxFontSize))
+    : DEFAULT_AUTO_FIT_MIN_FONT_SIZE
+  const raw =
+    typeof value === 'number' && Number.isFinite(value)
+      ? Math.floor(value)
+      : DEFAULT_AUTO_FIT_MIN_FONT_SIZE
+  return Math.min(safeMax, Math.max(AUTO_FIT_MIN_FONT_SIZE_FLOOR, raw))
 }
 
 export type NodeConfig =
@@ -132,6 +169,8 @@ export type NodeConfig =
       height?: number
       heightMode?: 'auto' | 'manual'
       verticalAlign?: string
+      autoFit?: boolean
+      minFontSize?: number
     }
   | {
       id: string
@@ -218,6 +257,7 @@ export interface LabelCanvasHandle {
   addLine: () => void
   addQR: (content: string) => Promise<void>
   addBarcode: (content: string) => Promise<void>
+  insertActiveToolAtCenter: () => boolean
   deleteSelected: () => void
   copySelected: () => void
   pasteSelected: () => void
@@ -229,7 +269,7 @@ export interface LabelCanvasHandle {
   updateSelected: (patch: Record<string, unknown>) => void
   getNodes: () => NodeConfig[]
   getSelectedIds: () => string[]
-  selectNode: (id: string) => void
+  selectNode: (id: string, options?: { toggle?: boolean }) => void
   moveToFront: (id: string) => void
   moveToBack: (id: string) => void
   moveForward: (id: string) => void
@@ -246,7 +286,11 @@ export interface LabelCanvasHandle {
   zoomOut: () => void
   resetZoom: () => void
   fitToView: () => void
-  renderBitmapForVariables: (vars: Record<string, string>) => Promise<{ bitmap: Uint8Array; w: number; h: number }>
+  renderBitmapForVariables: (
+    vars: Record<string, string>,
+    options?: { referenceDate?: Date }
+  ) => Promise<{ bitmap: Uint8Array; w: number; h: number }>
+  flushCanvasChange: () => string | null
 }
 
 interface LabelCanvasProps {
@@ -301,6 +345,18 @@ interface CanvasData {
 }
 
 function normalizeParsedNode(node: NodeConfig): NodeConfig {
+  if (node.type === 'text') {
+    const autoFit = typeof node.autoFit === 'boolean' ? node.autoFit : false
+    const minFontSize =
+      node.minFontSize !== undefined
+        ? clampAutoFitMinFontSize(node.minFontSize, node.fontSize)
+        : undefined
+    return {
+      ...node,
+      ...(autoFit ? { autoFit } : {}),
+      ...(minFontSize !== undefined ? { minFontSize } : {}),
+    }
+  }
   if (node.type === 'barcode') {
     return {
       ...node,
@@ -562,6 +618,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
     })
     const renderBitmapRef = useRef<() => Promise<void>>(async () => {})
     const renderControllerRef = useRef<CanvasRenderController | null>(null)
+    const lastEmittedCanvasJsonRef = useRef<string | null>(null)
     const nodeRegenControllerRef = useRef<NodeRegenerationController<string> | null>(null)
     if (!nodeRegenControllerRef.current) {
       nodeRegenControllerRef.current = createNodeRegenerationController<string>({
@@ -675,6 +732,16 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
       setCamera(computeFitCamera(viewportSizeRef.current, dimsRef.current))
     }, [])
 
+    const panByInternal = useCallback((dx: number, dy: number) => {
+      isAutoFitRef.current = false
+      cameraSchedulerRef.current?.cancel()
+      setCamera((prev) => {
+        const next = panCamera(prev, dx, dy)
+        cameraRef.current = next
+        return next
+      })
+    }, [])
+
     useEffect(() => {
       nodesRef.current = nodes
     }, [nodes])
@@ -784,12 +851,13 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
     const renderStageWithVariables = useCallback(
       async (
         vars: Record<string, string>,
-        options?: { strictBarcodes?: boolean }
+        options?: { strictBarcodes?: boolean; referenceDate?: Date }
       ): Promise<{ bitmap: Uint8Array; w: number; h: number } | null> => {
         if (!mountedRef.current) return null
         const stage = stageRef.current
         if (!stage) return null
         const strictBarcodes = options?.strictBarcodes ?? true
+        const referenceDate = options?.referenceDate ?? new Date()
         const w = dims.w
         const h = dims.h
 
@@ -813,29 +881,83 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
 
         // Temporarily substitute variables in text nodes and restore actual fill color
         // (preview overrides fill with a green tint for variable-containing nodes)
-        const restores: Array<{ node: Konva.Text; original: string; fill: string }> = []
+        const restores: Array<{ node: Konva.Text; original: string; fill: string; fontSize: number }> = []
+        const autoFitCandidates: Array<{
+          konvaText: Konva.Text
+          nodeConfig: Extract<NodeConfig, { type: 'text' }>
+          substituted: string
+        }> = []
+
         stage.find('Text').forEach((k) => {
           const t = k as Konva.Text
           const original = t.text() ?? ''
-          const substituted = applyVariables(original, vars)
+          const substituted = applyVariables(original, vars, referenceDate)
           const currentFill = t.fill() as string
+          const currentFontSize = t.fontSize()
           const nodeConfig = nodesRef.current.find((n) => n.id === t.id() && n.type === 'text') as Extract<NodeConfig, { type: 'text' }> | undefined
           const actualFill = nodeConfig?.fill ?? currentFill
-          restores.push({ node: t, original, fill: currentFill })
+          restores.push({ node: t, original, fill: currentFill, fontSize: currentFontSize })
           if (substituted !== original) t.text(substituted)
           if (actualFill !== currentFill) t.fill(actualFill)
+          if (nodeConfig?.autoFit && substituted.length > 0) {
+            autoFitCandidates.push({ konvaText: t, nodeConfig, substituted })
+          }
         })
 
         // Temporarily substitute variables in QR/barcode nodes (mirror text pattern)
         const imgRestores: Array<{ node: Konva.Image; original: CanvasImageSource | undefined }> = []
 
         try {
+          if (autoFitCandidates.length > 0) {
+            if (typeof document !== 'undefined' && document.fonts?.ready) {
+              try {
+                await document.fonts.ready
+              } catch {
+                // proceed with available font metrics if font readiness rejects
+              }
+            }
+            if (!mountedRef.current) return null
+            const measureCanvas = typeof document !== 'undefined' ? document.createElement('canvas') : null
+            const measureCtx = measureCanvas?.getContext('2d') ?? null
+            if (measureCtx) {
+              for (const { konvaText, nodeConfig, substituted } of autoFitCandidates) {
+                const boxWidth = nodeConfig.width
+                const boxHeight =
+                  nodeConfig.heightMode === 'manual' && nodeConfig.height
+                    ? nodeConfig.height
+                    : Math.max(0, h - Math.max(0, nodeConfig.y))
+                if (boxWidth <= 0 || boxHeight <= 0) continue
+                const minFontSize = clampAutoFitMinFontSize(nodeConfig.minFontSize, nodeConfig.fontSize)
+                const fitResult = suggestTextFit(
+                  substituted,
+                  { width: boxWidth, height: boxHeight },
+                  {
+                    fontSize: nodeConfig.fontSize,
+                    fontFamily: nodeConfig.fontFamily || 'Arial',
+                    fontStyle: nodeConfig.fontStyle || 'normal',
+                    lineHeightMultiplier: 1,
+                  },
+                  (value, fontSize, current) => {
+                    measureCtx.font = `${current.fontStyle} ${fontSize}px ${current.fontFamily}`
+                    return measureCtx.measureText(value).width
+                  },
+                  minFontSize,
+                )
+                if (fitResult.status === 'fit' && fitResult.fontSize !== konvaText.fontSize()) {
+                  konvaText.fontSize(fitResult.fontSize)
+                } else if (fitResult.status === 'impossible' && fitResult.minimumFontSize !== konvaText.fontSize()) {
+                  konvaText.fontSize(fitResult.minimumFontSize)
+                }
+              }
+            }
+          }
+
           const qrBarcodeSwaps = nodesRef.current
             .filter((n): n is Extract<NodeConfig, { type: 'qr' }> | Extract<NodeConfig, { type: 'barcode' }> =>
               n.type === 'qr' || n.type === 'barcode'
             )
             .map(async (n) => {
-              const resolved = applyVariables(n.content ?? '', vars)
+              const resolved = applyVariables(n.content ?? '', vars, referenceDate)
               if (n.type === 'barcode' && strictBarcodes) {
                 if (hasTemplatePlaceholder(resolved)) {
                   throw new Error(`Código de barras contém variável não preenchida: ${resolved}`)
@@ -921,7 +1043,11 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
           return { bitmap, w, h }
         } finally {
           // Restore
-          restores.forEach(({ node, original, fill }) => { node.text(original); node.fill(fill) })
+          restores.forEach(({ node, original, fill, fontSize }) => {
+            node.text(original)
+            node.fill(fill)
+            node.fontSize(fontSize)
+          })
           imgRestores.forEach(({ node, original }) => { node.image(original) })
           if (transformer && transformerWasVisible) {
             transformer.visible(true)
@@ -973,13 +1099,18 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
     }, [renderStageWithVariables, template.id])
 
     const renderBitmapForVariables = useCallback(
-      async (vars: Record<string, string>): Promise<{ bitmap: Uint8Array; w: number; h: number }> => {
+      async (
+        vars: Record<string, string>,
+        options?: { referenceDate?: Date }
+      ): Promise<{ bitmap: Uint8Array; w: number; h: number }> => {
         const requestedVars = { ...vars }
         return stageLockRef.current(async () => {
           if (!mountedRef.current) {
             throw new Error('The label canvas is no longer mounted')
           }
-          const rendered = await renderStageWithVariables(requestedVars)
+          const rendered = await renderStageWithVariables(requestedVars, {
+            referenceDate: options?.referenceDate,
+          })
           if (!rendered || !mountedRef.current) {
             throw new Error('The label canvas could not render the preview')
           }
@@ -1003,7 +1134,9 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
             version: 1,
             nodes: nodesRef.current,
           }
-          onCanvasChangeRef.current(JSON.stringify(data))
+          const json = JSON.stringify(data)
+          lastEmittedCanvasJsonRef.current = json
+          onCanvasChangeRef.current(json)
         },
         renderBitmap: () => renderBitmapRef.current(),
       })
@@ -1564,6 +1697,53 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
       })
     }, [])
 
+    const insertActiveToolAtCenterInternal = useCallback((): boolean => {
+      const tool = activeToolRef.current
+      if (!isPlacementTool(tool)) return false
+      const centerX = Math.round(dimsRef.current.w / 2)
+      const centerY = Math.round(dimsRef.current.h / 2)
+
+      if (tool === 'text') {
+        addTextAt(Math.max(0, Math.round(centerX - 80)), Math.max(0, Math.round(centerY - 12)))
+        onToolUsedRef.current()
+        return true
+      }
+      if (tool === 'rect') {
+        addRectAt(Math.max(0, Math.round(centerX - 40)), Math.max(0, Math.round(centerY - 20)))
+        onToolUsedRef.current()
+        return true
+      }
+      if (tool === 'circle') {
+        addCircleAt(Math.max(0, Math.round(centerX - 30)), Math.max(0, Math.round(centerY - 30)))
+        onToolUsedRef.current()
+        return true
+      }
+      if (tool === 'line') {
+        addLineAt(Math.max(0, Math.round(centerX - 50)), centerY)
+        onToolUsedRef.current()
+        return true
+      }
+      if (tool === 'qr') {
+        setPendingCodePlacement({
+          type: 'qr',
+          x: Math.max(0, Math.round(centerX - 40)),
+          y: Math.max(0, Math.round(centerY - 40)),
+          value: '{{url}}',
+        })
+        return true
+      }
+      if (tool === 'barcode') {
+        setPendingCodePlacement({
+          type: 'barcode',
+          x: Math.max(0, Math.round(centerX - 60)),
+          y: Math.max(0, Math.round(centerY - 20)),
+          value: '{{barcode}}',
+        })
+        return true
+      }
+      return false
+    }, [addTextAt, addRectAt, addCircleAt, addLineAt])
+
     useImperativeHandle(ref, () => ({
       addText() {
         addTextAt(20, 20)
@@ -1582,6 +1762,9 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
       },
       async addBarcode(content: string) {
         await addBarcodeAt(20, 20, content)
+      },
+      insertActiveToolAtCenter() {
+        return insertActiveToolAtCenterInternal()
       },
       deleteSelected() {
         deleteSelectedInternal()
@@ -1622,7 +1805,13 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
       getSelectedIds() {
         return selectedIdsRef.current
       },
-      selectNode(id: string) {
+      selectNode(id: string, options?: { toggle?: boolean }) {
+        if (options?.toggle) {
+          setSelectedIds((prev) =>
+            prev.includes(id) ? prev.filter((existingId) => existingId !== id) : [...prev, id]
+          )
+          return
+        }
         setSelectedIds([id])
       },
       moveToFront(id: string) {
@@ -1763,8 +1952,16 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
       fitToView() {
         fitToViewInternal()
       },
-      renderBitmapForVariables(vars: Record<string, string>) {
-        return renderBitmapForVariables(vars)
+      renderBitmapForVariables(vars: Record<string, string>, options?: { referenceDate?: Date }) {
+        return renderBitmapForVariables(vars, options)
+      },
+      flushCanvasChange() {
+        lastEmittedCanvasJsonRef.current = null
+        const flushed = renderControllerRef.current?.flushCanvasChange() ?? false
+        if (!flushed) return null
+        const json = lastEmittedCanvasJsonRef.current
+        lastEmittedCanvasJsonRef.current = null
+        return json
       },
     }))
 
@@ -1784,6 +1981,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
           return
         }
         if (!mod && (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+          if (panModeRef.current) return
           if (selectedIdsRef.current.length === 0) return
           const delta = e.shiftKey ? 10 : 1
           const dx = e.key === 'ArrowLeft' ? -delta : e.key === 'ArrowRight' ? delta : 0
@@ -2240,6 +2438,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
     }, [dims.h, dims.w])
 
     const containerRef = useRef<HTMLDivElement>(null)
+    const canvasHintId = useId()
 
     // Measure canvas container dynamically with ResizeObserver and keep auto-fit synced
     useEffect(() => {
@@ -2296,6 +2495,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
     useEffect(() => {
       const onKeyDown = (e: KeyboardEvent) => {
         if (e.code !== 'Space' || e.repeat) return
+        if (e.target === containerRef.current && isPlacementTool(activeToolRef.current)) return
         if (shouldIgnoreGlobalShortcut(e)) return
         e.preventDefault()
         setIsSpacePressed(true)
@@ -2337,7 +2537,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
 
       const onMouseDown = (e: MouseEvent) => {
         const target = e.target as HTMLElement | null
-        if (target?.closest('[role="toolbar"]')) return
+        if (target?.closest('[role="toolbar"], [data-canvas-ui="true"]')) return
         const isMiddle = e.button === 1
         const isLeftPan = e.button === 0 && (panModeRef.current || isSpacePressedRef.current)
         if (!isMiddle && !isLeftPan) return
@@ -2377,7 +2577,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
 
       const onTouchStart = (e: TouchEvent) => {
         const target = e.target as HTMLElement | null
-        if (target?.closest('[role="toolbar"]')) return
+        if (target?.closest('[role="toolbar"], [data-canvas-ui="true"]')) return
         if (e.touches.length === 2) {
           singleTouchPan = null
           initialDist = Math.hypot(
@@ -2472,17 +2672,70 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
       reader.readAsDataURL(file)
     }, [addImageAt])
 
+    const handleContainerKeyDown = useCallback(
+      (e: ReactKeyboardEvent<HTMLDivElement>) => {
+        if (e.target !== containerRef.current) return
+        if (shouldIgnoreGlobalShortcut(e.nativeEvent)) return
+
+        if (e.key === 'Enter' || e.key === ' ' || e.code === 'Space') {
+          if (insertActiveToolAtCenterInternal()) {
+            e.preventDefault()
+          }
+          return
+        }
+
+        if (
+          !e.ctrlKey &&
+          !e.metaKey &&
+          !e.altKey &&
+          (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown')
+        ) {
+          if (!panModeRef.current && selectedIdsRef.current.length > 0) return
+          const step = e.shiftKey ? PAN_STEP_SHIFT_PX : PAN_STEP_PX
+          const dx = e.key === 'ArrowLeft' ? step : e.key === 'ArrowRight' ? -step : 0
+          const dy = e.key === 'ArrowUp' ? step : e.key === 'ArrowDown' ? -step : 0
+          panByInternal(dx, dy)
+          e.preventDefault()
+        }
+      },
+      [insertActiveToolAtCenterInternal, panByInternal]
+    )
+
     const invOverlayScale = 1 / Math.max(camera.scale, MIN_ZOOM)
 
     return (
       <div
         ref={containerRef}
-        className={`relative flex-1 bg-[#1a1a1a] overflow-hidden touch-none select-none ${
+        tabIndex={0}
+        role="region"
+        aria-label={ptBR.canvasControls.canvasRegionLabel}
+        aria-describedby={canvasHintId}
+        onKeyDown={handleContainerKeyDown}
+        className={`relative flex-1 bg-[#1a1a1a] overflow-hidden touch-none select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 ${
           isPanning ? 'cursor-grabbing' : panMode || isSpacePressed ? 'cursor-grab' : ''
         }`}
         onDrop={handleDrop}
         onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy' }}
       >
+        <p id={canvasHintId} className="sr-only">
+          {ptBR.canvasControls.canvasKeyboardHint}
+        </p>
+        {isPlacementTool(activeTool) && (
+          <div
+            data-canvas-ui="true"
+            className="absolute top-3 left-1/2 -translate-x-1/2 z-20"
+          >
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              onClick={insertActiveToolAtCenterInternal}
+              className="shadow-md whitespace-nowrap text-xs px-3.5 py-1.5"
+            >
+              {ptBR.canvasControls.insertAtCenter[activeTool]}
+            </Button>
+          </div>
+        )}
         <input
           ref={fileInputRef}
           type="file"
@@ -2809,86 +3062,112 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
         <div
           role="toolbar"
           aria-label={ptBR.canvasControls.toolbarLabel}
-          className="absolute bottom-3 right-3 z-20 flex items-center gap-0.5 sm:gap-1 rounded-full sm:rounded-lg border border-white/15 bg-[#252526]/95 px-1 py-0.5 sm:p-1 shadow-lg backdrop-blur-sm"
+          className="absolute bottom-3 right-3 z-20 flex items-center gap-0.5 sm:gap-1 max-w-[calc(100%-1.5rem)] overflow-x-auto rounded-full sm:rounded-lg border border-white/15 bg-[#252526]/95 px-1 py-0.5 sm:p-1 shadow-lg backdrop-blur-sm"
         >
-          <button
-            type="button"
+          <IconButton
             onClick={undoInternal}
             disabled={!canUndo}
             title={ptBR.canvasControls.undoTitle}
             aria-label={ptBR.canvasControls.undo}
-            className="hidden sm:flex min-w-[44px] min-h-[44px] w-11 h-11 items-center justify-center rounded text-gray-200 hover:bg-white/10 hover:text-white transition-colors touch-manipulation disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+            className="hidden sm:flex min-w-[44px] min-h-[44px] w-11 h-11 rounded text-gray-200 hover:bg-white/10 hover:text-white touch-manipulation disabled:opacity-40 disabled:hover:bg-transparent"
           >
-            <Icon path={mdiUndo} size={0.85} />
-          </button>
-          <button
-            type="button"
+            <Icon path={mdiUndo} size={0.85} aria-hidden="true" />
+          </IconButton>
+          <IconButton
             onClick={redoInternal}
             disabled={!canRedo}
             title={ptBR.canvasControls.redoTitle}
             aria-label={ptBR.canvasControls.redo}
-            className="hidden sm:flex min-w-[44px] min-h-[44px] w-11 h-11 items-center justify-center rounded text-gray-200 hover:bg-white/10 hover:text-white transition-colors touch-manipulation disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+            className="hidden sm:flex min-w-[44px] min-h-[44px] w-11 h-11 rounded text-gray-200 hover:bg-white/10 hover:text-white touch-manipulation disabled:opacity-40 disabled:hover:bg-transparent"
           >
-            <Icon path={mdiRedo} size={0.85} />
-          </button>
+            <Icon path={mdiRedo} size={0.85} aria-hidden="true" />
+          </IconButton>
           <div className="hidden sm:block w-px h-6 bg-white/15 mx-0.5" aria-hidden="true" />
-          <button
-            type="button"
+          <IconButton
             onClick={() => setPanMode((v) => !v)}
             aria-pressed={panMode}
             title={ptBR.canvasControls.panModeTitle}
             aria-label={ptBR.canvasControls.panMode}
-            className={`min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center rounded-full sm:rounded transition-colors touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
+            className={`min-w-[44px] min-h-[44px] w-11 h-11 rounded-full sm:rounded touch-manipulation ${
               panMode
                 ? 'bg-blue-600 text-white'
                 : 'text-gray-200 hover:bg-white/10 hover:text-white'
             }`}
           >
-            <Icon path={mdiHandBackRightOutline} size={0.85} />
-          </button>
-          <button
-            type="button"
+            <Icon path={mdiHandBackRightOutline} size={0.85} aria-hidden="true" />
+          </IconButton>
+          {panMode && (
+            <div className="flex items-center gap-0.5 sm:gap-1" role="group" aria-label={ptBR.canvasControls.panMode}>
+              <IconButton
+                onClick={(e) => panByInternal(e.shiftKey ? PAN_STEP_SHIFT_PX : PAN_STEP_PX, 0)}
+                aria-label={ptBR.canvasControls.panLeft}
+                className="min-w-[44px] min-h-[44px] w-11 h-11 rounded-full sm:rounded border border-white/15 bg-[#2d2d30] text-gray-100 hover:bg-white/15 hover:text-white touch-manipulation"
+              >
+                <Icon path={mdiChevronLeft} size={0.85} aria-hidden="true" />
+              </IconButton>
+              <IconButton
+                onClick={(e) => panByInternal(0, e.shiftKey ? PAN_STEP_SHIFT_PX : PAN_STEP_PX)}
+                aria-label={ptBR.canvasControls.panUp}
+                className="min-w-[44px] min-h-[44px] w-11 h-11 rounded-full sm:rounded border border-white/15 bg-[#2d2d30] text-gray-100 hover:bg-white/15 hover:text-white touch-manipulation"
+              >
+                <Icon path={mdiChevronUp} size={0.85} aria-hidden="true" />
+              </IconButton>
+              <IconButton
+                onClick={(e) => panByInternal(0, -(e.shiftKey ? PAN_STEP_SHIFT_PX : PAN_STEP_PX))}
+                aria-label={ptBR.canvasControls.panDown}
+                className="min-w-[44px] min-h-[44px] w-11 h-11 rounded-full sm:rounded border border-white/15 bg-[#2d2d30] text-gray-100 hover:bg-white/15 hover:text-white touch-manipulation"
+              >
+                <Icon path={mdiChevronDown} size={0.85} aria-hidden="true" />
+              </IconButton>
+              <IconButton
+                onClick={(e) => panByInternal(-(e.shiftKey ? PAN_STEP_SHIFT_PX : PAN_STEP_PX), 0)}
+                aria-label={ptBR.canvasControls.panRight}
+                className="min-w-[44px] min-h-[44px] w-11 h-11 rounded-full sm:rounded border border-white/15 bg-[#2d2d30] text-gray-100 hover:bg-white/15 hover:text-white touch-manipulation"
+              >
+                <Icon path={mdiChevronRight} size={0.85} aria-hidden="true" />
+              </IconButton>
+            </div>
+          )}
+          <IconButton
             onClick={fitToViewInternal}
             title={ptBR.canvasControls.fitToViewTitle}
             aria-label={ptBR.canvasControls.fitToView}
-            className="min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center rounded-full sm:rounded text-gray-200 hover:bg-white/10 hover:text-white transition-colors touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+            className="min-w-[44px] min-h-[44px] w-11 h-11 rounded-full sm:rounded text-gray-200 hover:bg-white/10 hover:text-white touch-manipulation"
           >
-            <Icon path={mdiFitToScreenOutline} size={0.85} />
-          </button>
-          <button
-            type="button"
+            <Icon path={mdiFitToScreenOutline} size={0.85} aria-hidden="true" />
+          </IconButton>
+          <IconButton
             onClick={zoomOutInternal}
             disabled={zoom <= MIN_ZOOM + 1e-6}
             title={ptBR.canvasControls.zoomOutTitle}
             aria-label={ptBR.canvasControls.zoomOut}
-            className="hidden sm:flex min-w-[44px] min-h-[44px] w-11 h-11 items-center justify-center rounded text-gray-200 hover:bg-white/10 hover:text-white transition-colors touch-manipulation disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+            className="hidden sm:flex min-w-[44px] min-h-[44px] w-11 h-11 rounded text-gray-200 hover:bg-white/10 hover:text-white touch-manipulation disabled:opacity-40 disabled:hover:bg-transparent"
           >
-            <Icon path={mdiMagnifyMinusOutline} size={0.85} />
-          </button>
-          <button
-            type="button"
+            <Icon path={mdiMagnifyMinusOutline} size={0.85} aria-hidden="true" />
+          </IconButton>
+          <IconButton
             onClick={resetZoomInternal}
             title={ptBR.canvasControls.resetZoomTitle}
-            aria-label={ptBR.canvasControls.resetZoom}
-            className="min-w-[44px] min-h-[44px] h-11 px-2 flex items-center justify-center rounded-full sm:rounded text-xs font-medium tabular-nums text-gray-100 hover:bg-white/10 hover:text-white transition-colors touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+            aria-label={ptBR.canvasControls.resetZoomLabel(Math.round(zoom * 100))}
+            className="min-w-[44px] min-h-[44px] h-11 px-2 rounded-full sm:rounded text-xs font-medium tabular-nums text-gray-100 hover:bg-white/10 hover:text-white touch-manipulation"
           >
             {Math.round(zoom * 100)}%
-          </button>
-          <button
-            type="button"
+          </IconButton>
+          <IconButton
             onClick={zoomInInternal}
             disabled={zoom >= MAX_ZOOM - 1e-6}
             title={ptBR.canvasControls.zoomInTitle}
             aria-label={ptBR.canvasControls.zoomIn}
-            className="hidden sm:flex min-w-[44px] min-h-[44px] w-11 h-11 items-center justify-center rounded text-gray-200 hover:bg-white/10 hover:text-white transition-colors touch-manipulation disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+            className="hidden sm:flex min-w-[44px] min-h-[44px] w-11 h-11 rounded text-gray-200 hover:bg-white/10 hover:text-white touch-manipulation disabled:opacity-40 disabled:hover:bg-transparent"
           >
-            <Icon path={mdiMagnifyPlusOutline} size={0.85} />
-          </button>
+            <Icon path={mdiMagnifyPlusOutline} size={0.85} aria-hidden="true" />
+          </IconButton>
         </div>
         {editingNodeId && (
           <textarea
             ref={textareaRef}
             name="canvas-text-edit"
+            aria-label={ptBR.canvasControls.inlineTextEditLabel}
             autoComplete="off"
             style={textareaStyle}
             value={editingValue}

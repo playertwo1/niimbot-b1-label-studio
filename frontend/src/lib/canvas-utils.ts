@@ -1,6 +1,7 @@
 import type Konva from 'konva'
 import QRCode from 'qrcode'
 import JsBarcode from 'jsbarcode'
+import { resolveDynamicDateTokens } from './label-dates'
 
 export function escapeHtml(str: string): string {
   return str
@@ -11,8 +12,15 @@ export function escapeHtml(str: string): string {
     .replace(/'/g, '&#39;')
 }
 
-export function applyVariables(text: string, vars: Record<string, string>): string {
-  return text.replace(/\{\{(\w+)\}\}/g, (_, name) => vars[name] !== undefined ? vars[name] : `{{${name}}}`)
+export function applyVariables(
+  text: string,
+  vars: Record<string, string>,
+  referenceDate?: Date,
+): string {
+  const withVars = text.replace(/\{\{(\w+)\}\}/g, (_, name) =>
+    vars[name] !== undefined ? vars[name] : `{{${name}}}`,
+  )
+  return resolveDynamicDateTokens(withVars, referenceDate)
 }
 
 export async function konvaStageToCanvas(

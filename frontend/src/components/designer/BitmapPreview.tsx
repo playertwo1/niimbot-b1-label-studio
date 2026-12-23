@@ -4,6 +4,7 @@ import type { LabelProfile, LabelDisplayOrientation, LabelCornerStyle } from '..
 import { getEffectivePrintDirection } from '../../types/label'
 import { bitmapToImageData, prepareB1PrintBitmap, resolveB1CalibrationOffsets, type B1PrepareOptions } from '../../lib/label-renderer'
 import { useDialogAccessibility } from '../ui/useDialogAccessibility'
+import { PanelSectionHeading } from '../ui/PanelSectionHeading'
 
 interface BitmapPreviewProps {
   bitmap: Uint8Array | null
@@ -37,18 +38,38 @@ function drawBitmap(
 }
 
 function ZoomDialog({ onClose, children }: { onClose: () => void; children: ReactNode }) {
-  const { dialogRef } = useDialogAccessibility<HTMLDivElement>({ onClose })
+  const { dialogRef, titleId } = useDialogAccessibility<HTMLDivElement>({ onClose })
   return createPortal(
     <div
-      ref={dialogRef}
-      tabIndex={-1}
-      role="dialog"
-      aria-modal="true"
-      aria-label="Prévia ampliada do bitmap"
-      className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 cursor-zoom-out focus:outline-none"
-      onClick={onClose}
+      className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4 cursor-zoom-out"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose()
+      }}
     >
-      {children}
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className="relative flex flex-col items-center gap-3 max-w-[92vw] max-h-[92vh] cursor-default focus-visible:outline focus-visible:outline-2 focus-visible:outline-transparent focus-visible:ring-2 focus-visible:ring-blue-400"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex w-full items-center justify-between gap-4">
+          <h3 id={titleId} className="text-xs font-semibold text-gray-200">
+            Prévia ampliada do bitmap
+          </h3>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Fechar prévia ampliada"
+            className="rounded border border-white/20 bg-[#2a2a2a] px-2.5 py-1 text-xs text-gray-200 hover:bg-[#3a3a3a] hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-transparent focus-visible:ring-2 focus-visible:ring-blue-400"
+          >
+            Fechar ×
+          </button>
+        </div>
+        {children}
+      </div>
     </div>,
     document.body
   )
@@ -116,7 +137,7 @@ export function BitmapPreview({
     <>
       <div className="flex flex-col gap-2 p-4 bg-[#2a2a2a] border-t border-white/10">
         <div className="flex items-start justify-between gap-2">
-          <span className="text-xs font-semibold text-ink-primary uppercase tracking-wider">Prévia do Bitmap</span>
+          <PanelSectionHeading className="text-ink-primary">Prévia do Bitmap</PanelSectionHeading>
           <span className="text-[11px] text-ink-secondary text-right leading-tight">Saída exata enviada à impressora</span>
         </div>
 

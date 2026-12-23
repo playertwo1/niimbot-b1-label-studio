@@ -6,6 +6,7 @@ import { getProfileById } from '../../types/label'
 import { STARTER_TEMPLATES_COUNT } from '../../data/starter-templates-meta'
 import { ptBR } from '../../i18n/pt-BR'
 import { sortRecentTemplates } from '../../lib/workspace-state'
+import { PanelSectionHeading } from '../ui/PanelSectionHeading'
 
 export interface EmptyWorkspaceProps {
   templates: Template[]
@@ -50,7 +51,11 @@ export function EmptyWorkspace({
   }
 
   return (
-    <main className="flex-1 flex items-center justify-center p-4 sm:p-6 bg-bg overflow-y-auto">
+    <main
+      id="main-content"
+      tabIndex={-1}
+      className="flex-1 flex items-center justify-center p-4 sm:p-6 bg-bg overflow-y-auto focus:outline-none"
+    >
       <section
         aria-labelledby="empty-workspace-heading"
         className="w-full max-w-[560px] bg-panel border border-white/10 rounded-xl p-5 sm:p-8 flex flex-col items-center text-center my-auto shadow-lg"
@@ -83,9 +88,9 @@ export function EmptyWorkspace({
 
         {hasSavedTemplates && (
           <div className="w-full mb-5 text-left">
-            <p className="text-xs font-medium uppercase tracking-wider text-ink-muted mb-2 px-1">
+            <PanelSectionHeading as="h3" variant="subsection" className="mb-2 px-1">
               {ptBR.emptyWorkspace.savedListTitle}
-            </p>
+            </PanelSectionHeading>
             <ul className="flex flex-col gap-1.5 max-h-48 overflow-y-auto pr-0.5">
               {recentTemplates.map((tpl) => {
                 const profile = getProfileById(tpl.label_profile)

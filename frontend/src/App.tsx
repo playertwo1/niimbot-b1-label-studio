@@ -20,6 +20,7 @@ import {
 } from './types/label'
 import type { LabelProfile } from './types/label'
 import { useLabelProfiles } from './hooks/useLabelProfiles'
+import { useDocumentTitle } from './hooks/useDocumentTitle'
 import { defaultHtmlForProfile } from './lib/defaults'
 import { createDirectRowRenderer, resolveBatchRenderConcurrency } from './lib/batch-render'
 import { isPrintCancelledError, printerClient } from './lib/printer-client'
@@ -104,7 +105,13 @@ const MaterialSettingsModal = retryableLazy(() =>
 )
 import type { MaterialConfig } from './types/material'
 import { VariableList } from './components/designer/VariableList'
-import { hasTemplateVariablesContent, serialize } from './lib/variable-csv'
+import {
+  CSV_TIMES_COLUMN,
+  hasTemplateVariablesContent,
+  parseRowTimesValue,
+  serialize,
+  stripCsvControlColumns,
+} from './lib/variable-csv'
 import { BitmapPreview } from './components/designer/BitmapPreview'
 import { ptBR } from './i18n/pt-BR'
 import { formatUiError } from './i18n/error-messages'
@@ -136,6 +143,7 @@ const PrintBasketModal = retryableLazy(() =>
   }))
 )
 import { FeedbackOverlay } from './components/ui/FeedbackOverlay'
+import { StatusText } from './components/ui/StatusText'
 import { HeaderOverflowMenu } from './components/ui/HeaderOverflowMenu'
 import type { HeaderOverflowMenuItem } from './components/ui/HeaderOverflowMenu'
 import type { BasketItem } from './types/print-basket'
@@ -206,7 +214,9 @@ function sameVariableValues(left: Record<string, string>, right: Record<string, 
 export function App() {
   const { templateId } = useParams<{ templateId?: string }>()
   const isPreview = !!useMatch('/edit/:templateId/preview')
-  const isPrint = !!useMatch('/edit/:templateId/print') || !!useMatch('/print')
+  const editPrintMatch = useMatch('/edit/:templateId/print')
+  const rootPrintMatch = useMatch('/print')
+  const isPrint = !!editPrintMatch || !!rootPrintMatch
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
 
@@ -403,6 +413,7 @@ export function App() {
 
   useEffect(() => {
     return () => {
+      canvasRef.current?.flushCanvasChange()
       void draftQueue.flush()
       if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current)
       if (printSuccessTimeoutRef.current) clearTimeout(printSuccessTimeoutRef.current)
@@ -631,9 +642,9 @@ export function App() {
       setPrintRows(rows)
       setActivePrintRow(pendingRestore?.activePrintRow ?? 0)
       if (pendingRestore) {
-        setVariableValues({ ...pendingRestore.variableValues })
+        setVariableValues(stripCsvControlColumns(pendingRestore.variableValues))
       } else if (!isPreview && !isPrint) {
-        setVariableValues(rows[0] ?? {})
+        setVariableValues(stripCsvControlColumns(rows[0]))
       }
       setEditorMode(effective.mode ?? 'canvas')
       setVarPaneOpen(hasTemplateVariablesContent(effective))
@@ -652,9 +663,9 @@ export function App() {
         setPrintRows(rows)
         setActivePrintRow(pendingRestore?.activePrintRow ?? 0)
         if (pendingRestore) {
-          setVariableValues({ ...pendingRestore.variableValues })
+          setVariableValues(stripCsvControlColumns(pendingRestore.variableValues))
         } else if (!isPreview && !isPrint) {
-          setVariableValues(rows[0] ?? {})
+          setVariableValues(stripCsvControlColumns(rows[0]))
         }
         setEditorMode(base.mode ?? 'canvas')
         setVarPaneOpen(hasTemplateVariablesContent(base))
@@ -687,9 +698,25 @@ export function App() {
     }
     if (isPreview || isPrint) return
     const row = printRows[activePrintRow] ?? printRows[0] ?? {}
-    setVariableValues(row)
+    setVariableValues(stripCsvControlColumns(row))
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activePrintRow, printRows, isPreview, isPrint])
+
+  const handleSelectTemplate = useCallback((id: string | null) => {
+    const currentId = selectedTemplateIdRef.current
+    if (id !== currentId) {
+      canvasRef.current?.flushCanvasChange()
+      if (currentId) {
+        void draftQueue.flush(currentId)
+      }
+    }
+    setSelectedTemplateId(id)
+  }, [draftQueue])
+
+  const handleOpenPrintDialog = useCallback(() => {
+    canvasRef.current?.flushCanvasChange()
+    setShowPrintDialog(true)
+  }, [])
 
   const handleCreateTemplate = useCallback(async (
     name: string,
@@ -711,8 +738,8 @@ export function App() {
       variable_text: null,
     })
     setTemplates((prev) => [...prev, template])
-    setSelectedTemplateId(template.id)
-  }, [])
+    handleSelectTemplate(template.id)
+  }, [handleSelectTemplate])
 
   const handleDeleteTemplate = useCallback(async (id: string) => {
     await draftQueue.discard(id)
@@ -737,7 +764,11 @@ export function App() {
   const handleImportTemplate = useCallback(async (data: Omit<Template, 'id' | 'created_at' | 'updated_at'>) => {
     const template = await db.createTemplate(data)
     setTemplates((prev) => [...prev, template])
-    setSelectedTemplateId(template.id)
+    handleSelectTemplate(template.id)
+  }, [handleSelectTemplate])
+
+  const handleToggleTemplateFavorite = useCallback((id: string, favorite: boolean) => {
+    setTemplates((prev) => prev.map((t) => t.id === id ? { ...t, favorite } : t))
   }, [])
 
   const handleCanvasChange = useCallback((json: string) => {
@@ -842,7 +873,7 @@ export function App() {
       const current = templates.find((t) => t.id === selectedTemplateId)
       if (!current) return
 
-      let updatedVariables = [...current.variables]
+      const updatedVariables = [...current.variables]
       if (!updatedVariables.some((v) => v.name === targetVariable)) {
         updatedVariables.push({
           name: targetVariable,
@@ -889,7 +920,7 @@ export function App() {
       const current = templates.find((t) => t.id === selectedTemplateId)
       if (!current) return
 
-      let updatedVariables = [...current.variables]
+      const updatedVariables = [...current.variables]
       for (const [varName, val] of Object.entries(dateEntries)) {
         if (!updatedVariables.some((v) => v.name === varName)) {
           updatedVariables.push({ name: varName, type: 'text', default: val })
@@ -929,11 +960,18 @@ export function App() {
   persistCurrentDraftRef.current = async () => {
     const currentId = selectedTemplateIdRef.current
     if (!currentId) return
+    canvasRef.current?.flushCanvasChange()
     await draftQueue.flush(currentId)
   }
 
   const selectedTemplate = templates.find((t) => t.id === selectedTemplateId) ?? null
   selectedTemplateRef.current = selectedTemplate
+
+  useDocumentTitle({
+    isPreview,
+    isPrint,
+    templateName: selectedTemplate?.name,
+  })
 
   const activeMaterialConfig = useMemo(() => {
     if (!selectedTemplate?.material_config_id) return null
@@ -960,7 +998,9 @@ export function App() {
     routeInitDoneRef.current = true
     const initialValues = Object.keys(urlVars).length > 0
       ? urlVars
-      : selectedTemplate.print_rows?.[0] ?? Object.fromEntries(selectedTemplate.variables.map((variable) => [variable.name, variable.default]))
+      : selectedTemplate.print_rows?.[0]
+        ? stripCsvControlColumns(selectedTemplate.print_rows[0])
+        : Object.fromEntries(selectedTemplate.variables.map((variable) => [variable.name, variable.default]))
     setBitmap(null)
     setVariableValues(initialValues)
     setShowPrintDialog(true)
@@ -1005,6 +1045,7 @@ export function App() {
 
   const handleSwitchMode = useCallback((targetMode: 'canvas' | 'html') => {
     if (!selectedTemplateId || !selectedTemplate || targetMode === editorMode) return
+    canvasRef.current?.flushCanvasChange()
     const notice = targetMode === 'html'
       ? ptBR.messages.modeSwitchToHtml
       : ptBR.messages.modeSwitchToCanvas
@@ -1028,9 +1069,10 @@ export function App() {
 
   const handleSaveTemplate = useCallback(async () => {
     if (!selectedTemplateId || !selectedTemplate) return
+    const flushedCanvasJson = canvasRef.current?.flushCanvasChange() ?? null
     await draftQueue.discard(selectedTemplateId)
     const patch: Partial<Template> = {
-      canvas_json: selectedTemplate.canvas_json,
+      canvas_json: flushedCanvasJson ?? selectedTemplate.canvas_json,
       html: selectedTemplate.html,
       variables: selectedTemplate.variables,
       variable_text: selectedTemplate.variable_text,
@@ -1058,12 +1100,16 @@ export function App() {
 
   const handleSaveTemplateFile = useCallback(async () => {
     if (!selectedTemplate) return
+    const flushedCanvasJson = canvasRef.current?.flushCanvasChange() ?? null
+    const templateToSave = flushedCanvasJson !== null
+      ? { ...selectedTemplate, canvas_json: flushedCanvasJson }
+      : selectedTemplate
 
-    const safeName = selectedTemplate.name.replace(/[\\/:*?"<>|]/g, '_').trim() || 'template'
+    const safeName = templateToSave.name.replace(/[\\/:*?"<>|]/g, '_').trim() || 'template'
     const filename = `${safeName}.json`
 
     try {
-      const { method } = await saveJsonFile(selectedTemplate, {
+      const { method } = await saveJsonFile(templateToSave, {
         filename,
         description: ptBR.messages.jsonFileDescription,
       })
@@ -1092,7 +1138,7 @@ export function App() {
     setCanvasSelectedIds([])
     setPrintRows(rows)
     setActivePrintRow(0)
-    setVariableValues(rows[0] ?? {})
+    setVariableValues(stripCsvControlColumns(rows[0]))
     setEditorMode(template.mode ?? 'canvas')
     setIsDirty(dirty)
     setVarSyncNonce((n) => n + 1)
@@ -1290,7 +1336,7 @@ export function App() {
             label_profile: template.label_profile,
             bitmap_width: historyBitmap.width,
             bitmap_height: historyBitmap.height,
-            variables_used: { ...printVariables },
+            variables_used: stripCsvControlColumns(printVariables),
             bitmap_png_b64: pngB64,
             printer_name: printerName,
             printed_at: new Date().toISOString(),
@@ -1342,7 +1388,7 @@ export function App() {
             label_profile: template.label_profile,
             bitmap_width: historyBitmap.width,
             bitmap_height: historyBitmap.height,
-            variables_used: row.variables ?? {},
+            variables_used: stripCsvControlColumns(row.variables),
             bitmap_png_b64: await bitmapToPngBase64(historyBitmap.bitmap, historyBitmap.width, historyBitmap.height),
             printer_name: printerName,
             printed_at: new Date().toISOString(),
@@ -1358,7 +1404,7 @@ export function App() {
               label_profile: template.label_profile,
               bitmap_width: historyBitmap.width,
               bitmap_height: historyBitmap.height,
-              variables_used: row.variables ?? {},
+              variables_used: stripCsvControlColumns(row.variables),
               bitmap_png_b64: await bitmapToPngBase64(historyBitmap.bitmap, historyBitmap.width, historyBitmap.height),
               printer_name: printerName,
               printed_at: new Date().toISOString(),
@@ -1387,7 +1433,7 @@ export function App() {
     if (liveTemplate) {
       const mergedVariables: Record<string, string> = {
         ...Object.fromEntries(liveTemplate.variables.map((variable) => [variable.name, variable.default])),
-        ...(job.variables_used ?? {}),
+        ...stripCsvControlColumns(job.variables_used),
       }
       const review: RemotePrintReview = {
         id: ++remoteReviewIdRef.current,
@@ -1454,16 +1500,16 @@ export function App() {
         getSelectedTemplateId: () => selectedTemplateIdRef.current,
         getEditorMode: () => editorModeRef.current,
         getRenderEpoch: () => bitmapRenderEpochRef.current,
-        renderCanvasVariables: async (requestedValues) => {
+        renderCanvasVariables: async (requestedValues, options) => {
           const canvas = canvasRef.current
           if (!canvas) {
             throw new Error(ptBR.messages.canvasNotReadyForPreview)
           }
-          return canvas.renderBitmapForVariables(requestedValues)
+          return canvas.renderBitmapForVariables(requestedValues, options)
         },
-        renderHtml: async (html, w, h, vars) => {
+        renderHtml: async (html, w, h, vars, referenceDate) => {
           const { htmlTo1BitBitmap } = await import('./lib/html-renderer')
-          return htmlTo1BitBitmap(html, w, h, vars)
+          return htmlTo1BitBitmap(html, w, h, vars, referenceDate)
         },
         getDefaultHtml: defaultHtmlForProfile,
         getCanvasSize: (profileId, displayOrientation) =>
@@ -1478,10 +1524,15 @@ export function App() {
       showToast('Nenhum modelo ou bitmap pronto para adicionar à cesta')
       return
     }
-    const templateSnapshot = selectedTemplate
+    const flushedCanvasJson = canvasRef.current?.flushCanvasChange() ?? null
+    const templateSnapshot = flushedCanvasJson !== null
+      ? { ...selectedTemplate, canvas_json: flushedCanvasJson }
+      : selectedTemplate
     const profileSnapshot = labelProfile
     const prepareOptionsSnapshot = activeMaterialPrepareOptions
-    const variableSnapshot = { ...variableValues }
+    const variableSnapshot = stripCsvControlColumns(variableValues)
+    const activeRowTimesRaw = printRows[activePrintRow]?.[CSV_TIMES_COLUMN]
+    const initialBasketQuantity = Math.max(1, parseRowTimesValue(activeRowTimesRaw).copies)
     const effectiveLabelType = normalizeB1LabelType(activeMaterialConfig?.label_type ?? profileSnapshot.labelType)
 
     const formatIncompatibilityToast = (existingItems: BasketItem[], fallbackError?: string): string => {
@@ -1551,7 +1602,7 @@ export function App() {
           }),
         labelType: effectiveLabelType,
         density: templateSnapshot.density,
-        quantity: 1,
+        quantity: initialBasketQuantity,
         ...prepareOptionsSnapshot,
       })
 
@@ -1574,7 +1625,7 @@ export function App() {
       addingToBasketRef.current = false
       setAddingToBasket(false)
     }
-  }, [selectedTemplate, bitmap, labelProfile, activeMaterialConfig, variableValues, activeMaterialPrepareOptions, handleRenderRow, showToast])
+  }, [selectedTemplate, bitmap, labelProfile, activeMaterialConfig, variableValues, printRows, activePrintRow, activeMaterialPrepareOptions, handleRenderRow, showToast])
 
   const handlePrintBasketItem = useCallback(async (
     item: BasketItem,
@@ -1950,7 +2001,7 @@ export function App() {
           <LayerPanel
             nodes={canvasNodes}
             selectedIds={canvasSelectedIds}
-            onSelect={(id) => canvasRef.current?.selectNode(id)}
+            onSelect={(id, options) => canvasRef.current?.selectNode(id, options)}
             onReorder={(from, to) => canvasRef.current?.reorderNodes(from, to)}
             onMoveToFront={(id) => canvasRef.current?.moveToFront(id)}
             onMoveToBack={(id) => canvasRef.current?.moveToBack(id)}
@@ -1965,6 +2016,12 @@ export function App() {
 
   return (
     <div className="flex flex-col h-dvh bg-[#1a1a1a] text-white overflow-hidden">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:px-4 focus:py-2 focus:rounded focus:bg-blue-700 focus:text-white focus:text-sm focus:font-semibold focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-white focus:ring-offset-2 focus:ring-offset-blue-700"
+      >
+        Pular para o conteúdo principal
+      </a>
       {/* Top bar */}
       <header className="relative z-30 flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-2 border-b border-white/10 bg-[#2a2a2a] shrink-0 min-w-0 whitespace-nowrap">
         <h1 className="sr-only sm:not-sr-only text-sm font-semibold tracking-wide shrink-0">{ptBR.header.title}</h1>
@@ -1972,12 +2029,13 @@ export function App() {
           <TemplateDropdown
             templates={templates}
             selectedTemplateId={selectedTemplateId}
-            onSelectTemplate={setSelectedTemplateId}
+            onSelectTemplate={handleSelectTemplate}
             onCreate={handleCreateTemplate}
             onDelete={handleDeleteTemplate}
             onRename={handleRenameTemplate}
             onImport={handleImportTemplate}
             onImportError={setError}
+            onToggleTemplateFavorite={handleToggleTemplateFavorite}
             loading={loadingTemplates}
           />
         </div>
@@ -2078,17 +2136,23 @@ export function App() {
       <div className="flex flex-1 overflow-hidden">
         <div className="flex-1 flex overflow-hidden">
           {loadingTemplates ? (
-            <div
-              role="status"
-              aria-live="polite"
-              className="flex-1 flex items-center justify-center text-sm text-ink-muted"
+            <main
+              id="main-content"
+              tabIndex={-1}
+              className="flex-1 flex items-center justify-center focus:outline-none"
             >
-              {ptBR.emptyWorkspace.loading}
-            </div>
+              <div
+                role="status"
+                aria-live="polite"
+                className="text-sm text-ink-muted"
+              >
+                {ptBR.emptyWorkspace.loading}
+              </div>
+            </main>
           ) : !selectedTemplate ? (
             <EmptyWorkspace
               templates={templates}
-              onSelectTemplate={setSelectedTemplateId}
+              onSelectTemplate={handleSelectTemplate}
               onOpenGallery={() => setShowGallery(true)}
               onOpenQuickLabel={() => setShowQuickLabelModal(true)}
               onCreateBlankTemplate={() =>
@@ -2113,7 +2177,11 @@ export function App() {
                   onImageUpload={() => canvasRef.current?.triggerImageUpload()}
                 />
               )}
-              <div className="flex flex-col flex-1 overflow-hidden">
+              <main
+                id="main-content"
+                tabIndex={-1}
+                className="flex flex-col flex-1 overflow-hidden focus:outline-none"
+              >
                 {/* Mode toggle + print toolbar */}
                 <div className="flex flex-nowrap sm:flex-wrap items-center gap-0.5 sm:gap-x-2 sm:gap-y-1.5 px-1 sm:px-3 py-1 sm:py-1.5 border-b border-white/10 bg-[#252525] shrink-0 overflow-x-auto scrollbar-none sm:overflow-visible">
                   <div className="flex items-center gap-0.5 sm:gap-2 shrink-0">
@@ -2174,16 +2242,18 @@ export function App() {
                         aria-haspopup="dialog"
                         onClick={() => setShowLabelComposeModal(true)}
                         title={ptBR.header.composeGpt}
-                        aria-label={ptBR.header.composeGpt}
+                        aria-label={isNarrowViewport ? ptBR.header.composeGptMobileLabel : ptBR.header.composeGpt}
                         className="shrink-0 text-center rounded border border-white/15 bg-[#333] px-1.5 sm:px-2.5 py-1 min-h-[32px] sm:min-h-0 text-[11px] sm:text-xs text-gray-100 transition-colors hover:bg-[#444] touch-manipulation"
                       >
                         <span className="sm:hidden" aria-hidden="true">{ptBR.header.composeGptShort}</span>
                         <span className="hidden sm:inline">{ptBR.header.composeGpt}</span>
                       </button>
                     )}
-                    {modeSwitchNotice && (
-                      <span className="text-xs text-yellow-400/80 whitespace-nowrap">{modeSwitchNotice}</span>
-                    )}
+                    <StatusText
+                      as="span"
+                      text={modeSwitchNotice}
+                      className="text-xs text-yellow-400/80 whitespace-nowrap"
+                    />
                   </div>
                   <div className="flex items-center gap-0.5 sm:gap-2 ml-auto shrink-0">
                     <button
@@ -2215,7 +2285,7 @@ export function App() {
                       <span className="hidden sm:inline">+ Cesta</span>
                     </button>
                     <button
-                      onClick={() => setShowPrintDialog(true)}
+                      onClick={handleOpenPrintDialog}
                       disabled={!bitmap}
                       className="text-[11px] sm:text-xs px-1.5 sm:px-3 py-1 min-h-[32px] sm:min-h-0 bg-green-700 hover:bg-green-600 disabled:opacity-40 disabled:cursor-not-allowed rounded transition-colors font-medium touch-manipulation"
                     >
@@ -2341,13 +2411,16 @@ export function App() {
                     </div>
                   )}
                 </div>
-              </div>
+              </main>
 
               {/* Right sidebar */}
               {isDesktopViewport ? (
-                <div className="hidden lg:flex lg:static lg:w-[280px] shrink-0 border-l border-white/10 flex-col overflow-hidden bg-[#2a2a2a]">
+                <aside
+                  aria-label="Inspetor de propriedades e camadas"
+                  className="hidden lg:flex lg:static lg:w-[280px] shrink-0 border-l border-white/10 flex-col overflow-hidden bg-[#2a2a2a]"
+                >
                   {sidebarContent}
-                </div>
+                </aside>
               ) : (
                 mobilePanelOpen && (
                   <Drawer
@@ -2684,13 +2757,14 @@ export function App() {
             selectedTemplateId={selectedTemplateId}
             loading={loadingTemplates}
             onOpenTemplate={(id) => {
-              setSelectedTemplateId(id)
+              handleSelectTemplate(id)
               setShowGallery(false)
             }}
             onCreateCopy={async (data) => {
               await handleImportTemplate(data)
               setShowGallery(false)
             }}
+            onToggleTemplateFavorite={handleToggleTemplateFavorite}
             onClose={() => setShowGallery(false)}
           />
         </LazyModalBoundary>

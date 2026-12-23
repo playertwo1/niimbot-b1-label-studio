@@ -49,3 +49,32 @@ test('rejeita região inválida e converte falha de medição em resultado expl�
   assert.equal(failed.status, 'measurement-error')
   assert.equal(failed.originalText, 'Teste')
 })
+
+test('respeita minFontSize personalizado para auto-shrink abaixo de 16 px', () => {
+  const text = 'PRODUTOESPECIAL2026'
+  // Box 115x20 px: at 16 px only 1 line fits vertically (2*16=32>20) and 19*16*0.5=152>115 -> impossible;
+  // at 10 px, 19*10*0.5=95<=115 and height 10<=20 -> fits!
+  const defaultResult = suggestTextFit(text, { width: 115, height: 20 }, typography, measureByCharacter)
+  assert.equal(defaultResult.status, 'impossible')
+  assert.equal(defaultResult.minimumFontSize, 16)
+
+  const autoShrinkResult = suggestTextFit(
+    text,
+    { width: 115, height: 20 },
+    typography,
+    measureByCharacter,
+    10,
+  )
+  assert.equal(autoShrinkResult.status, 'fit')
+  assert.ok(autoShrinkResult.fontSize >= 10 && autoShrinkResult.fontSize < 16)
+
+  const stillTooSmall = suggestTextFit(
+    text,
+    { width: 40, height: 15 },
+    typography,
+    measureByCharacter,
+    10,
+  )
+  assert.equal(stillTooSmall.status, 'impossible')
+  assert.equal(stillTooSmall.minimumFontSize, 10)
+})

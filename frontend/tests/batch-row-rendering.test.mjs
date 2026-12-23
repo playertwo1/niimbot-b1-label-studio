@@ -375,7 +375,7 @@ test('interactive typing debounce timers remain 600 ms (HTML) and 150 ms (Canvas
     readFile(new URL('../src/lib/html-renderer.ts', import.meta.url), 'utf8'),
   ])
 
-  assert.match(labelCanvasSrc, /renderBitmapForVariables:\s*\(vars:\s*Record<string,\s*string>\)\s*=>\s*Promise</)
+  assert.match(labelCanvasSrc, /renderBitmapForVariables:\s*\(\s*vars:\s*Record<string,\s*string>(?:,\s*options\?:\s*\{\s*referenceDate\?:\s*Date\s*\})?\s*\)\s*=>\s*Promise</)
   assert.match(labelCanvasSrc, /variableDebounceMs:\s*150/)
   assert.match(htmlEditorSrc, /debounceMs:\s*600/)
   assert.match(htmlRendererSrc, /finally\s*\{\s*document\.body\.removeChild\(iframe\)/)
