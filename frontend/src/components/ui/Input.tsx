@@ -1,4 +1,4 @@
-import { forwardRef, type InputHTMLAttributes } from 'react'
+import { forwardRef, useId, type InputHTMLAttributes } from 'react'
 import {
   FORM_CONTROL_BASE_CLASS,
   FORM_CONTROL_FOCUS_CLASS,
@@ -17,11 +17,13 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
   { label, size = 'md', invalid = false, className = '', id, ...props },
   ref
 ) {
+  const generatedId = useId()
+  const inputId = id ?? generatedId
   const baseClass = invalid ? FORM_CONTROL_INVALID_BASE_CLASS : FORM_CONTROL_BASE_CLASS
   const inputElement = (
     <input
       ref={ref}
-      id={id}
+      id={inputId}
       className={`${baseClass} ${FORM_CONTROL_SIZE_CLASSES[size]} ${FORM_CONTROL_FOCUS_CLASS} ${className}`.trim()}
       {...props}
     />
@@ -33,7 +35,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
 
   return (
     <div className="flex flex-col gap-1">
-      <label htmlFor={id} className="text-sm text-gray-300">
+      <label htmlFor={inputId} className="text-sm text-gray-300">
         {label}
       </label>
       {inputElement}

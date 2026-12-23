@@ -16,11 +16,12 @@ import type { IconPromptSimplification, IconPromptStyle, IconPromptVariation } f
 import type { IconGenerationMetadata } from '../../lib/icon-prompt'
 import type { PersonalIcon } from '../../types/icon'
 import { MyIconsPanel } from './MyIconsPanel'
-import { Input } from '../ui/Input'
 import { Select } from '../ui/Select'
 import { Textarea } from '../ui/Textarea'
 import { DIALOG_FOCUS_FALLBACK_CLASS } from '../ui/formControlStyles'
 import { useDialogAccessibility } from '../ui/useDialogAccessibility'
+import { SearchInput } from '../ui/SearchInput'
+import { ptBR } from '../../i18n/pt-BR'
 import { DEFAULT_STATUS_DEBOUNCE_MS, StatusText } from '../ui/StatusText'
 
 export interface IconModalProps {
@@ -475,30 +476,16 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
         {activeTab === 'curated' ? (
           <div id="icon-curated-panel" role="tabpanel" aria-labelledby="icon-tab-curated" className="flex min-h-0 flex-1 flex-col">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-2 sm:gap-3 px-4 py-2.5 border-b border-white/10 bg-[#222] shrink-0">
-              <div className="relative flex-1 min-w-full sm:min-w-[200px] max-w-md">
-                <Input
-                  size="sm"
-                  type="text"
-                  name="curated-search"
-                  autoComplete="off"
-                  placeholder="Buscar ícones (ex: café, wifi, entrega, tesoura)…"
-                  value={curatedSearch}
-                  onChange={(e) => setCuratedSearch(e.target.value)}
-                  className="w-full bg-[#141414] border-white/10 px-2.5 py-1.5"
-                  autoFocus
-                />
-                {curatedSearch && (
-                  <button
-                    type="button"
-                    onClick={() => setCuratedSearch('')}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white text-xs leading-none rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-                    title="Limpar busca"
-                    aria-label="Limpar busca"
-                  >
-                    ×
-                  </button>
-                )}
-              </div>
+              <SearchInput
+                label={ptBR.iconModal.curatedSearchLabel}
+                hideLabel
+                name="curated-search"
+                placeholder="Buscar ícones (ex: café, wifi, entrega, tesoura)…"
+                value={curatedSearch}
+                onChange={setCuratedSearch}
+                wrapperClassName="flex-1 min-w-full sm:min-w-[200px] max-w-md"
+                autoFocus
+              />
               <StatusText
                 as="span"
                 debounceMs={curatedLoading ? 0 : DEFAULT_STATUS_DEBOUNCE_MS}
@@ -641,30 +628,16 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
         ) : activeTab === 'library' ? (
           <div id="icon-library-panel" role="tabpanel" aria-labelledby="icon-tab-library" className="flex min-h-0 flex-1 flex-col">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-2 sm:gap-3 px-4 py-2 border-b border-white/10 bg-[#222] shrink-0">
-              <div className="relative flex-1 min-w-full sm:min-w-[200px] max-w-md">
-                <Input
-                  size="sm"
-                  type="text"
-                  name="icon-search"
-                  autoComplete="off"
-                  placeholder="Buscar ícones da biblioteca (ex: arrow, food, tools)…"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  className="w-full bg-[#141414] border-white/10 px-2.5 py-1.5"
-                  autoFocus
-                />
-                {search && (
-                  <button
-                    type="button"
-                    onClick={() => setSearch('')}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white text-xs leading-none rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-                    title="Limpar busca"
-                    aria-label="Limpar busca"
-                  >
-                    ×
-                  </button>
-                )}
-              </div>
+              <SearchInput
+                label={ptBR.iconModal.librarySearchLabel}
+                hideLabel
+                name="icon-search"
+                placeholder="Buscar ícones da biblioteca (ex: arrow, food, tools)…"
+                value={search}
+                onChange={setSearch}
+                wrapperClassName="flex-1 min-w-full sm:min-w-[200px] max-w-md"
+                autoFocus
+              />
               <StatusText
                 as="span"
                 debounceMs={libraryLoading ? 0 : DEFAULT_STATUS_DEBOUNCE_MS}

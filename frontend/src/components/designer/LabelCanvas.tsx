@@ -3052,7 +3052,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
           <IconButton
             onClick={resetZoomInternal}
             title={ptBR.canvasControls.resetZoomTitle}
-            aria-label={ptBR.canvasControls.resetZoom}
+            aria-label={ptBR.canvasControls.resetZoomLabel(Math.round(zoom * 100))}
             className="min-w-[44px] min-h-[44px] h-11 px-2 rounded-full sm:rounded text-xs font-medium tabular-nums text-gray-100 hover:bg-white/10 hover:text-white touch-manipulation"
           >
             {Math.round(zoom * 100)}%

@@ -15,6 +15,7 @@ export const ptBR = {
     loading: 'Carregando…',
     error: 'Erro',
     revert: 'Reverter',
+    clearSearch: 'Limpar busca',
   },
   header: {
     title: 'Niimbot Label Designer',
@@ -33,6 +34,7 @@ export const ptBR = {
     mode: 'Modo:',
     composeGpt: 'Compor etiqueta com ChatGPT',
     composeGptShort: 'IA',
+    composeGptMobileLabel: 'IA: Compor etiqueta com ChatGPT',
     galleryMenuItem: (count: number) => `📂 Modelos Prontos (${count})`,
     connectPrinterBle: 'Conectar impressora (BLE)',
     connectPrinterUsb: 'Conectar impressora (USB)',
@@ -80,6 +82,7 @@ export const ptBR = {
     zoomOut: 'Diminuir zoom',
     zoomOutTitle: 'Diminuir zoom',
     resetZoom: 'Redefinir zoom para 100%',
+    resetZoomLabel: (percent: number) => `${percent}% - Redefinir zoom para 100%`,
     resetZoomTitle: 'Redefinir zoom para 100%',
     zoomIn: 'Aumentar zoom',
     zoomInTitle: 'Aumentar zoom',
@@ -189,6 +192,10 @@ export const ptBR = {
     serialConnectionFailed: 'Falha na conexão USB / Serial.',
     unknownDevice: 'Impressora desconhecida',
     detailsButtonLabel: 'Detalhes da impressora e telemetria',
+    detailsButtonAccessibleName: (deviceName: string, batteryPercent: number | null) =>
+      batteryPercent !== null
+        ? `${deviceName} ${batteryPercent}% - Detalhes da impressora e telemetria`
+        : `${deviceName} - Detalhes da impressora e telemetria`,
     detailsTitle: 'Status da Impressora',
     connectionHealth: 'Conexão',
     healthOk: 'Sinal estável',
@@ -252,6 +259,15 @@ export const ptBR = {
   },
   htmlEditor: {
     rendering: 'Renderizando…',
+    editorLabel: 'Editor de código HTML da etiqueta',
+  },
+  iconModal: {
+    curatedSearchLabel: 'Buscar ícones selecionados',
+    librarySearchLabel: 'Buscar ícones da biblioteca',
+  },
+  frameModal: {
+    framesSearchLabel: 'Buscar molduras',
+    backgroundsSearchLabel: 'Buscar fundos',
   },
   printBasket: {
     title: 'Cesta com Vários Modelos',

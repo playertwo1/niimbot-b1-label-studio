@@ -2,9 +2,10 @@ import { useEffect, useMemo, useState } from 'react'
 import type { NodeConfig } from './LabelCanvas'
 import type { FrameDefinition } from '../../data/frame-templates'
 import { createBackgroundNode, type BackgroundDefinition } from '../../data/background-node'
-import { Input } from '../ui/Input'
 import { DIALOG_FOCUS_FALLBACK_CLASS } from '../ui/formControlStyles'
 import { useDialogAccessibility } from '../ui/useDialogAccessibility'
+import { SearchInput } from '../ui/SearchInput'
+import { ptBR } from '../../i18n/pt-BR'
 import { NodeThumbnail } from './NodeThumbnail'
 import { normalizeSearch } from '../../lib/search-text'
 import { DEFAULT_STATUS_DEBOUNCE_MS, StatusText } from '../ui/StatusText'
@@ -229,15 +230,15 @@ export function FrameModal({ onSelect, onSelectBackground, onClose }: FrameModal
         <div role="tabpanel" id="decoration-tabpanel" aria-labelledby={`decoration-tab-${tab}`} className="flex flex-col min-h-0 flex-1">
         {/* Search & Category Filter */}
         <div className="flex flex-wrap items-center gap-2.5 px-5 py-2.5 border-b border-white/10 bg-[#202020] shrink-0">
-          <Input
-            size="sm"
-            type="text"
+          <SearchInput
+            label={tab === 'frames' ? ptBR.frameModal.framesSearchLabel : ptBR.frameModal.backgroundsSearchLabel}
+            hideLabel
             name="decoration-search"
-            autoComplete="off"
             placeholder={tab === 'frames' ? 'Buscar moldura (ex: dupla, botica, alerta, cabos)…' : 'Buscar fundo (ex: listras, flores, estrelas)…'}
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="flex-1 min-w-[200px] max-w-sm bg-[#141414] border-white/15 rounded-lg px-3 py-1.5"
+            onChange={setSearch}
+            wrapperClassName="flex-1 min-w-[200px] max-w-sm"
+            className="border-white/15 rounded-lg px-3"
             autoFocus
           />
           <div className="flex items-center gap-1.5 overflow-x-auto py-0.5">

@@ -2230,7 +2230,7 @@ export function App() {
                         aria-haspopup="dialog"
                         onClick={() => setShowLabelComposeModal(true)}
                         title={ptBR.header.composeGpt}
-                        aria-label={ptBR.header.composeGpt}
+                        aria-label={isNarrowViewport ? ptBR.header.composeGptMobileLabel : ptBR.header.composeGpt}
                         className="shrink-0 text-center rounded border border-white/15 bg-[#333] px-1.5 sm:px-2.5 py-1 min-h-[32px] sm:min-h-0 text-[11px] sm:text-xs text-gray-100 transition-colors hover:bg-[#444] touch-manipulation"
                       >
                         <span className="sm:hidden" aria-hidden="true">{ptBR.header.composeGptShort}</span>
