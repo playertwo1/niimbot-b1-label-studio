@@ -1085,3 +1085,229 @@ test('App.tsx roteia handleAddToBasket por prepareBasketItem e handleRenderRow c
   assert.match(body, /addingToBasketRef\.current = false/)
   assert.match(body, /setAddingToBasket\(false\)/)
 })
+
+test('compatibilidade: aceita perfis inline custom equivalentes (custom-40x20-top e custom-40x20-top-t1) quando orientação e tipo de mídia coincidem', () => {
+  const baseItem = createBasketItem({
+    template: {
+      id: 'tpl-inline-1',
+      name: 'Inline 40x20 Gap',
+      label_profile: 'custom-40x20-top',
+      display_orientation: 'landscape',
+      density: 3,
+    },
+    bitmap: new Uint8Array([0, 255]),
+    width: 2,
+    height: 1,
+    variableValues: {},
+    labelType: 1,
+  })
+
+  const equivalent = validateBasketCompatibility([baseItem], {
+    labelProfile: 'custom-40x20-top-t1',
+    displayOrientation: 'landscape',
+    labelType: 1,
+  })
+  assert.equal(equivalent.compatible, true)
+  assert.equal(equivalent.reason, undefined)
+  assert.equal(equivalent.error, undefined)
+
+  // Equivalent geometry still validates displayOrientation
+  const wrongOrientation = validateBasketCompatibility([baseItem], {
+    labelProfile: 'custom-40x20-top-t1',
+    displayOrientation: 'portrait',
+    labelType: 1,
+  })
+  assert.equal(wrongOrientation.compatible, false)
+  assert.equal(wrongOrientation.reason, 'orientation')
+  assert.equal(wrongOrientation.expected, 'landscape')
+  assert.equal(wrongOrientation.actual, 'portrait')
+  assert.match(wrongOrientation.error, /Orientação incompatível/)
+
+  // Equivalent geometry still validates normalized labelType
+  const wrongMediaType = validateBasketCompatibility([baseItem], {
+    labelProfile: 'custom-40x20-top-t1',
+    displayOrientation: 'landscape',
+    labelType: 2,
+  })
+  assert.equal(wrongMediaType.compatible, false)
+  assert.equal(wrongMediaType.reason, 'media_type')
+  assert.equal(wrongMediaType.expected, 1)
+  assert.equal(wrongMediaType.actual, 2)
+  assert.match(wrongMediaType.error, /Tipo de mídia incompatível/)
+})
+
+test('compatibilidade: retorna reason, expected e actual estruturados para material, orientação e tipo de mídia', () => {
+  const baseItem = createBasketItem({
+    template: {
+      id: 'tpl-base',
+      name: 'Base 50x30',
+      label_profile: 'simple-50x30',
+      display_orientation: 'landscape',
+      density: 3,
+    },
+    bitmap: new Uint8Array([0, 255]),
+    width: 2,
+    height: 1,
+    variableValues: {},
+    labelType: 2,
+  })
+
+  const materialMismatch = validateBasketCompatibility([baseItem], {
+    labelProfile: 'cable-40x30',
+    displayOrientation: 'landscape',
+    labelType: 2,
+  })
+  assert.equal(materialMismatch.compatible, false)
+  assert.equal(materialMismatch.reason, 'material')
+  assert.equal(materialMismatch.expected, 'simple-50x30')
+  assert.equal(materialMismatch.actual, 'cable-40x30')
+  assert.match(materialMismatch.error, /Material incompatível/)
+
+  const orientationMismatch = validateBasketCompatibility([baseItem], {
+    labelProfile: 'simple-50x30',
+    displayOrientation: 'portrait',
+    labelType: 2,
+  })
+  assert.equal(orientationMismatch.compatible, false)
+  assert.equal(orientationMismatch.reason, 'orientation')
+  assert.equal(orientationMismatch.expected, 'landscape')
+  assert.equal(orientationMismatch.actual, 'portrait')
+  assert.match(orientationMismatch.error, /Orientação incompatível/)
+
+  const mediaMismatch = validateBasketCompatibility([baseItem], {
+    labelProfile: 'simple-50x30',
+    displayOrientation: 'landscape',
+    labelType: 5,
+  })
+  assert.equal(mediaMismatch.compatible, false)
+  assert.equal(mediaMismatch.reason, 'media_type')
+  assert.equal(mediaMismatch.expected, 2)
+  assert.equal(mediaMismatch.actual, 5)
+  assert.match(mediaMismatch.error, /Tipo de mídia incompatível/)
+})
+
+test('executeBasketPrint emite snapshots imutáveis em onProgress e onItemProgress sem mutação retroativa', async () => {
+  const item1 = createBasketItem({
+    template: { id: '1', name: 'Modelo 1', label_profile: 'simple-50x30', display_orientation: 'landscape', density: 3 },
+    bitmap: new Uint8Array([0]),
+    width: 1,
+    height: 1,
+    variableValues: {},
+  })
+  const item2 = {
+    ...createBasketItem({
+      template: { id: '2', name: 'Modelo 2', label_profile: 'simple-50x30', display_orientation: 'landscape', density: 3 },
+      bitmap: new Uint8Array([0]),
+      width: 1,
+      height: 1,
+      variableValues: {},
+    }),
+    status: 'failed',
+    errorMessage: 'Erro anterior',
+  }
+
+  // Record raw arrays and BasketItem references emitted during the run
+  const recordedSnapshots = []
+  const recordedItemProgressItems = []
+
+  const failureRun = await executeBasketPrint({
+    items: [item1, item2],
+    onProgress: (updatedItems) => {
+      recordedSnapshots.push(updatedItems)
+    },
+    onItemProgress: (event) => {
+      recordedItemProgressItems.push(event.item)
+    },
+    sendLabelFn: async (item, control) => {
+      control?.onProgress?.({ phase: 'printing', percent: 50, page: 1, totalPages: item.quantity })
+      if (item.id === item2.id) {
+        throw new Error('Sem papel')
+      }
+    },
+  })
+
+  // Snapshots:
+  // 0: item1 sending, item2 failed ('Erro anterior')
+  // 1: item1 completed, item2 failed ('Erro anterior')
+  // 2: item1 completed, item2 sending ('Erro anterior')
+  // 3: item1 completed, item2 failed ('Sem papel')
+  assert.equal(recordedSnapshots.length, 4)
+
+  assert.equal(recordedSnapshots[0][0].status, 'sending')
+  assert.equal(recordedSnapshots[0][0].errorMessage, undefined)
+  assert.equal(recordedSnapshots[0][1].status, 'failed')
+  assert.equal(recordedSnapshots[0][1].errorMessage, 'Erro anterior')
+
+  assert.equal(recordedSnapshots[1][0].status, 'completed')
+  assert.equal(recordedSnapshots[1][0].errorMessage, undefined)
+  assert.equal(recordedSnapshots[1][1].status, 'failed')
+  assert.equal(recordedSnapshots[1][1].errorMessage, 'Erro anterior')
+
+  assert.equal(recordedSnapshots[2][0].status, 'completed')
+  assert.equal(recordedSnapshots[2][1].status, 'sending')
+  assert.equal(recordedSnapshots[2][1].errorMessage, 'Erro anterior')
+
+  assert.equal(recordedSnapshots[3][0].status, 'completed')
+  assert.equal(recordedSnapshots[3][1].status, 'failed')
+  assert.equal(recordedSnapshots[3][1].errorMessage, 'Sem papel')
+
+  // Distinct references across transitions
+  assert.notEqual(recordedSnapshots[0], recordedSnapshots[1])
+  assert.notEqual(recordedSnapshots[0][0], recordedSnapshots[1][0])
+  assert.notEqual(recordedSnapshots[2][1], recordedSnapshots[3][1])
+
+  // onItemProgress received the immutable 'sending' BasketItem references that never mutated later
+  assert.equal(recordedItemProgressItems.length, 4)
+  assert.equal(recordedItemProgressItems[0], recordedSnapshots[0][0])
+  assert.equal(recordedItemProgressItems[1], recordedSnapshots[0][0])
+  assert.equal(recordedItemProgressItems[0].status, 'sending')
+  assert.equal(recordedItemProgressItems[2], recordedSnapshots[2][1])
+  assert.equal(recordedItemProgressItems[3], recordedSnapshots[2][1])
+  assert.equal(recordedItemProgressItems[2].status, 'sending')
+  assert.equal(recordedItemProgressItems[2].errorMessage, 'Erro anterior')
+
+  // Original input items remain untouched
+  assert.equal(item1.status, 'pending')
+  assert.equal(item2.status, 'failed')
+  assert.equal(item2.errorMessage, 'Erro anterior')
+
+  // Cancellation transition also keeps earlier 'sending' snapshot immutable
+  const cancelSnapshots = []
+  const cancelController = new AbortController()
+  await executeBasketPrint({
+    items: failureRun.finalItems,
+    signal: cancelController.signal,
+    onProgress: (updatedItems) => {
+      cancelSnapshots.push(updatedItems)
+    },
+    sendLabelFn: async () => {
+      cancelController.abort()
+      const err = new Error('Print cancelled')
+      err.code = 'PRINT_CANCELLED'
+      throw err
+    },
+  })
+
+  assert.equal(cancelSnapshots.length, 2)
+  assert.equal(cancelSnapshots[0][1].status, 'sending')
+  assert.equal(cancelSnapshots[0][1].errorMessage, 'Sem papel')
+  assert.equal(cancelSnapshots[1][1].status, 'pending')
+  assert.equal(cancelSnapshots[1][1].errorMessage, undefined)
+  assert.notEqual(cancelSnapshots[0][1], cancelSnapshots[1][1])
+})
+
+test('App.tsx formata toasts de incompatibilidade a partir do reason estruturado sem chamar parseInlineCustomProfileId', async () => {
+  const appSrc = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8')
+  const toastMatch = appSrc.match(
+    /const formatIncompatibilityToast = \([\s\S]*?\n    \}/
+  )
+  assert.ok(toastMatch, 'Expected formatIncompatibilityToast in App.tsx')
+  const toastBody = toastMatch[0]
+
+  assert.doesNotMatch(toastBody, /parseInlineCustomProfileId/)
+  assert.match(toastBody, /switch \(compatResult\.reason\)/)
+  assert.match(toastBody, /case 'material':[\s\S]*?ptBR\.messages\.incompatibleMaterial/)
+  assert.match(toastBody, /case 'orientation':[\s\S]*?ptBR\.messages\.incompatibleOrientation/)
+  assert.match(toastBody, /case 'media_type':[\s\S]*?ptBR\.messages\.incompatibleMediaType/)
+})
+
