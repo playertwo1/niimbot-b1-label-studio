@@ -85,7 +85,7 @@ jobs:
         run: uv run python -m unittest discover -s tests -v
 
   launcher:
-    name: Launcher build (Windows)
+    name: Launcher checks
     runs-on: windows-latest
 
     steps:
@@ -97,5 +97,8 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Build launcher (Release)
+      - name: Test
+        run: dotnet test launcher.Tests/NiimbotLabelStudio.Tests.csproj --configuration Release
+
+      - name: Build
         run: dotnet build launcher/NiimbotLabelStudio.csproj --configuration Release

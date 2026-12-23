@@ -26,6 +26,7 @@ uv run ruff check .
 uv run mypy app tests daemon.py
 uv run python -m unittest discover -s tests -v
 
-# Launcher (Windows / .NET 10 SDK)
+# Launcher (.NET)
+dotnet test launcher.Tests/NiimbotLabelStudio.Tests.csproj --configuration Release
 dotnet build launcher/NiimbotLabelStudio.csproj --configuration Release
 ```
