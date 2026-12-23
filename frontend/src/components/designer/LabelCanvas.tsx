@@ -83,6 +83,7 @@ import {
   type B1PreparedImageCache,
 } from '../../lib/b1-prepared-image-cache'
 import { createSerialLock } from '../../lib/batch-render'
+import { isPdfFile } from '../../lib/pdf-import'
 import type { Tool } from './ToolSidebar'
 import type { AlignDirection, DistributeDirection } from './AlignPanel'
 import type { AlignDocDirection } from './DocAlignPanel'
@@ -107,7 +108,7 @@ import {
   type CameraState,
 } from '../../lib/canvas-camera'
 
-const GENERAL_IMAGE_ACCEPT = '.png,.jpg,.jpeg,.svg,image/*'
+const GENERAL_IMAGE_ACCEPT = '.png,.jpg,.jpeg,.svg,.pdf,image/*,application/pdf'
 const MIN_ZOOM = 0.25
 const MAX_ZOOM = 8
 const ZOOM_BUTTON_STEP = 1.25
@@ -277,6 +278,15 @@ export interface LabelCanvasHandle {
   reorderNodes: (fromIndex: number, toIndex: number) => void
   triggerImageUpload: (manualIconUpload?: ManualIconUploadOptions) => void
   addImage: (src: string, options?: { b1Preparation?: ImageB1Preparation; iconGeneration?: IconGenerationMetadata }) => void
+  addFullSizeImage: (
+    dataUrl: string,
+    options: {
+      width: number
+      height: number
+      ditherAlgorithm?: DitherAlgorithm
+      ditherThreshold?: number
+    }
+  ) => string
   insertComposedNodes: (nodes: LabelCanvasNodeDraft[]) => Promise<void>
   addNodes: (newNodes: NodeConfig[]) => void
   insertDecoration: (kind: 'background' | 'frame', nodes: NodeConfig[]) => void
@@ -309,6 +319,7 @@ interface LabelCanvasProps {
   onSelectionChange: (objs: NodeConfig[]) => void
   onToolUsed: () => void
   onImageImportError: (message: string) => void
+  onPdfFileSelected?: (file: File) => void
   onHistoryStateChange?: (state: { canUndo: boolean; canRedo: boolean }) => void
 }
 
@@ -543,6 +554,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
       onSelectionChange,
       onToolUsed,
       onImageImportError,
+      onPdfFileSelected,
       onHistoryStateChange,
     },
     ref
@@ -656,6 +668,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
     const onSelectionChangeRef = useRef(onSelectionChange)
     const onToolUsedRef = useRef(onToolUsed)
     const onImageImportErrorRef = useRef(onImageImportError)
+    const onPdfFileSelectedRef = useRef(onPdfFileSelected)
     const onHistoryStateChangeRef = useRef(onHistoryStateChange)
     const dimsRef = useRef(dims)
     const viewportSizeRef = useRef(viewportSize)
@@ -793,6 +806,9 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
     useEffect(() => {
       onImageImportErrorRef.current = onImageImportError
     }, [onImageImportError])
+    useEffect(() => {
+      onPdfFileSelectedRef.current = onPdfFileSelected
+    }, [onPdfFileSelected])
     useEffect(() => {
       onHistoryStateChangeRef.current = onHistoryStateChange
     }, [onHistoryStateChange])
@@ -1895,6 +1911,36 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
             // swallow errors; nothing to surface here
           })
       },
+      addFullSizeImage(
+        dataUrl: string,
+        options: {
+          width: number
+          height: number
+          ditherAlgorithm?: DitherAlgorithm
+          ditherThreshold?: number
+        }
+      ) {
+        const w = Math.max(1, Math.round(options.width))
+        const h = Math.max(1, Math.round(options.height))
+        const x = Math.round((dims.w - w) / 2)
+        const y = Math.round((dims.h - h) / 2)
+        const id = genId()
+        const newNode: NodeConfig = {
+          id,
+          type: 'image',
+          x,
+          y,
+          width: w,
+          height: h,
+          rotation: 0,
+          src: dataUrl,
+          ...(options.ditherAlgorithm ? { ditherAlgorithm: options.ditherAlgorithm } : {}),
+          ...(options.ditherThreshold !== undefined ? { ditherThreshold: options.ditherThreshold } : {}),
+        }
+        setNodes((prev) => [...prev, newNode])
+        setSelectedIds([id])
+        return id
+      },
       addNodes(newNodes: NodeConfig[]) {
         setNodes((prev) => [...prev, ...newNodes])
         setSelectedIds(newNodes.map((n) => n.id))
@@ -2157,6 +2203,11 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
       pendingImagePosRef.current = null
       pendingManualIconUploadRef.current = undefined
       if (!file || !pos) return
+
+      if (!isManualIconUpload && isPdfFile(file) && onPdfFileSelectedRef.current) {
+        onPdfFileSelectedRef.current(file)
+        return
+      }
 
       const readImage = () => {
         const reader = new FileReader()
@@ -2655,6 +2706,10 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
       e.preventDefault()
       const file = e.dataTransfer.files?.[0]
       if (!file) return
+      if (isPdfFile(file)) {
+        onPdfFileSelectedRef.current?.(file)
+        return
+      }
       if (!file.type.startsWith('image/')) return
       const stage = stageRef.current
       if (!stage) return

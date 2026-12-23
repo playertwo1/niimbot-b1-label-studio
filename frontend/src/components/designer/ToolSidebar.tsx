@@ -9,6 +9,7 @@ import {
   mdiQrcode,
   mdiBarcode,
   mdiImageOutline,
+  mdiFileDocumentOutline,
   mdiImageMultipleOutline,
   mdiTrashCanOutline,
 } from '@mdi/js'
@@ -16,7 +17,7 @@ import { ptBR } from '../../i18n/pt-BR'
 import { IconButton } from '../ui/IconButton'
 import { ToggleButtonGroup, type ToggleButtonOption } from '../ui/ToggleButtonGroup'
 
-export type Tool = 'select' | 'text' | 'rect' | 'circle' | 'line' | 'frame' | 'qr' | 'barcode' | 'image' | 'icon'
+export type Tool = 'select' | 'text' | 'rect' | 'circle' | 'line' | 'frame' | 'qr' | 'barcode' | 'image' | 'pdf' | 'icon'
 
 export interface ToolSidebarProps {
   activeTool: Tool
@@ -36,6 +37,7 @@ const TOOL_OPTIONS: readonly ToggleButtonOption<Tool>[] = [
   { value: 'qr', ariaLabel: ptBR.tools.qr.label, title: ptBR.tools.qr.title, label: <Icon path={mdiQrcode} size={0.85} aria-hidden="true" /> },
   { value: 'barcode', ariaLabel: ptBR.tools.barcode.label, title: ptBR.tools.barcode.title, label: <Icon path={mdiBarcode} size={0.85} aria-hidden="true" /> },
   { value: 'image', ariaLabel: ptBR.tools.image.label, title: ptBR.tools.image.title, label: <Icon path={mdiImageOutline} size={0.85} aria-hidden="true" /> },
+  { value: 'pdf', ariaLabel: ptBR.tools.pdf.label, title: ptBR.tools.pdf.title, label: <Icon path={mdiFileDocumentOutline} size={0.85} aria-hidden="true" /> },
   { value: 'icon', ariaLabel: ptBR.tools.icon.label, title: ptBR.tools.icon.title, label: <Icon path={mdiImageMultipleOutline} size={0.85} aria-hidden="true" /> },
 ]
 

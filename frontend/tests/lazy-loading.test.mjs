@@ -135,6 +135,10 @@ test('grafo estático a partir de src/main.tsx não contém arestas eager para h
     !visitedPackages.has('html2canvas'),
     `html2canvas não deve estar no grafo eager: ${formatChain('html2canvas', parentOf)}`,
   )
+  assert.ok(
+    !visitedPackages.has('pdfjs-dist'),
+    `pdfjs-dist não deve estar no grafo eager: ${formatChain('pdfjs-dist', parentOf)}`,
+  )
 
   const forbiddenFiles = [
     'src/lib/html-renderer.ts',
@@ -152,6 +156,7 @@ test('grafo estático a partir de src/main.tsx não contém arestas eager para h
     'src/components/designer/FrameModal.tsx',
     'src/components/designer/HtmlEditor.tsx',
     'src/components/designer/IconModal.tsx',
+    'src/components/designer/PdfImportModal.tsx',
   ]
 
   for (const relPath of forbiddenFiles) {
