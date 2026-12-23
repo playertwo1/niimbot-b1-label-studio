@@ -143,6 +143,7 @@ const PrintBasketModal = retryableLazy(() =>
   }))
 )
 import { FeedbackOverlay } from './components/ui/FeedbackOverlay'
+import { StatusText } from './components/ui/StatusText'
 import { HeaderOverflowMenu } from './components/ui/HeaderOverflowMenu'
 import type { HeaderOverflowMenuItem } from './components/ui/HeaderOverflowMenu'
 import type { BasketItem } from './types/print-basket'
@@ -2000,7 +2001,7 @@ export function App() {
           <LayerPanel
             nodes={canvasNodes}
             selectedIds={canvasSelectedIds}
-            onSelect={(id) => canvasRef.current?.selectNode(id)}
+            onSelect={(id, options) => canvasRef.current?.selectNode(id, options)}
             onReorder={(from, to) => canvasRef.current?.reorderNodes(from, to)}
             onMoveToFront={(id) => canvasRef.current?.moveToFront(id)}
             onMoveToBack={(id) => canvasRef.current?.moveToBack(id)}
@@ -2232,9 +2233,11 @@ export function App() {
                         <span className="hidden sm:inline">{ptBR.header.composeGpt}</span>
                       </button>
                     )}
-                    {modeSwitchNotice && (
-                      <span className="text-xs text-yellow-400/80 whitespace-nowrap">{modeSwitchNotice}</span>
-                    )}
+                    <StatusText
+                      as="span"
+                      text={modeSwitchNotice}
+                      className="text-xs text-yellow-400/80 whitespace-nowrap"
+                    />
                   </div>
                   <div className="flex items-center gap-0.5 sm:gap-2 ml-auto shrink-0">
                     <button

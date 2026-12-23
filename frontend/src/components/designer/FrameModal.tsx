@@ -7,6 +7,7 @@ import { DIALOG_FOCUS_FALLBACK_CLASS } from '../ui/formControlStyles'
 import { useDialogAccessibility } from '../ui/useDialogAccessibility'
 import { NodeThumbnail } from './NodeThumbnail'
 import { normalizeSearch } from '../../lib/search-text'
+import { DEFAULT_STATUS_DEBOUNCE_MS, StatusText } from '../ui/StatusText'
 
 export interface FrameModalProps {
   onSelect: (frame: FrameDefinition) => void
@@ -143,6 +144,13 @@ export function FrameModal({ onSelect, onSelectBackground, onClose }: FrameModal
     })
   }, [items, selectedCategory, search])
 
+  const showEmpty = !isLoading && !activeError && filtered.length === 0
+  const statusMessage = isLoading
+    ? (tab === 'frames' ? 'Carregando molduras…' : 'Carregando fundos…')
+    : showEmpty
+      ? `${tab === 'frames' ? 'Nenhuma moldura encontrada' : 'Nenhum fundo encontrado'}${search ? ` para "${search}"` : ''}.`
+      : ''
+
   const switchTab = (next: DecorationTab) => {
     setTab(next)
     setSelectedCategory(null)
@@ -263,11 +271,29 @@ export function FrameModal({ onSelect, onSelectBackground, onClose }: FrameModal
 
         {/* Frames Grid */}
         <div className="flex-1 overflow-y-auto p-5">
-          {isLoading ? (
-            <div className="flex flex-col items-center justify-center py-16 text-gray-400 text-xs">
-              <p>{tab === 'frames' ? 'Carregando molduras…' : 'Carregando fundos…'}</p>
-            </div>
-          ) : activeError ? (
+          <div
+            className={
+              isLoading || showEmpty
+                ? 'flex flex-col items-center justify-center py-16 text-gray-400 text-xs'
+                : 'sr-only'
+            }
+          >
+            <StatusText
+              as="p"
+              text={statusMessage}
+              debounceMs={isLoading ? 0 : DEFAULT_STATUS_DEBOUNCE_MS}
+            />
+            {showEmpty && (
+              <button
+                type="button"
+                onClick={() => { setSearch(''); setSelectedCategory(null) }}
+                className="mt-2 text-blue-400 hover:underline"
+              >
+                Limpar filtros
+              </button>
+            )}
+          </div>
+          {activeError ? (
             <div role="alert" className="flex flex-col items-center justify-center py-16 text-red-300 text-xs text-center gap-3">
               <p>{activeError}</p>
               <button
@@ -284,18 +310,7 @@ export function FrameModal({ onSelect, onSelectBackground, onClose }: FrameModal
                 Tentar novamente
               </button>
             </div>
-          ) : filtered.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-16 text-gray-400 text-xs">
-              <p>{tab === 'frames' ? 'Nenhuma moldura encontrada' : 'Nenhum fundo encontrado'}{search ? <> para "{search}"</> : null}.</p>
-              <button
-                type="button"
-                onClick={() => { setSearch(''); setSelectedCategory(null) }}
-                className="mt-2 text-blue-400 hover:underline"
-              >
-                Limpar filtros
-              </button>
-            </div>
-          ) : (
+          ) : !isLoading && filtered.length > 0 ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {filtered.map((item) => (
                 <button
@@ -324,7 +339,7 @@ export function FrameModal({ onSelect, onSelectBackground, onClose }: FrameModal
                 </button>
               ))}
             </div>
-          )}
+          ) : null}
         </div>
 
         </div>

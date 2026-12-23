@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import type { CuratedIcon } from '../../data/curated-icons'
 import type { IconEntry } from '../../data/icon-list'
 import {
@@ -22,6 +22,7 @@ import { Select } from '../ui/Select'
 import { Textarea } from '../ui/Textarea'
 import { DIALOG_FOCUS_FALLBACK_CLASS } from '../ui/formControlStyles'
 import { useDialogAccessibility } from '../ui/useDialogAccessibility'
+import { DEFAULT_STATUS_DEBOUNCE_MS, StatusText } from '../ui/StatusText'
 
 export interface IconModalProps {
   onSelect: (filename: string) => void
@@ -144,7 +145,7 @@ interface IconBrowserToolbarProps {
   placeholder: string
   searchValue: string
   onSearchChange: (value: string) => void
-  statusText: string
+  status: ReactNode
   iconTheme: 'paper' | 'dark'
   onIconThemeChange: (theme: 'paper' | 'dark') => void
   paperThemeTitle: string
@@ -159,7 +160,7 @@ function IconBrowserToolbar({
   placeholder,
   searchValue,
   onSearchChange,
-  statusText,
+  status,
   iconTheme,
   onIconThemeChange,
   paperThemeTitle,
@@ -194,9 +195,7 @@ function IconBrowserToolbar({
           </button>
         )}
       </div>
-      <span className="text-[11px] sm:text-xs text-gray-400 whitespace-nowrap">
-        {statusText}
-      </span>
+      {status}
       <div className="flex items-center gap-1.5 sm:gap-2 ml-auto shrink-0">
         <div className="flex items-center bg-[#141414] border border-white/10 rounded p-0.5 text-[11px]">
           <button
@@ -581,7 +580,14 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
               placeholder="Buscar ícones (ex: café, wifi, entrega, tesoura)…"
               searchValue={curatedSearch}
               onSearchChange={setCuratedSearch}
-              statusText={curatedLoading ? 'Carregando…' : `${curatedFiltered.length} de ${curatedList.length} ícones`}
+              status={(
+                <StatusText
+                  as="span"
+                  debounceMs={curatedLoading ? 0 : DEFAULT_STATUS_DEBOUNCE_MS}
+                  text={curatedLoading ? 'Carregando…' : `${curatedFiltered.length} de ${curatedList.length} ícones`}
+                  className="text-[11px] sm:text-xs text-gray-400 whitespace-nowrap"
+                />
+              )}
               iconTheme={iconTheme}
               onIconThemeChange={setIconTheme}
               paperThemeTitle="Visualizar como papel branco real"
@@ -693,7 +699,14 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
               placeholder="Buscar ícones da biblioteca (ex: arrow, food, tools)…"
               searchValue={search}
               onSearchChange={setSearch}
-              statusText={libraryLoading ? 'Carregando…' : `${filtered.length} ícones`}
+              status={(
+                <StatusText
+                  as="span"
+                  debounceMs={libraryLoading ? 0 : DEFAULT_STATUS_DEBOUNCE_MS}
+                  text={libraryLoading ? 'Carregando…' : `${filtered.length} ícones`}
+                  className="text-[11px] sm:text-xs text-gray-400 whitespace-nowrap"
+                />
+              )}
               iconTheme={iconTheme}
               onIconThemeChange={setIconTheme}
               paperThemeTitle="Fundo branco estilo etiqueta real"
