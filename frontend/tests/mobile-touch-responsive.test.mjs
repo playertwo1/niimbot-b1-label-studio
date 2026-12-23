@@ -53,8 +53,9 @@ test('G9.2 - Responsividade móvel (360x800): painel lateral recolhível, h-dvh 
   assert.match(printerPanelSource, /data-testid="header-printer-panel"/)
   assert.match(printerPanelSource, /hidden sm:inline text-xs/)
 
-  // Verifica barra secundária em faixa única horizontal abaixo de sm (sem w-full no botão ChatGPT)
-  assert.match(appSource, /flex flex-nowrap sm:flex-wrap items-center gap-0\.5 sm:gap-x-2 sm:gap-y-1\.5/)
+  // Verifica barra secundária com quebra de linha via flex-wrap abaixo de sm (sem overflow-x-auto/scrollbar-none nem w-full no botão ChatGPT)
+  assert.match(appSource, /flex flex-wrap items-center gap-x-1 gap-y-1 sm:gap-x-2 sm:gap-y-1\.5/)
+  assert.doesNotMatch(appSource, /flex-nowrap|overflow-x-auto|scrollbar-none/)
   assert.doesNotMatch(appSource, /w-full sm:w-auto text-left sm:text-center/)
 
   // Verifica painel de variáveis recolhido por padrão e aberto apenas quando há conteúdo de variáveis

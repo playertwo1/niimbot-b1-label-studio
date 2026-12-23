@@ -81,6 +81,7 @@ test('PrinterPanel, PrintDialog, QuickLabelModal, TemplateGallery, IconModal, Em
 
   const appSrc = await readSrc('App.tsx')
   assert.match(appSrc, /aria-controls=\{MOBILE_DRAWER_ID\}[\s\S]*?min-w-6/, 'App mobile drawer toggle must enforce min-w-6')
+  assert.match(appSrc, /onClick=\{handleAddToBasket\}[\s\S]*?min-h-\[32px\][\s\S]*?min-w-6/, 'App toolbar basket button must enforce min-h-[32px] and min-w-6')
   assert.match(appSrc, /aria-controls="variables-pane"[\s\S]*?min-h-6/, 'App variable pane toggle must enforce min-h-6')
   assert.match(appSrc, /setShowSequenceModal\(true\)[\s\S]*?min-h-6/, 'App sequence button must enforce min-h-6')
   assert.match(appSrc, /setShowDateFieldsModal\(true\)[\s\S]*?min-h-6/, 'App dates button must enforce min-h-6')

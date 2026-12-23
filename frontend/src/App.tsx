@@ -2241,11 +2241,11 @@ export function App() {
               <main
                 id="main-content"
                 tabIndex={-1}
-                className="flex flex-col flex-1 overflow-hidden focus:outline-none"
+                className="flex flex-col flex-1 min-w-0 overflow-hidden focus:outline-none"
               >
                 {/* Mode toggle + print toolbar */}
-                <div className="flex flex-nowrap sm:flex-wrap items-center gap-0.5 sm:gap-x-2 sm:gap-y-1.5 px-1 sm:px-3 py-1 sm:py-1.5 border-b border-white/10 bg-[#252525] shrink-0 overflow-x-auto scrollbar-none sm:overflow-visible">
-                  <div className="flex items-center gap-0.5 sm:gap-2 shrink-0">
+                <div className="flex flex-wrap items-center gap-x-1 gap-y-1 sm:gap-x-2 sm:gap-y-1.5 px-1 sm:px-3 py-1 sm:py-1.5 border-b border-white/10 bg-[#252525] shrink-0">
+                  <div className="flex flex-wrap items-center gap-0.5 sm:gap-2 min-w-0">
                     <div className="flex items-center gap-0.5 sm:gap-2">
                       <span className="hidden sm:inline text-xs text-ink-muted">{ptBR.header.mode}</span>
                       <button
@@ -2313,7 +2313,7 @@ export function App() {
                     <StatusText
                       as="span"
                       text={modeSwitchNotice}
-                      className="text-xs text-yellow-400/80 whitespace-nowrap"
+                      className="text-xs text-yellow-400/80 whitespace-normal sm:whitespace-nowrap"
                     />
                   </div>
                   <div className="flex items-center gap-0.5 sm:gap-2 ml-auto shrink-0">
@@ -2338,7 +2338,7 @@ export function App() {
                       onClick={handleAddToBasket}
                       disabled={!bitmap || addingToBasket}
                       aria-busy={addingToBasket || undefined}
-                      className="text-[11px] sm:text-xs px-1.5 sm:px-2.5 py-1 min-h-[32px] sm:min-h-0 bg-[#333] hover:bg-[#444] text-blue-200 hover:text-white disabled:opacity-40 rounded border border-control transition-colors flex items-center gap-1 font-medium touch-manipulation"
+                      className="text-[11px] sm:text-xs px-1.5 sm:px-2.5 py-1 min-h-[32px] min-w-6 sm:min-h-0 bg-[#333] hover:bg-[#444] text-blue-200 hover:text-white disabled:opacity-40 rounded border border-control transition-colors flex items-center justify-center gap-1 font-medium touch-manipulation"
                       title={ptBR.header.addToBasketTitle}
                       aria-label="Adicionar à cesta"
                     >
