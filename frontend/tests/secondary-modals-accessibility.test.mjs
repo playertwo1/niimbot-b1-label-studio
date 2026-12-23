@@ -228,7 +228,7 @@ test('TemplateDropdown: single gallery trigger, valid composite popover role, bo
     'utf8'
   )
 
-  // Exactly one gallery trigger inside the dropdown
+  // Exactly one gallery trigger inside the dropdown delegating to App.tsx
   assert.equal(
     (src.match(/onOpenGallery\(\)/g) ?? []).length,
     1,

@@ -141,13 +141,18 @@ test('All eight lazy modals in App.tsx and TemplateDropdown.tsx use retryableLaz
 
   assert.doesNotMatch(
     dropdownSrc,
-    /const TemplateGallery = retryableLazy\(/,
-    'TemplateDropdown.tsx must delegate TemplateGallery to App.tsx instead of mounting a duplicate instance'
+    /TemplateGallery/,
+    'TemplateDropdown.tsx must delegate gallery opening to App.tsx instead of mounting a duplicate TemplateGallery'
   )
   assert.match(
     dropdownSrc,
-    /onOpenGallery:\s*\(\)\s*=>\s*void/,
-    'TemplateDropdown.tsx must accept onOpenGallery to open the App-level TemplateGallery'
+    /onOpenGallery\s*:\s*\(\)\s*=>\s*void/,
+    'TemplateDropdown.tsx must expose onOpenGallery callback'
+  )
+  assert.match(
+    appSrc,
+    /<TemplateDropdown[\s\S]*?onOpenGallery=\{\(\) => setShowGallery\(true\)\}[\s\S]*?\/>/,
+    'App.tsx must wire onOpenGallery to its single TemplateGallery mount'
   )
 })
 

@@ -135,17 +135,9 @@ test('Saved favorite toggles sync back through TemplateGallery, TemplateDropdown
     'TemplateGallery must invoke onToggleTemplateFavorite after db.updateTemplate succeeds',
   )
 
-  assert.match(
-    dropdownSrc,
-    /onOpenGallery:\s*\(\)\s*=>\s*void/,
-    'TemplateDropdownProps must delegate gallery opening via onOpenGallery to App.tsx',
-  )
-
-  assert.doesNotMatch(
-    dropdownSrc,
-    /<TemplateGallery\b/,
-    'TemplateDropdown must not mount a duplicate TemplateGallery instance',
-  )
+  // App.tsx owns the only gallery; the dropdown just asks it to open
+  assert.match(dropdownSrc, /onOpenGallery:\s*\(\)\s*=>\s*void/)
+  assert.doesNotMatch(dropdownSrc, /<TemplateGallery/)
 
   assert.match(
     appSrc,
@@ -155,8 +147,8 @@ test('Saved favorite toggles sync back through TemplateGallery, TemplateDropdown
 
   assert.match(
     appSrc,
-    /<TemplateDropdown[\s\S]*?onOpenGallery=\{\(\) => setShowGallery\(true\)\}[\s\S]*?\/>/,
-    'App.tsx must pass onOpenGallery to TemplateDropdown',
+    /<TemplateDropdown[\s\S]*?onToggleTemplateFavorite=\{handleToggleTemplateFavorite\}[\s\S]*?\/>/,
+    'App.tsx must pass handleToggleTemplateFavorite to TemplateDropdown',
   )
 
   assert.match(

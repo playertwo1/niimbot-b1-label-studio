@@ -1,5 +1,5 @@
 import { DIALOG_FOCUS_FALLBACK_CLASS } from '../ui/formControlStyles'
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type MutableRefObject, type RefObject } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import Icon from '@mdi/react'
 import { mdiAlertOutline, mdiChevronDown, mdiRefresh } from '@mdi/js'
@@ -30,10 +30,6 @@ export interface PrinterPanelProps {
   requestedLabelCount?: number
 }
 
-const POPOVER_DEFAULT_WIDTH = 288
-const POPOVER_VIEWPORT_MARGIN = 8
-const POPOVER_OFFSET_Y = 6
-
 function getBatteryTextColor(percent: number | null): string {
   const tone = getBatteryLevelTone(percent)
   if (tone === 'critical') return 'text-red-400'
@@ -50,10 +46,11 @@ function getBatteryBarColor(percent: number | null): string {
   return 'bg-gray-500'
 }
 
+const POPOVER_WIDTH_PX = 288
+
 interface PrinterDetailsPopoverProps {
+  anchorRef: RefObject<HTMLDivElement>
   onClose: () => void
-  anchorRef: RefObject<HTMLElement>
-  popoverElementRef: MutableRefObject<HTMLDivElement | null>
   statusLabel: string
   dotColor: string
   heartbeatWarning: boolean
@@ -71,9 +68,8 @@ interface PrinterDetailsPopoverProps {
 }
 
 function PrinterDetailsPopover({
-  onClose,
   anchorRef,
-  popoverElementRef,
+  onClose,
   statusLabel,
   dotColor,
   heartbeatWarning,
@@ -90,62 +86,50 @@ function PrinterDetailsPopover({
   onApplyRfidDimensions,
 }: PrinterDetailsPopoverProps) {
   const { dialogRef } = useDialogAccessibility<HTMLDivElement>({ onClose })
-  const [coords, setCoords] = useState<{ top: number; left: number } | null>(null)
+  const [position, setPosition] = useState({ top: 0, left: 0 })
 
-  const updatePosition = useCallback(() => {
-    const anchor = anchorRef.current
-    if (!anchor || typeof window === 'undefined') return
-    const rect = anchor.getBoundingClientRect()
-    const measuredWidth = dialogRef.current?.offsetWidth || POPOVER_DEFAULT_WIDTH
-    const clampedWidth = Math.min(measuredWidth, Math.max(0, window.innerWidth - POPOVER_VIEWPORT_MARGIN * 2))
-    const left = clampRightAlignedDropdownLeft(
-      rect.right,
-      clampedWidth,
-      window.innerWidth,
-      POPOVER_VIEWPORT_MARGIN,
-    )
-    setCoords({
-      top: Math.round(rect.bottom + POPOVER_OFFSET_Y),
-      left: Math.round(left),
-    })
+  // Portaled so the header cannot clip it: follow the anchor and stay inside the viewport.
+  useLayoutEffect(() => {
+    const updatePosition = () => {
+      if (!anchorRef.current) return
+      const rect = anchorRef.current.getBoundingClientRect()
+      const width = dialogRef.current?.offsetWidth || POPOVER_WIDTH_PX
+      setPosition({
+        top: rect.bottom + 6,
+        left: clampRightAlignedDropdownLeft(rect.right, width, window.innerWidth),
+      })
+    }
+    updatePosition()
+    window.addEventListener('resize', updatePosition)
+    window.addEventListener('scroll', updatePosition, true)
+    return () => {
+      window.removeEventListener('resize', updatePosition)
+      window.removeEventListener('scroll', updatePosition, true)
+    }
   }, [anchorRef, dialogRef])
 
-  useLayoutEffect(() => {
-    popoverElementRef.current = dialogRef.current
-    updatePosition()
-    return () => {
-      popoverElementRef.current = null
-    }
-  }, [dialogRef, popoverElementRef, updatePosition])
-
+  // Portal events skip the DOM parent, so outside clicks are checked against both boxes.
   useEffect(() => {
-    if (typeof window === 'undefined') return
-    const handleReposition = () => updatePosition()
-    window.addEventListener('resize', handleReposition)
-    window.addEventListener('scroll', handleReposition, true)
-    return () => {
-      window.removeEventListener('resize', handleReposition)
-      window.removeEventListener('scroll', handleReposition, true)
+    const handlePointerDown = (event: MouseEvent) => {
+      const target = event.target as Node
+      if (!anchorRef.current?.contains(target) && !dialogRef.current?.contains(target)) {
+        onClose()
+      }
     }
-  }, [updatePosition])
+    document.addEventListener('mousedown', handlePointerDown)
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown)
+    }
+  }, [anchorRef, dialogRef, onClose])
 
-  const content = (
+  return createPortal(
     <div
       ref={dialogRef}
+      style={position}
       tabIndex={-1}
       role="dialog"
       aria-label={ptBR.printer.detailsTitle}
       data-testid="printer-details-popover"
-      style={
-        coords
-          ? {
-              position: 'fixed',
-              top: `${coords.top}px`,
-              left: `${coords.left}px`,
-              zIndex: 100,
-            }
-          : undefined
-      }
       className={`fixed z-[100] w-[min(18rem,calc(100vw-1rem))] whitespace-normal rounded-lg border border-white/15 bg-[#1e1e1e] p-3 text-xs text-gray-200 shadow-2xl flex flex-col gap-3 ${DIALOG_FOCUS_FALLBACK_CLASS}`}
     >
       <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2">
@@ -296,10 +280,9 @@ function PrinterDetailsPopover({
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   )
-
-  return typeof document !== 'undefined' ? createPortal(content, document.body) : content
 }
 
 export const PrinterPanel = memo(function PrinterPanel({
@@ -321,8 +304,7 @@ export const PrinterPanel = memo(function PrinterPanel({
   const telemetry = telemetryProp ?? liveTelemetry
   const buttonsDisabled = connecting || disabled
   const [popoverOpen, setPopoverOpen] = useState(false)
-  const containerRef = useRef<HTMLDivElement | null>(null)
-  const popoverElementRef = useRef<HTMLDivElement | null>(null)
+  const containerRef = useRef<HTMLDivElement>(null)
 
   const heartbeatWarning = Boolean(
     status.connected && telemetry && !telemetry.heartbeatHealthy
@@ -365,22 +347,6 @@ export const PrinterPanel = memo(function PrinterPanel({
   }, [status.connected])
 
   const closePopover = useCallback(() => setPopoverOpen(false), [])
-
-  useEffect(() => {
-    if (!popoverOpen) return
-    const handlePointerDown = (event: MouseEvent) => {
-      const target = event.target as Node
-      const insideContainer = containerRef.current?.contains(target) ?? false
-      const insidePopover = popoverElementRef.current?.contains(target) ?? false
-      if (!insideContainer && !insidePopover) {
-        setPopoverOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', handlePointerDown)
-    return () => {
-      document.removeEventListener('mousedown', handlePointerDown)
-    }
-  }, [popoverOpen])
 
   if (variant === 'inline') {
     const dotColor = connecting
@@ -652,9 +618,8 @@ export const PrinterPanel = memo(function PrinterPanel({
 
       {status.connected && popoverOpen && (
         <PrinterDetailsPopover
-          onClose={closePopover}
           anchorRef={containerRef}
-          popoverElementRef={popoverElementRef}
+          onClose={closePopover}
           statusLabel={statusLabel}
           dotColor={dotColor}
           heartbeatWarning={heartbeatWarning}
