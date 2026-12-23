@@ -209,13 +209,15 @@ export function LayerPanel({
                 >
                   <Icon path={mdiDragVertical} size={0.55} />
                 </span>
-                <input
-                  type="checkbox"
-                  checked={isSelected}
-                  onChange={() => onSelect(node.id, { toggle: true })}
-                  aria-label={ptBR.layerPanel.toggleSelection(layerLabel)}
-                  className="w-3.5 h-3.5 rounded border-white/30 bg-[#1a1a1a] accent-blue-600 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-                />
+                <label className="inline-flex items-center justify-center min-h-6 min-w-6 shrink-0 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={isSelected}
+                    onChange={() => onSelect(node.id, { toggle: true })}
+                    aria-label={ptBR.layerPanel.toggleSelection(layerLabel)}
+                    className="w-3.5 h-3.5 rounded border-white/30 bg-[#1a1a1a] accent-blue-600 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                  />
+                </label>
                 <button
                   type="button"
                   aria-pressed={isSelected}
