@@ -253,15 +253,16 @@ export interface CanvasRenderController {
     reason: CanvasRenderChangeReason
     emitCanvasChange?: boolean
   }) => void
+  flushCanvasChange: () => boolean
   getGeneration: () => number
 }
 
 /**
  * Unified lifecycle controller for LabelCanvas bitmap renders.
- * Runs one initial render pass after mount once fonts are ready, emits
- * canvas JSON changes immediately when requested, and coalesces subsequent
- * node, variable, profile, or orientation updates into a single debounced
- * renderBitmap invocation.
+ * Runs one initial render pass after mount once fonts are ready, coalesces
+ * subsequent node, variable, profile, or orientation updates into a single
+ * debounced canvas JSON emit + renderBitmap invocation, and exposes
+ * flushCanvasChange() for explicit lifecycle boundaries.
  */
 export function createCanvasRenderController(
   options: CanvasRenderControllerOptions
@@ -273,6 +274,7 @@ export function createCanvasRenderController(
   let debounceTimer: ReturnType<typeof setTimeout> | null = null
   let mounted = false
   let generation = 0
+  let pendingCanvasChange = false
 
   const clearPendingTimer = () => {
     if (debounceTimer !== null) {
@@ -289,6 +291,7 @@ export function createCanvasRenderController(
 
   const scheduleInitial = () => {
     clearPendingTimer()
+    pendingCanvasChange = false
     if (!mounted) return
     const renderGen = ++generation
     const fontsReady = options.getFontsReady?.()
@@ -296,6 +299,7 @@ export function createCanvasRenderController(
     void readyPromise.then(() => {
       if (!mounted || renderGen !== generation) return
       options.onEmitCanvasChange?.()
+      if (!mounted || renderGen !== generation) return
       void options.renderBitmap()
     })
   }
@@ -308,6 +312,7 @@ export function createCanvasRenderController(
     dispose() {
       mounted = false
       generation += 1
+      pendingCanvasChange = false
       clearPendingTimer()
     },
     scheduleInitial,
@@ -316,15 +321,25 @@ export function createCanvasRenderController(
       clearPendingTimer()
       const renderGen = ++generation
       if (emitCanvasChange) {
-        options.onEmitCanvasChange?.()
+        pendingCanvasChange = true
       }
-      if (!mounted || renderGen !== generation) return
       const delayMs = delayForReason(reason)
       debounceTimer = setTimeout(() => {
         debounceTimer = null
         if (!mounted || renderGen !== generation) return
+        if (pendingCanvasChange) {
+          pendingCanvasChange = false
+          options.onEmitCanvasChange?.()
+          if (!mounted || renderGen !== generation) return
+        }
         void options.renderBitmap()
       }, delayMs)
+    },
+    flushCanvasChange() {
+      if (!mounted || !pendingCanvasChange) return false
+      pendingCanvasChange = false
+      options.onEmitCanvasChange?.()
+      return true
     },
     getGeneration() {
       return generation

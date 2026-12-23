@@ -12,6 +12,7 @@ import {
   type HtmlRenderController,
 } from '../../lib/editor-render-lifecycle'
 import { ptBR } from '../../i18n/pt-BR'
+import { StatusText } from '../ui/StatusText'
 
 interface HtmlEditorProps {
   templateId: string
@@ -202,11 +203,11 @@ export function HtmlEditor({
           </button>
         </div>
       )}
-      {rendering && (
-        <div className="absolute top-2 right-3 z-10 text-xs text-gray-400 bg-[#1e1e1e]/80 px-2 py-0.5 rounded pointer-events-none">
-          {ptBR.htmlEditor.rendering}
-        </div>
-      )}
+      <StatusText
+        as="div"
+        text={rendering ? ptBR.htmlEditor.rendering : ''}
+        className="absolute top-2 right-3 z-10 text-xs text-gray-400 bg-[#1e1e1e]/80 px-2 py-0.5 rounded pointer-events-none"
+      />
       <div ref={containerRef} className="flex-1 overflow-hidden" />
     </div>
   )

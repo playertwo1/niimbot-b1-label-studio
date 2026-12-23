@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import {
   applyDynamicImageSwap,
@@ -382,10 +383,11 @@ test('createNodeRefRegistry keeps stable callback identity across renders and ev
   assert.equal(registry.getCallbackCount(), 0)
 })
 
-test('createCanvasRenderController runs one initial render after fonts.ready and coalesces subsequent changes', async () => {
+test('createCanvasRenderController runs one initial render after fonts.ready and coalesces a 30-tick burst into one emit and render', async () => {
   const fontsDeferred = createDeferred()
   let renderCount = 0
   let canvasChangeCount = 0
+  const order = []
 
   const controller = createCanvasRenderController({
     nodeDebounceMs: 25,
@@ -394,9 +396,11 @@ test('createCanvasRenderController runs one initial render after fonts.ready and
     getFontsReady: () => fontsDeferred.promise,
     onEmitCanvasChange: () => {
       canvasChangeCount += 1
+      order.push('emit')
     },
     renderBitmap: () => {
       renderCount += 1
+      order.push('render')
     },
   })
 
@@ -404,42 +408,100 @@ test('createCanvasRenderController runs one initial render after fonts.ready and
   controller.mount()
   await new Promise((r) => setTimeout(r, 15))
   assert.equal(renderCount, 0, 'initial render must wait for document.fonts.ready to settle')
+  assert.equal(canvasChangeCount, 0, 'initial emit must wait for document.fonts.ready to settle')
 
   fontsDeferred.resolve()
   await Promise.resolve()
   await Promise.resolve()
   assert.equal(renderCount, 1, 'mount must execute exactly one initial renderBitmap pass')
   assert.equal(canvasChangeCount, 1, 'mount emits initial canvas snapshot once for LayerPanel sync')
+  assert.deepEqual(order, ['emit', 'render'])
 
-  // Burst of node + variable + layout changes emits onEmitCanvasChange immediately and coalesces into ONE renderBitmap call
-  controller.scheduleChange({ reason: 'nodes', emitCanvasChange: true })
-  assert.equal(canvasChangeCount, 2, 'node change must emit onEmitCanvasChange synchronously before debounce')
+  // 30-tick nudge burst must NOT emit synchronously and must coalesce into ONE emit + ONE renderBitmap
+  order.length = 0
+  for (let i = 0; i < 30; i += 1) {
+    controller.scheduleChange({ reason: 'nodes', emitCanvasChange: true })
+  }
+  assert.equal(canvasChangeCount, 1, '30-tick burst must not emit onEmitCanvasChange synchronously')
   assert.equal(renderCount, 1, 'renderBitmap must remain debounced until timer fires')
+  await new Promise((r) => setTimeout(r, 40))
+  assert.equal(canvasChangeCount, 2, '30-tick burst must coalesce into one debounced onEmitCanvasChange call')
+  assert.equal(renderCount, 2, '30-tick burst must coalesce into one debounced renderBitmap call')
+  assert.deepEqual(order, ['emit', 'render'], 'onEmitCanvasChange must run before renderBitmap inside debounce timer')
+
+  // Pending canvas change flag is preserved across non-emitting variables/layout resets
+  order.length = 0
+  controller.scheduleChange({ reason: 'nodes', emitCanvasChange: true })
   controller.scheduleChange({ reason: 'variables' })
   controller.scheduleChange({ reason: 'layout' })
+  assert.equal(canvasChangeCount, 2, 'subsequent variables/layout resets must keep emit debounced')
   await new Promise((r) => setTimeout(r, 40))
-  assert.equal(renderCount, 2, 'coalesced node/variable/layout burst must trigger one renderBitmap call')
-  assert.equal(canvasChangeCount, 2, 'onEmitCanvasChange must not fire again when debounced renderBitmap runs')
+  assert.equal(canvasChangeCount, 3, 'pendingCanvasChange must survive non-emitting variables/layout resets')
+  assert.equal(renderCount, 3, 'coalesced node/variable/layout burst must trigger one renderBitmap call')
+  assert.deepEqual(order, ['emit', 'render'])
 
-  // Variable-only change does not emit onCanvasChange
+  // Variable-only change does not emit onEmitCanvasChange
   controller.scheduleChange({ reason: 'variables' })
   await new Promise((r) => setTimeout(r, 30))
-  assert.equal(renderCount, 3)
-  assert.equal(canvasChangeCount, 2)
+  assert.equal(renderCount, 4)
+  assert.equal(canvasChangeCount, 3)
 
-  // Dispose immediately after node change cancels pending renderBitmap without re-emitting onEmitCanvasChange
+  // Dispose immediately after node change drops pending emit and cancels pending renderBitmap
   controller.scheduleChange({ reason: 'nodes', emitCanvasChange: true })
-  assert.equal(canvasChangeCount, 3, 'mounted node change must emit immediately before dispose')
+  assert.equal(canvasChangeCount, 3, 'pending node change must not have emitted before dispose')
   controller.dispose()
+  assert.equal(controller.flushCanvasChange(), false, 'flushCanvasChange after dispose must return false')
   await new Promise((r) => setTimeout(r, 40))
-  assert.equal(renderCount, 3, 'disposed controller must cancel pending render')
-  assert.equal(canvasChangeCount, 3, 'dispose must not re-emit onEmitCanvasChange')
+  assert.equal(renderCount, 4, 'disposed controller must cancel pending render')
+  assert.equal(canvasChangeCount, 3, 'dispose must drop pending canvas change without emitting')
 
   // Subsequent changes after dispose are ignored
   controller.scheduleChange({ reason: 'nodes', emitCanvasChange: true })
   await new Promise((r) => setTimeout(r, 40))
-  assert.equal(renderCount, 3, 'post-dispose scheduleChange must not trigger renderBitmap')
+  assert.equal(renderCount, 4, 'post-dispose scheduleChange must not trigger renderBitmap')
   assert.equal(canvasChangeCount, 3, 'post-dispose scheduleChange must not trigger onEmitCanvasChange')
+})
+
+test('createCanvasRenderController flushCanvasChange emits once, deduplicates against debounce timer, and returns false when idle', async () => {
+  let renderCount = 0
+  let canvasChangeCount = 0
+
+  const controller = createCanvasRenderController({
+    nodeDebounceMs: 25,
+    onEmitCanvasChange: () => {
+      canvasChangeCount += 1
+    },
+    renderBitmap: () => {
+      renderCount += 1
+    },
+  })
+
+  controller.mount()
+  await Promise.resolve()
+  await Promise.resolve()
+  assert.equal(canvasChangeCount, 1)
+  assert.equal(renderCount, 1)
+
+  // Idle flush is a no-op
+  assert.equal(controller.flushCanvasChange(), false)
+  assert.equal(canvasChangeCount, 1)
+
+  // Pending node change flushes immediately and clears flag
+  controller.scheduleChange({ reason: 'nodes', emitCanvasChange: true })
+  assert.equal(canvasChangeCount, 1)
+  assert.equal(controller.flushCanvasChange(), true)
+  assert.equal(canvasChangeCount, 2, 'flushCanvasChange must emit pending change immediately')
+
+  // Repeated flush is a no-op
+  assert.equal(controller.flushCanvasChange(), false, 'second flushCanvasChange must not double-emit')
+  assert.equal(canvasChangeCount, 2)
+
+  // Pending debounce timer still renders bitmap without re-emitting onEmitCanvasChange
+  await new Promise((r) => setTimeout(r, 40))
+  assert.equal(canvasChangeCount, 2, 'debounce timer must not double-emit after flushCanvasChange')
+  assert.equal(renderCount, 2, 'debounce timer must still run renderBitmap after flushCanvasChange')
+
+  controller.dispose()
 })
 
 test('createCanvasRenderController cancels initial mount render if disposed before fonts.ready settles', async () => {
@@ -466,7 +528,7 @@ test('createCanvasRenderController cancels initial mount render if disposed befo
   assert.equal(canvasChangeCount, 0, 'post-dispose fonts.ready resolution must not trigger onEmitCanvasChange')
 })
 
-test('createCanvasRenderController does not schedule renderBitmap if onEmitCanvasChange disposes controller', async () => {
+test('createCanvasRenderController skips renderBitmap and avoids double emit if onEmitCanvasChange disposes controller re-entrantly', async () => {
   let renderCount = 0
   let canvasChangeCount = 0
 
@@ -476,6 +538,7 @@ test('createCanvasRenderController does not schedule renderBitmap if onEmitCanva
       canvasChangeCount += 1
       if (canvasChangeCount === 2) {
         controller.dispose()
+        assert.equal(controller.flushCanvasChange(), false, 're-entrant flush after dispose must not double-emit')
       }
     },
     renderBitmap: () => {
@@ -490,9 +553,39 @@ test('createCanvasRenderController does not schedule renderBitmap if onEmitCanva
   assert.equal(renderCount, 1)
 
   controller.scheduleChange({ reason: 'nodes', emitCanvasChange: true })
-  assert.equal(canvasChangeCount, 2)
+  assert.equal(canvasChangeCount, 1, 'emit must wait for debounce timer')
   await new Promise((r) => setTimeout(r, 25))
-  assert.equal(renderCount, 1, 're-entrant dispose inside onEmitCanvasChange must prevent pending renderBitmap')
+  assert.equal(canvasChangeCount, 2, 'debounced onEmitCanvasChange must fire once before re-entrant dispose')
+  assert.equal(renderCount, 1, 're-entrant dispose inside debounced onEmitCanvasChange must skip renderBitmap')
+})
+
+test('createCanvasRenderController re-entrant flushCanvasChange inside onEmitCanvasChange does not double-emit and dispose cancels timer', async () => {
+  let renderCount = 0
+  let canvasChangeCount = 0
+
+  const controller = createCanvasRenderController({
+    nodeDebounceMs: 15,
+    onEmitCanvasChange: () => {
+      canvasChangeCount += 1
+      if (canvasChangeCount === 2) {
+        assert.equal(controller.flushCanvasChange(), false, 're-entrant flush must not double-emit')
+        controller.dispose()
+      }
+    },
+    renderBitmap: () => {
+      renderCount += 1
+    },
+  })
+
+  controller.mount()
+  await Promise.resolve()
+  await Promise.resolve()
+
+  controller.scheduleChange({ reason: 'nodes', emitCanvasChange: true })
+  assert.equal(controller.flushCanvasChange(), true)
+  assert.equal(canvasChangeCount, 2)
+  await new Promise((r) => setTimeout(r, 30))
+  assert.equal(renderCount, 1, 're-entrant dispose inside flushCanvasChange must cancel pending renderBitmap')
 })
 
 test('createHtmlRenderController uses updated displayOrientation via getCanvasDims across orientation toggles', async () => {
@@ -683,4 +776,37 @@ test('strict barcode swap rejection waits for slower sibling swap via Promise.al
   assert.equal(imgRestores.length, 1, 'slow sibling swap must have completed before restore')
   assert.equal(qrKonvaNode.image, originalQrImg, 'slow sibling QR node must be restored to original image')
   assert.equal(barcodeKonvaNode.image, originalBarcodeImg, 'failed barcode node keeps original image')
+})
+
+test('LabelCanvas exposes flushCanvasChange and App flushes pending JSON at lifecycle boundaries without flushing on delete or revert', async () => {
+  const [labelCanvasSrc, appSrc] = await Promise.all([
+    readFile(new URL('../src/components/designer/LabelCanvas.tsx', import.meta.url), 'utf8'),
+    readFile(new URL('../src/App.tsx', import.meta.url), 'utf8'),
+  ])
+
+  assert.match(labelCanvasSrc, /flushCanvasChange:\s*\(\)\s*=>\s*string\s*\|\s*null/)
+  assert.match(labelCanvasSrc, /flushCanvasChange\(\)\s*\{[\s\S]*?renderControllerRef\.current\?\.flushCanvasChange\(\)/)
+
+  // Flush before draftQueue.flush in unmount, persistCurrentDraftRef, handleSwitchMode, and template selection switches
+  assert.match(appSrc, /return \(\) => \{\s*canvasRef\.current\?\.flushCanvasChange\(\)\s*void draftQueue\.flush\(\)/)
+  assert.match(appSrc, /persistCurrentDraftRef\.current = async \(\) => \{[\s\S]*?canvasRef\.current\?\.flushCanvasChange\(\)\s*await draftQueue\.flush\(currentId\)/)
+  assert.match(appSrc, /const handleSwitchMode = useCallback\([\s\S]*?canvasRef\.current\?\.flushCanvasChange\(\)[\s\S]*?void draftQueue\.flush\(selectedTemplateId\)/)
+  assert.match(appSrc, /const handleSelectTemplate = useCallback\([\s\S]*?canvasRef\.current\?\.flushCanvasChange\(\)[\s\S]*?void draftQueue\.flush\(currentId\)/)
+  assert.match(appSrc, /onSelectTemplate=\{handleSelectTemplate\}/)
+  assert.match(appSrc, /onOpenTemplate=\{\(id\) => \{\s*handleSelectTemplate\(id\)/)
+
+  // Flush and use returned JSON immediately in save, file export, basket, and PrintDialog open
+  assert.match(appSrc, /const handleSaveTemplate = useCallback\(async \(\) => \{[\s\S]*?const flushedCanvasJson = canvasRef\.current\?\.flushCanvasChange\(\) \?\? null[\s\S]*?canvas_json:\s*flushedCanvasJson \?\? selectedTemplate\.canvas_json/)
+  assert.match(appSrc, /const handleSaveTemplateFile = useCallback\(async \(\) => \{[\s\S]*?const flushedCanvasJson = canvasRef\.current\?\.flushCanvasChange\(\) \?\? null[\s\S]*?saveJsonFile\(templateToSave,/)
+  assert.match(appSrc, /const handleAddToBasket = useCallback\(async \(\) => \{[\s\S]*?const flushedCanvasJson = canvasRef\.current\?\.flushCanvasChange\(\) \?\? null[\s\S]*?templateSnapshot\.canvas_json/)
+  assert.match(appSrc, /const handleOpenPrintDialog = useCallback\(\(\) => \{\s*canvasRef\.current\?\.flushCanvasChange\(\)\s*setShowPrintDialog\(true\)/)
+
+  // Delete and revert must NOT call flushCanvasChange
+  const deleteMatch = appSrc.match(/const handleDeleteTemplate = useCallback\(async \(id: string\) => \{([\s\S]*?)\n  \}, \[draftQueue\]\)/)
+  assert.ok(deleteMatch, 'Expected handleDeleteTemplate in App.tsx')
+  assert.doesNotMatch(deleteMatch[1], /flushCanvasChange/)
+
+  const revertMatch = appSrc.match(/const handleRevertTemplate = useCallback\(async \(\) => \{([\s\S]*?)\n  \}, \[selectedTemplateId, syncEditorToTemplate\]\)/)
+  assert.ok(revertMatch, 'Expected handleRevertTemplate in App.tsx')
+  assert.doesNotMatch(revertMatch[1], /flushCanvasChange/)
 })

@@ -63,12 +63,20 @@ export const ptBR = {
   },
   canvasControls: {
     toolbarLabel: 'Controles do canvas',
+    canvasRegionLabel: 'Área de trabalho da etiqueta',
+    canvasKeyboardHint:
+      'Use Enter ou Espaço para inserir a ferramenta ativa no centro. Use as setas para mover elementos selecionados ou deslocar a visualização quando o modo mão estiver ativo ou nada estiver selecionado. Segure Shift para passos maiores.',
+    inlineTextEditLabel: 'Editar texto da etiqueta',
     undo: 'Desfazer',
     undoTitle: 'Desfazer (Ctrl+Z)',
     redo: 'Refazer',
     redoTitle: 'Refazer (Ctrl+Shift+Z)',
     panMode: 'Modo mão',
     panModeTitle: 'Mover visualização (Espaço + arrastar)',
+    panLeft: 'Mover visualização para a esquerda',
+    panRight: 'Mover visualização para a direita',
+    panUp: 'Mover visualização para cima',
+    panDown: 'Mover visualização para baixo',
     fitToView: 'Ajustar à tela',
     fitToViewTitle: 'Ajustar etiqueta à tela',
     zoomOut: 'Diminuir zoom',
@@ -79,6 +87,14 @@ export const ptBR = {
     zoomIn: 'Aumentar zoom',
     zoomInTitle: 'Aumentar zoom',
     inlineTextEditLabel: 'Editar texto do elemento na etiqueta',
+    insertAtCenter: {
+      text: 'Inserir texto no centro',
+      rect: 'Inserir retângulo no centro',
+      circle: 'Inserir círculo no centro',
+      line: 'Inserir linha no centro',
+      qr: 'Inserir QR Code no centro',
+      barcode: 'Inserir código de barras no centro',
+    },
   },
   codePlacement: {
     qrTitle: 'Inserir QR Code',
@@ -363,6 +379,7 @@ export const ptBR = {
     empty: 'Nenhum objeto na etiqueta.',
     moveUp: 'Mover para cima',
     moveDown: 'Mover para baixo',
+    toggleSelection: (label: string) => `Selecionar camada ${label}`,
   },
   labelSettings: {
     title: 'Configurações da Etiqueta',

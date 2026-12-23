@@ -14,6 +14,8 @@ import { STARTER_TEMPLATES_COUNT } from '../../data/starter-templates-meta'
 import { ptBR } from '../../i18n/pt-BR'
 import { downloadJsonFile } from '../../lib/json-file-save'
 import { usePortaledMenu } from '../ui/usePortaledMenu'
+import { useLiveAnnouncer } from '../ui/LiveAnnouncer'
+import { StatusText } from '../ui/StatusText'
 
 const TemplateGallery = retryableLazy(() =>
   import('./TemplateGallery').then((module) => ({
@@ -30,6 +32,7 @@ interface TemplateDropdownProps {
   onRename: (id: string, name: string) => Promise<void>
   onImport: (data: Omit<Template, 'id' | 'created_at' | 'updated_at'>) => Promise<void>
   onImportError?: (message: string) => void
+  onToggleTemplateFavorite?: (id: string, favorite: boolean) => void
   loading: boolean
 }
 
@@ -52,6 +55,7 @@ export function TemplateDropdown({
   onRename,
   onImport,
   onImportError,
+  onToggleTemplateFavorite,
   loading,
 }: TemplateDropdownProps) {
   const {
@@ -78,6 +82,7 @@ export function TemplateDropdown({
   const profileSelectId = `${formId}-profile`
   const fileInputRef = useRef<HTMLInputElement>(null)
   const { builtInProfiles, customProfiles } = useLabelProfiles()
+  const { announce } = useLiveAnnouncer()
 
   const selectedTemplate = templates.find((t) => t.id === selectedTemplateId)
 
@@ -234,6 +239,7 @@ export function TemplateDropdown({
                     e.stopPropagation()
                     navigator.clipboard.writeText(selectedTemplate.id).then(() => {
                       setCopied(true)
+                      announce(ptBR.templateDropdown.copied, 'polite')
                       setTimeout(() => setCopied(false), 1500)
                     }).catch(() => {})
                   }}
@@ -242,9 +248,12 @@ export function TemplateDropdown({
                 </button>
               </div>
             )}
-            {loading ? (
-              <div className="px-4 py-3 text-xs text-gray-400">{ptBR.templateDropdown.loading}</div>
-            ) : (
+            <StatusText
+              as="div"
+              text={loading ? ptBR.templateDropdown.loading : ''}
+              className="px-4 py-3 text-xs text-gray-400"
+            />
+            {!loading && (
               <>
                 <button
                   type="button"
@@ -494,6 +503,7 @@ export function TemplateDropdown({
             loading={loading}
             onOpenTemplate={onSelectTemplate}
             onCreateCopy={onImport}
+            onToggleTemplateFavorite={onToggleTemplateFavorite}
             onClose={() => setShowGallery(false)}
           />
         </LazyModalBoundary>

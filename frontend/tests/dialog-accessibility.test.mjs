@@ -251,6 +251,7 @@ test('todos os diálogos usam o hook compartilhado e o gatilho é capturado ante
     'designer/LabelComposeModal',
     'designer/BitmapPreview',
     'printer/PrintBasketModal',
+    'printer/PrinterPanel',
   ]
 
   for (const name of customHookFiles) {
@@ -258,6 +259,18 @@ test('todos os diálogos usam o hook compartilhado e o gatilho é capturado ante
     assert.match(src, /useDialogAccessibility</, `${name} deve usar o hook`)
     assert.match(src, /ref=\{dialogRef\}/, `${name} deve ligar o dialogRef`)
   }
+
+  const printerPanelSrc = await readFile(new URL('../src/components/printer/PrinterPanel.tsx', import.meta.url), 'utf8')
+  assert.match(printerPanelSrc, /tabIndex=\{-1\}/, 'PrinterPanel popover deve definir tabIndex={-1}')
+  assert.doesNotMatch(printerPanelSrc, /event\.key\s*===\s*'Escape'/, 'PrinterPanel não deve duplicar listener de Escape')
+  assert.match(printerPanelSrc, /focus-visible:ring-2 focus-visible:ring-blue-400/, 'Botões do popover de PrinterPanel devem exibir anel de foco')
+
+  const bitmapPreviewSrc = await readFile(new URL('../src/components/designer/BitmapPreview.tsx', import.meta.url), 'utf8')
+  assert.match(bitmapPreviewSrc, /aria-labelledby=\{titleId\}/, 'ZoomDialog deve referenciar titleId em aria-labelledby')
+  assert.match(bitmapPreviewSrc, /id=\{titleId\}/, 'ZoomDialog deve definir id={titleId} no título')
+  assert.match(bitmapPreviewSrc, /aria-label="Fechar prévia ampliada"/, 'ZoomDialog deve renderizar botão fechar acessível')
+  assert.match(bitmapPreviewSrc, /focus-visible:ring-2/, 'Botão fechar do ZoomDialog deve exibir anel de foco')
+  assert.match(bitmapPreviewSrc, /e\.stopPropagation\(\)/, 'ZoomDialog interno deve impedir propagação de clique para o backdrop')
 
   const sharedModalFiles = [
     'designer/DateFieldsModal',
