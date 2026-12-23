@@ -174,7 +174,7 @@ function IconBrowserToolbar({
             type="button"
             aria-pressed={iconTheme === 'paper'}
             onClick={() => onIconThemeChange('paper')}
-            className={`px-1.5 sm:px-2 py-0.5 rounded transition-colors ${iconTheme === 'paper' ? 'bg-white text-black font-semibold' : 'text-gray-400 hover:text-white'}`}
+            className={`inline-flex items-center justify-center min-h-6 min-w-6 px-1.5 sm:px-2 py-0.5 rounded transition-colors ${iconTheme === 'paper' ? 'bg-white text-black font-semibold' : 'text-gray-400 hover:text-white'}`}
             title={paperThemeTitle}
           >
             📄 Branco
@@ -183,7 +183,7 @@ function IconBrowserToolbar({
             type="button"
             aria-pressed={iconTheme === 'dark'}
             onClick={() => onIconThemeChange('dark')}
-            className={`px-1.5 sm:px-2 py-0.5 rounded transition-colors ${iconTheme === 'dark' ? 'bg-blue-600 text-white font-semibold' : 'text-gray-400 hover:text-white'}`}
+            className={`inline-flex items-center justify-center min-h-6 min-w-6 px-1.5 sm:px-2 py-0.5 rounded transition-colors ${iconTheme === 'dark' ? 'bg-blue-600 text-white font-semibold' : 'text-gray-400 hover:text-white'}`}
             title={darkThemeTitle}
           >
             🌙 Escuro
@@ -196,7 +196,7 @@ function IconBrowserToolbar({
               type="button"
               aria-pressed={iconGridSize === sz}
               onClick={() => onIconGridSizeChange(sz)}
-              className={`px-1.5 sm:px-2 py-0.5 rounded transition-colors uppercase ${iconGridSize === sz ? 'bg-blue-600 text-white font-semibold' : 'text-gray-400 hover:text-white'}`}
+              className={`inline-flex items-center justify-center min-h-6 min-w-6 px-1.5 sm:px-2 py-0.5 rounded transition-colors uppercase ${iconGridSize === sz ? 'bg-blue-600 text-white font-semibold' : 'text-gray-400 hover:text-white'}`}
               title={`Tamanho ${sz === 'sm' ? 'Pequeno (48px)' : sz === 'md' ? 'Médio (64px)' : 'Grande (84px)'}`}
             >
               {sz}

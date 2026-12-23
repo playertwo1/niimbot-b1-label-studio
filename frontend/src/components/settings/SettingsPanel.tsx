@@ -33,7 +33,7 @@ export function WsStatusDot({ status, onClick }: { status: WsStatus; onClick: ()
       onClick={onClick}
       title={statusLabel}
       aria-label={statusLabel}
-      className="flex items-center gap-1.5 text-xs text-gray-400 hover:text-gray-200 rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#2a2a2a]"
+      className="inline-flex items-center justify-center gap-1.5 min-h-6 min-w-6 sm:px-1 text-xs text-gray-400 hover:text-gray-200 rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#2a2a2a]"
     >
       <span className={`w-2 h-2 rounded-full shrink-0 ${STATUS_DOT[status]}`} aria-hidden="true" />
       <span className="hidden sm:inline">Backend</span>

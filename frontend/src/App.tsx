@@ -2261,7 +2261,7 @@ export function App() {
                       onClick={() => setMobilePanelOpen((v) => !v)}
                       aria-expanded={mobilePanelOpen}
                       aria-controls={MOBILE_DRAWER_ID}
-                      className={`lg:hidden text-[11px] sm:text-xs px-1.5 sm:px-2.5 py-1 min-h-[32px] sm:min-h-0 rounded border transition-colors flex items-center gap-1 touch-manipulation ${
+                      className={`lg:hidden text-[11px] sm:text-xs px-1.5 sm:px-2.5 py-1 min-h-[32px] min-w-6 sm:min-h-6 rounded border transition-colors flex items-center justify-center gap-1 touch-manipulation ${
                         mobilePanelOpen
                           ? 'bg-accent text-white border-accent'
                           : 'bg-[#333] hover:bg-[#444] text-gray-200 border-white/10'
@@ -2341,13 +2341,13 @@ export function App() {
 
                 {/* Variable pane */}
                 <div className="border-t border-white/10 shrink-0">
-                  <div className="flex items-center justify-between gap-1.5 px-2 sm:px-3 py-1 bg-[#222] min-w-0">
+                  <div className="flex items-center justify-between gap-1.5 px-2 sm:px-3 py-[3px] bg-[#222] min-w-0">
                     <button
                       type="button"
                       aria-expanded={varPaneOpen}
                       aria-controls="variables-pane"
                       onClick={() => setVarPaneOpen((v) => !v)}
-                      className="flex items-center gap-1.5 sm:gap-2 px-1.5 sm:px-2 py-0.5 rounded border border-transparent hover:border-white/20 text-xs font-medium text-ink-secondary hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 transition-colors min-w-0"
+                      className="flex items-center gap-1.5 sm:gap-2 min-h-6 min-w-6 px-1.5 sm:px-2 py-0.5 rounded border border-transparent hover:border-white/20 text-xs font-medium text-ink-secondary hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 transition-colors min-w-0"
                     >
                       <span aria-hidden="true" className="shrink-0">{varPaneOpen ? '▼' : '▶'}</span>
                       <span className="whitespace-nowrap">{ptBR.variables.title}</span>
@@ -2371,7 +2371,7 @@ export function App() {
                             setShowSequenceModal(true)
                           }}
                           title="Gerar numeração sequencial para o lote"
-                          className="text-[11px] px-1.5 sm:px-2 py-0.5 bg-[#333] hover:bg-[#444] text-blue-300 hover:text-white rounded border border-white/10 transition-colors flex items-center gap-1 whitespace-nowrap"
+                          className="text-[11px] min-h-6 min-w-6 px-1.5 sm:px-2 py-0.5 bg-[#333] hover:bg-[#444] text-blue-300 hover:text-white rounded border border-white/10 transition-colors flex items-center justify-center gap-1 whitespace-nowrap"
                         >
                           <span aria-hidden="true">🔢</span>
                           <span className="sm:hidden">Seq.</span>
@@ -2384,7 +2384,7 @@ export function App() {
                             setShowDateFieldsModal(true)
                           }}
                           title="Calcular datas de fabricação e validade"
-                          className="text-[11px] px-1.5 sm:px-2 py-0.5 bg-[#333] hover:bg-[#444] text-emerald-300 hover:text-white rounded border border-white/10 transition-colors flex items-center gap-1 whitespace-nowrap"
+                          className="text-[11px] min-h-6 min-w-6 px-1.5 sm:px-2 py-0.5 bg-[#333] hover:bg-[#444] text-emerald-300 hover:text-white rounded border border-white/10 transition-colors flex items-center justify-center gap-1 whitespace-nowrap"
                         >
                           <span aria-hidden="true">📅</span>
                           <span className="sm:hidden">Datas</span>
