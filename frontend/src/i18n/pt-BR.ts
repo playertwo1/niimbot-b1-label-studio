@@ -29,6 +29,8 @@ export const ptBR = {
     emptyWorkspace: 'Selecione um modelo no menu superior para abrir o editor',
     saveFile: 'Salvar arquivo',
     saveFileTitle: 'Salvar o modelo atual como arquivo JSON',
+    exportPng: 'Exportar PNG',
+    exportPngTitle: 'Exportar a etiqueta atual como imagem PNG (203 DPI)',
     versions: 'Versões',
     versionsTitle: 'Histórico de versões deste modelo',
     mode: 'Modo:',
@@ -498,6 +500,9 @@ export const ptBR = {
   },
   bitmapPreview: {
     title: 'Prévia do Bitmap',
+    exportPng: 'Exportar PNG',
+    exportPngTitle: 'Baixar a prévia 1-bit da etiqueta em resolução nativa (203 DPI)',
+    exportPngLabel: 'Exportar etiqueta como imagem PNG',
   },
   emptyWorkspace: {
     loading: 'Carregando modelos…',
@@ -540,6 +545,11 @@ export const ptBR = {
     templateFileDownloadStarted:
       'Download iniciado. A pasta de destino é controlada pelas configurações do navegador.',
     saveTemplateFileFailed: 'Não foi possível salvar o arquivo do modelo.',
+    pngFileDescription: 'Imagem PNG',
+    labelPngSaved: 'Imagem PNG da etiqueta salva.',
+    labelPngDownloadStarted:
+      'Download da imagem PNG iniciado. A pasta de destino é controlada pelas configurações do navegador.',
+    exportLabelPngFailed: 'Não foi possível exportar a imagem PNG da etiqueta.',
     confirmRevertChanges: 'Descartar alterações não salvas e reverter para a última versão salva?',
     noReviewedContent: 'Nenhum conteúdo de etiqueta revisado está disponível.',
     invalidReviewedBitmap: 'O bitmap revisado não corresponde às suas dimensões.',
