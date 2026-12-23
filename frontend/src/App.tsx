@@ -15,7 +15,6 @@ import {
   getCustomProfiles,
   getProfileById,
   normalizeB1LabelType,
-  parseInlineCustomProfileId,
   replaceCustomProfiles,
 } from './types/label'
 import type { LabelProfile } from './types/label'
@@ -151,7 +150,12 @@ import { StatusText } from './components/ui/StatusText'
 import { HeaderOverflowMenu } from './components/ui/HeaderOverflowMenu'
 import type { HeaderOverflowMenuItem } from './components/ui/HeaderOverflowMenu'
 import type { BasketItem } from './types/print-basket'
-import { validateBasketCompatibility, prepareBasketItem, getBasketSummary } from './lib/print-basket'
+import {
+  validateBasketCompatibility,
+  prepareBasketItem,
+  getBasketSummary,
+  type BasketCompatibilityResult,
+} from './lib/print-basket'
 import { getPrintPreflightWarnings } from './lib/print-preflight'
 import { getEffectivePrintDirection } from './types/label'
 import type { SequenceApplyMode } from './types/sequence'
@@ -1596,41 +1600,27 @@ export function App() {
     const initialBasketQuantity = Math.max(1, parseRowTimesValue(activeRowTimesRaw).copies)
     const effectiveLabelType = normalizeB1LabelType(activeMaterialConfig?.label_type ?? profileSnapshot.labelType)
 
-    const formatIncompatibilityToast = (existingItems: BasketItem[], fallbackError?: string): string => {
-      const base = existingItems[0]
-      const baseInlineProfile = base ? parseInlineCustomProfileId(base.labelProfile) : null
-      const nextInlineProfile = parseInlineCustomProfileId(templateSnapshot.label_profile)
-      const sameInlineGeometry =
-        baseInlineProfile !== null &&
-        nextInlineProfile !== null &&
-        baseInlineProfile.widthMm === nextInlineProfile.widthMm &&
-        baseInlineProfile.heightMm === nextInlineProfile.heightMm &&
-        baseInlineProfile.printDirection === nextInlineProfile.printDirection
-      if (base && sameInlineGeometry && effectiveLabelType !== normalizeB1LabelType(base.labelType)) {
-        return ptBR.messages.incompatibleMediaType(
-          formatB1LabelType(base.labelType),
-          formatB1LabelType(effectiveLabelType),
-        )
+    const formatIncompatibilityToast = (compatResult: BasketCompatibilityResult): string => {
+      if (compatResult.compatible) {
+        return ptBR.messages.incompatibleBasketFallback
       }
-      if (base && templateSnapshot.label_profile !== base.labelProfile) {
-        return ptBR.messages.incompatibleMaterial(
-          formatLabelProfileName(base.labelProfile),
-          formatLabelProfileName(templateSnapshot.label_profile),
-        )
+      switch (compatResult.reason) {
+        case 'material':
+          return ptBR.messages.incompatibleMaterial(
+            formatLabelProfileName(compatResult.expected),
+            formatLabelProfileName(compatResult.actual),
+          )
+        case 'orientation':
+          return ptBR.messages.incompatibleOrientation(
+            formatDisplayOrientation(compatResult.expected),
+            formatDisplayOrientation(compatResult.actual),
+          )
+        case 'media_type':
+          return ptBR.messages.incompatibleMediaType(
+            formatB1LabelType(compatResult.expected),
+            formatB1LabelType(compatResult.actual),
+          )
       }
-      if (base && templateSnapshot.display_orientation !== base.displayOrientation) {
-        return ptBR.messages.incompatibleOrientation(
-          formatDisplayOrientation(base.displayOrientation),
-          formatDisplayOrientation(templateSnapshot.display_orientation),
-        )
-      }
-      if (base && effectiveLabelType !== normalizeB1LabelType(base.labelType)) {
-        return ptBR.messages.incompatibleMediaType(
-          formatB1LabelType(base.labelType),
-          formatB1LabelType(effectiveLabelType),
-        )
-      }
-      return fallbackError ?? ptBR.messages.incompatibleBasketFallback
     }
 
     const compatTarget = {
@@ -1640,7 +1630,7 @@ export function App() {
     }
     const compat = validateBasketCompatibility(basketItemsRef.current, compatTarget)
     if (!compat.compatible) {
-      showToast(formatIncompatibilityToast(basketItemsRef.current, compat.error))
+      showToast(formatIncompatibilityToast(compat))
       return
     }
 
@@ -1669,7 +1659,7 @@ export function App() {
 
       const latestCompat = validateBasketCompatibility(basketItemsRef.current, compatTarget)
       if (!latestCompat.compatible) {
-        showToast(formatIncompatibilityToast(basketItemsRef.current, latestCompat.error))
+        showToast(formatIncompatibilityToast(latestCompat))
         return
       }
 

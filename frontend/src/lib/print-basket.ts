@@ -36,10 +36,42 @@ function hasSameInlineCustomGeometry(profileA: string, profileB: string): boolea
   )
 }
 
+export type BasketCompatibilityReason = 'material' | 'orientation' | 'media_type'
+
+export type BasketCompatibilityResult =
+  | {
+      compatible: true
+      reason?: undefined
+      expected?: undefined
+      actual?: undefined
+      error?: undefined
+    }
+  | {
+      compatible: false
+      reason: 'material'
+      expected: string
+      actual: string
+      error: string
+    }
+  | {
+      compatible: false
+      reason: 'orientation'
+      expected: LabelDisplayOrientation
+      actual: LabelDisplayOrientation
+      error: string
+    }
+  | {
+      compatible: false
+      reason: 'media_type'
+      expected: B1LabelType
+      actual: B1LabelType
+      error: string
+    }
+
 export function validateBasketCompatibility(
   existingItems: BasketItem[],
   newItem: { labelProfile: string; displayOrientation: LabelDisplayOrientation; labelType?: number },
-): { compatible: boolean; error?: string } {
+): BasketCompatibilityResult {
   if (existingItems.length === 0) {
     return { compatible: true }
   }
@@ -47,16 +79,16 @@ export function validateBasketCompatibility(
   const base = existingItems[0]
   const baseLabelType = normalizeBasketLabelType(base.labelType)
   const newLabelType = normalizeBasketLabelType(newItem.labelType)
+  const sameMaterial =
+    newItem.labelProfile === base.labelProfile ||
+    hasSameInlineCustomGeometry(base.labelProfile, newItem.labelProfile)
 
-  if (newItem.labelProfile !== base.labelProfile) {
-    if (hasSameInlineCustomGeometry(base.labelProfile, newItem.labelProfile) && newLabelType !== baseLabelType) {
-      return {
-        compatible: false,
-        error: `Tipo de mídia incompatível: a cesta contém modelos com tipo de mídia ${baseLabelType}, mas o modelo selecionado usa ${newLabelType}. Imprima ou limpe a cesta antes de trocar o rolo.`,
-      }
-    }
+  if (!sameMaterial) {
     return {
       compatible: false,
+      reason: 'material',
+      expected: base.labelProfile,
+      actual: newItem.labelProfile,
       error: `Material incompatível: a cesta contém modelos para perfil "${base.labelProfile}", mas o modelo selecionado usa "${newItem.labelProfile}". Imprima ou limpe a cesta antes de trocar de material.`,
     }
   }
@@ -64,6 +96,9 @@ export function validateBasketCompatibility(
   if (newItem.displayOrientation !== base.displayOrientation) {
     return {
       compatible: false,
+      reason: 'orientation',
+      expected: base.displayOrientation,
+      actual: newItem.displayOrientation,
       error: `Orientação incompatível: a cesta contém modelos com orientação "${base.displayOrientation}", mas o modelo selecionado usa "${newItem.displayOrientation}".`,
     }
   }
@@ -71,6 +106,9 @@ export function validateBasketCompatibility(
   if (newLabelType !== baseLabelType) {
     return {
       compatible: false,
+      reason: 'media_type',
+      expected: baseLabelType,
+      actual: newLabelType,
       error: `Tipo de mídia incompatível: a cesta contém modelos com tipo de mídia ${baseLabelType}, mas o modelo selecionado usa ${newLabelType}. Imprima ou limpe a cesta antes de trocar o rolo.`,
     }
   }
@@ -307,7 +345,7 @@ export async function executeBasketPrint(params: {
   cancelled: boolean
   finalItems: BasketItem[]
 }> {
-  const current = params.items.map((it) => ({ ...it }))
+  let current: BasketItem[] = params.items.map((it) => ({ ...it }))
   const printableTotal = current.filter((item) => item.status !== 'completed').length
 
   if (printableTotal === 0) {
@@ -318,8 +356,20 @@ export async function executeBasketPrint(params: {
       failedItem: undefined,
       stopped: false,
       cancelled: false,
-      finalItems: current,
+      finalItems: [...current],
     }
+  }
+
+  const updateItemAt = (
+    index: number,
+    patch: Partial<Pick<BasketItem, 'status' | 'errorMessage'>>,
+  ): BasketItem => {
+    const updatedItem: BasketItem = {
+      ...current[index],
+      ...patch,
+    }
+    current = current.map((entry, entryIndex) => (entryIndex === index ? updatedItem : entry))
+    return updatedItem
   }
 
   let sentItemCount = 0
@@ -346,10 +396,10 @@ export async function executeBasketPrint(params: {
     runItemNumber++
     const currentItemNumber = runItemNumber
 
-    item.status = 'sending'
+    const sendingItem = updateItemAt(i, { status: 'sending' })
     params.onProgress?.([...current])
     params.onItemProgress?.({
-      item,
+      item: sendingItem,
       itemIndex: i,
       itemNumber: currentItemNumber,
       totalItems: printableTotal,
@@ -357,16 +407,16 @@ export async function executeBasketPrint(params: {
         phase: 'sending',
         percent: 0,
         page: 1,
-        totalPages: item.quantity,
+        totalPages: sendingItem.quantity,
       },
     })
 
     try {
-      await params.sendLabelFn(item, {
+      await params.sendLabelFn(sendingItem, {
         signal: params.signal,
         onProgress: (progress) => {
           params.onItemProgress?.({
-            item,
+            item: sendingItem,
             itemIndex: i,
             itemNumber: currentItemNumber,
             totalItems: printableTotal,
@@ -374,24 +424,21 @@ export async function executeBasketPrint(params: {
           })
         },
       })
-      item.status = 'completed'
-      item.errorMessage = undefined
+      const completedItem = updateItemAt(i, { status: 'completed', errorMessage: undefined })
       sentItemCount++
-      sentLabels += item.quantity
+      sentLabels += completedItem.quantity
       params.onProgress?.([...current])
     } catch (err) {
       if (isBasketPrintCancelledError(err)) {
-        item.status = 'pending'
-        item.errorMessage = undefined
+        updateItemAt(i, { status: 'pending', errorMessage: undefined })
         stopped = true
         cancelled = true
         params.onProgress?.([...current])
         break
       }
       const msg = err instanceof Error ? err.message : String(err)
-      item.status = 'failed'
-      item.errorMessage = msg
-      failedItem = item
+      const nextFailedItem = updateItemAt(i, { status: 'failed', errorMessage: msg })
+      failedItem = nextFailedItem
       stopped = true
       params.onProgress?.([...current])
       // Requisito E13: falha interrompe o envio imediatamente; itens seguintes permanecem pendentes
@@ -406,6 +453,6 @@ export async function executeBasketPrint(params: {
     failedItem,
     stopped,
     cancelled,
-    finalItems: current,
+    finalItems: [...current],
   }
 }
