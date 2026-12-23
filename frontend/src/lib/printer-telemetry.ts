@@ -14,7 +14,9 @@ import {
   exceedsB1PrintheadWidth,
   formatInlineCustomProfileId,
   getProfileDimensionsMm,
+  isValidB1LabelType,
   mmToDots,
+  normalizeB1LabelType,
   type LabelPrintDirection,
   type LabelProfile,
 } from '../types/label'
@@ -82,9 +84,13 @@ export function resolveRfidProfileMatch(
   const heightMm = clampLabelMm(rawHeightMm)
 
   const approxEqual = (a: number, b: number) => Math.abs(a - b) < 0.05
+  const targetLabelType = isValidB1LabelType(preferredLabelType) ? preferredLabelType : null
+  const matchesLabelType = (profile: LabelProfile) =>
+    targetLabelType === null || normalizeB1LabelType(profile.labelType) === targetLabelType
 
   const savedCustomMatch = customProfiles.find((profile) => {
     if (profile.type !== 'simple') return false
+    if (!matchesLabelType(profile)) return false
     const dims = getProfileDimensionsMm(profile)
     return approxEqual(dims.widthMm, widthMm) && approxEqual(dims.heightMm, heightMm)
   })
@@ -109,6 +115,7 @@ export function resolveRfidProfileMatch(
 
   const builtInMatch = LABEL_PROFILES.find((profile) => {
     if (profile.type !== 'simple') return false
+    if (!matchesLabelType(profile)) return false
     const dims = getProfileDimensionsMm(profile)
     return approxEqual(dims.widthMm, widthMm) && approxEqual(dims.heightMm, heightMm)
   })

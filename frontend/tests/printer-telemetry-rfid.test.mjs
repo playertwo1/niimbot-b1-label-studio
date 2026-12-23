@@ -872,18 +872,61 @@ test('App.tsx does not subscribe to printerClient.subscribeTelemetry and consume
   const printDialogSrc = await readFile(new URL('../src/components/printer/PrintDialog.tsx', import.meta.url), 'utf8')
   const labelSettingsSrc = await readFile(new URL('../src/components/designer/LabelSettings.tsx', import.meta.url), 'utf8')
   const printBasketModalSrc = await readFile(new URL('../src/components/printer/PrintBasketModal.tsx', import.meta.url), 'utf8')
+  const printModalSharedSrc = await readFile(new URL('../src/components/printer/PrintModalShared.tsx', import.meta.url), 'utf8')
 
   assert.doesNotMatch(appSrc, /printerClient\.subscribeTelemetry/)
   assert.doesNotMatch(appSrc, /setPrinterTelemetry/)
   assert.match(hookSrc, /useSyncExternalStore/)
   assert.match(hookSrc, /getTelemetrySnapshot/)
+  assert.match(printModalSharedSrc, /usePrinterTelemetry\(/)
 
   for (const [name, src] of [
     ['PrinterPanel', printerPanelSrc],
-    ['PrintDialog', printDialogSrc],
     ['LabelSettings', labelSettingsSrc],
-    ['PrintBasketModal', printBasketModalSrc],
   ]) {
     assert.match(src, /usePrinterTelemetry\(/, `${name} must subscribe via usePrinterTelemetry()`)
   }
+  assert.match(printDialogSrc, /useResolvedPrinterTelemetry\(/, 'PrintDialog must subscribe via useResolvedPrinterTelemetry()')
+  assert.match(printBasketModalSrc, /<InlinePrinterConnectionBar\b/, 'PrintBasketModal must delegate telemetry via InlinePrinterConnectionBar')
+})
+
+test('resolveRfidProfileMatch matches saved custom and built-in profiles by both dimensions and RFID media type', () => {
+  const savedTransparent = {
+    id: 'custom-50x30-transparent',
+    name: '50x30 Transparente',
+    type: 'simple',
+    canvasSize: { w: 400, h: 240 },
+    labelType: 5, // Transparent
+    printDirection: 'top',
+  }
+  const savedGap = {
+    id: 'custom-50x30-gap',
+    name: '50x30 Gap',
+    type: 'simple',
+    canvasSize: { w: 400, h: 240 },
+    labelType: 1, // WithGaps
+    printDirection: 'top',
+  }
+
+  // RFID reports 50x30 Transparent (type 5) -> must select Transparent saved profile, not Gap saved profile or built-in WithGaps
+  const transparentMatch = telemetryHelpers.resolveRfidProfileMatch(
+    50,
+    30,
+    [savedGap, savedTransparent],
+    'top',
+    5, // Transparent
+  )
+  assert.equal(transparentMatch.matchedExisting, true)
+  assert.equal(transparentMatch.profileId, 'custom-50x30-transparent')
+
+  // When only Gap saved profile exists and RFID reports Transparent (type 5), must not silently match Gap profile or built-in WithGaps
+  const noTransparentProfile = telemetryHelpers.resolveRfidProfileMatch(
+    50,
+    30,
+    [savedGap],
+    'top',
+    5, // Transparent
+  )
+  assert.equal(noTransparentProfile.matchedExisting, false)
+  assert.match(noTransparentProfile.profileId, /-t5$/)
 })

@@ -160,3 +160,136 @@ export function calculateDateFields(opts: DateFieldsOptions): DateFieldsResult {
     timeZone: getUserTimezone(),
   }
 }
+
+export type DateOffsetUnit = 'y' | 'M' | 'w' | 'd' | 'h' | 'm' | 's'
+
+export const DEFAULT_DYNAMIC_DATE_FORMAT = 'DD/MM/YYYY'
+export const DEFAULT_DYNAMIC_DATETIME_FORMAT = 'DD/MM/YYYY HH:mm'
+
+const DYNAMIC_DATE_TOKEN_REGEX = /\{\{now(?:([+-]\d+)([yMwdhms]))?(?:\|([^}]+))?\}\}/g
+const FORMAT_PART_REGEX = /YYYY|YY|MM|M|DD|D|HH|H|mm|m|ss|s/g
+
+export interface DynamicDateTokenPreset {
+  readonly id: string
+  readonly label: string
+  readonly token: string
+}
+
+export const DYNAMIC_DATE_TOKEN_PRESETS: readonly DynamicDateTokenPreset[] = Object.freeze([
+  { id: 'today', label: 'Hoje', token: '{{now}}' },
+  { id: 'datetime', label: 'Data e hora', token: '{{now|DD/MM/YYYY HH:mm}}' },
+  { id: 'time', label: 'Hora', token: '{{now|HH:mm}}' },
+  { id: 'expiry30d', label: 'Validade +30d', token: '{{now+30d}}' },
+  { id: 'iso', label: 'ISO', token: '{{now|YYYY-MM-DD}}' },
+])
+
+export function addDateOffset(date: Date, amount: number, unit: DateOffsetUnit): Date {
+  const result = new Date(date.getTime())
+  if (amount === 0) return result
+
+  switch (unit) {
+    case 'y': {
+      const targetYear = result.getFullYear() + amount
+      const month = result.getMonth() + 1
+      const clampedDay = Math.min(result.getDate(), getDaysInMonth(targetYear, month))
+      result.setFullYear(targetYear, month - 1, clampedDay)
+      return result
+    }
+    case 'M': {
+      const totalMonths = result.getFullYear() * 12 + result.getMonth() + amount
+      const targetYear = Math.floor(totalMonths / 12)
+      const targetMonthIndex = ((totalMonths % 12) + 12) % 12
+      const clampedDay = Math.min(result.getDate(), getDaysInMonth(targetYear, targetMonthIndex + 1))
+      result.setFullYear(targetYear, targetMonthIndex, clampedDay)
+      return result
+    }
+    case 'w':
+      result.setDate(result.getDate() + amount * 7)
+      return result
+    case 'd':
+      result.setDate(result.getDate() + amount)
+      return result
+    case 'h':
+      result.setHours(result.getHours() + amount)
+      return result
+    case 'm':
+      result.setMinutes(result.getMinutes() + amount)
+      return result
+    case 's':
+      result.setSeconds(result.getSeconds() + amount)
+      return result
+  }
+}
+
+export function formatDateWithPattern(date: Date, pattern: string): string {
+  const year = date.getFullYear()
+  const month = date.getMonth() + 1
+  const day = date.getDate()
+  const hours = date.getHours()
+  const minutes = date.getMinutes()
+  const seconds = date.getSeconds()
+
+  return pattern.replace(FORMAT_PART_REGEX, (token) => {
+    switch (token) {
+      case 'YYYY':
+        return String(year).padStart(4, '0')
+      case 'YY':
+        return String(year % 100).padStart(2, '0')
+      case 'MM':
+        return String(month).padStart(2, '0')
+      case 'M':
+        return String(month)
+      case 'DD':
+        return String(day).padStart(2, '0')
+      case 'D':
+        return String(day)
+      case 'HH':
+        return String(hours).padStart(2, '0')
+      case 'H':
+        return String(hours)
+      case 'mm':
+        return String(minutes).padStart(2, '0')
+      case 'm':
+        return String(minutes)
+      case 'ss':
+        return String(seconds).padStart(2, '0')
+      case 's':
+        return String(seconds)
+      default:
+        return token
+    }
+  })
+}
+
+export function resolveDynamicDateTokens(text: string, referenceDate?: Date): string {
+  if (!text.includes('{{now')) return text
+  const baseDate = referenceDate ?? new Date()
+  if (Number.isNaN(baseDate.getTime())) return text
+
+  return text.replace(
+    DYNAMIC_DATE_TOKEN_REGEX,
+    (fullMatch, offsetAmountStr?: string, offsetUnit?: DateOffsetUnit, customFormat?: string) => {
+      let targetDate = baseDate
+      if (offsetAmountStr && offsetUnit) {
+        const amount = Number.parseInt(offsetAmountStr, 10)
+        if (!Number.isFinite(amount)) return fullMatch
+        targetDate = addDateOffset(baseDate, amount, offsetUnit)
+      }
+
+      if (customFormat !== undefined) {
+        if (customFormat.trim().length === 0) return fullMatch
+        FORMAT_PART_REGEX.lastIndex = 0
+        if (!FORMAT_PART_REGEX.test(customFormat)) return fullMatch
+        return formatDateWithPattern(targetDate, customFormat)
+      }
+
+      return formatDateWithPattern(targetDate, DEFAULT_DYNAMIC_DATE_FORMAT)
+    },
+  )
+}
+
+export function buildDynamicDateToken(offsetDays = 0, includeTime = false): string {
+  const offsetPart = offsetDays === 0 ? '' : offsetDays > 0 ? `+${offsetDays}d` : `${offsetDays}d`
+  const formatPart = includeTime ? `|${DEFAULT_DYNAMIC_DATETIME_FORMAT}` : ''
+  return `{{now${offsetPart}${formatPart}}}`
+}

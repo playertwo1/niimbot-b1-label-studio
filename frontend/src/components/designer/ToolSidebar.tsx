@@ -41,7 +41,10 @@ const TOOL_OPTIONS: readonly ToggleButtonOption<Tool>[] = [
 
 export function ToolSidebar({ activeTool, onToolChange, hasSelection, onDelete, onImageUpload }: ToolSidebarProps) {
   return (
-    <div className="w-14 shrink-0 flex flex-col items-center gap-1.5 py-2 bg-[#2a2a2a] border-r border-white/10 overflow-y-auto">
+    <aside
+      aria-label="Ferramentas de desenho"
+      className="w-14 shrink-0 flex flex-col items-center gap-1.5 py-2 bg-[#2a2a2a] border-r border-white/10 overflow-y-auto"
+    >
       <ToggleButtonGroup
         options={TOOL_OPTIONS}
         value={activeTool}
@@ -79,6 +82,6 @@ export function ToolSidebar({ activeTool, onToolChange, hasSelection, onDelete, 
       >
         <Icon path={mdiTrashCanOutline} size={0.85} aria-hidden="true" />
       </IconButton>
-    </div>
+    </aside>
   )
 }

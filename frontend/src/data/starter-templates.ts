@@ -57,8 +57,8 @@ export const starterTemplates: readonly StarterTemplateDefinition[] = Object.fre
       rectNode('frozen-body', 24, 62, 352, 162, 3, WHITE, BLACK),
       textNode('frozen-food', 'ITEM: ____________________', 38, 86, 324, 22, 'bold'),
       lineNode('frozen-div', 24, 142, [0, 0, 352, 0], 2),
-      textNode('frozen-fab', 'PREPARO: __/__/____', 38, 162, 160, 18, 'normal'),
-      textNode('frozen-val', 'VALIDADE: __/__/____', 204, 162, 160, 18, 'bold'),
+      textNode('frozen-fab', 'PREPARO: {{now}}', 38, 162, 160, 18, 'normal'),
+      textNode('frozen-val', 'VALIDADE: {{now+30d}}', 204, 162, 160, 18, 'bold'),
     ],
   ),
 

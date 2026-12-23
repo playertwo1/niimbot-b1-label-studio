@@ -105,6 +105,18 @@ test('resolvePrintHistoryDisplay prioriza nome vivo, depois snapshot, depois Mod
   assert.notEqual(legacyOrphan.templateName, '0123456789ab')
 })
 
+test('resolvePrintHistoryDisplay e buildFallbackTemplateForPrintJob filtram coluna de controle $times', () => {
+  const job = makeJob({
+    variables_used: { produto: 'Café Torrado', $times: '3', lote: 'L09' },
+  })
+  const display = resolvePrintHistoryDisplay(job, new Map())
+  assert.deepEqual(display.visibleVariables.map((v) => v.key), ['produto', 'lote'])
+  assert.equal(display.overflowCount, 0)
+
+  const { template: fallback } = buildFallbackTemplateForPrintJob(job, 384, 240)
+  assert.deepEqual(fallback.variables.map((v) => v.name), ['produto', 'lote'])
+})
+
 test('resolvePrintHistoryDisplay limita chips de variáveis a 3 e calcula overflow corretamente', () => {
   const templatesById = new Map()
   const display = resolvePrintHistoryDisplay(
