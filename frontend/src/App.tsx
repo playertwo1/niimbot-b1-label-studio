@@ -77,6 +77,12 @@ const FrameModal = retryableLazy(() =>
     default: module.FrameModal,
   }))
 )
+const PdfImportModal = retryableLazy(() =>
+  import('./components/designer/PdfImportModal').then((module) => ({
+    default: module.PdfImportModal,
+  }))
+)
+import type { PdfRasterizedResult } from './lib/pdf-import'
 import type { FrameDefinition } from './data/frame-templates'
 import { createBackgroundNode, type BackgroundDefinition } from './data/background-node'
 import { STARTER_TEMPLATES_COUNT } from './data/starter-templates-meta'
@@ -299,6 +305,8 @@ export function App() {
   const [materialConfigs, setMaterialConfigs] = useState<MaterialConfig[]>([])
   const [showIconModal, setShowIconModal] = useState(false)
   const [showFrameModal, setShowFrameModal] = useState(false)
+  const [showPdfModal, setShowPdfModal] = useState(false)
+  const [pendingPdfFile, setPendingPdfFile] = useState<File | null>(null)
   const [showLabelComposeModal, setShowLabelComposeModal] = useState(false)
   const [showQuickLabelModal, setShowQuickLabelModal] = useState(false)
   const [showGallery, setShowGallery] = useState(false)
@@ -1775,7 +1783,7 @@ export function App() {
     }, control)
   }, [handlePrint])
 
-  // Intercept 'icon' tool: open modal and revert tool to 'select'
+  // Intercept 'icon', 'frame', and 'pdf' tools: open modal
   useEffect(() => {
     if (activeTool === 'icon') {
       setShowIconModal(true)
@@ -1783,6 +1791,8 @@ export function App() {
     } else if (activeTool === 'frame') {
       setShowFrameModal(true)
       setActiveTool('select')
+    } else if (activeTool === 'pdf') {
+      setShowPdfModal(true)
     }
   }, [activeTool])
 
@@ -1869,6 +1879,30 @@ export function App() {
   const handleIconPngImport = useCallback((iconGeneration?: IconGenerationMetadata) => {
     canvasRef.current?.triggerImageUpload({ source: 'chatgpt-manual', iconGeneration })
     setShowIconModal(false)
+  }, [])
+
+  const handleClosePdfModal = useCallback(() => {
+    setShowPdfModal(false)
+    setPendingPdfFile(null)
+    setActiveTool('select')
+  }, [])
+
+  const handlePdfFileSelected = useCallback((file: File) => {
+    setPendingPdfFile(file)
+    setActiveTool('pdf')
+    setShowPdfModal(true)
+  }, [])
+
+  const handlePdfInsert = useCallback((result: PdfRasterizedResult) => {
+    canvasRef.current?.addFullSizeImage(result.dataUrl, {
+      width: result.width,
+      height: result.height,
+      ditherAlgorithm: result.ditherAlgorithm,
+      ditherThreshold: result.ditherThreshold,
+    })
+    setShowPdfModal(false)
+    setPendingPdfFile(null)
+    setActiveTool('select')
   }, [])
 
   const handleLabelCompositionInsert = useCallback(async (
@@ -2469,6 +2503,7 @@ export function App() {
                     onNodesChange={setCanvasNodes}
                     onToolUsed={() => setActiveTool('select')}
                     onImageImportError={setError}
+                    onPdfFileSelected={!isPreview && !isPrint ? handlePdfFileSelected : undefined}
                     onHistoryStateChange={setCanvasHistory}
                   />
                 ) : (
@@ -2761,6 +2796,22 @@ export function App() {
               setShowFrameModal(false)
               setActiveTool('select')
             }}
+          />
+        </LazyModalBoundary>
+      )}
+
+      {showPdfModal && selectedTemplate && labelProfile && (
+        <LazyModalBoundary
+          loadingLabel={ptBR.pdfImport.loadingModal}
+          onRetry={PdfImportModal.reset}
+          onClose={handleClosePdfModal}
+        >
+          <PdfImportModal
+            initialFile={pendingPdfFile}
+            targetWidth={dims.w}
+            targetHeight={dims.h}
+            onInsert={handlePdfInsert}
+            onClose={handleClosePdfModal}
           />
         </LazyModalBoundary>
       )}
