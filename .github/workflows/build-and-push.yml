@@ -15,12 +15,15 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   build:
+    name: Build (${{ matrix.service }})
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      packages: write
 
     strategy:
       fail-fast: false
@@ -38,9 +41,104 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
 
-      # Pull requests build to validate the Dockerfile but never publish.
-      - name: Log in to GHCR
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository }}/${{ matrix.service }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha,format=short,prefix=sha-,enable={{is_default_branch}}
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{major}},enable=${{ !startsWith(github.ref, 'refs/tags/v0.') }}
+            type=ref,event=pr
+          labels: |
+            org.opencontainers.image.title=niimbot-label-designer-${{ matrix.service }}
+
+      # Pull requests validate the Dockerfile without exporting or publishing artifacts.
+      - name: Build image (PR validation)
+        if: github.event_name == 'pull_request'
+        uses: docker/build-push-action@v7
+        with:
+          context: ${{ matrix.context }}
+          platforms: linux/amd64
+          push: false
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          annotations: ${{ steps.meta.outputs.annotations }}
+          provenance: false
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+
+      - name: Build and export image archive
         if: github.event_name != 'pull_request'
+        uses: docker/build-push-action@v7
+        with:
+          context: ${{ matrix.context }}
+          platforms: linux/amd64
+          push: false
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          annotations: ${{ steps.meta.outputs.annotations }}
+          provenance: false
+          outputs: type=docker,dest=/tmp/image-${{ matrix.service }}.tar
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+
+      - name: Upload image artifact
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: image-${{ matrix.service }}
+          path: /tmp/image-${{ matrix.service }}.tar
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: PR build summary
+        if: github.event_name == 'pull_request'
+        env:
+          SERVICE: ${{ matrix.service }}
+          IMAGE_TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          {
+            echo "### ${SERVICE}"
+            echo
+            echo 'Pushed: `false`'
+            echo
+            echo '```'
+            printf '%s\n' "${IMAGE_TAGS}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    name: Publish (${{ matrix.service }})
+    needs: build
+    if: >-
+      (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))) ||
+      github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - service: frontend
+          - service: backend
+
+    steps:
+      - name: Download image artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: image-${{ matrix.service }}
+          path: /tmp
+
+      - name: Log in to GHCR
         uses: docker/login-action@v4
         with:
           registry: ghcr.io
@@ -58,31 +156,64 @@ jobs:
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=semver,pattern={{major}},enable=${{ !startsWith(github.ref, 'refs/tags/v0.') }}
-            type=ref,event=pr
           labels: |
             org.opencontainers.image.title=niimbot-label-designer-${{ matrix.service }}
 
-      - name: Build and push
-        uses: docker/build-push-action@v7
+      - name: Load and push image to GHCR
+        id: push
+        env:
+          IMAGE_TAGS: ${{ steps.meta.outputs.tags }}
+          IMAGE_ARCHIVE: /tmp/image-${{ matrix.service }}.tar
+          RAW_SUBJECT: ghcr.io/${{ github.repository }}/${{ matrix.service }}
+        run: |
+          set -euo pipefail
+          docker load -i "$IMAGE_ARCHIVE"
+
+          FIRST_TAG=""
+          while IFS= read -r tag; do
+            [ -z "$tag" ] && continue
+            if [ -z "$FIRST_TAG" ]; then
+              FIRST_TAG="$tag"
+            fi
+            docker push "$tag"
+          done <<< "$IMAGE_TAGS"
+
+          if [ -z "$FIRST_TAG" ]; then
+            echo "No image tags generated for push." >&2
+            exit 1
+          fi
+
+          REPO_DIGEST="$(docker inspect --format='{{index .RepoDigests 0}}' "$FIRST_TAG")"
+          DIGEST="${REPO_DIGEST##*@}"
+          if [ -z "$DIGEST" ] || [[ "$DIGEST" != sha256:* ]]; then
+            echo "Failed to resolve pushed digest from: $REPO_DIGEST" >&2
+            exit 1
+          fi
+
+          SUBJECT_NAME="$(echo "$RAW_SUBJECT" | tr '[:upper:]' '[:lower:]')"
+          echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
+          echo "subject-name=$SUBJECT_NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
         with:
-          context: ${{ matrix.context }}
-          platforms: linux/amd64
-          push: ${{ github.event_name != 'pull_request' }}
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          annotations: ${{ steps.meta.outputs.annotations }}
-          provenance: false
-          cache-from: type=gha,scope=${{ matrix.service }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+          subject-name: ${{ steps.push.outputs.subject-name }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
 
       - name: Summary
+        env:
+          SERVICE: ${{ matrix.service }}
+          IMAGE_TAGS: ${{ steps.meta.outputs.tags }}
+          IMAGE_DIGEST: ${{ steps.push.outputs.digest }}
         run: |
           {
-            echo "### ${{ matrix.service }}"
+            echo "### ${SERVICE}"
             echo
-            echo "Pushed: \`${{ github.event_name != 'pull_request' }}\`"
+            echo 'Pushed: `true`'
+            echo "Digest: \`${IMAGE_DIGEST}\`"
             echo
             echo '```'
-            echo "${{ steps.meta.outputs.tags }}"
+            printf '%s\n' "${IMAGE_TAGS}"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"

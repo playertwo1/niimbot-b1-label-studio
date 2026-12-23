@@ -18,7 +18,7 @@ export function IconButton({
       type="button"
       aria-label={ariaLabel}
       title={title ?? ariaLabel}
-      className={`inline-flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 disabled:cursor-not-allowed ${className}`.trim()}
+      className={`inline-flex items-center justify-center min-h-6 min-w-6 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 disabled:cursor-not-allowed ${className}`.trim()}
       {...props}
     >
       {children}

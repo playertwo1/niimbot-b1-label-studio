@@ -11,6 +11,7 @@ import {
 } from '@mdi/js'
 import { ptBR } from '../../i18n/pt-BR'
 import { IconButton } from '../ui/IconButton'
+import { PanelSectionHeading } from '../ui/PanelSectionHeading'
 
 export type AlignDirection = 'left' | 'center-h' | 'right' | 'top' | 'middle-v' | 'bottom'
 export type DistributeDirection = 'horizontal' | 'vertical'
@@ -37,7 +38,7 @@ const DISTRIBUTE_ENTRIES = [
 export function AlignPanel({ onAlign, onDistribute }: AlignPanelProps) {
   return (
     <div className="flex flex-col gap-2 px-4 pt-4">
-      <p className="text-xs font-semibold text-ink-secondary uppercase tracking-wider">{ptBR.align.alignSelection}</p>
+      <PanelSectionHeading>{ptBR.align.alignSelection}</PanelSectionHeading>
       <div className="grid grid-cols-3 gap-1">
         {ALIGN_ENTRIES.map((e) => (
           <IconButton
@@ -51,7 +52,7 @@ export function AlignPanel({ onAlign, onDistribute }: AlignPanelProps) {
           </IconButton>
         ))}
       </div>
-      <p className="text-xs font-semibold text-ink-secondary uppercase tracking-wider mt-1">{ptBR.align.distributeSelection}</p>
+      <PanelSectionHeading className="mt-1">{ptBR.align.distributeSelection}</PanelSectionHeading>
       <div className="grid grid-cols-2 gap-1">
         {DISTRIBUTE_ENTRIES.map((e) => (
           <IconButton

@@ -12,13 +12,15 @@ import {
   mdiChevronDown,
   mdiDragVertical,
 } from '@mdi/js'
+import { IconButton } from '../ui/IconButton'
 import type { NodeConfig } from './LabelCanvas'
 import { ptBR } from '../../i18n/pt-BR'
+import { PanelSectionHeading } from '../ui/PanelSectionHeading'
 
 interface LayerPanelProps {
   nodes: NodeConfig[]
   selectedIds: string[]
-  onSelect: (id: string) => void
+  onSelect: (id: string, options?: { toggle?: boolean }) => void
   onReorder: (fromIndex: number, toIndex: number) => void
   onMoveToFront: (id: string) => void
   onMoveToBack: (id: string) => void
@@ -128,7 +130,7 @@ export function LayerPanel({
 
   return (
     <div className="flex flex-col gap-2 p-4 border-t border-white/10">
-      <p className="text-xs font-semibold text-ink-muted uppercase tracking-wider">{ptBR.layerPanel.title}</p>
+      <PanelSectionHeading className="text-ink-muted">{ptBR.layerPanel.title}</PanelSectionHeading>
       {displayed.length === 0 ? (
         <p className="text-xs text-ink-muted">{ptBR.layerPanel.empty}</p>
       ) : (
@@ -165,33 +167,38 @@ export function LayerPanel({
                 >
                   <Icon path={mdiDragVertical} size={0.6} />
                 </span>
+                <input
+                  type="checkbox"
+                  checked={isSelected}
+                  onChange={() => onSelect(node.id, { toggle: true })}
+                  aria-label={ptBR.layerPanel.toggleSelection(layerLabel)}
+                  className="w-4 h-4 rounded border-white/30 bg-[#1a1a1a] accent-blue-600 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                />
                 <button
                   type="button"
                   aria-pressed={isSelected}
-                  onClick={() => onSelect(node.id)}
-                  className="flex flex-1 min-w-0 items-center gap-2 text-left rounded px-1 py-0.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                  onClick={(e) => onSelect(node.id, { toggle: e.shiftKey || e.ctrlKey || e.metaKey })}
+                  className="flex flex-1 min-w-0 min-h-6 items-center gap-2 text-left rounded px-1 py-0.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                 >
                   <Icon path={iconForNode(node)} size={0.6} />
                   <span className="text-xs flex-1 truncate">{layerLabel}</span>
                 </button>
-                <button
-                  type="button"
+                <IconButton
                   aria-label={`${ptBR.layerPanel.moveUp}: ${layerLabel}`}
                   title={ptBR.layerPanel.moveUp}
                   onClick={() => onMoveForward(node.id)}
-                  className="w-5 h-5 flex items-center justify-center rounded hover:bg-white/10 text-gray-400 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 shrink-0"
+                  className="min-h-6 min-w-6 rounded hover:bg-white/10 text-gray-400 hover:text-white shrink-0"
                 >
                   <Icon path={mdiChevronUp} size={0.6} />
-                </button>
-                <button
-                  type="button"
+                </IconButton>
+                <IconButton
                   aria-label={`${ptBR.layerPanel.moveDown}: ${layerLabel}`}
                   title={ptBR.layerPanel.moveDown}
                   onClick={() => onMoveBackward(node.id)}
-                  className="w-5 h-5 flex items-center justify-center rounded hover:bg-white/10 text-gray-400 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 shrink-0"
+                  className="min-h-6 min-w-6 rounded hover:bg-white/10 text-gray-400 hover:text-white shrink-0"
                 >
                   <Icon path={mdiChevronDown} size={0.6} />
-                </button>
+                </IconButton>
               </li>
             )
           })}

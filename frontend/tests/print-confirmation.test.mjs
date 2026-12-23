@@ -188,8 +188,10 @@ test('dispatchReviewedBatch reporta índice da linha ativa e interrompe antes da
 test('PrintDialog e App mantêm barra de progresso ao vivo, Cancelar ativo durante impressão e bloqueio de ESC', async () => {
   const appSource = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8')
   const dialogSource = await readFile(new URL('../src/components/printer/PrintDialog.tsx', import.meta.url), 'utf8')
+  const sharedSource = await readFile(new URL('../src/components/printer/PrintModalShared.tsx', import.meta.url), 'utf8')
 
-  assert.match(dialogSource, /role="progressbar"/)
+  assert.match(dialogSource, /<PrintExecutionStatusBanners[\s\S]*?isActive=\{printing\}/)
+  assert.match(sharedSource, /role="progressbar"/)
   assert.match(dialogSource, /onClick=\{printing \? handleCancelPrint : dismiss\}/)
   assert.match(dialogSource, /disabled=\{printing && cancelling\}/)
   assert.match(dialogSource, /canClose:\s*!printing/)
@@ -249,10 +251,12 @@ test('dispatchReviewedBatch deduplica progresso repetido por linha (incluindo 0%
 test('PrinterPanel é memoizado e PrintDialog guarda e agrupa atualizações intermediárias de progresso com cleanup de rAF', async () => {
   const panelSource = await readFile(new URL('../src/components/printer/PrinterPanel.tsx', import.meta.url), 'utf8')
   const dialogSource = await readFile(new URL('../src/components/printer/PrintDialog.tsx', import.meta.url), 'utf8')
+  const sharedSource = await readFile(new URL('../src/components/printer/PrintModalShared.tsx', import.meta.url), 'utf8')
 
   assert.match(panelSource, /export const PrinterPanel = memo\(/)
-  assert.match(dialogSource, /onConnectBLE=\{onConnectBLE \?\? noopAsync\}/)
-  assert.match(dialogSource, /onConnectSerial=\{onConnectSerial \?\? noopAsync\}/)
+  assert.match(sharedSource, /onConnectBLE=\{onConnectBLE \?\? noopAsync\}/)
+  assert.match(sharedSource, /onConnectSerial=\{onConnectSerial \?\? noopAsync\}/)
+  assert.match(dialogSource, /<InlinePrinterConnectionBar/)
   assert.match(dialogSource, /requestAnimationFrame\(/)
   assert.match(dialogSource, /cancelAnimationFrame\(/)
   assert.match(dialogSource, /isSameRenderedPrintProgress\(/)

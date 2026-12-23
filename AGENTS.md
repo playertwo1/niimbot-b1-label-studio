@@ -14,6 +14,7 @@ Antes de enviar alterações, execute os mesmos comandos do workflow `.github/wo
 # Frontend
 cd frontend
 npm ci
+npm run lint
 npm run typecheck
 npm test
 npm run build
@@ -22,6 +23,29 @@ npm run build
 cd backend
 uv sync --frozen
 uv run ruff check .
+uv run ruff format --check .
 uv run mypy app tests daemon.py
 uv run python -m unittest discover -s tests -v
+
+# Launcher (.NET)
+dotnet test launcher.Tests/NiimbotLabelStudio.Tests.csproj --configuration Release
+dotnet build launcher/NiimbotLabelStudio.csproj --configuration Release
+```
+
+## Empacotamento portátil (Windows) e verificação SHA-256
+
+Para gerar localmente o pacote portátil do Windows (`artifacts/NiimbotLabelStudio-portable-win-x64.zip`) e verificar o checksum SHA-256 como no workflow `.github/workflows/windows-portable-release.yml`:
+
+```powershell
+# Gerar pacote portátil e artifacts/SHA256SUMS.txt (PowerShell no Windows)
+./scripts/package-portable.ps1
+Get-Content -LiteralPath 'artifacts/SHA256SUMS.txt'
+
+# Conferir o hash localmente no PowerShell
+(Get-FileHash -LiteralPath 'artifacts/NiimbotLabelStudio-portable-win-x64.zip' -Algorithm SHA256).Hash.ToLowerInvariant()
+```
+
+```bash
+# Verificar SHA256SUMS.txt em Linux/macOS/Git Bash
+(cd artifacts && sha256sum -c SHA256SUMS.txt)
 ```

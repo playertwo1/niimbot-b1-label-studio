@@ -393,6 +393,7 @@ export class PrinterClient {
   }
   private activeType: ConnectionType | null = null
   private deviceName: string | null = null
+  private connectionGeneration = 0
   private disconnectCallback: (() => void) | null = null
   private telemetry: PrinterTelemetry = createEmptyPrinterTelemetry()
   private telemetryListeners = new Set<(telemetry: PrinterTelemetry) => void>()
@@ -598,6 +599,11 @@ export class PrinterClient {
 
     const onDisconnect = () => {
       if (this.activeType !== type || !this.isTransportCurrent(type, client)) return
+      const slot = this.transports[type]
+      const detach = slot.detachListeners
+      slot.client = null
+      slot.detachListeners = null
+      detach?.()
       this.stopTransportHeartbeat(client)
       this.activeType = null
       this.deviceName = null
@@ -644,21 +650,24 @@ export class PrinterClient {
     this.startTransportHeartbeat(client)
   }
 
-  private async disconnectTransport(type: ConnectionType): Promise<void> {
+  private disconnectTransport(type: ConnectionType): Promise<void> | void {
     const slot = this.transports[type]
     const previous = slot.client
     const detach = slot.detachListeners
+    const wasActive = this.activeType === type
     slot.client = null
     slot.detachListeners = null
     detach?.()
-    if (this.activeType === type) {
+    if (wasActive) {
       this.activeType = null
       this.deviceName = null
       this.resetTelemetry()
     }
     if (previous) {
-      this.stopTransportHeartbeat(previous)
-      await previous.disconnect().catch(() => undefined)
+      if (wasActive || this.isTransportHeartbeatActive(previous)) {
+        this.stopTransportHeartbeat(previous)
+      }
+      return previous.disconnect().catch(() => undefined)
     }
   }
 
@@ -673,8 +682,29 @@ export class PrinterClient {
 
   private async connectTransport(type: ConnectionType): Promise<string> {
     const config = TRANSPORT_CONFIG[type]
-    await this.disconnectTransport(type)
-    await this.disconnectTransport(config.peerType)
+    const generation = ++this.connectionGeneration
+
+    const sameDisconnect = this.disconnectTransport(type)
+    if (sameDisconnect) {
+      await sameDisconnect
+    }
+    if (this.connectionGeneration !== generation) {
+      throw new PrinterClientError(
+        config.supersededErrorCode,
+        config.supersededErrorMessage,
+      )
+    }
+
+    const peerDisconnect = this.disconnectTransport(config.peerType)
+    if (peerDisconnect) {
+      await peerDisconnect
+    }
+    if (this.connectionGeneration !== generation) {
+      throw new PrinterClientError(
+        config.supersededErrorCode,
+        config.supersededErrorMessage,
+      )
+    }
 
     const slot = this.transports[type]
     const client = this.createTransportClient[type]()
@@ -686,7 +716,11 @@ export class PrinterClient {
 
     try {
       const info = await client.connect()
-      if (slot.client !== client) {
+      if (this.connectionGeneration !== generation || slot.client !== client) {
+        if (slot.client === client) {
+          slot.client = null
+          slot.detachListeners = null
+        }
         detach()
         this.stopTransportHeartbeat(client)
         await client.disconnect().catch(() => undefined)
@@ -720,24 +754,23 @@ export class PrinterClient {
   }
 
   async disconnect(): Promise<void> {
-    const slot = this.activeType ? this.transports[this.activeType] : null
-    if (slot?.client) {
-      const client = slot.client
-      const detach = slot.detachListeners
-      slot.client = null
-      slot.detachListeners = null
-      detach?.()
-      this.activeType = null
-      this.deviceName = null
-      this.resetTelemetry()
-      this.stopTransportHeartbeat(client)
-      await client.disconnect()
-      return
-    }
-    this.activeHeartbeatClient = null
+    this.connectionGeneration += 1
     this.activeType = null
     this.deviceName = null
     this.resetTelemetry()
+    const pending: Promise<void>[] = []
+    const bluetoothDisconnect = this.disconnectTransport('bluetooth')
+    if (bluetoothDisconnect) {
+      pending.push(bluetoothDisconnect)
+    }
+    const serialDisconnect = this.disconnectTransport('serial')
+    if (serialDisconnect) {
+      pending.push(serialDisconnect)
+    }
+    this.activeHeartbeatClient = null
+    if (pending.length > 0) {
+      await Promise.all(pending)
+    }
   }
 
   async refreshRfidInfo(): Promise<PrinterRfidSummary | null> {
@@ -1044,6 +1077,8 @@ export class PrinterClient {
     this.stopTransportHeartbeat(client)
 
     let teardownError: unknown = null
+    let primaryError: unknown = null
+    let hasPrimaryError = false
     try {
       await sendPacketsSequentially(initPackets)
       await sendPacketsSequentially(pagePackets, B1_PAGE_TIMEOUT_MS, (delivered, total) => {
@@ -1065,27 +1100,31 @@ export class PrinterClient {
       })
     } catch (error) {
       printFailed = true
-      throw error
+      hasPrimaryError = true
+      primaryError = error
     } finally {
       settled = true
       wakeSleep()
       if (this.activePrintCancel === triggerCancel) {
         this.activePrintCancel = null
       }
-      removeClientListener(emitter, 'disconnect', onDisconnect)
       execution?.signal?.removeEventListener('abort', onAbort)
       let printEnded = false
       try {
-        if (!disconnectRequested && (!printFailed || cancelRequested)) {
-          await protocol.printEnd()
+        if (!printFailed && !cancelRequested && !disconnectRequested) {
+          await raceDisconnect(protocol.printEnd())
           printEnded = true
         } else {
-          await protocol.printEnd().catch(() => undefined)
+          try {
+            await raceDisconnect(protocol.printEnd())
+          } catch {
+            // Preserve the original print/cancel/disconnect error during teardown
+          }
         }
       } catch (endError) {
         teardownError = endError
-        throw endError
       } finally {
+        removeClientListener(emitter, 'disconnect', onDisconnect)
         if (teardownError) {
           rejectTeardown(teardownError)
         } else {
@@ -1104,6 +1143,12 @@ export class PrinterClient {
           this.startTransportHeartbeat(client)
         }
       }
+    }
+    if (teardownError) {
+      throw teardownError
+    }
+    if (hasPrimaryError) {
+      throw primaryError
     }
   }
 }

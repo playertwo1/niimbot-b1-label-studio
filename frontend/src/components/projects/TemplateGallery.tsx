@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { memo, useEffect, useMemo, useState } from 'react'
 import type { NodeConfig } from '../designer/LabelCanvas'
 import type { Template } from '../../types/project'
 import * as db from '../../lib/db'
@@ -11,6 +11,7 @@ import { starterTemplates, type StarterTemplateDefinition } from '../../data/sta
 import { EXTRA_STARTER_TEMPLATES } from '../../data/starter-templates-extra'
 import { getCanvasDims, getProfileById } from '../../types/label'
 import { NodeThumbnail } from '../designer/NodeThumbnail'
+import { IconButton } from '../ui/IconButton'
 import { Input } from '../ui/Input'
 import { Select } from '../ui/Select'
 import { useDialogAccessibility } from '../ui/useDialogAccessibility'
@@ -23,6 +24,7 @@ interface TemplateGalleryProps {
   loading: boolean
   onOpenTemplate: (id: string) => void
   onCreateCopy: (data: TemplateData) => Promise<void>
+  onToggleTemplateFavorite?: (id: string, favorite: boolean) => void
   onClose: () => void
 }
 
@@ -41,6 +43,29 @@ interface GalleryEntry {
 }
 
 const NEW_TEMPLATE_IDS = new Set(EXTRA_STARTER_TEMPLATES.map((starter) => starter.id))
+const STARTER_TEMPLATE_DATA = new Map<string, TemplateData>(
+  starterTemplates.map((starter) => [
+    starter.id,
+    { ...starter.content, category: starter.category, favorite: false },
+  ]),
+)
+const savedTemplateDataCache = new WeakMap<Template, TemplateData>()
+
+function getSavedTemplateData(template: Template): TemplateData {
+  const cached = savedTemplateDataCache.get(template)
+  if (cached) return cached
+  const content: TemplateData = { ...template }
+  delete (content as Partial<Template>).id
+  delete (content as Partial<Template>).created_at
+  delete (content as Partial<Template>).updated_at
+  const data: TemplateData = {
+    ...content,
+    category: template.category?.trim() || 'Outros',
+    favorite: template.favorite ?? false,
+  }
+  savedTemplateDataCache.set(template, data)
+  return data
+}
 
 function starterEntry(starter: StarterTemplateDefinition, favorites: Set<string>): GalleryEntry {
   return {
@@ -54,12 +79,11 @@ function starterEntry(starter: StarterTemplateDefinition, favorites: Set<string>
     favorite: favorites.has(starter.id),
     isStarter: true,
     isNew: NEW_TEMPLATE_IDS.has(starter.id),
-    template: { ...starter.content, category: starter.category, favorite: false },
+    template: STARTER_TEMPLATE_DATA.get(starter.id) ?? { ...starter.content, category: starter.category, favorite: false },
   }
 }
 
 function savedEntry(template: Template, favoriteOverride?: boolean): GalleryEntry {
-  const { id: _id, created_at: _createdAt, updated_at: _updatedAt, ...content } = template
   return {
     key: `saved:${template.id}`,
     id: template.id,
@@ -70,7 +94,7 @@ function savedEntry(template: Template, favoriteOverride?: boolean): GalleryEntr
     labelProfile: template.label_profile,
     favorite: favoriteOverride ?? template.favorite ?? false,
     isStarter: false,
-    template: { ...content, category: template.category?.trim() || 'Outros', favorite: favoriteOverride ?? template.favorite ?? false },
+    template: getSavedTemplateData(template),
   }
 }
 
@@ -89,15 +113,16 @@ function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value)
 }
 
-function HtmlTemplateThumbnail({ template }: { template: TemplateData }) {
-  const html = template.html?.trim()
+const HtmlTemplateThumbnail = memo(function HtmlTemplateThumbnail({ template }: { template: TemplateData }) {
+  const html = template.html?.trim() ?? ''
+  const { w, h } = getCanvasDims(getProfileById(template.label_profile), template.display_orientation)
+  const srcDoc = useMemo(() => (html ? sanitizeHtmlDocument(html, w, h) : ''), [html, w, h])
+
   if (!html) {
     return <div className="flex h-24 w-full items-center justify-center rounded border border-white/10 bg-[#f5f5f5] px-3 text-center text-xs text-gray-700">Prévia HTML indisponível.</div>
   }
 
-  const { w, h } = getCanvasDims(getProfileById(template.label_profile), template.display_orientation)
   const scale = Math.min(96 / h, 320 / w)
-  const srcDoc = useMemo(() => sanitizeHtmlDocument(html, w, h), [html, w, h])
   return (
     <div className="relative flex h-24 w-full items-center justify-center overflow-hidden rounded border border-white/10 bg-white">
       <iframe
@@ -114,12 +139,12 @@ function HtmlTemplateThumbnail({ template }: { template: TemplateData }) {
       <span className="pointer-events-none absolute bottom-1 right-1 rounded bg-black/60 px-1.5 py-0.5 text-[9px] text-white">HTML local · links externos bloqueados</span>
     </div>
   )
-}
+})
 
-function TemplateThumbnail({ template }: { template: TemplateData }) {
+const TemplateThumbnail = memo(function TemplateThumbnail({ template }: { template: TemplateData }) {
+  const nodes = useMemo(() => (template.mode === 'html' ? null : parseCanvasNodes(template)), [template])
+
   if (template.mode === 'html') return <HtmlTemplateThumbnail template={template} />
-
-  const nodes = useMemo(() => parseCanvasNodes(template), [template.canvas_json, template.mode])
   const usable = nodes?.filter((node) => {
     if (!node || typeof node !== 'object' || !('type' in node)) return false
     if (node.type === 'text') return typeof node.text === 'string' && typeof node.fontStyle === 'string' && isFiniteNumber(node.x) && isFiniteNumber(node.y) && isFiniteNumber(node.width) && isFiniteNumber(node.fontSize)
@@ -149,7 +174,7 @@ function TemplateThumbnail({ template }: { template: TemplateData }) {
       {visibleNodes.map((node) => <NodeThumbnail key={node.id} node={node} />)}
     </svg>
   )
-}
+})
 
 export function TemplateGallery({
   templates,
@@ -157,6 +182,7 @@ export function TemplateGallery({
   loading,
   onOpenTemplate,
   onCreateCopy,
+  onToggleTemplateFavorite,
   onClose,
 }: TemplateGalleryProps) {
   const [search, setSearch] = useState('')
@@ -176,33 +202,30 @@ export function TemplateGallery({
 
   useEffect(() => {
     let active = true
-    void Promise.all([
-      db.getSetting(STARTER_FAVORITES_SETTING_KEY).then((canonical) =>
-        canonical !== null ? canonical : db.getSetting(LEGACY_STARTER_FAVORITES_SETTING_KEY),
-      ),
-      db.listTemplates(),
-    ]).then(([stored, saved]) => {
-      if (!active) return
-      setSavedFavorites(Object.fromEntries(saved.map((template) => [template.id, template.favorite ?? false])))
-      if (!stored) {
-        setFavoritesLoaded(true)
-        return
-      }
-      try {
-        const ids: unknown = JSON.parse(stored)
-        if (!Array.isArray(ids) || !ids.every((id) => typeof id === 'string')) {
-          setError('O formato dos favoritos locais é inválido.')
+    void db.getSetting(STARTER_FAVORITES_SETTING_KEY)
+      .then((canonical) => (canonical !== null ? canonical : db.getSetting(LEGACY_STARTER_FAVORITES_SETTING_KEY)))
+      .then((stored) => {
+        if (!active) return
+        if (!stored) {
+          setFavoritesLoaded(true)
           return
         }
-        setStarterFavorites(new Set(ids))
-      } catch {
-        setError('Não foi possível ler os favoritos dos exemplos locais.')
-        return
-      }
-      setFavoritesLoaded(true)
-    }).catch(() => {
-      if (active) setError('Não foi possível carregar os favoritos. Tente novamente.')
-    })
+        try {
+          const ids: unknown = JSON.parse(stored)
+          if (!Array.isArray(ids) || !ids.every((id) => typeof id === 'string')) {
+            setError('O formato dos favoritos locais é inválido.')
+            return
+          }
+          setStarterFavorites(new Set(ids))
+        } catch {
+          setError('Não foi possível ler os favoritos dos exemplos locais.')
+          return
+        }
+        setFavoritesLoaded(true)
+      })
+      .catch(() => {
+        if (active) setError('Não foi possível carregar os favoritos. Tente novamente.')
+      })
     return () => { active = false }
   }, [favoriteLoadAttempt])
 
@@ -212,6 +235,13 @@ export function TemplateGallery({
     return [...builtIn, ...saved]
   }, [templates, starterFavorites, savedFavorites])
   const categories = useMemo(() => ['Todas', ...Array.from(new Set(entries.map((entry) => entry.category))).sort((a, b) => a.localeCompare(b, 'pt-BR'))], [entries])
+  const categoryCounts = useMemo(() => {
+    const counts = new Map<string, number>([['Todas', entries.length]])
+    for (const entry of entries) {
+      counts.set(entry.category, (counts.get(entry.category) ?? 0) + 1)
+    }
+    return counts
+  }, [entries])
   const filteredEntries = useMemo(() => {
     const query = search.trim().toLocaleLowerCase('pt-BR')
     return entries.filter((entry) => {
@@ -235,6 +265,7 @@ export function TemplateGallery({
       } else {
         await db.updateTemplate(entry.id, { favorite: nextFavorite })
         setSavedFavorites((previous) => ({ ...previous, [entry.id]: nextFavorite }))
+        onToggleTemplateFavorite?.(entry.id, nextFavorite)
       }
     } catch (cause) {
       setError(cause instanceof Error ? `Não foi possível salvar o favorito: ${cause.message}` : 'Não foi possível salvar o favorito. Tente novamente.')
@@ -271,13 +302,13 @@ export function TemplateGallery({
       onMouseDown={(event) => { if (event.target === event.currentTarget && !busyKey) onClose() }}
     >
       <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-lg border border-white/10 bg-[#2a2a2a] shadow-2xl">
-        <header className="flex items-center justify-between border-b border-white/10 px-4 py-3 sm:px-6">
+        <div className="flex items-center justify-between border-b border-white/10 px-4 py-3 sm:px-6">
           <div>
             <h2 id={titleId} className="text-base font-semibold">Galeria de etiquetas</h2>
             <p className="mt-0.5 text-xs text-gray-400">Exemplos locais e modelos salvos. Usar um exemplo cria uma cópia editável.</p>
           </div>
-            <button type="button" onClick={onClose} disabled={Boolean(busyKey)} className="rounded px-2 text-xl leading-none text-gray-400 hover:bg-white/5 hover:text-white disabled:opacity-50" aria-label="Fechar galeria">×</button>
-        </header>
+            <IconButton onClick={onClose} disabled={Boolean(busyKey)} className="rounded px-2 text-xl leading-none text-gray-400 hover:bg-white/5 hover:text-white disabled:opacity-50" aria-label="Fechar galeria">×</IconButton>
+        </div>
 
         <div className="flex flex-col gap-2.5 border-b border-white/10 px-4 py-3 sm:px-6">
           <div className="flex flex-wrap items-end gap-3">
@@ -289,7 +320,7 @@ export function TemplateGallery({
               Categoria
               <Select value={category} onChange={(event) => setCategory(event.target.value)} className="min-w-36 py-2">
                 {categories.map((value) => {
-                  const count = value === 'Todas' ? entries.length : entries.filter((e) => e.category === value).length
+                  const count = categoryCounts.get(value) ?? 0
                   return <option key={value} value={value}>{value} ({count})</option>
                 })}
               </Select>
@@ -323,7 +354,7 @@ export function TemplateGallery({
           <div className="flex flex-wrap items-center gap-1.5 pt-1">
             {categories.map((cat) => {
               const isSelected = category === cat
-              const count = cat === 'Todas' ? entries.length : entries.filter((e) => e.category === cat).length
+              const count = categoryCounts.get(cat) ?? 0
               return (
                 <button
                   key={cat}

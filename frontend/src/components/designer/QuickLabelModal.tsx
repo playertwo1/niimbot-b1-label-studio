@@ -11,6 +11,7 @@ import {
 } from '../../lib/quick-label'
 import type { QuickLabelIcon, QuickLabelLayoutId, QuickLabelOption } from '../../lib/quick-label'
 import { getProfileById } from '../../types/label'
+import { IconButton } from '../ui/IconButton'
 import { Input } from '../ui/Input'
 import { Select } from '../ui/Select'
 import { useDialogAccessibility } from '../ui/useDialogAccessibility'
@@ -218,23 +219,22 @@ export function QuickLabelModal({ onCreate, onClose }: QuickLabelModalProps) {
         className="flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-lg border border-white/10 bg-[#1a1a1a] shadow-2xl"
         onMouseDown={(event) => event.stopPropagation()}
       >
-        <header className="flex shrink-0 items-center justify-between border-b border-white/10 px-4 py-3">
+        <div className="flex shrink-0 items-center justify-between border-b border-white/10 px-4 py-3">
           <div>
             <h2 id={titleId} className="text-sm font-semibold">Criar etiqueta rápida</h2>
             <p className="mt-1 text-[11px] text-ink-muted">
               {step === 'fields' ? '1 de 2 · Conteúdo' : '2 de 2 · Escolha uma composição'}
             </p>
           </div>
-          <button
-            type="button"
+          <IconButton
             onClick={requestClose}
             disabled={isCreating}
             aria-label="Fechar criação rápida"
             className="rounded px-2 text-xl leading-none text-gray-400 hover:bg-white/10 hover:text-white disabled:opacity-40"
           >
             ×
-          </button>
-        </header>
+          </IconButton>
+        </div>
 
         <div className="flex-1 space-y-4 overflow-y-auto p-4 text-sm">
           <p className="rounded border border-blue-500/20 bg-blue-950/20 p-3 text-xs text-blue-100">

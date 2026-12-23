@@ -224,13 +224,13 @@ export function IconPrepareModal({ node, onApply, onClose }: IconPrepareModalPro
         aria-labelledby="icon-prepare-title"
         className="flex max-h-[94vh] w-full max-w-5xl flex-col overflow-hidden rounded-lg border border-white/10 bg-[#1a1a1a] shadow-2xl"
       >
-        <header className="flex shrink-0 items-center justify-between border-b border-white/10 bg-[#262626] px-4 py-3">
+        <div className="flex shrink-0 items-center justify-between border-b border-white/10 bg-[#262626] px-4 py-3">
           <div>
             <h2 id="icon-prepare-title" className="text-sm font-semibold text-white">Preparar imagem para B1</h2>
             <p className="mt-1 text-[11px] text-gray-400">O original será preservado. O preview usa processamento 1-bit sem dithering.</p>
           </div>
           <button type="button" onClick={onClose} aria-label="Cancelar e fechar" className="flex h-8 w-8 items-center justify-center rounded text-xl text-gray-400 hover:bg-white/10 hover:text-white">×</button>
-        </header>
+        </div>
 
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
           {loadError && <p role="alert" className="rounded border border-red-500/30 bg-red-950/30 p-3 text-xs text-red-200">{loadError}</p>}
