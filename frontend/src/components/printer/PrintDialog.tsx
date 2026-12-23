@@ -38,6 +38,7 @@ import {
   clearCarouselCanvas,
   formatBatchRowError,
   getNextExpandedState,
+  getPrintDialogRenderProfileKey,
   isActiveCarouselLoading,
 } from './PrintDialogHelpers'
 
@@ -47,6 +48,7 @@ export {
   clearCarouselCanvas,
   formatBatchRowError,
   getNextExpandedState,
+  getPrintDialogRenderProfileKey,
   isActiveCarouselLoading,
   type BatchRowSelectionListProps,
   type ClearableCanvas,
@@ -315,6 +317,10 @@ export function PrintDialog({
     [activeOffsetX, activeOffsetY]
   )
   const effectivePrintDirection = getEffectivePrintDirection(labelProfile, template.display_orientation)
+  const renderProfileKey = getPrintDialogRenderProfileKey(labelProfile, effectivePrintDirection)
+  const reviewedProfileKeyRef = useRef(renderProfileKey)
+  const batchCacheProfileKeyRef = useRef(renderProfileKey)
+  const batchCacheMatchesProfile = batchCacheProfileKeyRef.current === renderProfileKey
   const preflightContext = useMemo(() => createPrintPreflightContext({
     canvasJson: template.canvas_json,
     printDirection: effectivePrintDirection,
@@ -382,6 +388,17 @@ export function PrintDialog({
     setBatchCommitVersion((v) => v + 1)
   }, [printRows])
 
+  useEffect(() => {
+    if (batchCacheProfileKeyRef.current === renderProfileKey) return
+    batchCacheProfileKeyRef.current = renderProfileKey
+    batchReviewBitmapsRef.current.clear()
+    carouselRenderRequestRef.current += 1
+    setCarouselBitmaps(new Map())
+    setBatchError(null)
+    setCarouselError(null)
+    setBatchCommitVersion((v) => v + 1)
+  }, [renderProfileKey])
+
   const dismiss = useCallback(() => {
     if (printingRef.current) return
     onCancelReview?.({ ...(cancelVariableValues ?? initialVariableValues ?? {}) })
@@ -410,6 +427,7 @@ export function PrintDialog({
     if (isBatchMode || bitmapLocked || !onRenderRow) return
     const requestId = ++singleRenderRequestRef.current
     const values = { ...variableValues }
+    const targetProfileKey = renderProfileKey
     setPreviewLoading(true)
     setPreviewError(null)
     setReviewBitmap(null)
@@ -421,6 +439,7 @@ export function PrintDialog({
         setReviewBitmapWidth(result.w)
         setReviewBitmapHeight(result.h)
         reviewedVariablesRef.current = values
+        reviewedProfileKeyRef.current = targetProfileKey
         setPreviewLoading(false)
       }).catch((error: unknown) => {
         if (singleRenderRequestRef.current !== requestId) return
@@ -429,7 +448,7 @@ export function PrintDialog({
       })
     }, 120)
     return () => clearTimeout(timer)
-  }, [variableValues, isBatchMode, bitmapLocked, onRenderRow])
+  }, [variableValues, isBatchMode, bitmapLocked, onRenderRow, renderProfileKey])
 
   function drawOnCanvas(
     canvas: HTMLCanvasElement,
@@ -475,19 +494,19 @@ export function PrintDialog({
     window.addEventListener('resize', redraw)
     return () => window.removeEventListener('resize', redraw)
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reviewBitmap, reviewBitmapWidth, reviewBitmapHeight, isBatchMode, prepareOptions, printHalf])
+  }, [reviewBitmap, reviewBitmapWidth, reviewBitmapHeight, isBatchMode, prepareOptions, printHalf, effectivePrintDirection])
 
   useEffect(() => {
     if (!isBatchMode && expanded && modalCanvasRef.current) {
       drawOnCanvas(modalCanvasRef.current, window.innerWidth * 0.85, window.innerHeight * 0.85)
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [expanded, reviewBitmap, reviewBitmapWidth, reviewBitmapHeight, isBatchMode, prepareOptions, printHalf])
+  }, [expanded, reviewBitmap, reviewBitmapWidth, reviewBitmapHeight, isBatchMode, prepareOptions, printHalf, effectivePrintDirection])
 
   // Carousel: fetch bitmap for current index if not cached
   useEffect(() => {
     if (!isBatchMode || !onRenderRow || !printRows) return
-    if (batchReviewBitmapsRef.current.has(carouselIndex) || carouselBitmaps.has(carouselIndex)) {
+    if (batchReviewBitmapsRef.current.has(carouselIndex) || (batchCacheMatchesProfile && carouselBitmaps.has(carouselIndex))) {
       carouselRenderRequestRef.current += 1
       setCarouselError(null)
       setCarouselLoading(false)
@@ -521,7 +540,7 @@ export function PrintDialog({
       setCarouselLoading(false)
     })
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [carouselIndex, isBatchMode, selectedRowIndices, carouselRetryNonce])
+  }, [carouselIndex, isBatchMode, selectedRowIndices, carouselRetryNonce, renderProfileKey])
 
   useEffect(() => {
     if (!isBatchMode || !printRows) return
@@ -572,9 +591,9 @@ export function PrintDialog({
     }
     void prepareSelectedRows()
     return () => { cancelled = true }
-  }, [isBatchMode, printRows, selectedRowIndices, onRenderRow, template.mode, batchRenderConcurrency])
+  }, [isBatchMode, printRows, selectedRowIndices, onRenderRow, template.mode, batchRenderConcurrency, renderProfileKey])
 
-  const activeCarouselEntry = isBatchMode
+  const activeCarouselEntry = isBatchMode && batchCacheMatchesProfile
     ? (batchReviewBitmapsRef.current.get(carouselIndex) ?? carouselBitmaps.get(carouselIndex))
     : undefined
   const batchPreviewReady = canExpandBatchPreview(activeCarouselEntry)
@@ -610,7 +629,7 @@ export function PrintDialog({
     window.addEventListener('resize', redraw)
     return () => window.removeEventListener('resize', redraw)
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeCarouselEntry, isBatchMode, prepareOptions, printHalf])
+  }, [activeCarouselEntry, isBatchMode, prepareOptions, printHalf, effectivePrintDirection])
 
   // Expanded modal: carousel bitmap
   useEffect(() => {
@@ -622,7 +641,7 @@ export function PrintDialog({
     if (!modalCanvasRef.current) return
     drawOnCanvas(modalCanvasRef.current, window.innerWidth * 0.85, window.innerHeight * 0.85, activeCarouselEntry)
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [expanded, activeCarouselEntry, isBatchMode, prepareOptions, printHalf])
+  }, [expanded, activeCarouselEntry, isBatchMode, prepareOptions, printHalf, effectivePrintDirection])
 
   const rowSummaries = useMemo(
     () => (printRows ?? []).map(formatBatchRowSummary),
@@ -666,7 +685,7 @@ export function PrintDialog({
       typeof connectedRfid?.paperHeightMm === 'number',
   )
   const batchPreflightWarnings = useMemo(() => {
-    if (!isBatchMode) return []
+    if (!isBatchMode || !batchCacheMatchesProfile) return []
     const warnings = new Set<string>()
     for (const { index } of selectedRows) {
       const rendered = batchReviewBitmapsRef.current.get(index)
@@ -678,7 +697,7 @@ export function PrintDialog({
       }).forEach((warning) => warnings.add(warning))
     }
     return [...warnings]
-  }, [isBatchMode, selectedRows, batchCommitVersion, preflightContext])
+  }, [isBatchMode, batchCacheMatchesProfile, selectedRows, batchCommitVersion, preflightContext])
   const csvTimesWarnings = useMemo(
     () => (isBatchMode && invalidTimesRows.length > 0 ? [ptBR.printDialog.invalidTimesWarning(invalidTimesRows)] : []),
     [isBatchMode, invalidTimesRows],
@@ -686,10 +705,17 @@ export function PrintDialog({
   const warningsToShow = isBatchMode
     ? [...rfidPreflightWarnings, ...csvTimesWarnings, ...batchPreflightWarnings]
     : [...rfidPreflightWarnings, ...printPreflightWarnings]
-  const singlePreviewMatches = bitmapLocked || !onRenderRow || sameVariableValues(reviewedVariablesRef.current, variableValues)
+  const singlePreviewMatches =
+    bitmapLocked ||
+    !onRenderRow ||
+    (sameVariableValues(reviewedVariablesRef.current, variableValues) &&
+      reviewedProfileKeyRef.current === renderProfileKey)
   const batchRowsReady = useMemo(
-    () => selectedRows.length > 0 && selectedRows.every(({ index }) => batchReviewBitmapsRef.current.has(index)),
-    [selectedRows, batchCommitVersion],
+    () =>
+      batchCacheMatchesProfile &&
+      selectedRows.length > 0 &&
+      selectedRows.every(({ index }) => batchReviewBitmapsRef.current.has(index)),
+    [batchCacheMatchesProfile, selectedRows, batchCommitVersion],
   )
   const canPrint = isBatchMode
     ? canPrintBatchReview({

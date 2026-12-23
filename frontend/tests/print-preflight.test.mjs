@@ -472,20 +472,20 @@ test('PrintDialog memoiza selectedRows, preflightContext e limita redraws do car
 
   assert.match(
     dialogSource,
-    /const activeCarouselEntry = isBatchMode\s*\?\s*\(batchReviewBitmapsRef\.current\.get\(carouselIndex\) \?\? carouselBitmaps\.get\(carouselIndex\)\)\s*:\s*undefined/,
+    /const activeCarouselEntry = isBatchMode && batchCacheMatchesProfile\s*\?\s*\(batchReviewBitmapsRef\.current\.get\(carouselIndex\) \?\? carouselBitmaps\.get\(carouselIndex\)\)\s*:\s*undefined/,
     'activeCarouselEntry must be derived from batchReviewBitmapsRef.current.get(carouselIndex) ?? carouselBitmaps.get(carouselIndex)',
   )
 
   assert.match(
     dialogSource,
-    /\/\/ Draw carousel bitmap onto canvas[\s\S]*?\}, \[activeCarouselEntry, isBatchMode, prepareOptions, printHalf\]\)/,
-    'carousel canvas redraw useEffect must depend on activeCarouselEntry and printHalf rather than carouselBitmaps/carouselIndex',
+    /\/\/ Draw carousel bitmap onto canvas[\s\S]*?\}, \[activeCarouselEntry, isBatchMode, prepareOptions, printHalf, effectivePrintDirection\]\)/,
+    'carousel canvas redraw useEffect must depend on activeCarouselEntry, printHalf, and effectivePrintDirection rather than carouselBitmaps/carouselIndex',
   )
 
   assert.match(
     dialogSource,
-    /\/\/ Expanded modal: carousel bitmap[\s\S]*?\}, \[expanded, activeCarouselEntry, isBatchMode, prepareOptions, printHalf\]\)/,
-    'expanded modal carousel redraw useEffect must depend on activeCarouselEntry and printHalf rather than carouselBitmaps/carouselIndex',
+    /\/\/ Expanded modal: carousel bitmap[\s\S]*?\}, \[expanded, activeCarouselEntry, isBatchMode, prepareOptions, printHalf, effectivePrintDirection\]\)/,
+    'expanded modal carousel redraw useEffect must depend on activeCarouselEntry, printHalf, and effectivePrintDirection rather than carouselBitmaps/carouselIndex',
   )
 })
 

@@ -1,6 +1,14 @@
 import { memo } from 'react'
+import type { LabelPrintDirection, LabelProfile } from '../../types/label'
 import { ptBR } from '../../i18n/pt-BR'
 import { formatUiError } from '../../i18n/error-messages'
+
+export function getPrintDialogRenderProfileKey(
+  labelProfile: Pick<LabelProfile, 'id' | 'canvasSize'>,
+  effectivePrintDirection: LabelPrintDirection,
+): string {
+  return `${labelProfile.id}:${labelProfile.canvasSize.w}x${labelProfile.canvasSize.h}:${effectivePrintDirection}`
+}
 
 export interface BatchRowSelectionListProps {
   rowSummaries: readonly string[]

@@ -32,11 +32,11 @@ test('PrintDialog usa barra inline de conexão e sincroniza printHalf na prévia
   assert.doesNotMatch(source, /printHalf:\s*'both'/)
   assert.match(source, /prepareB1PrintBitmap\(\{[\s\S]*?printHalf,[\s\S]*?\}\)/)
 
-  // All 4 redraw effects include printHalf in dependency arrays
-  assert.match(source, /\[reviewBitmap, reviewBitmapWidth, reviewBitmapHeight, isBatchMode, prepareOptions, printHalf\]/)
-  assert.match(source, /\[expanded, reviewBitmap, reviewBitmapWidth, reviewBitmapHeight, isBatchMode, prepareOptions, printHalf\]/)
-  assert.match(source, /\[activeCarouselEntry, isBatchMode, prepareOptions, printHalf\]/)
-  assert.match(source, /\[expanded, activeCarouselEntry, isBatchMode, prepareOptions, printHalf\]/)
+  // All 4 redraw effects include printHalf and effectivePrintDirection in dependency arrays
+  assert.match(source, /\[reviewBitmap, reviewBitmapWidth, reviewBitmapHeight, isBatchMode, prepareOptions, printHalf, effectivePrintDirection\]/)
+  assert.match(source, /\[expanded, reviewBitmap, reviewBitmapWidth, reviewBitmapHeight, isBatchMode, prepareOptions, printHalf, effectivePrintDirection\]/)
+  assert.match(source, /\[activeCarouselEntry, isBatchMode, prepareOptions, printHalf, effectivePrintDirection\]/)
+  assert.match(source, /\[expanded, activeCarouselEntry, isBatchMode, prepareOptions, printHalf, effectivePrintDirection\]/)
 
   // Shared preflightContext receives printHalf and is used by both single and batch preflight hooks
   assert.match(source, /createPrintPreflightContext\(\{[\s\S]*?\bprintHalf\b[\s\S]*?\}\)/)
