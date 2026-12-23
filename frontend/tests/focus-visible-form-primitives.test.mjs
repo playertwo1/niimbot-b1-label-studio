@@ -88,7 +88,7 @@ test('Shared form primitives expose 2px blue-400 focus-visible ring, forced-colo
 
 test('IconModal migrates read-only prompt textarea and search/prompt controls to shared form primitives', async () => {
   const src = await readFile(new URL('../src/components/designer/IconModal.tsx', import.meta.url), 'utf8')
-  assert.match(src, /import \{ Input \} from '\.\.\/ui\/Input'/)
+  assert.match(src, /import \{ SearchInput \} from '\.\.\/ui\/SearchInput'/)
   assert.match(src, /import \{ Select \} from '\.\.\/ui\/Select'/)
   assert.match(src, /import \{ Textarea \} from '\.\.\/ui\/Textarea'/)
   assert.match(src, /Prompt em português[\s\S]*?<Textarea[\s\S]*?readOnly[\s\S]*?value=\{prompt\}/)

@@ -220,10 +220,14 @@ class QueuePrintImageTests(unittest.IsolatedAsyncioTestCase):
 
         boundary = "----niimbot-test-boundary"
         body = (
-            f"--{boundary}\r\n"
-            f'Content-Disposition: form-data; name="file"; filename="test.png"\r\n'
-            f"Content-Type: image/png\r\n\r\n"
-        ).encode() + png_bytes + f"\r\n--{boundary}--\r\n".encode()
+            (
+                f"--{boundary}\r\n"
+                f'Content-Disposition: form-data; name="file"; filename="test.png"\r\n'
+                f"Content-Type: image/png\r\n\r\n"
+            ).encode()
+            + png_bytes
+            + f"\r\n--{boundary}--\r\n".encode()
+        )
 
         async def post_with_density(density: int) -> int:
             sent_messages: list[MutableMapping[str, Any]] = []

@@ -67,9 +67,10 @@ test('IconModal wires curated grid size/theme, clips dialog overflow, and adapts
   assert.match(source, /CURATED_PREVIEW_SIZE_CLASSES\[iconGridSize\]/)
   assert.match(source, /iconTheme === 'paper'[\s\S]*?\[&>svg\]:invert/)
 
-  // Library toolbar wraps with responsive search minimum width
-  assert.match(source, /id="icon-library-panel"[\s\S]*?flex flex-wrap items-center/)
-  assert.match(source, /id="icon-library-panel"[\s\S]*?min-w-full sm:min-w-\[200px\]/)
+  // Shared IconBrowserToolbar wraps with responsive search minimum width and is used in the library panel
+  assert.match(source, /function IconBrowserToolbar[\s\S]*?flex flex-wrap items-center/)
+  assert.match(source, /function IconBrowserToolbar[\s\S]*?min-w-full sm:min-w-\[200px\]/)
+  assert.match(source, /id="icon-library-panel"[\s\S]*?<IconBrowserToolbar/)
 
   // Library body stacks vertically on mobile and uses w-48 sidebar on md+
   assert.match(source, /flex flex-col md:flex-row flex-1 min-h-0 overflow-hidden/)

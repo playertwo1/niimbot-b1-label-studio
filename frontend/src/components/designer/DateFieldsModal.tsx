@@ -2,11 +2,13 @@ import { useId, useState, useMemo } from 'react'
 import type { Variable } from '../../types/project'
 import type { CalendarDate, DateFieldsOptions } from '../../types/label-dates'
 import {
+  buildDynamicDateToken,
   calculateDateFields,
   formatCalendarDateToIso,
   getTodayCalendarDate,
   getUserTimezone,
   parseIsoDate,
+  resolveDynamicDateTokens,
   validateDateFieldsOptions,
 } from '../../lib/label-dates'
 import { Input } from '../ui/Input'
@@ -20,7 +22,6 @@ interface DateFieldsModalProps {
 }
 
 export function DateFieldsModal({
-  existingVariables: _existingVariables,
   existingRowsCount,
   onClose,
   onApply,
@@ -33,6 +34,8 @@ export function DateFieldsModal({
   const reviewDaysId = `${formId}-review-days`
   const reviewVarId = `${formId}-review-var`
   const today = getTodayCalendarDate()
+  const [dateMode, setDateMode] = useState<'fixed' | 'dynamic'>('fixed')
+  const [includeTime, setIncludeTime] = useState(false)
   const [baseDate, setBaseDate] = useState<CalendarDate>(today)
   const [targetBaseVar, setTargetBaseVar] = useState('fabricacao')
 
@@ -48,7 +51,7 @@ export function DateFieldsModal({
 
   const timeZone = getUserTimezone()
 
-  const currentOpts: DateFieldsOptions = {
+  const currentOpts: DateFieldsOptions = useMemo(() => ({
     baseDate,
     targetBaseVar,
     includeExpiry,
@@ -57,7 +60,7 @@ export function DateFieldsModal({
     includeReview,
     reviewDays,
     targetReviewVar,
-  }
+  }), [baseDate, targetBaseVar, includeExpiry, expiryDays, targetExpiryVar, includeReview, reviewDays, targetReviewVar])
 
   const validation = useMemo(() => validateDateFieldsOptions(currentOpts), [currentOpts])
   const result = useMemo(() => {
@@ -65,17 +68,35 @@ export function DateFieldsModal({
     return calculateDateFields(currentOpts)
   }, [currentOpts, validation.valid])
 
+  const previewNow = useMemo(() => new Date(), [])
+  const dynamicTokens = useMemo(() => {
+    const baseToken = buildDynamicDateToken(0, includeTime)
+    const expiryToken = includeExpiry ? buildDynamicDateToken(expiryDays, includeTime) : undefined
+    const reviewToken = includeReview ? buildDynamicDateToken(reviewDays, includeTime) : undefined
+    return {
+      baseToken,
+      basePreview: resolveDynamicDateTokens(baseToken, previewNow),
+      expiryToken,
+      expiryPreview: expiryToken ? resolveDynamicDateTokens(expiryToken, previewNow) : undefined,
+      reviewToken,
+      reviewPreview: reviewToken ? resolveDynamicDateTokens(reviewToken, previewNow) : undefined,
+    }
+  }, [includeTime, includeExpiry, expiryDays, includeReview, reviewDays, previewNow])
+
   const handleApply = () => {
     if (!validation.valid || !result) return
-    const entries: Record<string, string> = {
-      [targetBaseVar.trim()]: result.baseDateFormatted,
-    }
-    if (includeExpiry && result.expiryDateFormatted) {
-      entries[targetExpiryVar.trim()] = result.expiryDateFormatted
-    }
-    if (includeReview && result.reviewDateFormatted) {
-      entries[targetReviewVar.trim()] = result.reviewDateFormatted
-    }
+    const entries: Record<string, string> =
+      dateMode === 'dynamic'
+        ? {
+            [targetBaseVar.trim()]: dynamicTokens.baseToken,
+            ...(includeExpiry && dynamicTokens.expiryToken ? { [targetExpiryVar.trim()]: dynamicTokens.expiryToken } : {}),
+            ...(includeReview && dynamicTokens.reviewToken ? { [targetReviewVar.trim()]: dynamicTokens.reviewToken } : {}),
+          }
+        : {
+            [targetBaseVar.trim()]: result.baseDateFormatted,
+            ...(includeExpiry && result.expiryDateFormatted ? { [targetExpiryVar.trim()]: result.expiryDateFormatted } : {}),
+            ...(includeReview && result.reviewDateFormatted ? { [targetReviewVar.trim()]: result.reviewDateFormatted } : {}),
+          }
     onApply(entries, applyToAllRows)
     onClose()
   }
@@ -116,23 +137,74 @@ export function DateFieldsModal({
           <span className="text-emerald-400">Sem deslocamento UTC</span>
         </div>
 
+        {/* Mode toggle: dynamic vs fixed */}
+        <div className="space-y-2 border border-white/10 bg-[#191919] p-3 rounded">
+          <span className="text-gray-300 font-semibold block">Modo de atualização</span>
+          <div className="grid grid-cols-2 gap-2" role="group" aria-label="Modo de atualização das datas">
+            <button
+              type="button"
+              aria-pressed={dateMode === 'dynamic'}
+              onClick={() => setDateMode('dynamic')}
+              className={`px-2.5 py-1.5 rounded border text-left transition-colors ${
+                dateMode === 'dynamic'
+                  ? 'border-blue-500/70 bg-blue-600/20 text-white'
+                  : 'border-white/10 bg-[#141414] text-gray-300 hover:bg-[#1e1e1e]'
+              }`}
+            >
+              <span className="block font-medium">Dinâmica (ao imprimir)</span>
+              <span className="block text-[10px] text-gray-400">Grava tokens como {'{{now}}'} e atualiza todo dia</span>
+            </button>
+            <button
+              type="button"
+              aria-pressed={dateMode === 'fixed'}
+              onClick={() => setDateMode('fixed')}
+              className={`px-2.5 py-1.5 rounded border text-left transition-colors ${
+                dateMode === 'fixed'
+                  ? 'border-blue-500/70 bg-blue-600/20 text-white'
+                  : 'border-white/10 bg-[#141414] text-gray-300 hover:bg-[#1e1e1e]'
+              }`}
+            >
+              <span className="block font-medium">Fixa (data congelada)</span>
+              <span className="block text-[10px] text-gray-400">Grava o texto DD/MM/AAAA escolhido abaixo</span>
+            </button>
+          </div>
+          {dateMode === 'dynamic' && (
+            <label className="flex items-center gap-2 pt-1 cursor-pointer text-gray-300">
+              <input
+                type="checkbox"
+                checked={includeTime}
+                onChange={(e) => setIncludeTime(e.target.checked)}
+              />
+              <span>Incluir hora atual (HH:mm) nos tokens dinâmicos</span>
+            </label>
+          )}
+        </div>
+
         {/* Base date / Fabricação */}
         <div className="space-y-2 border border-white/10 bg-[#191919] p-3 rounded">
           <span className="text-gray-300 font-semibold block">Data-Base / Fabricação</span>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label htmlFor={baseDateId} className="block text-gray-400 mb-1">Data:</label>
-              <Input
-                size="sm"
-                id={baseDateId}
-                type="date"
-                value={formatCalendarDateToIso(baseDate)}
-                onChange={(e) => {
-                  const parsed = parseIsoDate(e.target.value)
-                  if (parsed) setBaseDate(parsed)
-                }}
-                className="w-full bg-[#141414] border-white/10 px-2.5 py-1.5 font-mono"
-              />
+              <label htmlFor={baseDateId} className="block text-gray-400 mb-1">
+                {dateMode === 'dynamic' ? 'Referência:' : 'Data:'}
+              </label>
+              {dateMode === 'dynamic' ? (
+                <div className="w-full bg-[#141414] border border-white/10 rounded px-2.5 py-1.5 text-emerald-400 font-mono">
+                  {dynamicTokens.baseToken}
+                </div>
+              ) : (
+                <Input
+                  size="sm"
+                  id={baseDateId}
+                  type="date"
+                  value={formatCalendarDateToIso(baseDate)}
+                  onChange={(e) => {
+                    const parsed = parseIsoDate(e.target.value)
+                    if (parsed) setBaseDate(parsed)
+                  }}
+                  className="w-full bg-[#141414] border-white/10 px-2.5 py-1.5 font-mono"
+                />
+              )}
             </div>
             <div>
               <label htmlFor={baseVarId} className="block text-gray-400 mb-1">Variável de destino:</label>
@@ -147,13 +219,15 @@ export function DateFieldsModal({
               />
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => setBaseDate(getTodayCalendarDate())}
-            className="text-[11px] text-blue-400 hover:underline"
-          >
-            Definir para hoje ({today.day}/{today.month}/{today.year})
-          </button>
+          {dateMode === 'fixed' && (
+            <button
+              type="button"
+              onClick={() => setBaseDate(getTodayCalendarDate())}
+              className="text-[11px] text-blue-400 hover:underline"
+            >
+              Definir para hoje ({today.day}/{today.month}/{today.year})
+            </button>
+          )}
         </div>
 
         {/* Validade */}
@@ -240,23 +314,49 @@ export function DateFieldsModal({
 
         {/* Preview card */}
         <div className="bg-[#181818] border border-white/10 rounded p-3 space-y-2">
-          <span className="text-gray-400 font-semibold block">Prévia das Datas Calculadas:</span>
+          <span className="text-gray-400 font-semibold block">
+            {dateMode === 'dynamic' ? 'Prévia dos Tokens Dinâmicos:' : 'Prévia das Datas Calculadas:'}
+          </span>
           {result ? (
             <div className="space-y-1 font-mono text-xs">
-              <div className="flex items-center justify-between bg-[#111] px-2.5 py-1.5 rounded">
+              <div className="flex items-center justify-between gap-2 bg-[#111] px-2.5 py-1.5 rounded">
                 <span className="text-gray-400">{targetBaseVar.trim()}:</span>
-                <span className="text-emerald-400 font-bold">{result.baseDateFormatted}</span>
+                {dateMode === 'dynamic' ? (
+                  <span className="flex items-center gap-2">
+                    <span className="text-blue-300">{dynamicTokens.baseToken}</span>
+                    <span className="text-gray-500">→</span>
+                    <span className="text-emerald-400 font-bold">{dynamicTokens.basePreview}</span>
+                  </span>
+                ) : (
+                  <span className="text-emerald-400 font-bold">{result.baseDateFormatted}</span>
+                )}
               </div>
               {includeExpiry && result.expiryDateFormatted && (
-                <div className="flex items-center justify-between bg-[#111] px-2.5 py-1.5 rounded">
+                <div className="flex items-center justify-between gap-2 bg-[#111] px-2.5 py-1.5 rounded">
                   <span className="text-gray-400">{targetExpiryVar.trim()}:</span>
-                  <span className="text-emerald-400 font-bold">{result.expiryDateFormatted}</span>
+                  {dateMode === 'dynamic' && dynamicTokens.expiryToken ? (
+                    <span className="flex items-center gap-2">
+                      <span className="text-blue-300">{dynamicTokens.expiryToken}</span>
+                      <span className="text-gray-500">→</span>
+                      <span className="text-emerald-400 font-bold">{dynamicTokens.expiryPreview}</span>
+                    </span>
+                  ) : (
+                    <span className="text-emerald-400 font-bold">{result.expiryDateFormatted}</span>
+                  )}
                 </div>
               )}
               {includeReview && result.reviewDateFormatted && (
-                <div className="flex items-center justify-between bg-[#111] px-2.5 py-1.5 rounded">
+                <div className="flex items-center justify-between gap-2 bg-[#111] px-2.5 py-1.5 rounded">
                   <span className="text-gray-400">{targetReviewVar.trim()}:</span>
-                  <span className="text-emerald-400 font-bold">{result.reviewDateFormatted}</span>
+                  {dateMode === 'dynamic' && dynamicTokens.reviewToken ? (
+                    <span className="flex items-center gap-2">
+                      <span className="text-blue-300">{dynamicTokens.reviewToken}</span>
+                      <span className="text-gray-500">→</span>
+                      <span className="text-emerald-400 font-bold">{dynamicTokens.reviewPreview}</span>
+                    </span>
+                  ) : (
+                    <span className="text-emerald-400 font-bold">{result.reviewDateFormatted}</span>
+                  )}
                 </div>
               )}
             </div>

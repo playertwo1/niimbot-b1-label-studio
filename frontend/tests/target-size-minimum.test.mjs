@@ -68,10 +68,13 @@ test('PrinterPanel, PrintDialog, QuickLabelModal, TemplateGallery, IconModal, Em
   assert.match(gallerySrc, /<IconButton[\s\S]*?aria-label="Fechar galeria"/, 'TemplateGallery close button must use IconButton')
 
   const iconModalSrc = await readSrc('components/designer/IconModal.tsx')
-  const clearButtons = iconModalSrc.match(/aria-label="Limpar busca"/g) ?? []
-  assert.equal(clearButtons.length, 2, 'IconModal has two search clear buttons (curated and library)')
-  assert.match(iconModalSrc, /onClick=\{\(\) => setCuratedSearch\(''\)\}[\s\S]*?min-h-6 min-w-6/, 'IconModal curated search clear button must enforce min-h-6 min-w-6')
-  assert.match(iconModalSrc, /onClick=\{\(\) => setSearch\(''\)\}[\s\S]*?min-h-6 min-w-6/, 'IconModal library search clear button must enforce min-h-6 min-w-6')
+  assert.equal((iconModalSrc.match(/<SearchInput\b/g) ?? []).length, 2, 'IconModal must use SearchInput for curated and library search')
+  assert.doesNotMatch(iconModalSrc, /Limpar busca|clearSearch/, 'IconModal must not hand-roll its own search clear button')
+
+  const searchInputSrc = await readSrc('components/ui/SearchInput.tsx')
+  const searchClearBtn = searchInputSrc.match(/<button[\s\S]*?onClick=\{handleClear\}[\s\S]*?<\/button>/)
+  assert.ok(searchClearBtn, 'SearchInput must render a clear button')
+  assert.match(searchClearBtn[0], /\bmin-h-6 min-w-6\b/, 'SearchInput clear button must enforce min-h-6 min-w-6')
 
   const emptyWorkspaceSrc = await readSrc('components/projects/EmptyWorkspace.tsx')
   assert.match(emptyWorkspaceSrc, /onClick=\{onOpenBackup\}[\s\S]*?min-h-6 min-w-6/, 'EmptyWorkspace restore backup button must enforce min-h-6 min-w-6')

@@ -750,7 +750,7 @@ test('LabelCanvas wires strict barcode validation in renderStageWithVariables an
 
   // Live preview renderBitmap opts out of strictBarcodes; print renderBitmapForVariables keeps default strict mode
   assert.match(source, /renderStageWithVariables\(vars,\s*\{\s*strictBarcodes:\s*false\s*\}\)/)
-  assert.match(source, /renderStageWithVariables\(requestedVars\)/)
+  assert.match(source, /renderStageWithVariables\(requestedVars(?:,\s*\{\s*referenceDate:\s*options\?\.referenceDate,?\s*\})?\)/)
 })
 
 test('PrintDialog gates single-mode canPrint on !previewError and includes failing row index in batchError', async () => {

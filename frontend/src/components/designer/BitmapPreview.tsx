@@ -4,6 +4,7 @@ import type { LabelProfile, LabelDisplayOrientation, LabelCornerStyle } from '..
 import { getEffectivePrintDirection } from '../../types/label'
 import { bitmapToImageData, prepareB1PrintBitmap, resolveB1CalibrationOffsets, type B1PrepareOptions } from '../../lib/label-renderer'
 import { useDialogAccessibility } from '../ui/useDialogAccessibility'
+import { PanelSectionHeading } from '../ui/PanelSectionHeading'
 
 interface BitmapPreviewProps {
   bitmap: Uint8Array | null
@@ -136,7 +137,7 @@ export function BitmapPreview({
     <>
       <div className="flex flex-col gap-2 p-4 bg-[#2a2a2a] border-t border-white/10">
         <div className="flex items-start justify-between gap-2">
-          <span className="text-xs font-semibold text-ink-primary uppercase tracking-wider">Prévia do Bitmap</span>
+          <PanelSectionHeading className="text-ink-primary">Prévia do Bitmap</PanelSectionHeading>
           <span className="text-[11px] text-ink-secondary text-right leading-tight">Saída exata enviada à impressora</span>
         </div>
 

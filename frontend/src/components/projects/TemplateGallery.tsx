@@ -54,7 +54,10 @@ const savedTemplateDataCache = new WeakMap<Template, TemplateData>()
 function getSavedTemplateData(template: Template): TemplateData {
   const cached = savedTemplateDataCache.get(template)
   if (cached) return cached
-  const { id: _id, created_at: _createdAt, updated_at: _updatedAt, ...content } = template
+  const content: TemplateData = { ...template }
+  delete (content as Partial<Template>).id
+  delete (content as Partial<Template>).created_at
+  delete (content as Partial<Template>).updated_at
   const data: TemplateData = {
     ...content,
     category: template.category?.trim() || 'Outros',
@@ -139,10 +142,9 @@ const HtmlTemplateThumbnail = memo(function HtmlTemplateThumbnail({ template }: 
 })
 
 const TemplateThumbnail = memo(function TemplateThumbnail({ template }: { template: TemplateData }) {
-  const nodes = useMemo(() => parseCanvasNodes(template), [template.canvas_json, template.mode])
+  const nodes = useMemo(() => (template.mode === 'html' ? null : parseCanvasNodes(template)), [template])
 
   if (template.mode === 'html') return <HtmlTemplateThumbnail template={template} />
-
   const usable = nodes?.filter((node) => {
     if (!node || typeof node !== 'object' || !('type' in node)) return false
     if (node.type === 'text') return typeof node.text === 'string' && typeof node.fontStyle === 'string' && isFiniteNumber(node.x) && isFiniteNumber(node.y) && isFiniteNumber(node.width) && isFiniteNumber(node.fontSize)
@@ -300,13 +302,13 @@ export function TemplateGallery({
       onMouseDown={(event) => { if (event.target === event.currentTarget && !busyKey) onClose() }}
     >
       <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-lg border border-white/10 bg-[#2a2a2a] shadow-2xl">
-        <header className="flex items-center justify-between border-b border-white/10 px-4 py-3 sm:px-6">
+        <div className="flex items-center justify-between border-b border-white/10 px-4 py-3 sm:px-6">
           <div>
             <h2 id={titleId} className="text-base font-semibold">Galeria de etiquetas</h2>
             <p className="mt-0.5 text-xs text-gray-400">Exemplos locais e modelos salvos. Usar um exemplo cria uma cópia editável.</p>
           </div>
             <IconButton onClick={onClose} disabled={Boolean(busyKey)} className="rounded px-2 text-xl leading-none text-gray-400 hover:bg-white/5 hover:text-white disabled:opacity-50" aria-label="Fechar galeria">×</IconButton>
-        </header>
+        </div>
 
         <div className="flex flex-col gap-2.5 border-b border-white/10 px-4 py-3 sm:px-6">
           <div className="flex flex-wrap items-end gap-3">

@@ -28,6 +28,23 @@ export function serializeRowsToCsv(
 export const CSV_TIMES_COLUMN = '$times'
 export const MAX_BATCH_ROW_COPIES = 999
 
+export function isCsvControlColumn(columnName: string): boolean {
+  return columnName.trim() === CSV_TIMES_COLUMN
+}
+
+export function stripCsvControlColumns(
+  row: Record<string, string> | undefined | null,
+): Record<string, string> {
+  if (!row) return {}
+  const cleaned: Record<string, string> = {}
+  for (const [key, value] of Object.entries(row)) {
+    if (!isCsvControlColumn(key)) {
+      cleaned[key] = value
+    }
+  }
+  return cleaned
+}
+
 export function parseRowTimesValue(raw: string | undefined): { copies: number; isInvalid: boolean } {
   if (raw === undefined) {
     return { copies: 1, isInvalid: false }

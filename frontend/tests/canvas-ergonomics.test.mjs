@@ -9,6 +9,7 @@ import {
   getInlineEditorBackground,
 } from '../src/utils/canvasContrast.ts'
 import { ptBR } from '../src/i18n/pt-BR.ts'
+import { panCamera } from '../src/lib/canvas-camera.ts'
 
 test('canvasContrast: seleciona superfície de alto contraste para #000000, #ffffff e #4a6b12', async () => {
 
@@ -78,4 +79,94 @@ test('LabelCanvas: não possui chamadas bloqueantes window.prompt e usa Modal ac
   assert.doesNotMatch(canvasSource, /window\.prompt/)
   assert.match(canvasSource, /<Modal[\s>]/)
   assert.match(canvasSource, /pendingCodePlacement/)
+})
+
+test('LabelCanvas: contêiner do canvas e textarea inline expõem foco, papel e rótulos ARIA', async () => {
+  const canvasSource = await readFile(
+    new URL('../src/components/designer/LabelCanvas.tsx', import.meta.url),
+    'utf8'
+  )
+
+  assert.match(canvasSource, /tabIndex=\{0\}/)
+  assert.match(canvasSource, /role="region"/)
+  assert.match(canvasSource, /aria-label=\{ptBR\.canvasControls\.canvasRegionLabel\}/)
+  assert.match(canvasSource, /aria-describedby=\{canvasHintId\}/)
+  assert.match(canvasSource, /focus-visible:ring-2/)
+  assert.match(canvasSource, /<p id=\{canvasHintId\} className="sr-only">/)
+  assert.match(
+    canvasSource,
+    /name="canvas-text-edit"[\s\S]*?aria-label=\{ptBR\.canvasControls\.inlineTextEditLabel\}/
+  )
+})
+
+test('LabelCanvas: suporta inserção no centro por teclado e botão primário na área do canvas', async () => {
+  const canvasSource = await readFile(
+    new URL('../src/components/designer/LabelCanvas.tsx', import.meta.url),
+    'utf8'
+  )
+
+  assert.match(canvasSource, /insertActiveToolAtCenter:\s*\(\)\s*=>\s*boolean/)
+  assert.match(canvasSource, /insertActiveToolAtCenterInternal/)
+  assert.match(canvasSource, /e\.key === 'Enter' \|\| e\.key === ' ' \|\| e\.code === 'Space'/)
+  assert.match(canvasSource, /ptBR\.canvasControls\.insertAtCenter\[activeTool\]/)
+  assert.match(canvasSource, /<Button[\s\S]*?onClick=\{insertActiveToolAtCenterInternal\}/)
+})
+
+test('LabelCanvas: barra flutuante usa IconButton 44x44 px e controles direcionais de pan (48/120 px)', async () => {
+  const canvasSource = await readFile(
+    new URL('../src/components/designer/LabelCanvas.tsx', import.meta.url),
+    'utf8'
+  )
+
+  assert.match(canvasSource, /import \{ IconButton \} from '\.\.\/ui\/IconButton'/)
+  assert.match(canvasSource, /const PAN_STEP_PX = 48/)
+  assert.match(canvasSource, /const PAN_STEP_SHIFT_PX = 120/)
+  assert.match(canvasSource, /const panByInternal = useCallback/)
+  assert.match(canvasSource, /aria-label=\{ptBR\.canvasControls\.panLeft\}/)
+  assert.match(canvasSource, /aria-label=\{ptBR\.canvasControls\.panUp\}/)
+  assert.match(canvasSource, /aria-label=\{ptBR\.canvasControls\.panDown\}/)
+  assert.match(canvasSource, /aria-label=\{ptBR\.canvasControls\.panRight\}/)
+
+  const iconButtons = canvasSource.match(/<IconButton\b/g) ?? []
+  assert.ok(
+    iconButtons.length >= 11,
+    `Esperado pelo menos 11 controles IconButton na barra flutuante (incl. 4 direções), encontrado ${iconButtons.length}`
+  )
+
+  const initial = { scale: 1.5, x: 100, y: 80 }
+  assert.deepEqual(panCamera(initial, 48, 0), { scale: 1.5, x: 148, y: 80 })
+  assert.deepEqual(panCamera(initial, 0, -120), { scale: 1.5, x: 100, y: -40 })
+})
+
+test('LayerPanel e App: suportam seleção múltipla via checkbox nativo e teclas modificadoras', async () => {
+  const [layerPanelSource, canvasSource, appSource] = await Promise.all([
+    readFile(new URL('../src/components/designer/LayerPanel.tsx', import.meta.url), 'utf8'),
+    readFile(new URL('../src/components/designer/LabelCanvas.tsx', import.meta.url), 'utf8'),
+    readFile(new URL('../src/App.tsx', import.meta.url), 'utf8'),
+  ])
+
+  assert.match(layerPanelSource, /onSelect:\s*\(id:\s*string,\s*options\?:\s*\{\s*toggle\?:\s*boolean\s*\}\)\s*=>\s*void/)
+  assert.match(layerPanelSource, /type="checkbox"/)
+  assert.match(layerPanelSource, /aria-label=\{ptBR\.layerPanel\.toggleSelection\(layerLabel\)\}/)
+  assert.match(layerPanelSource, /e\.shiftKey \|\| e\.ctrlKey \|\| e\.metaKey/)
+
+  assert.match(canvasSource, /selectNode:\s*\(id:\s*string,\s*options\?:\s*\{\s*toggle\?:\s*boolean\s*\}\)\s*=>\s*void/)
+  assert.match(appSource, /onSelect=\{\(id,\s*options\)\s*=>\s*canvasRef\.current\?\.selectNode\(id,\s*options\)\}/)
+})
+
+test('pt-BR: contém novos rótulos de acessibilidade do canvas, pan direcional, inserção e camadas', () => {
+  assert.equal(ptBR.canvasControls.canvasRegionLabel, 'Área de trabalho da etiqueta')
+  assert.ok(ptBR.canvasControls.canvasKeyboardHint.length > 20)
+  assert.equal(ptBR.canvasControls.inlineTextEditLabel, 'Editar texto da etiqueta')
+  assert.equal(ptBR.canvasControls.panLeft, 'Mover visualização para a esquerda')
+  assert.equal(ptBR.canvasControls.panRight, 'Mover visualização para a direita')
+  assert.equal(ptBR.canvasControls.panUp, 'Mover visualização para cima')
+  assert.equal(ptBR.canvasControls.panDown, 'Mover visualização para baixo')
+  assert.equal(ptBR.canvasControls.insertAtCenter.text, 'Inserir texto no centro')
+  assert.equal(ptBR.canvasControls.insertAtCenter.rect, 'Inserir retângulo no centro')
+  assert.equal(ptBR.canvasControls.insertAtCenter.circle, 'Inserir círculo no centro')
+  assert.equal(ptBR.canvasControls.insertAtCenter.line, 'Inserir linha no centro')
+  assert.equal(ptBR.canvasControls.insertAtCenter.qr, 'Inserir QR Code no centro')
+  assert.equal(ptBR.canvasControls.insertAtCenter.barcode, 'Inserir código de barras no centro')
+  assert.equal(ptBR.layerPanel.toggleSelection('Texto'), 'Selecionar camada Texto')
 })

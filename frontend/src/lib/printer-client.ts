@@ -1077,6 +1077,8 @@ export class PrinterClient {
     this.stopTransportHeartbeat(client)
 
     let teardownError: unknown = null
+    let primaryError: unknown = null
+    let hasPrimaryError = false
     try {
       await sendPacketsSequentially(initPackets)
       await sendPacketsSequentially(pagePackets, B1_PAGE_TIMEOUT_MS, (delivered, total) => {
@@ -1098,7 +1100,8 @@ export class PrinterClient {
       })
     } catch (error) {
       printFailed = true
-      throw error
+      hasPrimaryError = true
+      primaryError = error
     } finally {
       settled = true
       wakeSleep()
@@ -1120,7 +1123,6 @@ export class PrinterClient {
         }
       } catch (endError) {
         teardownError = endError
-        throw endError
       } finally {
         removeClientListener(emitter, 'disconnect', onDisconnect)
         if (teardownError) {
@@ -1141,6 +1143,12 @@ export class PrinterClient {
           this.startTransportHeartbeat(client)
         }
       }
+    }
+    if (teardownError) {
+      throw teardownError
+    }
+    if (hasPrimaryError) {
+      throw primaryError
     }
   }
 }

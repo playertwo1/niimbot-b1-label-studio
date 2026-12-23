@@ -3,6 +3,7 @@ import type { Template } from '../types/project'
 import { DEFAULT_PROFILE_ID, findProfileById, getProfileById } from '../types/label'
 import type { LabelDisplayOrientation, LabelProfile } from '../types/label'
 import { ptBR } from '../i18n/pt-BR'
+import { isCsvControlColumn } from './variable-csv'
 
 export type PrintHistoryReprintMode = 'template' | 'saved-bitmap' | 'unavailable'
 
@@ -49,7 +50,10 @@ export function resolvePrintHistoryDisplay(
     ? Object.entries(job.variables_used)
     : []
   const entries: PrintHistoryVariableChip[] = rawVariables
-    .filter(([key]) => key.trim().length > 0)
+    .filter(([key]) => {
+      const trimmed = key.trim()
+      return trimmed.length > 0 && !isCsvControlColumn(trimmed)
+    })
     .map(([key, value]) => ({ key: key.trim(), value: String(value ?? '') }))
 
   const limit = Math.max(0, maxVariableChips)
@@ -87,7 +91,10 @@ export function buildFallbackTemplateForPrintJob(
 
   const variables = job.variables_used && typeof job.variables_used === 'object'
     ? Object.entries(job.variables_used)
-        .filter(([name]) => name.trim().length > 0)
+        .filter(([name]) => {
+          const trimmed = name.trim()
+          return trimmed.length > 0 && !isCsvControlColumn(trimmed)
+        })
         .map(([name, value]) => ({
           name: name.trim(),
           type: 'text' as const,

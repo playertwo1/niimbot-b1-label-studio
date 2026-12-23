@@ -1,4 +1,5 @@
-import { memo, useEffect, useRef, useState } from 'react'
+import { DIALOG_FOCUS_FALLBACK_CLASS } from '../ui/formControlStyles'
+import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import Icon from '@mdi/react'
 import { mdiAlertOutline, mdiChevronDown, mdiRefresh } from '@mdi/js'
 import type { PrinterStatus, PrinterTelemetry } from '../../lib/printer-client'
@@ -9,6 +10,7 @@ import {
 } from '../../lib/printer-telemetry'
 import { usePrinterTelemetry } from '../../hooks/usePrinterTelemetry'
 import { ptBR } from '../../i18n/pt-BR'
+import { useDialogAccessibility } from '../ui/useDialogAccessibility'
 
 export interface PrinterPanelProps {
   status: PrinterStatus
@@ -39,6 +41,204 @@ function getBatteryBarColor(percent: number | null): string {
   if (tone === 'warn') return 'bg-amber-400'
   if (tone === 'good') return 'bg-emerald-500'
   return 'bg-gray-500'
+}
+
+interface PrinterDetailsPopoverProps {
+  onClose: () => void
+  statusLabel: string
+  dotColor: string
+  heartbeatWarning: boolean
+  telemetry: PrinterTelemetry | undefined
+  batteryPercent: number | null
+  rfid: PrinterTelemetry['rfid'] | null
+  rfidLoading: boolean
+  rfidError: boolean
+  hasRfidCounts: boolean
+  hasRfidDimensions: boolean
+  remainingPercent: number | null
+  buttonsDisabled: boolean
+  onRefreshRfid?: () => Promise<void>
+  onApplyRfidDimensions?: (widthMm: number, heightMm: number, consumablesType?: number) => void
+}
+
+function PrinterDetailsPopover({
+  onClose,
+  statusLabel,
+  dotColor,
+  heartbeatWarning,
+  telemetry,
+  batteryPercent,
+  rfid,
+  rfidLoading,
+  rfidError,
+  hasRfidCounts,
+  hasRfidDimensions,
+  remainingPercent,
+  buttonsDisabled,
+  onRefreshRfid,
+  onApplyRfidDimensions,
+}: PrinterDetailsPopoverProps) {
+  const { dialogRef } = useDialogAccessibility<HTMLDivElement>({ onClose })
+
+  return (
+    <div
+      ref={dialogRef}
+      tabIndex={-1}
+      role="dialog"
+      aria-label={ptBR.printer.detailsTitle}
+      data-testid="printer-details-popover"
+      className={`absolute right-0 top-full mt-1.5 z-50 w-72 rounded-lg border border-white/15 bg-[#1e1e1e] p-3 text-xs text-gray-200 shadow-2xl flex flex-col gap-3 ${DIALOG_FOCUS_FALLBACK_CLASS}`}
+    >
+      <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2">
+        <div className="min-w-0">
+          <div className="font-semibold text-white truncate">{statusLabel}</div>
+          <div className={`text-[11px] flex items-center gap-1 ${heartbeatWarning ? 'text-amber-300' : 'text-emerald-300'}`}>
+            <span className={`w-1.5 h-1.5 rounded-full ${dotColor}`} aria-hidden="true" />
+            <span>{heartbeatWarning ? ptBR.printer.heartbeatWarning : ptBR.printer.healthOk}</span>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={ptBR.common.close}
+          className="inline-flex items-center justify-center min-h-6 min-w-6 rounded px-1.5 py-0.5 text-gray-400 hover:text-white hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+        >
+          ×
+        </button>
+      </div>
+
+      {heartbeatWarning && (
+        <div
+          role="alert"
+          className="rounded border border-amber-500/50 bg-amber-950/50 px-2.5 py-2 text-[11px] text-amber-200"
+        >
+          {ptBR.printer.heartbeatWarningDetail(telemetry?.heartbeatFailedAttempts ?? 1)}
+        </div>
+      )}
+
+      <div className="flex flex-col gap-1.5">
+        <div className="flex items-center justify-between">
+          <span className="text-gray-400">{ptBR.printer.batteryLabel}</span>
+          <span className={`font-medium inline-flex items-center gap-1 ${getBatteryTextColor(batteryPercent)}`}>
+            <Icon path={getBatteryIconPath(batteryPercent)} size={0.62} aria-hidden="true" />
+            {batteryPercent !== null ? ptBR.printer.batteryValue(batteryPercent) : ptBR.printer.batteryUnknown}
+          </span>
+        </div>
+        {batteryPercent !== null && (
+          <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
+            <div
+              className={`h-full rounded-full transition-all ${getBatteryBarColor(batteryPercent)}`}
+              style={{ width: `${batteryPercent}%` }}
+            />
+          </div>
+        )}
+      </div>
+
+      {(telemetry?.hardwareVersion || telemetry?.softwareVersion) && (
+        <div className="grid grid-cols-2 gap-2 rounded bg-black/25 border border-white/5 px-2.5 py-1.5 text-[11px]">
+          {telemetry.hardwareVersion && (
+            <div>
+              <div className="text-gray-400">{ptBR.printer.hardwareLabel}</div>
+              <div className="font-mono text-gray-200">{telemetry.hardwareVersion}</div>
+            </div>
+          )}
+          {telemetry.softwareVersion && (
+            <div>
+              <div className="text-gray-400">{ptBR.printer.firmwareLabel}</div>
+              <div className="font-mono text-gray-200">{telemetry.softwareVersion}</div>
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="flex flex-col gap-2 border-t border-white/10 pt-2">
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-medium text-gray-200">{ptBR.printer.rfidSectionTitle}</span>
+          {onRefreshRfid && (
+            <button
+              type="button"
+              onClick={() => void onRefreshRfid()}
+              disabled={rfidLoading || buttonsDisabled}
+              data-testid="popover-refresh-rfid-btn"
+              className="inline-flex items-center justify-center gap-1 min-h-6 min-w-6 rounded border border-white/15 bg-white/5 px-2 py-0.5 text-[11px] text-gray-200 hover:bg-white/10 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+            >
+              <Icon
+                path={mdiRefresh}
+                size={0.55}
+                className={rfidLoading ? 'animate-spin' : ''}
+                aria-hidden="true"
+              />
+              <span>{rfidLoading ? ptBR.printer.rfidRefreshing : ptBR.printer.rfidRefresh}</span>
+            </button>
+          )}
+        </div>
+
+        {rfid?.tagPresent ? (
+          <div className="flex flex-col gap-2 rounded bg-black/25 border border-white/10 p-2.5 text-[11px]">
+            {hasRfidCounts && (
+              <div className="flex flex-col gap-1">
+                <div className="flex items-center justify-between text-gray-200">
+                  <span>{ptBR.printer.rfidRemaining(rfid.remainingPaper!, rfid.allPaper!)}</span>
+                  {typeof rfid.usedPaper === 'number' && (
+                    <span className="text-gray-400">{ptBR.printer.rfidUsed(rfid.usedPaper)}</span>
+                  )}
+                </div>
+                {remainingPercent !== null && (
+                  <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all ${
+                        remainingPercent <= 15
+                          ? 'bg-red-500'
+                          : remainingPercent <= 30
+                          ? 'bg-amber-400'
+                          : 'bg-blue-500'
+                      }`}
+                      style={{ width: `${remainingPercent}%` }}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-gray-400">{ptBR.printer.rfidConsumablesLabel}</span>
+              <span className="text-gray-100 font-medium">
+                {getConsumablesTypeLabel(rfid.consumablesType)}
+              </span>
+            </div>
+
+            {hasRfidDimensions && (
+              <div className="flex flex-col gap-1.5 border-t border-white/10 pt-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-gray-400">{ptBR.printer.rfidDetectedSizeLabel}</span>
+                  <span className="font-mono font-semibold text-white">
+                    {rfid.paperWidthMm}×{rfid.paperHeightMm} mm
+                  </span>
+                </div>
+                {onApplyRfidDimensions && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onApplyRfidDimensions(rfid.paperWidthMm!, rfid.paperHeightMm!, rfid.consumablesType)
+                      onClose()
+                    }}
+                    data-testid="popover-apply-rfid-size-btn"
+                    className="w-full rounded bg-blue-600 hover:bg-blue-500 px-2.5 py-1.5 text-[11px] font-medium text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                  >
+                    {ptBR.printer.rfidApplySize(rfid.paperWidthMm!, rfid.paperHeightMm!)}
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="rounded bg-black/25 border border-white/5 px-2.5 py-2 text-[11px] text-gray-400 leading-relaxed">
+            {rfidError ? ptBR.printer.rfidReadFailed : ptBR.printer.rfidNoTag}
+          </div>
+        )}
+      </div>
+    </div>
+  )
 }
 
 export const PrinterPanel = memo(function PrinterPanel({
@@ -89,6 +289,8 @@ export const PrinterPanel = memo(function PrinterPanel({
     }
   }, [status.connected])
 
+  const closePopover = useCallback(() => setPopoverOpen(false), [])
+
   useEffect(() => {
     if (!popoverOpen) return
     const handlePointerDown = (event: MouseEvent) => {
@@ -96,16 +298,9 @@ export const PrinterPanel = memo(function PrinterPanel({
         setPopoverOpen(false)
       }
     }
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setPopoverOpen(false)
-      }
-    }
     document.addEventListener('mousedown', handlePointerDown)
-    document.addEventListener('keydown', handleKeyDown)
     return () => {
       document.removeEventListener('mousedown', handlePointerDown)
-      document.removeEventListener('keydown', handleKeyDown)
     }
   }, [popoverOpen])
 
@@ -256,6 +451,7 @@ export const PrinterPanel = memo(function PrinterPanel({
   return (
     <div
       ref={containerRef}
+      role="group"
       className={`relative flex items-center gap-1 sm:gap-2 px-1.5 sm:px-2.5 py-1 sm:py-0.5 rounded border shrink-0 ${headerBorderClass}`}
       title={`${ptBR.printer.title}: ${statusLabel}`}
       aria-label={`${ptBR.printer.title}: ${statusLabel}`}
@@ -267,7 +463,7 @@ export const PrinterPanel = memo(function PrinterPanel({
           onClick={() => setPopoverOpen((prev) => !prev)}
           aria-expanded={popoverOpen}
           aria-haspopup="dialog"
-          aria-label={ptBR.printer.detailsButtonLabel}
+          aria-label={ptBR.printer.detailsButtonAccessibleName(statusLabel, batteryPercent)}
           data-testid="header-printer-details-toggle"
           className="flex items-center justify-center gap-1.5 min-h-6 min-w-6 rounded px-0.5 py-0.5 text-left hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
         >
@@ -343,161 +539,23 @@ export const PrinterPanel = memo(function PrinterPanel({
       )}
 
       {status.connected && popoverOpen && (
-        <div
-          role="dialog"
-          aria-label={ptBR.printer.detailsTitle}
-          data-testid="printer-details-popover"
-          className="absolute right-0 top-full mt-1.5 z-50 w-72 rounded-lg border border-white/15 bg-[#1e1e1e] p-3 text-xs text-gray-200 shadow-2xl flex flex-col gap-3"
-        >
-          <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2">
-            <div className="min-w-0">
-              <div className="font-semibold text-white truncate">{statusLabel}</div>
-              <div className={`text-[11px] flex items-center gap-1 ${heartbeatWarning ? 'text-amber-300' : 'text-emerald-300'}`}>
-                <span className={`w-1.5 h-1.5 rounded-full ${dotColor}`} aria-hidden="true" />
-                <span>{heartbeatWarning ? ptBR.printer.heartbeatWarning : ptBR.printer.healthOk}</span>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setPopoverOpen(false)}
-              aria-label={ptBR.common.close}
-              className="inline-flex items-center justify-center min-h-6 min-w-6 rounded px-1.5 py-0.5 text-gray-400 hover:text-white hover:bg-white/10"
-            >
-              ×
-            </button>
-          </div>
-
-          {heartbeatWarning && (
-            <div
-              role="alert"
-              className="rounded border border-amber-500/50 bg-amber-950/50 px-2.5 py-2 text-[11px] text-amber-200"
-            >
-              {ptBR.printer.heartbeatWarningDetail(telemetry?.heartbeatFailedAttempts ?? 1)}
-            </div>
-          )}
-
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center justify-between">
-              <span className="text-gray-400">{ptBR.printer.batteryLabel}</span>
-              <span className={`font-medium inline-flex items-center gap-1 ${getBatteryTextColor(batteryPercent)}`}>
-                <Icon path={getBatteryIconPath(batteryPercent)} size={0.62} aria-hidden="true" />
-                {batteryPercent !== null ? ptBR.printer.batteryValue(batteryPercent) : ptBR.printer.batteryUnknown}
-              </span>
-            </div>
-            {batteryPercent !== null && (
-              <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
-                <div
-                  className={`h-full rounded-full transition-all ${getBatteryBarColor(batteryPercent)}`}
-                  style={{ width: `${batteryPercent}%` }}
-                />
-              </div>
-            )}
-          </div>
-
-          {(telemetry?.hardwareVersion || telemetry?.softwareVersion) && (
-            <div className="grid grid-cols-2 gap-2 rounded bg-black/25 border border-white/5 px-2.5 py-1.5 text-[11px]">
-              {telemetry.hardwareVersion && (
-                <div>
-                  <div className="text-gray-400">{ptBR.printer.hardwareLabel}</div>
-                  <div className="font-mono text-gray-200">{telemetry.hardwareVersion}</div>
-                </div>
-              )}
-              {telemetry.softwareVersion && (
-                <div>
-                  <div className="text-gray-400">{ptBR.printer.firmwareLabel}</div>
-                  <div className="font-mono text-gray-200">{telemetry.softwareVersion}</div>
-                </div>
-              )}
-            </div>
-          )}
-
-          <div className="flex flex-col gap-2 border-t border-white/10 pt-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-medium text-gray-200">{ptBR.printer.rfidSectionTitle}</span>
-              {onRefreshRfid && (
-                <button
-                  type="button"
-                  onClick={() => void onRefreshRfid()}
-                  disabled={rfidLoading || buttonsDisabled}
-                  data-testid="popover-refresh-rfid-btn"
-                  className="inline-flex items-center justify-center gap-1 min-h-6 min-w-6 rounded border border-white/15 bg-white/5 px-2 py-0.5 text-[11px] text-gray-200 hover:bg-white/10 disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  <Icon
-                    path={mdiRefresh}
-                    size={0.55}
-                    className={rfidLoading ? 'animate-spin' : ''}
-                    aria-hidden="true"
-                  />
-                  <span>{rfidLoading ? ptBR.printer.rfidRefreshing : ptBR.printer.rfidRefresh}</span>
-                </button>
-              )}
-            </div>
-
-            {rfid?.tagPresent ? (
-              <div className="flex flex-col gap-2 rounded bg-black/25 border border-white/10 p-2.5 text-[11px]">
-                {hasRfidCounts && (
-                  <div className="flex flex-col gap-1">
-                    <div className="flex items-center justify-between text-gray-200">
-                      <span>{ptBR.printer.rfidRemaining(rfid.remainingPaper!, rfid.allPaper!)}</span>
-                      {typeof rfid.usedPaper === 'number' && (
-                        <span className="text-gray-400">{ptBR.printer.rfidUsed(rfid.usedPaper)}</span>
-                      )}
-                    </div>
-                    {remainingPercent !== null && (
-                      <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
-                        <div
-                          className={`h-full rounded-full transition-all ${
-                            remainingPercent <= 15
-                              ? 'bg-red-500'
-                              : remainingPercent <= 30
-                              ? 'bg-amber-400'
-                              : 'bg-blue-500'
-                          }`}
-                          style={{ width: `${remainingPercent}%` }}
-                        />
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-gray-400">{ptBR.printer.rfidConsumablesLabel}</span>
-                  <span className="text-gray-100 font-medium">
-                    {getConsumablesTypeLabel(rfid.consumablesType)}
-                  </span>
-                </div>
-
-                {hasRfidDimensions && (
-                  <div className="flex flex-col gap-1.5 border-t border-white/10 pt-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-gray-400">{ptBR.printer.rfidDetectedSizeLabel}</span>
-                      <span className="font-mono font-semibold text-white">
-                        {rfid.paperWidthMm}×{rfid.paperHeightMm} mm
-                      </span>
-                    </div>
-                    {onApplyRfidDimensions && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onApplyRfidDimensions(rfid.paperWidthMm!, rfid.paperHeightMm!, rfid.consumablesType)
-                          setPopoverOpen(false)
-                        }}
-                        data-testid="popover-apply-rfid-size-btn"
-                        className="w-full rounded bg-blue-600 hover:bg-blue-500 px-2.5 py-1.5 text-[11px] font-medium text-white transition-colors"
-                      >
-                        {ptBR.printer.rfidApplySize(rfid.paperWidthMm!, rfid.paperHeightMm!)}
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="rounded bg-black/25 border border-white/5 px-2.5 py-2 text-[11px] text-gray-400 leading-relaxed">
-                {rfidError ? ptBR.printer.rfidReadFailed : ptBR.printer.rfidNoTag}
-              </div>
-            )}
-          </div>
-        </div>
+        <PrinterDetailsPopover
+          onClose={closePopover}
+          statusLabel={statusLabel}
+          dotColor={dotColor}
+          heartbeatWarning={heartbeatWarning}
+          telemetry={telemetry}
+          batteryPercent={batteryPercent}
+          rfid={rfid}
+          rfidLoading={rfidLoading}
+          rfidError={rfidError}
+          hasRfidCounts={hasRfidCounts}
+          hasRfidDimensions={hasRfidDimensions}
+          remainingPercent={remainingPercent}
+          buttonsDisabled={buttonsDisabled}
+          onRefreshRfid={onRefreshRfid}
+          onApplyRfidDimensions={onApplyRfidDimensions}
+        />
       )}
     </div>
   )

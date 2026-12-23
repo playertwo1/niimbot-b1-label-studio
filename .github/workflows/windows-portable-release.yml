@@ -9,10 +9,11 @@ permissions:
   contents: read
 
 jobs:
-  build-and-release:
+  build:
+    name: Build Windows portable package
     runs-on: windows-latest
     permissions:
-      contents: write
+      contents: read
 
     steps:
       - name: Check out source
@@ -36,11 +37,48 @@ jobs:
         shell: pwsh
         run: ./scripts/package-portable.ps1
 
-      - name: Attach package to GitHub Release
+      - name: Upload portable release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-portable-package
+          path: |
+            artifacts/NiimbotLabelStudio-portable-win-x64.zip
+            artifacts/SHA256SUMS.txt
+          retention-days: 1
+          if-no-files-found: error
+
+  release:
+    name: Attest and publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+
+    steps:
+      - name: Download portable release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-portable-package
+          path: artifacts
+
+      - name: Verify SHA-256 checksums
+        working-directory: artifacts
+        run: sha256sum -c SHA256SUMS.txt
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: artifacts/NiimbotLabelStudio-portable-win-x64.zip
+
+      - name: Attach package and checksums to GitHub Release
         uses: softprops/action-gh-release@v3
         with:
           generate_release_notes: true
           fail_on_unmatched_files: true
-          files: artifacts/NiimbotLabelStudio-portable-win-x64.zip
+          files: |
+            artifacts/NiimbotLabelStudio-portable-win-x64.zip
+            artifacts/SHA256SUMS.txt
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
