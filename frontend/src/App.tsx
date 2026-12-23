@@ -756,9 +756,8 @@ export function App() {
   }, [draftQueue])
 
   const handleRenameTemplate = useCallback(async (id: string, name: string) => {
-    setTemplates((prev) => prev.map((t) => t.id === id ? { ...t, name } : t))
     await db.updateTemplate(id, { name })
-      .catch((e: unknown) => setError(formatUiError(e, ptBR.messages.renameFailed)))
+    setTemplates((prev) => prev.map((t) => t.id === id ? { ...t, name } : t))
   }, [])
 
   const handleImportTemplate = useCallback(async (data: Omit<Template, 'id' | 'created_at' | 'updated_at'>) => {
@@ -2035,7 +2034,7 @@ export function App() {
             onRename={handleRenameTemplate}
             onImport={handleImportTemplate}
             onImportError={setError}
-            onToggleTemplateFavorite={handleToggleTemplateFavorite}
+            onOpenGallery={() => setShowGallery(true)}
             loading={loadingTemplates}
           />
         </div>

@@ -135,17 +135,9 @@ test('Saved favorite toggles sync back through TemplateGallery, TemplateDropdown
     'TemplateGallery must invoke onToggleTemplateFavorite after db.updateTemplate succeeds',
   )
 
-  assert.match(
-    dropdownSrc,
-    /onToggleTemplateFavorite\?:\s*\(id:\s*string,\s*favorite:\s*boolean\)\s*=>\s*void/,
-    'TemplateDropdownProps must accept optional onToggleTemplateFavorite callback',
-  )
-
-  assert.match(
-    dropdownSrc,
-    /<TemplateGallery[\s\S]*?onToggleTemplateFavorite=\{onToggleTemplateFavorite\}[\s\S]*?\/>/,
-    'TemplateDropdown must forward onToggleTemplateFavorite to TemplateGallery',
-  )
+  // App.tsx owns the only gallery; the dropdown just asks it to open
+  assert.match(dropdownSrc, /onOpenGallery:\s*\(\)\s*=>\s*void/)
+  assert.doesNotMatch(dropdownSrc, /<TemplateGallery/)
 
   assert.match(
     appSrc,

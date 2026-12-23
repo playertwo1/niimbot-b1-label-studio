@@ -102,7 +102,7 @@ test('Modal: supports optional portal rendering to document.body while remaining
   )
 
   assert.match(src, /portal\?: boolean/)
-  assert.match(src, /portal = false/)
+  assert.match(src, /portal = true/)
   assert.match(src, /if \(portal && typeof document !== 'undefined'\)/)
   assert.match(src, /createPortal\(content, document\.body\)/)
   assert.match(src, /onClick=\{\(e\) => \{ if \(e\.target === e\.currentTarget && canClose\) onClose\(\) \}\}/)
@@ -228,9 +228,9 @@ test('TemplateDropdown: single gallery trigger, valid composite popover role, bo
     'utf8'
   )
 
-  // Exactly one gallery trigger inside the dropdown
+  // Exactly one gallery trigger inside the dropdown delegating to App.tsx
   assert.equal(
-    (src.match(/setShowGallery\(true\)/g) ?? []).length,
+    (src.match(/onOpenGallery\(\)/g) ?? []).length,
     1,
     'TemplateDropdown must render exactly one gallery trigger button'
   )

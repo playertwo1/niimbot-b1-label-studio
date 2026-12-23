@@ -1,4 +1,5 @@
 import { memo, useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { NodeConfig } from '../designer/LabelCanvas'
 import type { Template } from '../../types/project'
 import * as db from '../../lib/db'
@@ -296,9 +297,9 @@ export function TemplateGallery({
     }
   }
 
-  return (
+  const content = (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-3 sm:p-6"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-3 sm:p-6 whitespace-normal"
       onMouseDown={(event) => { if (event.target === event.currentTarget && !busyKey) onClose() }}
     >
       <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-lg border border-white/10 bg-[#2a2a2a] shadow-2xl">
@@ -464,4 +465,6 @@ export function TemplateGallery({
       </section>
     </div>
   )
+
+  return typeof document !== 'undefined' ? createPortal(content, document.body) : content
 }
