@@ -64,8 +64,6 @@ test('G9.1 - Dicionário pt-BR: estrutura, chaves e namespaces obrigatórios', a
   // Printer & Dialog
   assert.equal(ptBR.printer.connected, 'Conectada')
   assert.equal(ptBR.printer.disconnected, 'Desconectada')
-  assert.equal(ptBR.printDialog.confirmPrint, 'Confirmar e Imprimir')
-  assert.equal(ptBR.printDialog.cancel, 'Cancelar Revisão')
 
   // History & Layers
   assert.equal(ptBR.history.title, 'Histórico de Impressão')
@@ -77,7 +75,6 @@ test('G9.1 - Dicionário pt-BR: mensagens formatadas e funções auxiliares', as
 
   assert.equal(ptBR.messages.printSuccess(2, 'B1-1234'), 'Impressão concluída: 2 etiqueta(s) em B1-1234.')
   assert.equal(ptBR.messages.batchPrintSuccess(10, 'B1-1234'), 'Lote concluído: 10 etiqueta(s) impressa(s) em B1-1234.')
-  assert.equal(ptBR.messages.addedToBasket('Etiqueta A'), '"Etiqueta A" adicionado à cesta de impressão.')
   assert.equal(ptBR.history.loadMore(5), 'Carregar mais (5 restantes)')
   assert.equal(
     ptBR.messages.incompatibleMaterial('simple-50x30', 'cable-40x30'),

@@ -1,4 +1,4 @@
-import { useId, useState, useMemo } from 'react'
+import { useId, useRef, useState, useMemo } from 'react'
 import type { Variable } from '../../types/project'
 import type { SequenceApplyMode, SequenceOptions } from '../../types/sequence'
 import {
@@ -8,7 +8,8 @@ import {
   validateSequenceOptions,
 } from '../../lib/sequence-generator'
 import { Input } from '../ui/Input'
-import { Modal } from '../ui/Modal'
+import { Modal, ModalActionFooter } from '../ui/Modal'
+import { NumericDraftInput, type NumericDraftInputHandle } from '../ui/NumericDraftInput'
 import { Select } from '../ui/Select'
 
 interface SequenceModalProps {
@@ -48,6 +49,10 @@ export function SequenceModal({
   const [step, setStep] = useState<number>(1)
   const [count, setCount] = useState<number>(50)
   const [minDigits, setMinDigits] = useState<number>(3)
+  const startInputRef = useRef<NumericDraftInputHandle>(null)
+  const stepInputRef = useRef<NumericDraftInputHandle>(null)
+  const countInputRef = useRef<NumericDraftInputHandle>(null)
+  const minDigitsInputRef = useRef<NumericDraftInputHandle>(null)
 
   const [mode, setMode] = useState<SequenceApplyMode>(existingRowCount > 0 ? 'append' : 'replace')
   const [confirmReplace, setConfirmReplace] = useState(false)
@@ -72,40 +77,45 @@ export function SequenceModal({
   }, [currentOpts, validation.valid])
 
   const handleGenerate = () => {
-    if (!validation.valid) return
+    const committedStart = startInputRef.current ? startInputRef.current.commit() : start
+    const committedStep = stepInputRef.current ? stepInputRef.current.commit() : step
+    const committedCount = countInputRef.current ? countInputRef.current.commit() : count
+    const committedMinDigits = minDigitsInputRef.current ? minDigitsInputRef.current.commit() : minDigits
+    const committedOpts: SequenceOptions = {
+      targetVariable,
+      prefix,
+      suffix,
+      start: committedStart,
+      step: committedStep,
+      count: committedCount,
+      minDigits: committedMinDigits,
+    }
+    const committedValidation = validateSequenceOptions(committedOpts)
+    if (!committedValidation.valid) return
     if (existingRowCount > 0 && mode === 'replace' && !confirmReplace) {
       setConfirmReplace(true)
       return
     }
 
-    const values = generateSequenceValues(currentOpts)
+    const values = generateSequenceValues(committedOpts)
     onApply(values, targetVariable, mode)
     onClose()
   }
 
   const modalFooter = (
-    <div className="flex items-center justify-between text-xs">
-      <button
-        type="button"
-        onClick={onClose}
-        className="px-3 py-1.5 rounded bg-transparent hover:bg-white/5 text-gray-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-      >
-        Cancelar
-      </button>
-      <button
-        type="button"
-        disabled={
-          !validation.valid ||
-          (existingRowCount > 0 && mode === 'replace' && !confirmReplace)
-        }
-        onClick={handleGenerate}
-        className="px-4 py-1.5 rounded bg-accent hover:bg-accent-hover disabled:opacity-40 disabled:hover:bg-accent text-white font-medium transition-colors shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-      >
-        {existingRowCount > 0 && mode === 'replace' && !confirmReplace
+    <ModalActionFooter
+      onCancel={onClose}
+      onConfirm={handleGenerate}
+      confirmDisabled={
+        !validation.valid ||
+        (existingRowCount > 0 && mode === 'replace' && !confirmReplace)
+      }
+      confirmLabel={
+        existingRowCount > 0 && mode === 'replace' && !confirmReplace
           ? 'Confirmar substituição'
-          : 'Gerar sequência'}
-      </button>
-    </div>
+          : 'Gerar sequência'
+      }
+    />
   )
 
   return (
@@ -203,38 +213,46 @@ export function SequenceModal({
         <div className="grid grid-cols-3 gap-3">
           <div>
             <label htmlFor={startId} className="block text-gray-400 mb-1">Início:</label>
-            <Input
+            <NumericDraftInput
+              ref={startInputRef}
               size="sm"
               id={startId}
-              type="number"
-              min="0"
+              min={0}
+              max={Number.MAX_SAFE_INTEGER}
+              allowNegative={false}
+              normalize={Math.floor}
               value={start}
-              onChange={(e) => setStart(parseInt(e.target.value, 10) || 0)}
+              onCommit={setStart}
               className="w-full bg-[#181818] px-2.5 py-1.5 font-mono"
             />
           </div>
           <div>
             <label htmlFor={stepId} className="block text-gray-400 mb-1">Incremento (+):</label>
-            <Input
+            <NumericDraftInput
+              ref={stepInputRef}
               size="sm"
               id={stepId}
-              type="number"
-              min="1"
+              min={1}
+              max={Number.MAX_SAFE_INTEGER}
+              allowNegative={false}
+              normalize={Math.floor}
               value={step}
-              onChange={(e) => setStep(parseInt(e.target.value, 10) || 1)}
+              onCommit={setStep}
               className="w-full bg-[#181818] px-2.5 py-1.5 font-mono"
             />
           </div>
           <div>
             <label htmlFor={countId} className="block text-gray-400 mb-1">Quantidade (máx {MAX_SEQUENCE_COUNT}):</label>
-            <Input
+            <NumericDraftInput
+              ref={countInputRef}
               size="sm"
               id={countId}
-              type="number"
-              min="1"
+              min={1}
               max={MAX_SEQUENCE_COUNT}
+              allowNegative={false}
+              normalize={Math.floor}
               value={count}
-              onChange={(e) => setCount(parseInt(e.target.value, 10) || 1)}
+              onCommit={setCount}
               className="w-full bg-[#181818] px-2.5 py-1.5 font-mono"
             />
           </div>
@@ -245,14 +263,16 @@ export function SequenceModal({
           <label htmlFor={minDigitsId} className="block text-gray-400 mb-1">
             Mínimo de dígitos (preenche com zeros à esquerda):
           </label>
-          <Input
+          <NumericDraftInput
+            ref={minDigitsInputRef}
             size="sm"
             id={minDigitsId}
-            type="number"
-            min="0"
-            max="10"
+            min={0}
+            max={10}
+            allowNegative={false}
+            normalize={Math.floor}
             value={minDigits}
-            onChange={(e) => setMinDigits(Math.max(0, parseInt(e.target.value, 10) || 0))}
+            onCommit={setMinDigits}
             className="w-32 bg-[#181818] px-2.5 py-1.5 font-mono"
           />
           <span className="ml-2 text-ink-muted text-[11px]">

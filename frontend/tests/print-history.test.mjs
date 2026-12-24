@@ -258,7 +258,8 @@ test('PrintHistory.tsx e App.tsx não exibem template_id cru e conectam retry, m
 
   // App.tsx snapshots metadata on both single and batch print and passes templates + onReprint
   const snapshotMatches = appSource.match(/template_name:\s*template\.name/g) ?? []
-  assert.ok(snapshotMatches.length >= 3, `Expected metadata snapshot in single + batch success/error, found ${snapshotMatches.length}`)
+  assert.ok(snapshotMatches.length >= 2, `Expected metadata snapshot in single + unified batch persistence, found ${snapshotMatches.length}`)
+  assert.match(appSource, /db\.savePrintJobs\(/)
   assert.match(appSource, /bitmap_width:\s*historyBitmap\.width/)
   assert.match(appSource, /bitmap_height:\s*historyBitmap\.height/)
   assert.match(appSource, /<PrintHistory[\s\S]*?templates=\{templates\}[\s\S]*?onReprint=\{handleReprintHistoryJob\}/)

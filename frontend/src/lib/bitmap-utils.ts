@@ -3,12 +3,35 @@ import { bitmapToCanvas } from './label-renderer'
 const CORRUPT_SAVED_IMAGE_ERROR =
   'Não foi possível decodificar a imagem salva desta impressão. A imagem pode estar corrompida.'
 
+async function blobToBase64(blob: Blob): Promise<string> {
+  const buffer = await blob.arrayBuffer()
+  const bytes = new Uint8Array(buffer)
+  let binary = ''
+  const chunkSize = 0x8000
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize))
+  }
+  return btoa(binary)
+}
+
 export async function bitmapToPngBase64(
   bitmap: Uint8Array,
   width: number,
   height: number
 ): Promise<string> {
   const canvas = bitmapToCanvas(bitmap, width, height)
+  if (typeof canvas.toBlob === 'function') {
+    const blob = await new Promise<Blob | null>((resolve) => {
+      try {
+        canvas.toBlob((result) => resolve(result), 'image/png')
+      } catch {
+        resolve(null)
+      }
+    })
+    if (blob) {
+      return blobToBase64(blob)
+    }
+  }
   const dataUrl = canvas.toDataURL('image/png')
   return dataUrl.replace(/^data:image\/png;base64,/, '')
 }

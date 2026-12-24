@@ -19,6 +19,7 @@ import { formatLabelProfileName, formatProfileSummary } from '../../i18n/formatt
 import { formatErrorMessage, formatUiError } from '../../i18n/error-messages'
 import { useDialogAccessibility } from '../ui/useDialogAccessibility'
 import { IconButton } from '../ui/IconButton'
+import { NumericDraftInput } from '../ui/NumericDraftInput'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import {
   getPrintProgressDisplay,
@@ -431,15 +432,16 @@ export function PrintBasketModal({
                         >
                           -
                         </IconButton>
-                        <input
-                          type="number"
+                        <NumericDraftInput
                           aria-label={`Quantidade de ${item.templateName}`}
                           disabled={isExecuting || item.status === 'completed'}
                           min={1}
                           max={1000}
+                          allowNegative={false}
+                          normalize={Math.floor}
                           value={item.quantity}
-                          onChange={(e) => handleQuantityChange(item.id, Number(e.target.value))}
-                          className="w-12 text-center bg-[#242424] border border-white/20 rounded py-0.5 text-xs text-white font-mono"
+                          onCommit={(next) => handleQuantityChange(item.id, next)}
+                          className="w-12 text-center bg-[#242424] border border-white/20 rounded py-0.5 px-1 text-xs text-white font-mono"
                         />
                         <IconButton
                           aria-label={`Aumentar quantidade de ${item.templateName}`}
