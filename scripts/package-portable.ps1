@@ -72,10 +72,10 @@ foreach ($dir in @($daemonBuildDir, $daemonWorkDir)) {
 }
 Push-Location $backendDir
 try {
-    uv sync --frozen
+    uv sync --frozen --group packaging
     if ($LASTEXITCODE -ne 0) { throw "uv sync failed with exit code $LASTEXITCODE." }
 
-    uv run --frozen --with pyinstaller pyinstaller --noconfirm --clean --onedir --noconsole `
+    uv run --frozen --group packaging pyinstaller --noconfirm --clean --onedir --noconsole `
         --name niimbot-daemon --icon (Join-Path $repoRoot 'assets\icon.ico') `
         --collect-submodules uvicorn --collect-submodules websockets --hidden-import multipart `
         --distpath $daemonBuildDir --workpath $daemonWorkDir --specpath $daemonWorkDir daemon.py

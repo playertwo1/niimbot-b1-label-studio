@@ -284,6 +284,38 @@ test('portaled menus register in overlay stack, stop Escape propagation, and exp
     assert.match(src, /usePortaledMenu\(/, `${name} deve usar o hook compartilhado usePortaledMenu`)
     assert.doesNotMatch(src, /addEventListener\('(resize|scroll|mousedown|keydown)'/, `${name} não deve duplicar listeners de menu`)
   }
+
+  const propertiesSrc = await readFile(new URL('../src/components/designer/PropertiesPanel.tsx', import.meta.url), 'utf8')
+  const quickInsertBlock = propertiesSrc.match(/function DateTokenQuickInsert[\s\S]*?(?=\nexport function PropertiesPanel)/)?.[0] ?? ''
+  assert.ok(quickInsertBlock.length > 0, 'PropertiesPanel deve definir DateTokenQuickInsert')
+  assert.match(quickInsertBlock, /usePortaledMenu\(\{\s*align:\s*'right',\s*defaultWidth:\s*224,\s*arrows:\s*true\s*\}\)/)
+  assert.match(quickInsertBlock, /createPortal\(menuNode,\s*document\.body\)/)
+  assert.doesNotMatch(quickInsertBlock, /addEventListener\('(mousedown|keydown)'/)
+})
+
+test('pushing a menu overlay above a dialog overlay lets Escape dismiss only the menu while the dialog stays open', () => {
+  pushActiveDialog('drawer-base')
+  pushActiveOverlay('date-token-menu')
+  try {
+    assert.equal(isTopmostDialog('drawer-base'), false, 'Dialog under a portaled menu must not be topmost')
+    assert.equal(isTopmostOverlay('date-token-menu'), true, 'Portaled menu pushed above dialog must be topmost')
+
+    let drawerClosed = 0
+    const esc = makeKeyEvent('Escape')
+    const handledByDrawer = handleDialogKeyDown(esc, {
+      dialogId: 'drawer-base',
+      container: null,
+      activeElement: null,
+      canClose: true,
+      onClose: () => { drawerClosed += 1 },
+    })
+    assert.equal(handledByDrawer, false, 'Drawer Escape handler must ignore Escape while a menu overlay is above it')
+    assert.equal(drawerClosed, 0)
+  } finally {
+    removeActiveOverlay('date-token-menu')
+    assert.equal(isTopmostDialog('drawer-base'), true, 'After menu closes, drawer becomes topmost again')
+    removeActiveDialog('drawer-base')
+  }
 })
 
 test('TemplateGallery e QuickLabelModal usam useDialogAccessibility sem listener customizado de keydown', async () => {
@@ -301,31 +333,32 @@ test('TemplateGallery e QuickLabelModal usam useDialogAccessibility sem listener
   assert.doesNotMatch(quickSrc, /addEventListener\('keydown'/)
 })
 
-test('DateTokenQuickInsert reuses useMenuFocus and isTopmostOverlay and restores focus on Escape', async () => {
+test('DateTokenQuickInsert reuses usePortaledMenu (useMenuFocus + isTopmostOverlay) and labels role="menu"', async () => {
   const propertiesSrc = await readFile(
     new URL('../src/components/designer/PropertiesPanel.tsx', import.meta.url),
     'utf8'
   )
+  const portaledMenuSrc = await readFile(
+    new URL('../src/components/ui/usePortaledMenu.ts', import.meta.url),
+    'utf8'
+  )
 
-  assert.match(propertiesSrc, /import\s*\{\s*useMenuFocus\s*\}\s*from\s*'\.\.\/ui\/useMenuFocus'/)
-  assert.match(propertiesSrc, /import\s*\{\s*isTopmostOverlay\s*\}\s*from\s*'\.\.\/ui\/useDialogAccessibility'/)
+  assert.match(propertiesSrc, /import\s*\{\s*usePortaledMenu\s*\}\s*from\s*'\.\.\/ui\/usePortaledMenu'/)
 
   const dateTokenBlock =
     propertiesSrc.match(/function DateTokenQuickInsert[\s\S]*?(?=export function PropertiesPanel)/)?.[0] ?? ''
   assert.ok(dateTokenBlock.length > 0, 'PropertiesPanel must define DateTokenQuickInsert')
-  assert.match(dateTokenBlock, /const buttonRef = useRef<HTMLButtonElement>\(null\)/)
-  assert.match(dateTokenBlock, /const menuRef = useRef<HTMLDivElement>\(null\)/)
   assert.match(
     dateTokenBlock,
-    /const menuOverlayId = useMenuFocus\(open, menuRef, buttonRef, \(\) => setOpen\(false\), true\)/
-  )
-  assert.match(
-    dateTokenBlock,
-    /if \(event\.key === 'Escape' && isTopmostOverlay\(menuOverlayId\)\)[\s\S]*?event\.preventDefault\(\)[\s\S]*?event\.stopPropagation\(\)[\s\S]*?setOpen\(false\)[\s\S]*?buttonRef\.current\?\.focus\(\)/
+    /usePortaledMenu\(\{\s*align:\s*'right',\s*defaultWidth:\s*224,\s*arrows:\s*true\s*\}\)/
   )
   assert.match(dateTokenBlock, /<button[\s\S]*?ref=\{buttonRef\}/)
   assert.match(
     dateTokenBlock,
     /<div[\s\S]*?ref=\{menuRef\}[\s\S]*?role="menu"[\s\S]*?aria-label=\{ptBR\.properties\.text\.insertDateTokenAriaLabel\}/
+  )
+  assert.match(
+    portaledMenuSrc,
+    /if \(e\.key === 'Escape' && isTopmostOverlay\(menuOverlayId\)\)[\s\S]*?e\.preventDefault\(\)[\s\S]*?e\.stopPropagation\(\)[\s\S]*?setOpen\(false\)[\s\S]*?buttonRef\.current\?\.focus\(\)/
   )
 })

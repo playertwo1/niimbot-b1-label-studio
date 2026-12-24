@@ -21,6 +21,7 @@ import { formatErrorMessage, formatUiError } from '../../i18n/error-messages'
 import { useDialogAccessibility } from '../ui/useDialogAccessibility'
 import { IconButton } from '../ui/IconButton'
 import { Input } from '../ui/Input'
+import { NumericDraftInput, type NumericDraftInputHandle } from '../ui/NumericDraftInput'
 import { Select } from '../ui/Select'
 import { ToggleButtonGroup } from '../ui/ToggleButtonGroup'
 import { PanelSectionHeading } from '../ui/PanelSectionHeading'
@@ -212,6 +213,7 @@ export function PrintDialog({
   )
   const [density, setDensity] = useState(() => resolveInitialPrintDensity(initialDensity, template.density))
   const [quantity, setQuantity] = useState(1)
+  const quantityInputRef = useRef<NumericDraftInputHandle>(null)
   const [manualLabelType, setManualLabelType] = useState<number | null>(null)
   const [printing, setPrinting] = useState(false)
   const [preparing, setPreparing] = useState(false)
@@ -315,6 +317,9 @@ export function PrintDialog({
     [activeOffsetX, activeOffsetY]
   )
   const effectivePrintDirection = getEffectivePrintDirection(labelProfile, template.display_orientation)
+  const renderSignature = `${labelProfile.id}:${labelProfile.widthMm}x${labelProfile.heightMm}:${template.display_orientation}:${effectivePrintDirection}`
+  const reviewedRenderSignatureRef = useRef(renderSignature)
+  const prevRenderSignatureRef = useRef(renderSignature)
   const preflightContext = useMemo(() => createPrintPreflightContext({
     canvasJson: template.canvas_json,
     printDirection: effectivePrintDirection,
@@ -407,9 +412,24 @@ export function PrintDialog({
   })
 
   useEffect(() => {
+    if (prevRenderSignatureRef.current === renderSignature) return
+    prevRenderSignatureRef.current = renderSignature
+    if (bitmapLocked) return
+    if (isBatchMode) {
+      carouselRenderRequestRef.current += 1
+      batchReviewBitmapsRef.current.clear()
+      setCarouselBitmaps(new Map())
+      setBatchError(null)
+      setCarouselError(null)
+      setBatchCommitVersion((v) => v + 1)
+    }
+  }, [renderSignature, isBatchMode, bitmapLocked])
+
+  useEffect(() => {
     if (isBatchMode || bitmapLocked || !onRenderRow) return
     const requestId = ++singleRenderRequestRef.current
     const values = { ...variableValues }
+    const signature = renderSignature
     setPreviewLoading(true)
     setPreviewError(null)
     setReviewBitmap(null)
@@ -421,6 +441,7 @@ export function PrintDialog({
         setReviewBitmapWidth(result.w)
         setReviewBitmapHeight(result.h)
         reviewedVariablesRef.current = values
+        reviewedRenderSignatureRef.current = signature
         setPreviewLoading(false)
       }).catch((error: unknown) => {
         if (singleRenderRequestRef.current !== requestId) return
@@ -428,8 +449,11 @@ export function PrintDialog({
         setPreviewLoading(false)
       })
     }, 120)
-    return () => clearTimeout(timer)
-  }, [variableValues, isBatchMode, bitmapLocked, onRenderRow])
+    return () => {
+      clearTimeout(timer)
+      singleRenderRequestRef.current += 1
+    }
+  }, [variableValues, isBatchMode, bitmapLocked, onRenderRow, renderSignature])
 
   function drawOnCanvas(
     canvas: HTMLCanvasElement,
@@ -475,14 +499,14 @@ export function PrintDialog({
     window.addEventListener('resize', redraw)
     return () => window.removeEventListener('resize', redraw)
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reviewBitmap, reviewBitmapWidth, reviewBitmapHeight, isBatchMode, prepareOptions, printHalf])
+  }, [reviewBitmap, reviewBitmapWidth, reviewBitmapHeight, isBatchMode, prepareOptions, printHalf, effectivePrintDirection])
 
   useEffect(() => {
     if (!isBatchMode && expanded && modalCanvasRef.current) {
       drawOnCanvas(modalCanvasRef.current, window.innerWidth * 0.85, window.innerHeight * 0.85)
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [expanded, reviewBitmap, reviewBitmapWidth, reviewBitmapHeight, isBatchMode, prepareOptions, printHalf])
+  }, [expanded, reviewBitmap, reviewBitmapWidth, reviewBitmapHeight, isBatchMode, prepareOptions, printHalf, effectivePrintDirection])
 
   // Carousel: fetch bitmap for current index if not cached
   useEffect(() => {
@@ -521,7 +545,7 @@ export function PrintDialog({
       setCarouselLoading(false)
     })
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [carouselIndex, isBatchMode, selectedRowIndices, carouselRetryNonce])
+  }, [carouselIndex, isBatchMode, selectedRowIndices, carouselRetryNonce, renderSignature])
 
   useEffect(() => {
     if (!isBatchMode || !printRows) return
@@ -572,7 +596,7 @@ export function PrintDialog({
     }
     void prepareSelectedRows()
     return () => { cancelled = true }
-  }, [isBatchMode, printRows, selectedRowIndices, onRenderRow, template.mode, batchRenderConcurrency])
+  }, [isBatchMode, printRows, selectedRowIndices, onRenderRow, template.mode, batchRenderConcurrency, renderSignature])
 
   const activeCarouselEntry = isBatchMode
     ? (batchReviewBitmapsRef.current.get(carouselIndex) ?? carouselBitmaps.get(carouselIndex))
@@ -610,7 +634,7 @@ export function PrintDialog({
     window.addEventListener('resize', redraw)
     return () => window.removeEventListener('resize', redraw)
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeCarouselEntry, isBatchMode, prepareOptions, printHalf])
+  }, [activeCarouselEntry, isBatchMode, prepareOptions, printHalf, effectivePrintDirection])
 
   // Expanded modal: carousel bitmap
   useEffect(() => {
@@ -622,7 +646,7 @@ export function PrintDialog({
     if (!modalCanvasRef.current) return
     drawOnCanvas(modalCanvasRef.current, window.innerWidth * 0.85, window.innerHeight * 0.85, activeCarouselEntry)
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [expanded, activeCarouselEntry, isBatchMode, prepareOptions, printHalf])
+  }, [expanded, activeCarouselEntry, isBatchMode, prepareOptions, printHalf, effectivePrintDirection])
 
   const rowSummaries = useMemo(
     () => (printRows ?? []).map(formatBatchRowSummary),
@@ -686,7 +710,11 @@ export function PrintDialog({
   const warningsToShow = isBatchMode
     ? [...rfidPreflightWarnings, ...csvTimesWarnings, ...batchPreflightWarnings]
     : [...rfidPreflightWarnings, ...printPreflightWarnings]
-  const singlePreviewMatches = bitmapLocked || !onRenderRow || sameVariableValues(reviewedVariablesRef.current, variableValues)
+  const singlePreviewMatches =
+    bitmapLocked ||
+    !onRenderRow ||
+    (reviewedRenderSignatureRef.current === renderSignature &&
+      sameVariableValues(reviewedVariablesRef.current, variableValues))
   const batchRowsReady = useMemo(
     () => selectedRows.length > 0 && selectedRows.every(({ index }) => batchReviewBitmapsRef.current.has(index)),
     [selectedRows, batchCommitVersion],
@@ -713,6 +741,7 @@ export function PrintDialog({
     setPrinting(true)
     setPreparing(false)
     setCancelling(false)
+    const committedQuantity = quantityInputRef.current ? quantityInputRef.current.commit() : quantity
     const frozenVariables = { ...variableValues }
     const rfidConsumablesType =
       printerStatus.connected && printerTelemetry?.rfid?.tagPresent
@@ -725,7 +754,7 @@ export function PrintDialog({
     })
     const frozenOptions: PrintOptions = {
       density,
-      quantity,
+      quantity: committedQuantity,
       labelType: effectiveLabelType,
       printHalf,
       printDirection: effectivePrintDirection,
@@ -766,7 +795,14 @@ export function PrintDialog({
             bitmap: rowBitmap,
             width: rendered.w,
             height: rendered.h,
-            quantity: Math.max(1, rowEffectiveCopies[index] ?? quantity),
+            quantity: Math.max(
+              1,
+              computeEffectiveRowCopies(
+                rowCopies[index] ?? 1,
+                committedQuantity,
+                selectedRowIndices.has(index)
+              )
+            ),
           })
         }
         setPreparing(false)
@@ -1269,16 +1305,18 @@ export function PrintDialog({
                 {isBatchMode ? ptBR.printDialog.copiesPerRow : 'Quantidade'}
               </label>
               <div className="flex items-center gap-2">
-                <Input
+                <NumericDraftInput
+                  ref={quantityInputRef}
                   size="sm"
                   id={quantityInputId}
-                  type="number"
                   name="quantity"
                   autoComplete="off"
                   min={1}
                   max={99}
+                  allowNegative={false}
+                  normalize={Math.floor}
                   value={quantity}
-                  onChange={(e) => setQuantity(Math.min(99, Math.max(1, Math.floor(Number(e.target.value) || 1))))}
+                  onCommit={setQuantity}
                   disabled={printing}
                   className="w-20"
                 />

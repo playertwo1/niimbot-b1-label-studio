@@ -1,9 +1,14 @@
 import { DIALOG_FOCUS_FALLBACK_CLASS } from '../ui/formControlStyles'
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import Icon from '@mdi/react'
 import { mdiAlertOutline, mdiChevronDown, mdiRefresh } from '@mdi/js'
-import type { PrinterStatus, PrinterTelemetry } from '../../lib/printer-client'
+import {
+  getPrinterTransportSupport,
+  type PrinterStatus,
+  type PrinterTelemetry,
+  type PrinterTransportSupport,
+} from '../../lib/printer-client'
 import {
   getBatteryIconPath,
   getBatteryLevelTone,
@@ -28,6 +33,21 @@ export interface PrinterPanelProps {
   onRefreshRfid?: () => Promise<void>
   onApplyRfidDimensions?: (widthMm: number, heightMm: number, consumablesType?: number) => void
   requestedLabelCount?: number
+  transportSupport?: PrinterTransportSupport
+}
+
+function getBleUnavailableReason(support: PrinterTransportSupport): string | null {
+  if (support.bluetooth.supported) return null
+  return support.bluetooth.reason === 'insecure-context'
+    ? ptBR.printer.bleUnavailableInsecure
+    : ptBR.printer.bleUnavailableBrowser
+}
+
+function getSerialUnavailableReason(support: PrinterTransportSupport): string | null {
+  if (support.serial.supported) return null
+  return support.serial.reason === 'insecure-context'
+    ? ptBR.printer.usbUnavailableInsecure
+    : ptBR.printer.usbUnavailableBrowser
 }
 
 function getBatteryTextColor(percent: number | null): string {
@@ -63,6 +83,11 @@ interface PrinterDetailsPopoverProps {
   hasRfidDimensions: boolean
   remainingPercent: number | null
   buttonsDisabled: boolean
+  reconnectDisabled: boolean
+  onReconnect: () => Promise<void>
+  onDisconnect?: () => Promise<void>
+  connectionError?: string | null
+  onDismissError?: () => void
   onRefreshRfid?: () => Promise<void>
   onApplyRfidDimensions?: (widthMm: number, heightMm: number, consumablesType?: number) => void
 }
@@ -82,6 +107,11 @@ function PrinterDetailsPopover({
   hasRfidDimensions,
   remainingPercent,
   buttonsDisabled,
+  reconnectDisabled,
+  onReconnect,
+  onDisconnect,
+  connectionError,
+  onDismissError,
   onRefreshRfid,
   onApplyRfidDimensions,
 }: PrinterDetailsPopoverProps) {
@@ -153,9 +183,39 @@ function PrinterDetailsPopover({
       {heartbeatWarning && (
         <div
           role="alert"
-          className="rounded border border-amber-500/50 bg-amber-950/50 px-2.5 py-2 text-[11px] text-amber-200 break-words"
+          data-testid="popover-heartbeat-warning"
+          className="flex flex-col gap-2 rounded border border-amber-500/50 bg-amber-950/50 px-2.5 py-2 text-[11px] text-amber-200 break-words"
         >
-          {ptBR.printer.heartbeatWarningDetail(telemetry?.heartbeatFailedAttempts ?? 1)}
+          <span>{ptBR.printer.heartbeatWarningDetail(telemetry?.heartbeatFailedAttempts ?? 1)}</span>
+          <button
+            type="button"
+            onClick={() => void onReconnect()}
+            disabled={reconnectDisabled}
+            data-testid="popover-heartbeat-reconnect-btn"
+            className="self-start inline-flex items-center justify-center min-h-6 min-w-6 rounded border border-amber-400/50 bg-amber-500/20 hover:bg-amber-500/30 disabled:opacity-50 disabled:cursor-not-allowed px-2.5 py-1 text-[11px] font-medium text-amber-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+          >
+            {ptBR.printer.reconnect}
+          </button>
+        </div>
+      )}
+
+      {connectionError && (
+        <div
+          role="alert"
+          className="flex items-start justify-between gap-2 rounded border border-red-500/50 bg-red-950/50 px-2.5 py-2 text-[11px] text-red-200"
+        >
+          <span className="min-w-0 flex-1 break-words">{connectionError}</span>
+          {onDismissError && (
+            <button
+              type="button"
+              onClick={onDismissError}
+              aria-label={ptBR.common.close}
+              title={ptBR.common.close}
+              className="shrink-0 inline-flex items-center justify-center min-h-6 min-w-6 text-red-200/80 hover:text-white font-semibold leading-none px-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300"
+            >
+              ×
+            </button>
+          )}
         </div>
       )}
 
@@ -280,6 +340,35 @@ function PrinterDetailsPopover({
           </div>
         )}
       </div>
+
+      <div
+        className="flex items-center gap-2 border-t border-white/10 pt-2.5"
+        data-testid="popover-connection-actions"
+      >
+        <button
+          type="button"
+          onClick={() => void onReconnect()}
+          disabled={reconnectDisabled}
+          data-testid="popover-reconnect-btn"
+          className="flex-1 inline-flex items-center justify-center min-h-6 min-w-6 rounded border border-white/15 bg-white/5 hover:bg-white/10 disabled:opacity-50 disabled:cursor-not-allowed px-2.5 py-1.5 text-[11px] font-medium text-gray-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+        >
+          {ptBR.printer.reconnect}
+        </button>
+        {onDisconnect && (
+          <button
+            type="button"
+            onClick={() => {
+              void onDisconnect()
+              onClose()
+            }}
+            disabled={buttonsDisabled}
+            data-testid="popover-disconnect-btn"
+            className="flex-1 inline-flex items-center justify-center min-h-6 min-w-6 rounded bg-red-800 hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed px-2.5 py-1.5 text-[11px] font-medium text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
+          >
+            {ptBR.printer.disconnect}
+          </button>
+        )}
+      </div>
     </div>,
     document.body
   )
@@ -299,10 +388,31 @@ export const PrinterPanel = memo(function PrinterPanel({
   onRefreshRfid,
   onApplyRfidDimensions,
   requestedLabelCount,
+  transportSupport: transportSupportProp,
 }: PrinterPanelProps) {
   const liveTelemetry = usePrinterTelemetry()
   const telemetry = telemetryProp ?? liveTelemetry
+  const transportSupport = useMemo(
+    () => transportSupportProp ?? getPrinterTransportSupport(),
+    [transportSupportProp],
+  )
+  const bleUnavailableReason = getBleUnavailableReason(transportSupport)
+  const serialUnavailableReason = getSerialUnavailableReason(transportSupport)
   const buttonsDisabled = connecting || disabled
+  const bleDisabled = buttonsDisabled || !transportSupport.bluetooth.supported
+  const serialDisabled = buttonsDisabled || !transportSupport.serial.supported
+  const bleTitle = bleUnavailableReason ?? ptBR.printer.connectBleTitle
+  const serialTitle = serialUnavailableReason ?? ptBR.printer.connectUsbTitle
+  const handleReconnect = useCallback(async () => {
+    if (status.type === 'serial') {
+      await onConnectSerial()
+    } else {
+      await onConnectBLE()
+    }
+  }, [status.type, onConnectBLE, onConnectSerial])
+  const reconnectDisabled =
+    buttonsDisabled ||
+    (status.type === 'serial' ? !transportSupport.serial.supported : !transportSupport.bluetooth.supported)
   const [popoverOpen, setPopoverOpen] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
 
@@ -438,49 +548,73 @@ export const PrinterPanel = memo(function PrinterPanel({
               <div
                 role="alert"
                 data-testid="inline-heartbeat-warning"
-                className="flex items-start gap-2 rounded border border-amber-500/50 bg-amber-950/50 px-2.5 py-1.5 text-[11px] text-amber-200"
+                className="flex flex-wrap items-center gap-2 rounded border border-amber-500/50 bg-amber-950/50 px-2.5 py-1.5 text-[11px] text-amber-200"
               >
-                <Icon path={mdiAlertOutline} size={0.65} className="shrink-0 mt-0.5 text-amber-300" aria-hidden="true" />
+                <Icon path={mdiAlertOutline} size={0.65} className="shrink-0 text-amber-300" aria-hidden="true" />
                 <span className="min-w-0 flex-1 break-words">
                   <strong className="font-semibold text-amber-100">{ptBR.printer.heartbeatWarning}:</strong>{' '}
                   {ptBR.printer.heartbeatWarningDetail(telemetry?.heartbeatFailedAttempts ?? 1)}
                 </span>
+                <button
+                  type="button"
+                  onClick={() => void handleReconnect()}
+                  disabled={reconnectDisabled}
+                  data-testid="inline-heartbeat-reconnect-btn"
+                  className="shrink-0 inline-flex items-center justify-center min-h-6 min-w-6 rounded border border-amber-400/50 bg-amber-500/20 hover:bg-amber-500/30 disabled:opacity-50 disabled:cursor-not-allowed px-2 py-0.5 text-[11px] font-medium text-amber-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+                >
+                  {ptBR.printer.reconnect}
+                </button>
               </div>
             )}
           </div>
         ) : (
-          <div className="bg-slate-800/70 border border-zinc-700/80 border-l-4 border-l-amber-500 rounded-md px-3 py-2 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 min-w-0 flex-1">
-              <span className={`w-2 h-2 rounded-full shrink-0 ${dotColor}`} />
-              <div className="flex flex-col leading-snug min-w-0">
-                <span className="text-xs font-semibold text-white">
-                  {connecting ? ptBR.printer.connecting : ptBR.printer.disconnectedTitle}
-                </span>
-                <span className="text-[11px] text-zinc-400 break-words">
-                  {ptBR.printer.connectInlineHint}
-                </span>
+          <div className="flex flex-col gap-1.5">
+            <div className="bg-slate-800/70 border border-zinc-700/80 border-l-4 border-l-amber-500 rounded-md px-3 py-2 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                <span className={`w-2 h-2 rounded-full shrink-0 ${dotColor}`} />
+                <div className="flex flex-col leading-snug min-w-0">
+                  <span className="text-xs font-semibold text-white">
+                    {connecting ? ptBR.printer.connecting : ptBR.printer.disconnectedTitle}
+                  </span>
+                  <span className="text-[11px] text-zinc-400 break-words">
+                    {ptBR.printer.connectInlineHint}
+                  </span>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={onConnectBLE}
+                  disabled={bleDisabled}
+                  aria-label={bleUnavailableReason ? `BLE — ${bleUnavailableReason}` : ptBR.printer.connectBleTitle}
+                  className="inline-flex items-center justify-center min-h-6 min-w-6 px-2 py-0.5 bg-accent hover:bg-accent-hover disabled:opacity-50 disabled:cursor-not-allowed text-white text-[11px] font-medium rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                  title={bleTitle}
+                >
+                  BLE
+                </button>
+                <button
+                  type="button"
+                  onClick={onConnectSerial}
+                  disabled={serialDisabled}
+                  aria-label={serialUnavailableReason ? `USB — ${serialUnavailableReason}` : ptBR.printer.connectUsbTitle}
+                  className="inline-flex items-center justify-center min-h-6 min-w-6 px-2 py-0.5 bg-purple-700 hover:bg-purple-600 disabled:opacity-50 disabled:cursor-not-allowed text-white text-[11px] font-medium rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
+                  title={serialTitle}
+                >
+                  USB
+                </button>
               </div>
             </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={onConnectBLE}
-                disabled={buttonsDisabled}
-                className="inline-flex items-center justify-center min-h-6 min-w-6 px-2 py-0.5 bg-accent hover:bg-accent-hover disabled:opacity-50 disabled:cursor-not-allowed text-white text-[11px] font-medium rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-                title={ptBR.printer.connectBleTitle}
+            {!transportSupport.anySupported && (
+              <div
+                role="status"
+                data-testid="inline-transport-compatibility-notice"
+                className="rounded border border-amber-500/40 bg-amber-950/40 px-2.5 py-1.5 text-[11px] text-amber-200 break-words"
               >
-                BLE
-              </button>
-              <button
-                type="button"
-                onClick={onConnectSerial}
-                disabled={buttonsDisabled}
-                className="inline-flex items-center justify-center min-h-6 min-w-6 px-2 py-0.5 bg-purple-700 hover:bg-purple-600 disabled:opacity-50 disabled:cursor-not-allowed text-white text-[11px] font-medium rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
-                title={ptBR.printer.connectUsbTitle}
-              >
-                USB
-              </button>
-            </div>
+                {!transportSupport.isSecureContext
+                  ? ptBR.printer.noTransportInsecureNotice
+                  : ptBR.printer.noTransportBrowserNotice}
+              </div>
+            )}
           </div>
         )}
 
@@ -589,18 +723,20 @@ export const PrinterPanel = memo(function PrinterPanel({
           <button
             type="button"
             onClick={onConnectBLE}
-            disabled={buttonsDisabled}
+            disabled={bleDisabled}
+            aria-label={bleUnavailableReason ? `BLE — ${bleUnavailableReason}` : ptBR.printer.connectBleTitle}
             className="hidden sm:inline-flex items-center justify-center min-h-6 min-w-6 text-xs px-2 py-0.5 bg-accent hover:bg-accent-hover disabled:opacity-50 disabled:cursor-not-allowed text-white font-medium rounded transition-colors"
-            title={ptBR.printer.connectBleTitle}
+            title={bleTitle}
           >
             BLE
           </button>
           <button
             type="button"
             onClick={onConnectSerial}
-            disabled={buttonsDisabled}
+            disabled={serialDisabled}
+            aria-label={serialUnavailableReason ? `USB — ${serialUnavailableReason}` : ptBR.printer.connectUsbTitle}
             className="hidden sm:inline-flex items-center justify-center min-h-6 min-w-6 text-xs px-2 py-0.5 bg-purple-700 hover:bg-purple-600 disabled:opacity-50 disabled:cursor-not-allowed rounded transition-colors"
-            title={ptBR.printer.connectUsbTitle}
+            title={serialTitle}
           >
             USB
           </button>
@@ -610,10 +746,22 @@ export const PrinterPanel = memo(function PrinterPanel({
         <button
           type="button"
           onClick={onDisconnect}
-          className="hidden sm:inline-flex items-center justify-center min-h-6 min-w-6 text-xs px-2 py-0.5 bg-red-800 hover:bg-red-700 rounded transition-colors"
+          disabled={buttonsDisabled}
+          className="hidden sm:inline-flex items-center justify-center min-h-6 min-w-6 text-xs px-2 py-0.5 bg-red-800 hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed rounded transition-colors"
         >
           {ptBR.printer.disconnect}
         </button>
+      )}
+
+      {!status.connected && connectionError && (
+        <span
+          className="inline-flex items-center text-red-400"
+          title={connectionError}
+          aria-label={connectionError}
+          data-testid="header-printer-error-indicator"
+        >
+          <Icon path={mdiAlertOutline} size={0.62} aria-hidden="true" />
+        </span>
       )}
 
       {status.connected && popoverOpen && (
@@ -632,6 +780,11 @@ export const PrinterPanel = memo(function PrinterPanel({
           hasRfidDimensions={hasRfidDimensions}
           remainingPercent={remainingPercent}
           buttonsDisabled={buttonsDisabled}
+          reconnectDisabled={reconnectDisabled}
+          onReconnect={handleReconnect}
+          onDisconnect={onDisconnect}
+          connectionError={connectionError}
+          onDismissError={onDismissError}
           onRefreshRfid={onRefreshRfid}
           onApplyRfidDimensions={onApplyRfidDimensions}
         />

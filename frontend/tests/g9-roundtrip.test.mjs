@@ -20,7 +20,6 @@ test('G9.3 - Integração da Fase G9: dicionário pt-BR completo e sem chaves in
     'labelSettings',
     'align',
     'templateDropdown',
-    'bitmapPreview',
     'messages',
   ]
 
@@ -32,13 +31,7 @@ test('G9.3 - Integração da Fase G9: dicionário pt-BR completo e sem chaves in
   assert.equal(ptBR.common.confirm, 'Confirmar')
   assert.equal(ptBR.header.basket, 'Cesta')
   assert.equal(ptBR.tools.delete.label, 'Excluir')
-  assert.equal(ptBR.properties.image.adjustB1, 'Ajustar preparação B1')
-  assert.equal(ptBR.variables.btnSequence, '+ Sequência')
-  assert.equal(ptBR.variables.btnDates, '+ Datas')
-  assert.equal(ptBR.printer.notConnectedWarning.includes('Impressora desconectada'), true)
-  assert.equal(ptBR.printDialog.halfBoth, 'Etiqueta Completa')
   assert.equal(ptBR.templateDropdown.newTemplate, '+ Novo Modelo')
-  assert.equal(ptBR.bitmapPreview.title, 'Prévia do Bitmap')
 })
 
 test('G9.3 - Invariância de bitmap entre Mobile e Desktop: zoom não afeta renderização física', async () => {

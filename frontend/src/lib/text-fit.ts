@@ -203,17 +203,44 @@ export function suggestTextFit(
   let minimumLayout: WrappedParagraph | undefined
 
   try {
-    for (let fontSize = largestSize; fontSize >= floorSize; fontSize -= 1) {
-      const layout = layoutAtSize(text, fontSize, region, resolvedTypography, measure)
-      if (fontSize === floorSize) minimumLayout = layout
-      if (layout.fits) {
+    const largestLayout = layoutAtSize(text, largestSize, region, resolvedTypography, measure)
+    if (largestLayout.fits) {
+      return {
+        status: 'fit',
+        originalText: text,
+        fontSize: largestSize,
+        lineBreakOffsets: largestLayout.breaks,
+        lineCount: largestLayout.lineCount,
+      }
+    }
+    if (largestSize === floorSize) {
+      minimumLayout = largestLayout
+    } else {
+      let low = floorSize
+      let high = largestSize - 1
+      let bestFit: { fontSize: number; layout: WrappedParagraph } | null = null
+      while (low <= high) {
+        const mid = Math.floor((low + high) / 2)
+        const layout = layoutAtSize(text, mid, region, resolvedTypography, measure)
+        if (mid === floorSize) minimumLayout = layout
+        if (layout.fits) {
+          bestFit = { fontSize: mid, layout }
+          low = mid + 1
+        } else {
+          high = mid - 1
+        }
+      }
+      if (bestFit) {
         return {
           status: 'fit',
           originalText: text,
-          fontSize,
-          lineBreakOffsets: layout.breaks,
-          lineCount: layout.lineCount,
+          fontSize: bestFit.fontSize,
+          lineBreakOffsets: bestFit.layout.breaks,
+          lineCount: bestFit.layout.lineCount,
         }
+      }
+      if (!minimumLayout) {
+        minimumLayout = layoutAtSize(text, floorSize, region, resolvedTypography, measure)
       }
     }
   } catch (error) {
