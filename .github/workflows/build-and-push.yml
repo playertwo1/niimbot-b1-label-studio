@@ -19,6 +19,12 @@ permissions:
   contents: read
 
 jobs:
+  verify:
+    if: github.event_name != 'pull_request'
+    uses: ./.github/workflows/ci.yml
+    with:
+      run_launcher: false
+
   build:
     name: Build (${{ matrix.service }})
     runs-on: ubuntu-latest
@@ -89,7 +95,7 @@ jobs:
 
       - name: Upload image artifact
         if: github.event_name != 'pull_request'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: image-${{ matrix.service }}
           path: /tmp/image-${{ matrix.service }}.tar
@@ -114,7 +120,7 @@ jobs:
 
   publish:
     name: Publish (${{ matrix.service }})
-    needs: build
+    needs: [build, verify]
     if: >-
       (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))) ||
       github.event_name == 'workflow_dispatch'
@@ -135,7 +141,7 @@ jobs:
 
     steps:
       - name: Download image artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: image-${{ matrix.service }}
           path: /tmp
@@ -197,7 +203,7 @@ jobs:
           echo "subject-name=$SUBJECT_NAME" >> "$GITHUB_OUTPUT"
 
       - name: Attest build provenance
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-name: ${{ steps.push.outputs.subject-name }}
           subject-digest: ${{ steps.push.outputs.digest }}

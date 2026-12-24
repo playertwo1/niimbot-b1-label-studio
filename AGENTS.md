@@ -8,7 +8,7 @@ Código de origem: https://github.com/albznw/niimbot-label-designer (MIT, copyri
 
 ## Verificação local (CI)
 
-Antes de enviar alterações, execute os mesmos comandos do workflow `.github/workflows/ci.yml`:
+Antes de enviar alterações, execute os mesmos comandos do workflow `.github/workflows/ci.yml`. Os workflows de release (`.github/workflows/build-and-push.yml` e `.github/workflows/windows-portable-release.yml`) reutilizam `.github/workflows/ci.yml` como gate obrigatório e executam essas mesmas verificações antes de publicar artefatos:
 
 ```bash
 # Frontend
