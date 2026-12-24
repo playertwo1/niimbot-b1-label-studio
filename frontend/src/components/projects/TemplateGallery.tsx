@@ -425,7 +425,7 @@ export function TemplateGallery({
                     }`}
                   >
                     {option.label}{' '}
-                    <span className={`text-[10px] ${active ? 'text-white/90' : 'text-ink-muted'}`}>
+                    <span className={`text-[10px] ${active ? 'text-white' : 'text-ink-muted'}`}>
                       ({option.count})
                     </span>
                   </button>
