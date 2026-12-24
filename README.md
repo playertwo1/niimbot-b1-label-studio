@@ -20,14 +20,14 @@
 
 *O editor: canvas à esquerda, **prévia do bitmap** (exatamente o que vai para a impressora) e camadas à direita, variáveis CSV embaixo.*
 
-## Novidades da v1.5.0
+## Novidades da v1.6.0
 
-- Impressão em lote com seleção de linhas e prévia corrigidas, progresso durante o trabalho e opção de cancelar.
-- Cesta de impressão com contagens por status e ações explícitas de recuperação.
-- Mais formatos de código de barras, controle de legenda e mensagens de validação mais claras.
-- Predefinições de etiquetas com confirmação de exclusão, feedback de salvamento e validação acessível das dimensões.
-- Restauração com confirmação, configuração do relay recarregada após substituir dados e tratamento mais cuidadoso de bitmaps remotos.
-- Busca de posições no CSV otimizada e verificação do daemon portátil separada em um componente dedicado.
+- Escolha do tipo de mídia (gap, marca preta, transparente) na impressão, nos materiais, nos perfis e na cesta.
+- Telemetria da impressora ao vivo, ajuste do tamanho por RFID com um clique e pré-validação antes de imprimir.
+- Multiplicador de cópias em lote e coluna `$times` no CSV.
+- Painel de camadas e editor de CSV aprimorados.
+- Progresso da cesta e cancelamento no meio do trabalho.
+- Editor utilizável pelo teclado, foco visível e contraste WCAG 2.2 AA.
 
 ## Por que existe
 
