@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState, useCallback, useMemo, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import Icon from '@mdi/react'
+import { mdiDownload } from '@mdi/js'
 import type { LabelProfile, LabelDisplayOrientation, LabelCornerStyle } from '../../types/label'
 import { getEffectivePrintDirection } from '../../types/label'
 import { bitmapToImageData, prepareB1PrintBitmap, resolveB1CalibrationOffsets, type B1PrepareOptions } from '../../lib/label-renderer'
+import { ptBR } from '../../i18n/pt-BR'
 import { useDialogAccessibility } from '../ui/useDialogAccessibility'
 import { PanelSectionHeading } from '../ui/PanelSectionHeading'
 
@@ -16,6 +19,7 @@ interface BitmapPreviewProps {
   activePrintRow?: number
   cornerStyle?: LabelCornerStyle
   prepareOptions?: B1PrepareOptions
+  onExportPng?: () => void | Promise<void>
 }
 
 const MAX_W = 240
@@ -37,7 +41,17 @@ function drawBitmap(
   ctx.putImageData(bitmapToImageData(bitmap, width, height), 0, 0)
 }
 
-function ZoomDialog({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+function ZoomDialog({
+  onClose,
+  onExportPng,
+  canExportPng,
+  children,
+}: {
+  onClose: () => void
+  onExportPng?: () => void | Promise<void>
+  canExportPng?: boolean
+  children: ReactNode
+}) {
   const { dialogRef, titleId } = useDialogAccessibility<HTMLDivElement>({ onClose })
   return createPortal(
     <div
@@ -59,14 +73,29 @@ function ZoomDialog({ onClose, children }: { onClose: () => void; children: Reac
           <h3 id={titleId} className="text-xs font-semibold text-gray-200">
             Prévia ampliada do bitmap
           </h3>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Fechar prévia ampliada"
-            className="rounded border border-white/20 bg-[#2a2a2a] px-2.5 py-1 text-xs text-gray-200 hover:bg-[#3a3a3a] hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-transparent focus-visible:ring-2 focus-visible:ring-blue-400"
-          >
-            Fechar ×
-          </button>
+          <div className="flex items-center gap-2">
+            {onExportPng && (
+              <button
+                type="button"
+                onClick={onExportPng}
+                disabled={!canExportPng}
+                aria-label={ptBR.bitmapPreview.exportPngLabel}
+                title={ptBR.bitmapPreview.exportPngTitle}
+                className="inline-flex items-center gap-1.5 rounded border border-white/20 bg-[#2a2a2a] px-2.5 py-1 text-xs text-gray-200 hover:bg-[#3a3a3a] hover:text-white disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-2 focus-visible:outline-transparent focus-visible:ring-2 focus-visible:ring-blue-400"
+              >
+                <Icon path={mdiDownload} size={0.6} aria-hidden="true" />
+                {ptBR.bitmapPreview.exportPng}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Fechar prévia ampliada"
+              className="rounded border border-white/20 bg-[#2a2a2a] px-2.5 py-1 text-xs text-gray-200 hover:bg-[#3a3a3a] hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-transparent focus-visible:ring-2 focus-visible:ring-blue-400"
+            >
+              Fechar ×
+            </button>
+          </div>
         </div>
         {children}
       </div>
@@ -84,6 +113,7 @@ export function BitmapPreview({
   printCount = 1,
   activePrintRow = 0,
   prepareOptions,
+  onExportPng,
 }: BitmapPreviewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const modalCanvasRef = useRef<HTMLCanvasElement>(null)
@@ -170,10 +200,24 @@ export function BitmapPreview({
           {previewWidth}×{previewHeight}px · B1 · 203 DPI · {labelProfile.name}
           {printCount > 1 ? ` · ${printCount} etiquetas (linha ${activePrintRow + 1})` : ' · 1 etiqueta'}
         </p>
+
+        {onExportPng && (
+          <button
+            type="button"
+            onClick={onExportPng}
+            disabled={!printBitmap}
+            aria-label={ptBR.bitmapPreview.exportPngLabel}
+            title={ptBR.bitmapPreview.exportPngTitle}
+            className="w-full inline-flex items-center justify-center gap-1.5 rounded border border-white/15 bg-[#1f1f1f] px-3 py-1.5 text-xs font-medium text-ink-primary hover:bg-[#333333] hover:text-white disabled:opacity-50 disabled:cursor-not-allowed transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+          >
+            <Icon path={mdiDownload} size={0.65} aria-hidden="true" />
+            {ptBR.bitmapPreview.exportPng}
+          </button>
+        )}
       </div>
 
       {expanded && (
-        <ZoomDialog onClose={toggle}>
+        <ZoomDialog onClose={toggle} onExportPng={onExportPng} canExportPng={Boolean(printBitmap)}>
           <div
             className="border border-white/20 shadow-2xl"
             style={{ width: modalW, height: modalH, lineHeight: 0 }}

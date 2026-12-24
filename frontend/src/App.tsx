@@ -31,6 +31,7 @@ import { bitmapToPngBase64, pngBase64To1BitBitmap } from './lib/bitmap-utils'
 import { DEFAULT_PRINT_HISTORY_LIMIT } from './lib/restore'
 import { buildFallbackTemplateForPrintJob } from './lib/print-history'
 import { saveJsonFile } from './lib/json-file-save'
+import { bitmapToPngBlob, buildLabelPngFilename, savePngFile } from './lib/png-file-save'
 import {
   dispatchReviewedBatch,
   dispatchReviewedPrint,
@@ -1190,6 +1191,55 @@ export function App() {
     }
   }, [selectedTemplate, showToast])
 
+  const handleExportLabelPng = useCallback(async () => {
+    if (!selectedTemplate || !bitmap || !labelProfile) return
+    const sourceWidth = bitmapDims.w || dims.w
+    const sourceHeight = bitmapDims.h || dims.h
+    if (sourceWidth <= 0 || sourceHeight <= 0) return
+
+    const prepared = prepareB1PrintBitmap({
+      bitmap,
+      width: sourceWidth,
+      height: sourceHeight,
+      printDirection: getEffectivePrintDirection(labelProfile, selectedTemplate.display_orientation),
+      printHalf: 'both',
+      calibration: resolveB1CalibrationOffsets(activeMaterialPrepareOptions),
+    })
+
+    const filename = buildLabelPngFilename(selectedTemplate.name, {
+      printCount: printRows.length > 0 ? printRows.length : 1,
+      activePrintRow,
+    })
+
+    try {
+      const blob = await bitmapToPngBlob(prepared.bitmap, prepared.width, prepared.height)
+      const { method } = await savePngFile(blob, {
+        filename,
+        description: ptBR.messages.pngFileDescription,
+      })
+      showToast(
+        method === 'picker'
+          ? ptBR.messages.labelPngSaved
+          : ptBR.messages.labelPngDownloadStarted
+      )
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') return
+      setError(formatUiError(e, ptBR.messages.exportLabelPngFailed))
+    }
+  }, [
+    selectedTemplate,
+    bitmap,
+    labelProfile,
+    bitmapDims.w,
+    bitmapDims.h,
+    dims.w,
+    dims.h,
+    activeMaterialPrepareOptions,
+    printRows.length,
+    activePrintRow,
+    showToast,
+  ])
+
   const syncEditorToTemplate = useCallback((template: Template, dirty = false) => {
     void draftQueue.discard(template.id)
     // The canvas/HTML editors remount below and re-emit the same content; that is not a user edit.
@@ -2012,6 +2062,13 @@ export function App() {
         onSelect: handleSaveTemplateFile,
       },
       {
+        id: 'export-png',
+        label: ptBR.header.exportPng,
+        title: ptBR.header.exportPngTitle,
+        disabled: !selectedTemplate || !bitmap || !labelProfile,
+        onSelect: handleExportLabelPng,
+      },
+      {
         id: 'versions',
         label: ptBR.header.versions,
         title: ptBR.header.versionsTitle,
@@ -2052,8 +2109,11 @@ export function App() {
     handleConnectSerial,
     handleDisconnect,
     selectedTemplate,
+    bitmap,
+    labelProfile,
     isDirty,
     handleSaveTemplateFile,
+    handleExportLabelPng,
     transportSupport,
     templates.length,
   ])
@@ -2070,6 +2130,7 @@ export function App() {
         printCount={printRows.length > 0 ? printRows.length : 1}
         activePrintRow={activePrintRow}
         prepareOptions={activeMaterialPrepareOptions}
+        onExportPng={handleExportLabelPng}
       />
       {editorMode === 'canvas' && (
         <div className="flex-1 overflow-y-auto">
