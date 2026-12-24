@@ -85,3 +85,39 @@ export function Modal({
 
   return content
 }
+
+export interface ModalActionFooterProps {
+  onCancel: () => void
+  onConfirm: () => void
+  confirmLabel: string
+  cancelLabel?: string
+  confirmDisabled?: boolean
+}
+
+export function ModalActionFooter({
+  onCancel,
+  onConfirm,
+  confirmLabel,
+  cancelLabel = ptBR.common.cancel,
+  confirmDisabled = false,
+}: ModalActionFooterProps) {
+  return (
+    <div className="flex items-center justify-between text-xs">
+      <button
+        type="button"
+        onClick={onCancel}
+        className="px-3 py-1.5 rounded bg-transparent hover:bg-white/5 text-gray-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+      >
+        {cancelLabel}
+      </button>
+      <button
+        type="button"
+        disabled={confirmDisabled}
+        onClick={onConfirm}
+        className="px-4 py-1.5 rounded bg-accent hover:bg-accent-hover disabled:opacity-40 disabled:hover:bg-accent text-white font-medium transition-colors shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+      >
+        {confirmLabel}
+      </button>
+    </div>
+  )
+}

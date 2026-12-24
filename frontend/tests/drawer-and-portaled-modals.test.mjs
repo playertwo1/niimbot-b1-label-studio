@@ -291,7 +291,7 @@ test('Nested sidebar modals portal to document.body and follow the z-index layer
   assert.match(drawerSrc, /fixed inset-0 z-40/)
   assert.match(modalSrc, /z-50/)
   assert.match(bitmapSrc, /z-50/)
-  assert.match(qrSrc, /import \{ Modal \} from '\.\.\/ui\/Modal'/)
+  assert.match(qrSrc, /import \{ Modal(?:, ModalActionFooter)? \} from '\.\.\/ui\/Modal'/)
   assert.match(iconPrepareSrc, /z-\[70\]/)
   assert.match(feedbackSrc, /z-\[80\]/)
 })

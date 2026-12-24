@@ -743,8 +743,8 @@ test('LabelCanvas wires strict barcode validation in renderStageWithVariables an
     /hasTemplatePlaceholder\(resolved\)[\s\S]*validateBarcodeContent\(resolved,\s*normalizeBarcodeFormat\(n\.format\)\)/
   )
 
-  // Passes throwOnError for barcode nodes only and settles all swaps with Promise.allSettled before rethrowing
-  assert.match(source, /throwOnError:\s*n\.type === 'barcode' && strictBarcodes/)
+  // Rethrows barcode swap errors only when strictBarcodes is true and settles all swaps with Promise.allSettled before rethrowing
+  assert.match(source, /if \(n\.type === 'barcode' && strictBarcodes\) \{\s*throw error/)
   assert.match(source, /const swapResults = await Promise\.allSettled\(\[\.\.\.qrBarcodeSwaps,\s*\.\.\.preparedImageSwaps\]\)/)
   assert.match(source, /if \(firstRejection\) \{\s*throw firstRejection\.reason/)
 

@@ -280,7 +280,7 @@ test('todos os diálogos usam o hook compartilhado e o gatilho é capturado ante
 
   for (const name of sharedModalFiles) {
     const src = await readFile(new URL(`../src/components/${name}.tsx`, import.meta.url), 'utf8')
-    assert.match(src, /import \{ Modal \} from '\.\.\/ui\/Modal'/, `${name} deve importar Modal compartilhado`)
+    assert.match(src, /import \{ Modal(?:, ModalActionFooter)? \} from '\.\.\/ui\/Modal'/, `${name} deve importar Modal compartilhado`)
     assert.match(src, /<Modal\b/, `${name} deve renderizar via Modal compartilhado`)
   }
 

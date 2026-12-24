@@ -512,6 +512,28 @@ export async function savePrintJob(
   })
 }
 
+export async function savePrintJobs(
+  records: Array<Omit<PrintJobRecord, 'id'>>,
+  maxRecords: number = DEFAULT_PRINT_HISTORY_LIMIT,
+): Promise<PrintJobRecord[]> {
+  if (records.length === 0) return []
+  const jobs: PrintJobRecord[] = records.map((data) => ({ ...data, id: genId() }))
+  const db = await openDb()
+  return new Promise<PrintJobRecord[]>((resolve, reject) => {
+    const transaction = db.transaction('print_history', 'readwrite')
+    const store = transaction.objectStore('print_history')
+    transaction.oncomplete = () => resolve(jobs)
+    transaction.onerror = () =>
+      reject(transaction.error ?? new Error('Falha ao salvar o histórico de impressão.'))
+    transaction.onabort = () =>
+      reject(transaction.error ?? new Error('A gravação do histórico de impressão foi abortada.'))
+    for (const job of jobs) {
+      store.put(job)
+    }
+    trimPrintHistoryStore(store, maxRecords)
+  })
+}
+
 export async function deletePrintJob(id: string): Promise<void> {
   await tx<undefined>('print_history', 'readwrite', (store) => store.delete(id) as IDBRequest<undefined>)
 }

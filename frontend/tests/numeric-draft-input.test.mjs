@@ -237,3 +237,51 @@ test('MaterialSettingsModal migrates offsetX/offsetY to NumericDraftInput and co
   assert.match(src, /id=\{offsetXId\}[\s\S]*?min=\{MIN_OFFSET_X_DOTS\}[\s\S]*?max=\{MAX_OFFSET_X_DOTS\}[\s\S]*?allowNegative/)
   assert.match(src, /id=\{offsetYId\}[\s\S]*?min=\{MIN_OFFSET_Y_DOTS\}[\s\S]*?max=\{MAX_OFFSET_Y_DOTS\}[\s\S]*?allowNegative/)
 })
+
+test('PrintDialog, PrintBasketModal, SequenceModal, and DateFieldsModal migrate numeric inputs to NumericDraftInput', async () => {
+  const cases = [
+    {
+      path: '../src/components/printer/PrintDialog.tsx',
+      count: 1,
+      extraPatterns: [
+        /quantityInputRef\.current \? quantityInputRef\.current\.commit\(\) : quantity/,
+        /min=\{1\}[\s\S]*?max=\{99\}[\s\S]*?allowNegative=\{false\}[\s\S]*?normalize=\{Math\.floor\}/,
+      ],
+    },
+    {
+      path: '../src/components/printer/PrintBasketModal.tsx',
+      count: 1,
+      extraPatterns: [
+        /min=\{1\}[\s\S]*?max=\{1000\}[\s\S]*?allowNegative=\{false\}[\s\S]*?normalize=\{Math\.floor\}[\s\S]*?onCommit=\{\(next\) => handleQuantityChange\(item\.id, next\)\}/,
+      ],
+    },
+    {
+      path: '../src/components/designer/SequenceModal.tsx',
+      count: 4,
+      extraPatterns: [
+        /startInputRef\.current \? startInputRef\.current\.commit\(\) : start/,
+        /stepInputRef\.current \? stepInputRef\.current\.commit\(\) : step/,
+        /countInputRef\.current \? countInputRef\.current\.commit\(\) : count/,
+        /minDigitsInputRef\.current \? minDigitsInputRef\.current\.commit\(\) : minDigits/,
+      ],
+    },
+    {
+      path: '../src/components/designer/DateFieldsModal.tsx',
+      count: 2,
+      extraPatterns: [
+        /expiryDaysInputRef\.current \? expiryDaysInputRef\.current\.commit\(\) : expiryDays/,
+        /reviewDaysInputRef\.current \? reviewDaysInputRef\.current\.commit\(\) : reviewDays/,
+      ],
+    },
+  ]
+
+  for (const { path, count, extraPatterns } of cases) {
+    const src = await readFile(new URL(path, import.meta.url), 'utf8')
+    assert.match(src, /import \{ NumericDraftInput/, `${path} must import NumericDraftInput`)
+    assert.doesNotMatch(src, /type="number"/, `${path} must not retain any raw type="number" inputs`)
+    assert.equal((src.match(/<NumericDraftInput\b/g) ?? []).length, count, `${path} expected ${count} NumericDraftInput(s)`)
+    for (const pattern of extraPatterns) {
+      assert.match(src, pattern, `${path} failed contract ${pattern}`)
+    }
+  }
+})

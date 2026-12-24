@@ -284,6 +284,38 @@ test('portaled menus register in overlay stack, stop Escape propagation, and exp
     assert.match(src, /usePortaledMenu\(/, `${name} deve usar o hook compartilhado usePortaledMenu`)
     assert.doesNotMatch(src, /addEventListener\('(resize|scroll|mousedown|keydown)'/, `${name} não deve duplicar listeners de menu`)
   }
+
+  const propertiesSrc = await readFile(new URL('../src/components/designer/PropertiesPanel.tsx', import.meta.url), 'utf8')
+  const quickInsertBlock = propertiesSrc.match(/function DateTokenQuickInsert[\s\S]*?(?=\nexport function PropertiesPanel)/)?.[0] ?? ''
+  assert.ok(quickInsertBlock.length > 0, 'PropertiesPanel deve definir DateTokenQuickInsert')
+  assert.match(quickInsertBlock, /usePortaledMenu\(\{\s*align:\s*'right',\s*defaultWidth:\s*224,\s*arrows:\s*true\s*\}\)/)
+  assert.match(quickInsertBlock, /createPortal\(menuNode,\s*document\.body\)/)
+  assert.doesNotMatch(quickInsertBlock, /addEventListener\('(mousedown|keydown)'/)
+})
+
+test('pushing a menu overlay above a dialog overlay lets Escape dismiss only the menu while the dialog stays open', () => {
+  pushActiveDialog('drawer-base')
+  pushActiveOverlay('date-token-menu')
+  try {
+    assert.equal(isTopmostDialog('drawer-base'), false, 'Dialog under a portaled menu must not be topmost')
+    assert.equal(isTopmostOverlay('date-token-menu'), true, 'Portaled menu pushed above dialog must be topmost')
+
+    let drawerClosed = 0
+    const esc = makeKeyEvent('Escape')
+    const handledByDrawer = handleDialogKeyDown(esc, {
+      dialogId: 'drawer-base',
+      container: null,
+      activeElement: null,
+      canClose: true,
+      onClose: () => { drawerClosed += 1 },
+    })
+    assert.equal(handledByDrawer, false, 'Drawer Escape handler must ignore Escape while a menu overlay is above it')
+    assert.equal(drawerClosed, 0)
+  } finally {
+    removeActiveOverlay('date-token-menu')
+    assert.equal(isTopmostDialog('drawer-base'), true, 'After menu closes, drawer becomes topmost again')
+    removeActiveDialog('drawer-base')
+  }
 })
 
 test('TemplateGallery e QuickLabelModal usam useDialogAccessibility sem listener customizado de keydown', async () => {

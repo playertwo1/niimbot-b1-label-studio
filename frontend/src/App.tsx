@@ -23,12 +23,13 @@ import { useLabelProfiles } from './hooks/useLabelProfiles'
 import { useDocumentTitle } from './hooks/useDocumentTitle'
 import { defaultHtmlForProfile } from './lib/defaults'
 import { createDirectRowRenderer, resolveBatchRenderConcurrency } from './lib/batch-render'
-import { isPrintCancelledError, printerClient } from './lib/printer-client'
+import { getPrinterTransportSupport, isPrintCancelledError, printerClient } from './lib/printer-client'
 import type { PrinterStatus, PrintOptions } from './lib/printer-client'
 import { resolveRfidProfileMatch } from './lib/printer-telemetry'
 import { createHydrationGuard } from './lib/hydration-guard'
 import { createDraftSaveQueue } from './lib/draft-save-queue'
 import { bitmapToPngBase64, pngBase64To1BitBitmap } from './lib/bitmap-utils'
+import { DEFAULT_PRINT_HISTORY_LIMIT } from './lib/restore'
 import { buildFallbackTemplateForPrintJob } from './lib/print-history'
 import { saveJsonFile } from './lib/json-file-save'
 import {
@@ -780,8 +781,6 @@ export function App() {
     setTemplates((prev) =>
       prev.map((t) => t.id === selectedTemplateId ? { ...t, canvas_json: json } : t)
     )
-    const nodes = canvasRef.current?.getNodes() ?? []
-    setCanvasNodes(nodes)
     const ids = canvasRef.current?.getSelectedIds() ?? []
     setCanvasSelectedIds(ids)
     if (hydration.isActive()) return
@@ -1084,6 +1083,8 @@ export function App() {
 
   const handleProfileChange = useCallback(async (presetId: string) => {
     if (!selectedTemplateId) return
+    cancelBitmapRendersRef.current()
+    setBitmap(null)
     setTemplates((prev) =>
       prev.map((t) => t.id === selectedTemplateId ? { ...t, label_profile: presetId } : t)
     )
@@ -1436,43 +1437,35 @@ export function App() {
       0,
     )
     let completedLabels = 0
+    const pendingHistoryEntries: Array<{
+      row: { bitmap: Uint8Array; width: number; height: number; variables?: Record<string, string> }
+      rowOptions: PrintOptions
+      printed_at: string
+      success: boolean
+      error: string | null
+    }> = []
 
     try {
       await dispatchReviewedBatch(frozenRows, frozenOptions, async (row, rowOptions, rowControl) => {
-        const historyBitmap = prepareBitmapForPrintHistory(row.bitmap, row.width, row.height, rowOptions)
         try {
           await printerClient.print(row.bitmap, row.width, row.height, rowOptions, rowControl)
           completedLabels += rowOptions.quantity
-          await db.savePrintJob({
-            template_id: template.id,
-            template_name: template.name,
-            label_profile: template.label_profile,
-            bitmap_width: historyBitmap.width,
-            bitmap_height: historyBitmap.height,
-            variables_used: stripCsvControlColumns(row.variables),
-            bitmap_png_b64: await bitmapToPngBase64(historyBitmap.bitmap, historyBitmap.width, historyBitmap.height),
-            printer_name: printerName,
+          pendingHistoryEntries.push({
+            row,
+            rowOptions,
             printed_at: new Date().toISOString(),
             success: true,
             error: null,
           })
         } catch (e) {
           const cancelled = isPrintCancelledError(e)
-          try {
-            await db.savePrintJob({
-              template_id: template.id,
-              template_name: template.name,
-              label_profile: template.label_profile,
-              bitmap_width: historyBitmap.width,
-              bitmap_height: historyBitmap.height,
-              variables_used: stripCsvControlColumns(row.variables),
-              bitmap_png_b64: await bitmapToPngBase64(historyBitmap.bitmap, historyBitmap.width, historyBitmap.height),
-              printer_name: printerName,
-              printed_at: new Date().toISOString(),
-              success: false,
-              error: cancelled ? ptBR.printDialog.printCancelled : formatUiError(e, ptBR.printDialog.printFailed),
-            })
-          } catch { /* non-fatal */ }
+          pendingHistoryEntries.push({
+            row,
+            rowOptions,
+            printed_at: new Date().toISOString(),
+            success: false,
+            error: cancelled ? ptBR.printDialog.printCancelled : formatUiError(e, ptBR.printDialog.printFailed),
+          })
           throw e
         }
       }, control)
@@ -1481,6 +1474,35 @@ export function App() {
         showToast(ptBR.messages.batchPrintCancelled(completedLabels, totalLabels))
       }
       throw e
+    } finally {
+      if (pendingHistoryEntries.length > 0) {
+        try {
+          const entriesToPersist = pendingHistoryEntries.slice(-DEFAULT_PRINT_HISTORY_LIMIT)
+          const historyRecords: Array<Omit<db.PrintJobRecord, 'id'>> = []
+          for (const entry of entriesToPersist) {
+            const historyBitmap = prepareBitmapForPrintHistory(
+              entry.row.bitmap,
+              entry.row.width,
+              entry.row.height,
+              entry.rowOptions,
+            )
+            historyRecords.push({
+              template_id: template.id,
+              template_name: template.name,
+              label_profile: template.label_profile,
+              bitmap_width: historyBitmap.width,
+              bitmap_height: historyBitmap.height,
+              variables_used: stripCsvControlColumns(entry.row.variables ?? {}),
+              bitmap_png_b64: await bitmapToPngBase64(historyBitmap.bitmap, historyBitmap.width, historyBitmap.height),
+              printer_name: printerName,
+              printed_at: entry.printed_at,
+              success: entry.success,
+              error: entry.error,
+            })
+          }
+          await db.savePrintJobs(historyRecords)
+        } catch { /* non-fatal */ }
+      }
     }
 
     showPrintSuccess(ptBR.messages.batchPrintSuccess(totalLabels, printerName))
@@ -1905,7 +1927,20 @@ export function App() {
   }, [showToast])
 
 
+  const transportSupport = useMemo(() => getPrinterTransportSupport(), [])
+
   const overflowMenuItems = useMemo<HeaderOverflowMenuItem[]>(() => {
+    const bleUnavailableReason = transportSupport.bluetooth.supported
+      ? null
+      : transportSupport.bluetooth.reason === 'insecure-context'
+        ? ptBR.printer.bleUnavailableInsecure
+        : ptBR.printer.bleUnavailableBrowser
+    const serialUnavailableReason = transportSupport.serial.supported
+      ? null
+      : transportSupport.serial.reason === 'insecure-context'
+        ? ptBR.printer.usbUnavailableInsecure
+        : ptBR.printer.usbUnavailableBrowser
+
     const mobilePrinterAndRevertItems: HeaderOverflowMenuItem[] = isNarrowViewport
       ? [
           ...(printerStatus.connected
@@ -1913,6 +1948,7 @@ export function App() {
                 {
                   id: 'disconnect-printer',
                   label: ptBR.header.disconnectPrinter,
+                  disabled: connecting,
                   onSelect: () => {
                     void handleDisconnect()
                   },
@@ -1922,8 +1958,8 @@ export function App() {
                 {
                   id: 'connect-ble',
                   label: ptBR.header.connectPrinterBle,
-                  title: ptBR.printer.connectBleTitle,
-                  disabled: connecting,
+                  title: bleUnavailableReason ?? ptBR.printer.connectBleTitle,
+                  disabled: connecting || !transportSupport.bluetooth.supported,
                   onSelect: () => {
                     void handleConnectBLE()
                   },
@@ -1931,8 +1967,8 @@ export function App() {
                 {
                   id: 'connect-serial',
                   label: ptBR.header.connectPrinterUsb,
-                  title: ptBR.printer.connectUsbTitle,
-                  disabled: connecting,
+                  title: serialUnavailableReason ?? ptBR.printer.connectUsbTitle,
+                  disabled: connecting || !transportSupport.serial.supported,
                   onSelect: () => {
                     void handleConnectSerial()
                   },
@@ -1963,8 +1999,8 @@ export function App() {
         ? [
             {
               id: 'gallery',
-              label: ptBR.header.galleryMenuItem(STARTER_TEMPLATES_COUNT),
-              title: `Abrir Galeria com ${STARTER_TEMPLATES_COUNT} modelos prontos de etiquetas`,
+              label: ptBR.header.galleryMenuItem(templates.length + STARTER_TEMPLATES_COUNT),
+              title: ptBR.header.galleryButtonTitle(templates.length, STARTER_TEMPLATES_COUNT),
               onSelect: () => setShowGallery(true),
             },
             {
@@ -2028,6 +2064,8 @@ export function App() {
     selectedTemplate,
     isDirty,
     handleSaveTemplateFile,
+    transportSupport,
+    templates.length,
   ])
 
   const sidebarContent = selectedTemplate ? (
@@ -2106,11 +2144,11 @@ export function App() {
               type="button"
               onClick={() => setShowGallery(true)}
               className="hidden sm:flex items-center gap-1.5 rounded border border-blue-500/40 bg-blue-600/20 px-2.5 py-1.5 text-xs font-semibold text-blue-200 transition-colors hover:bg-blue-600/35 hover:border-blue-400 shadow-sm shrink-0"
-              title={`Abrir Galeria com ${STARTER_TEMPLATES_COUNT} modelos prontos de etiquetas`}
+              title={ptBR.header.galleryButtonTitle(templates.length, STARTER_TEMPLATES_COUNT)}
             >
               <span>📂</span>
-              <span>Modelos Prontos</span>
-              <span className="rounded-full bg-accent-hover px-1.5 py-0.2 text-[10px] text-white font-mono">{STARTER_TEMPLATES_COUNT}</span>
+              <span>{ptBR.header.galleryButton}</span>
+              <span className="rounded-full bg-accent-hover px-1.5 py-0.2 text-[10px] text-white font-mono">{templates.length + STARTER_TEMPLATES_COUNT}</span>
             </button>
             <button
               type="button"
@@ -2153,6 +2191,8 @@ export function App() {
           onConnectBLE={handleConnectBLE}
           onConnectSerial={handleConnectSerial}
           onDisconnect={handleDisconnect}
+          connectionError={printerConnectionError}
+          onDismissError={() => setPrinterConnectionError(null)}
           onRefreshRfid={handleRefreshRfid}
           onApplyRfidDimensions={selectedTemplate ? handleApplyRfidDimensions : undefined}
         />
@@ -2375,6 +2415,7 @@ export function App() {
                     onCanvasChange={handleCanvasChange}
                     onBitmapUpdate={handleBitmapUpdate}
                     onSelectionChange={handleSelectionChange}
+                    onNodesChange={setCanvasNodes}
                     onToolUsed={() => setActiveTool('select')}
                     onImageImportError={setError}
                     onHistoryStateChange={setCanvasHistory}
@@ -2847,6 +2888,8 @@ export function App() {
               setShowGallery(false)
             }}
             onToggleTemplateFavorite={handleToggleTemplateFavorite}
+            onRenameTemplate={handleRenameTemplate}
+            onDeleteTemplate={handleDeleteTemplate}
             onClose={() => setShowGallery(false)}
           />
         </LazyModalBoundary>
