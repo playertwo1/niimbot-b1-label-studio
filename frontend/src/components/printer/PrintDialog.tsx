@@ -48,6 +48,7 @@ export {
   clearCarouselCanvas,
   formatBatchRowError,
   getNextExpandedState,
+  getPrintDialogRenderProfileKey,
   isActiveCarouselLoading,
   type BatchRowSelectionListProps,
   type ClearableCanvas,
@@ -320,6 +321,7 @@ export function PrintDialog({
   const renderSignature = `${labelProfile.id}:${labelProfile.widthMm}x${labelProfile.heightMm}:${template.display_orientation}:${effectivePrintDirection}`
   const reviewedRenderSignatureRef = useRef(renderSignature)
   const prevRenderSignatureRef = useRef(renderSignature)
+  const batchCacheMatchesProfile = prevRenderSignatureRef.current === renderSignature
   const preflightContext = useMemo(() => createPrintPreflightContext({
     canvasJson: template.canvas_json,
     printDirection: effectivePrintDirection,
@@ -511,7 +513,7 @@ export function PrintDialog({
   // Carousel: fetch bitmap for current index if not cached
   useEffect(() => {
     if (!isBatchMode || !onRenderRow || !printRows) return
-    if (batchReviewBitmapsRef.current.has(carouselIndex) || carouselBitmaps.has(carouselIndex)) {
+    if (batchReviewBitmapsRef.current.has(carouselIndex) || (batchCacheMatchesProfile && carouselBitmaps.has(carouselIndex))) {
       carouselRenderRequestRef.current += 1
       setCarouselError(null)
       setCarouselLoading(false)
@@ -598,7 +600,7 @@ export function PrintDialog({
     return () => { cancelled = true }
   }, [isBatchMode, printRows, selectedRowIndices, onRenderRow, template.mode, batchRenderConcurrency, renderSignature])
 
-  const activeCarouselEntry = isBatchMode
+  const activeCarouselEntry = isBatchMode && batchCacheMatchesProfile
     ? (batchReviewBitmapsRef.current.get(carouselIndex) ?? carouselBitmaps.get(carouselIndex))
     : undefined
   const batchPreviewReady = canExpandBatchPreview(activeCarouselEntry)
@@ -690,7 +692,7 @@ export function PrintDialog({
       typeof connectedRfid?.paperHeightMm === 'number',
   )
   const batchPreflightWarnings = useMemo(() => {
-    if (!isBatchMode) return []
+    if (!isBatchMode || !batchCacheMatchesProfile) return []
     const warnings = new Set<string>()
     for (const { index } of selectedRows) {
       const rendered = batchReviewBitmapsRef.current.get(index)
@@ -702,7 +704,7 @@ export function PrintDialog({
       }).forEach((warning) => warnings.add(warning))
     }
     return [...warnings]
-  }, [isBatchMode, selectedRows, batchCommitVersion, preflightContext])
+  }, [isBatchMode, batchCacheMatchesProfile, selectedRows, batchCommitVersion, preflightContext])
   const csvTimesWarnings = useMemo(
     () => (isBatchMode && invalidTimesRows.length > 0 ? [ptBR.printDialog.invalidTimesWarning(invalidTimesRows)] : []),
     [isBatchMode, invalidTimesRows],
@@ -716,8 +718,11 @@ export function PrintDialog({
     (reviewedRenderSignatureRef.current === renderSignature &&
       sameVariableValues(reviewedVariablesRef.current, variableValues))
   const batchRowsReady = useMemo(
-    () => selectedRows.length > 0 && selectedRows.every(({ index }) => batchReviewBitmapsRef.current.has(index)),
-    [selectedRows, batchCommitVersion],
+    () =>
+      batchCacheMatchesProfile &&
+      selectedRows.length > 0 &&
+      selectedRows.every(({ index }) => batchReviewBitmapsRef.current.has(index)),
+    [batchCacheMatchesProfile, selectedRows, batchCommitVersion],
   )
   const canPrint = isBatchMode
     ? canPrintBatchReview({
