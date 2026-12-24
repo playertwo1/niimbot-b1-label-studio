@@ -86,19 +86,14 @@ const PNG_DATA_URL_PREFIX = 'data:image/png;base64,'
 const PNG_SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10] as const
 
 export function hasPngSignature(_bytes: Uint8Array): boolean {
-  return _bytes.length >= PNG_SIGNATURE.length
-    && PNG_SIGNATURE.every((byte, index) => _bytes[index] === byte)
+  return _bytes.length >= PNG_SIGNATURE.length && PNG_SIGNATURE.every((byte, index) => _bytes[index] === byte)
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function assertExactKeys(
-  value: Record<string, unknown>,
-  expected: readonly string[],
-  path: string,
-): void {
+function assertExactKeys(value: Record<string, unknown>, expected: readonly string[], path: string): void {
   const unknown = Object.keys(value).find((key) => !expected.includes(key))
   if (unknown) throw new Error(`${path} contém o campo não permitido "${unknown}".`)
   const missing = expected.find((key) => !(key in value))
@@ -106,10 +101,7 @@ function assertExactKeys(
 }
 
 function assertPositiveCanvasDimensions(dimensions: LabelCompositionDimensions): void {
-  if (
-    !Number.isInteger(dimensions.width) || dimensions.width <= 0
-    || !Number.isInteger(dimensions.height) || dimensions.height <= 0
-  ) {
+  if (!Number.isInteger(dimensions.width) || dimensions.width <= 0 || !Number.isInteger(dimensions.height) || dimensions.height <= 0) {
     throw new Error('As dimensões do canvas ativo precisam ser inteiros positivos.')
   }
 }
@@ -129,8 +121,15 @@ export function buildLabelCompositionPrompt(options: LabelCompositionPromptOptio
     objects: [
       { type: 'icon', description: 'Raio', x: 16, y: 16, width: 64, height: 64 },
       {
-        type: 'text', x: 96, y: 24, width: Math.max(1, options.width - 112),
-        height: 48, text: 'TEXTO', fontSize: 28, fontStyle: 'bold', align: 'left',
+        type: 'text',
+        x: 96,
+        y: 24,
+        width: Math.max(1, options.width - 112),
+        height: 48,
+        text: 'TEXTO',
+        fontSize: 28,
+        fontStyle: 'bold',
+        align: 'left',
       },
     ],
   }
@@ -174,23 +173,14 @@ export function buildLabelCompositionIconPrompt(options: LabelCompositionIconPro
 function hasInvalidControlChars(text: string): boolean {
   for (let i = 0; i < text.length; i += 1) {
     const code = text.charCodeAt(i)
-    if (
-      code <= 0x08
-      || code === 0x0b
-      || code === 0x0c
-      || (code >= 0x0e && code <= 0x1f)
-      || code === 0x7f
-    ) {
+    if (code <= 0x08 || code === 0x0b || code === 0x0c || (code >= 0x0e && code <= 0x1f) || code === 0x7f) {
       return true
     }
   }
   return false
 }
 
-export function parseLabelComposition(
-  json: string,
-  dimensions: LabelCompositionDimensions,
-): LabelComposition {
+export function parseLabelComposition(json: string, dimensions: LabelCompositionDimensions): LabelComposition {
   assertPositiveCanvasDimensions(dimensions)
   const source = json.trim()
   if (source.startsWith('```')) {
@@ -230,9 +220,10 @@ export function parseLabelComposition(
       throw new Error(`${path}.type deve ser "icon" ou "text".`)
     }
 
-    const keys = value.type === 'icon'
-      ? ['type', 'description', 'x', 'y', 'width', 'height']
-      : ['type', 'x', 'y', 'width', 'height', 'text', 'fontSize', 'fontStyle', 'align']
+    const keys =
+      value.type === 'icon'
+        ? ['type', 'description', 'x', 'y', 'width', 'height']
+        : ['type', 'x', 'y', 'width', 'height', 'text', 'fontSize', 'fontStyle', 'align']
     assertExactKeys(value, keys, path)
 
     for (const field of ['x', 'y', 'width', 'height'] as const) {
@@ -255,11 +246,7 @@ export function parseLabelComposition(
     if (value.type === 'icon') {
       iconCount += 1
       if (iconCount > MAX_ICONS) throw new Error(`A composição pode ter no máximo ${MAX_ICONS} ícones PNG.`)
-      if (
-        typeof value.description !== 'string'
-        || !value.description.trim()
-        || value.description.length > MAX_ICON_DESCRIPTION_LENGTH
-      ) {
+      if (typeof value.description !== 'string' || !value.description.trim() || value.description.length > MAX_ICON_DESCRIPTION_LENGTH) {
         throw new Error(`${path}.description precisa conter de 1 a ${MAX_ICON_DESCRIPTION_LENGTH} caracteres.`)
       }
       return { type: 'icon', description: value.description.trim(), x, y, width, height }
@@ -281,7 +268,12 @@ export function parseLabelComposition(
       throw new Error(`${path}.align deve ser left, center ou right.`)
     }
     return {
-      type: 'text', x, y, width, height, text: value.text,
+      type: 'text',
+      x,
+      y,
+      width,
+      height,
+      text: value.text,
       fontSize: value.fontSize as number,
       fontStyle: value.fontStyle as LabelCompositionText['fontStyle'],
       align: value.align as LabelCompositionText['align'],
@@ -303,7 +295,7 @@ export interface LabelCompositionIconOption {
 export function toLabelCanvasNodeDrafts(
   composition: LabelComposition,
   iconPngDataUrls: readonly string[],
-  iconOptions?: readonly (LabelCompositionIconOption | undefined)[],
+  iconOptions?: readonly (LabelCompositionIconOption | undefined)[]
 ): LabelCanvasNodeDraft[] {
   const iconCount = composition.objects.filter((object) => object.type === 'icon').length
   if (iconPngDataUrls.length !== iconCount) {
@@ -320,8 +312,15 @@ export function toLabelCanvasNodeDrafts(
       }
       iconIndex += 1
       return {
-        type: 'image', x: object.x, y: object.y, width: object.width, height: object.height,
-        rotation: 0, src, ditherAlgorithm: 'threshold', ditherThreshold: 128,
+        type: 'image',
+        x: object.x,
+        y: object.y,
+        width: object.width,
+        height: object.height,
+        rotation: 0,
+        src,
+        ditherAlgorithm: 'threshold',
+        ditherThreshold: 128,
         compositionIcon: true,
         ...(options?.b1Preparation ? { b1Preparation: options.b1Preparation } : {}),
         ...(options?.iconGeneration ? { iconGeneration: options.iconGeneration } : {}),
@@ -329,10 +328,19 @@ export function toLabelCanvasNodeDrafts(
     }
 
     return {
-      type: 'text', x: object.x, y: object.y, width: object.width, height: object.height,
-      rotation: 0, text: object.text, fontSize: object.fontSize,
-      fontStyle: object.fontStyle, fontFamily: 'Arial', align: object.align,
-      fill: '#000000', heightMode: 'manual',
+      type: 'text',
+      x: object.x,
+      y: object.y,
+      width: object.width,
+      height: object.height,
+      rotation: 0,
+      text: object.text,
+      fontSize: object.fontSize,
+      fontStyle: object.fontStyle,
+      fontFamily: 'Arial',
+      align: object.align,
+      fill: '#000000',
+      heightMode: 'manual',
     }
   })
 }

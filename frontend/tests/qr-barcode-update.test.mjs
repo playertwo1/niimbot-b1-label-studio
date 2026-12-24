@@ -19,8 +19,7 @@ import {
   validateBarcodeContent,
 } from '../src/lib/canvas-utils.ts'
 import { canPrintBatchReview, prepareBatchRows } from '../src/lib/batch-render.ts'
-import { formatBatchRowError } from '../src/components/printer/PrintDialogHelpers.tsx'
-import { ptBR } from '../src/i18n/pt-BR.ts'
+import { formatBatchRowError } from '../src/components/printer/printDialogUtils.ts'
 
 function createDeferred() {
   let resolve
@@ -193,10 +192,7 @@ test('getCodeNodeRegenerationSpec merges combined size patches and skips unchang
   )
 
   // Non-code nodes never regenerate
-  assert.equal(
-    getCodeNodeRegenerationSpec({ id: 'txt-1', type: 'text' }, { content: 'abc', width: 200 }),
-    null
-  )
+  assert.equal(getCodeNodeRegenerationSpec({ id: 'txt-1', type: 'text' }, { content: 'abc', width: 200 }), null)
 })
 
 test('createNodeRegenerationController catches empty QR and invalid CODE128 errors while preserving prior src', async () => {
@@ -210,7 +206,11 @@ test('createNodeRegenerationController catches empty QR and invalid CODE128 erro
   try {
     const controller = createNodeRegenerationController({
       debounceMs: 0,
-      onError: (nodeId, error) => caughtErrors.push({ nodeId, message: error instanceof Error ? error.message : String(error) }),
+      onError: (nodeId, error) =>
+        caughtErrors.push({
+          nodeId,
+          message: error instanceof Error ? error.message : String(error),
+        }),
     })
 
     let qrSrc = 'data:image/png;base64,prior-valid-qr'
@@ -242,10 +242,7 @@ test('createNodeRegenerationController catches empty QR and invalid CODE128 erro
     assert.equal(qrSrc, 'data:image/png;base64,prior-valid-qr')
     assert.equal(barcodeSrc, 'data:image/svg+xml,prior-valid-barcode')
     assert.equal(caughtErrors.length, 2)
-    assert.deepEqual(
-      caughtErrors.map((e) => e.nodeId).sort(),
-      ['bc-1', 'qr-1']
-    )
+    assert.deepEqual(caughtErrors.map((e) => e.nodeId).sort(), ['bc-1', 'qr-1'])
 
     // Subsequent valid edit still succeeds after error
     controller.schedule(
@@ -325,7 +322,16 @@ test('createNodeRegenerationController cancels pending timers and ignores late c
 test('createAsyncSrcHistoryTracker skips history for async-only updates, refreshes active snapshot, and preserves batched user edits', () => {
   const initialNodes = [
     { id: 'qr-1', type: 'qr', x: 10, y: 10, width: 80, height: 80, content: 'v1', src: 'src-v1' },
-    { id: 'bc-1', type: 'barcode', x: 10, y: 100, width: 120, height: 40, content: 'b1', src: 'bc-v1' },
+    {
+      id: 'bc-1',
+      type: 'barcode',
+      x: 10,
+      y: 100,
+      width: 120,
+      height: 40,
+      content: 'b1',
+      src: 'bc-v1',
+    },
     { id: 'txt-1', type: 'text', x: 10, y: 160, width: 100, text: 'hello' },
   ]
 
@@ -424,9 +430,7 @@ function createMockSvgDom() {
       const attrs = Array.from(this.attributes.entries())
         .map(([k, v]) => ` ${k}="${v}"`)
         .join('')
-      const inner =
-        this.children.map((c) => (typeof c === 'string' ? c : c.toSvgString())).join('') +
-        (this.textContent || '')
+      const inner = this.children.map((c) => (typeof c === 'string' ? c : c.toSvgString())).join('') + (this.textContent || '')
       return `<${this.tagName}${attrs}>${inner}</${this.tagName}>`
     }
   }
@@ -542,10 +546,7 @@ test('validateBarcodeContent validates formats, rejects invalid inputs, and hand
   assert.equal(emptyResult.reason, 'empty')
 
   // Template placeholders are allowed during editing when allowPlaceholders is true
-  assert.equal(
-    validateBarcodeContent('{{barcode}}', 'EAN13', { allowPlaceholders: true }).valid,
-    true
-  )
+  assert.equal(validateBarcodeContent('{{barcode}}', 'EAN13', { allowPlaceholders: true }).valid, true)
   // Unresolved placeholders fail strict validation during preview/generation
   assert.equal(validateBarcodeContent('{{barcode}}', 'EAN13').valid, false)
 })
@@ -594,7 +595,12 @@ test('generateBarcodeDataURLAsync applies defaults and custom options and preser
 
     controller.schedule(
       'bc-1',
-      () => generateBarcodeDataURLAsync('INVALID-EAN', 120, 40, { format: 'EAN13', displayValue: true, fontSize: 14 }),
+      () =>
+        generateBarcodeDataURLAsync('INVALID-EAN', 120, 40, {
+          format: 'EAN13',
+          displayValue: true,
+          fontSize: 14,
+        }),
       (src) => {
         currentSrc = src
       }
@@ -657,7 +663,14 @@ test('strict barcode print render rejects variable-substituted invalid barcodes,
     // 1. Variable-substituted invalid barcode (EAN13) must reject
     await assert.rejects(
       renderBarcodeNodeForPrint(
-        { id: 'bc-var', type: 'barcode', content: '{{ean}}', format: 'EAN13', width: 120, height: 40 },
+        {
+          id: 'bc-var',
+          type: 'barcode',
+          content: '{{ean}}',
+          format: 'EAN13',
+          width: 120,
+          height: 40,
+        },
         { ean: 'NOT-AN-EAN' },
         true
       ),
@@ -667,7 +680,14 @@ test('strict barcode print render rejects variable-substituted invalid barcodes,
     // 2. Variable-substituted empty barcode must reject
     await assert.rejects(
       renderBarcodeNodeForPrint(
-        { id: 'bc-empty', type: 'barcode', content: '{{sku}}', format: 'CODE128', width: 120, height: 40 },
+        {
+          id: 'bc-empty',
+          type: 'barcode',
+          content: '{{sku}}',
+          format: 'CODE128',
+          width: 120,
+          height: 40,
+        },
         { sku: '' },
         true
       ),
@@ -677,7 +697,14 @@ test('strict barcode print render rejects variable-substituted invalid barcodes,
     // 3. Unchanged static invalid barcode (resolved === n.content) must still reject in strict mode
     await assert.rejects(
       renderBarcodeNodeForPrint(
-        { id: 'bc-static-invalid', type: 'barcode', content: 'INVALID-EAN', format: 'EAN13', width: 120, height: 40 },
+        {
+          id: 'bc-static-invalid',
+          type: 'barcode',
+          content: 'INVALID-EAN',
+          format: 'EAN13',
+          width: 120,
+          height: 40,
+        },
         {},
         true
       ),
@@ -687,7 +714,14 @@ test('strict barcode print render rejects variable-substituted invalid barcodes,
     // 4. Unresolved {{...}} placeholder must reject even on permissive CODE128 format
     await assert.rejects(
       renderBarcodeNodeForPrint(
-        { id: 'bc-placeholder', type: 'barcode', content: '{{sku}}', format: 'CODE128', width: 120, height: 40 },
+        {
+          id: 'bc-placeholder',
+          type: 'barcode',
+          content: '{{sku}}',
+          format: 'CODE128',
+          width: 120,
+          height: 40,
+        },
         {},
         true
       ),
@@ -696,7 +730,14 @@ test('strict barcode print render rejects variable-substituted invalid barcodes,
 
     // 5. Valid unchanged static barcode succeeds without unnecessary regeneration
     const validStatic = await renderBarcodeNodeForPrint(
-      { id: 'bc-valid-static', type: 'barcode', content: '123456789012', format: 'EAN13', width: 120, height: 40 },
+      {
+        id: 'bc-valid-static',
+        type: 'barcode',
+        content: '123456789012',
+        format: 'EAN13',
+        width: 120,
+        height: 40,
+      },
       {},
       true
     )
@@ -704,7 +745,14 @@ test('strict barcode print render rejects variable-substituted invalid barcodes,
 
     // 6. Valid variable-substituted barcode swaps cleanly
     const validSubstituted = await renderBarcodeNodeForPrint(
-      { id: 'bc-valid-var', type: 'barcode', content: '{{ean}}', format: 'EAN13', width: 120, height: 40 },
+      {
+        id: 'bc-valid-var',
+        type: 'barcode',
+        content: '{{ean}}',
+        format: 'EAN13',
+        width: 120,
+        height: 40,
+      },
       { ean: '123456789012' },
       true
     )
@@ -713,7 +761,14 @@ test('strict barcode print render rejects variable-substituted invalid barcodes,
 
     // 7. Non-strict mode (live editor preview) does not throw on invalid or unresolved barcodes
     const livePreviewUnresolved = await renderBarcodeNodeForPrint(
-      { id: 'bc-live-placeholder', type: 'barcode', content: '{{sku}}', format: 'CODE128', width: 120, height: 40 },
+      {
+        id: 'bc-live-placeholder',
+        type: 'barcode',
+        content: '{{sku}}',
+        format: 'CODE128',
+        width: 120,
+        height: 40,
+      },
       {},
       false
     )
@@ -725,17 +780,14 @@ test('strict barcode print render rejects variable-substituted invalid barcodes,
 })
 
 test('LabelCanvas wires strict barcode validation in renderStageWithVariables and disables it only for live renderBitmap', async () => {
-  const source = await readFile(
-    new URL('../src/components/designer/LabelCanvas.tsx', import.meta.url),
-    'utf8'
-  )
+  const source = await readFile(new URL('../src/components/designer/LabelCanvas.tsx', import.meta.url), 'utf8')
 
   // renderStageWithVariables defaults strictBarcodes to true
   assert.match(source, /const strictBarcodes = options\?\.strictBarcodes \?\? true/)
 
   // Barcode placeholder + content validation runs before `if (resolved === (n.content ?? '')) return`
-  const validationIndex = source.indexOf('if (n.type === \'barcode\' && strictBarcodes)')
-  const earlyReturnIndex = source.indexOf('if (resolved === (n.content ?? \'\')) return')
+  const validationIndex = source.indexOf("if (n.type === 'barcode' && strictBarcodes)")
+  const earlyReturnIndex = source.indexOf("if (resolved === (n.content ?? '')) return")
   assert.ok(validationIndex > 0, 'Expected strict barcode validation block in LabelCanvas.tsx')
   assert.ok(earlyReturnIndex > validationIndex, 'Strict barcode validation must run before unchanged-content early return')
   assert.match(
@@ -754,10 +806,7 @@ test('LabelCanvas wires strict barcode validation in renderStageWithVariables an
 })
 
 test('PrintDialog gates single-mode canPrint on !previewError and includes failing row index in batchError', async () => {
-  const source = await readFile(
-    new URL('../src/components/printer/PrintDialog.tsx', import.meta.url),
-    'utf8'
-  )
+  const source = await readFile(new URL('../src/components/printer/PrintDialog.tsx', import.meta.url), 'utf8')
 
   // Single-mode canPrint must explicitly guard on !previewError in addition to reviewBitmap !== null
   const canPrintMatch = source.match(/const canPrint =[\s\S]*?\n\s*:[^\n]+/)
@@ -765,13 +814,10 @@ test('PrintDialog gates single-mode canPrint on !previewError and includes faili
   assert.match(canPrintMatch[0], /reviewBitmap !== null/)
   assert.match(canPrintMatch[0], /!previewError/)
 
-  // Batch onError uses formatBatchRowError (re-exported by PrintDialog.tsx) to include the 1-based failing row number
-  const helpersSource = await readFile(
-    new URL('../src/components/printer/PrintDialogHelpers.tsx', import.meta.url),
-    'utf8',
-  )
+  // Batch onError uses formatBatchRowError (from printDialogUtils.ts) to include the 1-based failing row number
+  const helpersSource = await readFile(new URL('../src/components/printer/printDialogUtils.ts', import.meta.url), 'utf8')
   assert.match(helpersSource, /export function formatBatchRowError\(error: unknown, rowIndex: number\): string/)
-  assert.match(source, /export\s*\{[\s\S]*?formatBatchRowError[\s\S]*?\}\s*from\s*'\.\/PrintDialogHelpers'/)
+  assert.match(source, /import\s*\{[\s\S]*?formatBatchRowError[\s\S]*?\}\s*from\s*'\.\/printDialogUtils'/)
   assert.match(source, /setBatchError\(formatBatchRowError\(error, index\)\)/)
 
   // Simulate prepareBatchRows with an invalid barcode on row 2 (index 1)

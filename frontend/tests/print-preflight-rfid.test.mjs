@@ -8,7 +8,7 @@ import {
   hasRfidDimensionMismatch,
 } from '../src/lib/print-preflight.ts'
 import { formatInlineCustomProfileId, getProfileById } from '../src/types/label.ts'
-import { getPrintDialogRenderProfileKey } from '../src/components/printer/PrintDialogHelpers.tsx'
+import { getPrintDialogRenderProfileKey } from '../src/components/printer/printDialogUtils.ts'
 import { createLoaderScope } from './helpers/module-overrides.mjs'
 import * as reactShim from './helpers/react-hooks-shim.mjs'
 
@@ -27,15 +27,50 @@ test('hasRfidDimensionMismatch accepts direct match, rotated match, and 0.5mm to
   const profile50x30 = getProfileById('simple-50x30')
 
   // Exact match
-  assert.equal(hasRfidDimensionMismatch(profile50x30, { tagPresent: true, paperWidthMm: 50, paperHeightMm: 30 }), false)
+  assert.equal(
+    hasRfidDimensionMismatch(profile50x30, {
+      tagPresent: true,
+      paperWidthMm: 50,
+      paperHeightMm: 30,
+    }),
+    false
+  )
   // Rotated match (30x50 vs 50x30)
-  assert.equal(hasRfidDimensionMismatch(profile50x30, { tagPresent: true, paperWidthMm: 30, paperHeightMm: 50 }), false)
+  assert.equal(
+    hasRfidDimensionMismatch(profile50x30, {
+      tagPresent: true,
+      paperWidthMm: 30,
+      paperHeightMm: 50,
+    }),
+    false
+  )
   // Within 0.5 mm tolerance boundary
-  assert.equal(hasRfidDimensionMismatch(profile50x30, { tagPresent: true, paperWidthMm: 50.5, paperHeightMm: 29.5 }), false)
+  assert.equal(
+    hasRfidDimensionMismatch(profile50x30, {
+      tagPresent: true,
+      paperWidthMm: 50.5,
+      paperHeightMm: 29.5,
+    }),
+    false
+  )
   // Outside 0.5 mm tolerance boundary
-  assert.equal(hasRfidDimensionMismatch(profile50x30, { tagPresent: true, paperWidthMm: 50.6, paperHeightMm: 30 }), true)
+  assert.equal(
+    hasRfidDimensionMismatch(profile50x30, {
+      tagPresent: true,
+      paperWidthMm: 50.6,
+      paperHeightMm: 30,
+    }),
+    true
+  )
   // Missing tag -> never a mismatch
-  assert.equal(hasRfidDimensionMismatch(profile50x30, { tagPresent: false, paperWidthMm: 40, paperHeightMm: 20 }), false)
+  assert.equal(
+    hasRfidDimensionMismatch(profile50x30, {
+      tagPresent: false,
+      paperWidthMm: 40,
+      paperHeightMm: 20,
+    }),
+    false
+  )
 })
 
 test('getRfidPreflightWarnings notes composite layout for double/cable profiles', () => {
@@ -119,22 +154,10 @@ test('getPrintDialogRenderProfileKey changes when profile id, canvas dimensions,
   const baseKey = getPrintDialogRenderProfileKey(baseProfile, 'top')
 
   assert.equal(baseKey, getPrintDialogRenderProfileKey({ id: 'simple-50x30', canvasSize: { w: 400, h: 240 } }, 'top'))
-  assert.notEqual(
-    baseKey,
-    getPrintDialogRenderProfileKey({ id: 'custom-40x20-top', canvasSize: { w: 400, h: 240 } }, 'top'),
-  )
-  assert.notEqual(
-    baseKey,
-    getPrintDialogRenderProfileKey({ id: 'simple-50x30', canvasSize: { w: 320, h: 240 } }, 'top'),
-  )
-  assert.notEqual(
-    baseKey,
-    getPrintDialogRenderProfileKey({ id: 'simple-50x30', canvasSize: { w: 400, h: 160 } }, 'top'),
-  )
-  assert.notEqual(
-    baseKey,
-    getPrintDialogRenderProfileKey(baseProfile, 'left'),
-  )
+  assert.notEqual(baseKey, getPrintDialogRenderProfileKey({ id: 'custom-40x20-top', canvasSize: { w: 400, h: 240 } }, 'top'))
+  assert.notEqual(baseKey, getPrintDialogRenderProfileKey({ id: 'simple-50x30', canvasSize: { w: 320, h: 240 } }, 'top'))
+  assert.notEqual(baseKey, getPrintDialogRenderProfileKey({ id: 'simple-50x30', canvasSize: { w: 400, h: 160 } }, 'top'))
+  assert.notEqual(baseKey, getPrintDialogRenderProfileKey(baseProfile, 'left'))
 })
 
 const labelUrl = new URL('../src/types/label.ts', import.meta.url).href
@@ -147,16 +170,13 @@ const printDialogScope = await createLoaderScope(
     [labelUrl]: labelUrl,
     [new URL('../src/components/ui/useDialogAccessibility.ts', import.meta.url).href]: new URL(
       './helpers/dialog-a11y-shim.mjs',
-      import.meta.url,
+      import.meta.url
     ).href,
   },
-  import.meta.url,
+  import.meta.url
 )
 
-const { PrintDialog } = await printDialogScope.import(
-  '../src/components/printer/PrintDialog.tsx',
-  import.meta.url,
-)
+const { PrintDialog } = await printDialogScope.import('../src/components/printer/PrintDialog.tsx', import.meta.url)
 
 function createDeferred() {
   let resolve
@@ -294,7 +314,13 @@ test('PrintDialog single mode disables canPrint immediately on profile change, i
       labelProfile: profile,
       printerStatus: { connected: true, connecting: false, printerName: 'B1', transport: 'ble' },
       printerTelemetry: {
-        rfid: { tagPresent: true, paperWidthMm: 40, paperHeightMm: 20, remainingPaper: 50, consumablesType: 1 },
+        rfid: {
+          tagPresent: true,
+          paperWidthMm: 40,
+          paperHeightMm: 20,
+          remainingPaper: 50,
+          consumablesType: 1,
+        },
       },
       initialVariableValues: { ITEM: 'A1' },
       onRenderRow,
@@ -325,11 +351,7 @@ test('PrintDialog single mode disables canPrint immediately on profile change, i
 
     // 2. Profile updates to 40x20 while mounted: MUST disable Imprimir on the very first render (before effects)
     tree = harness.render(makeProps(profile40x20))
-    assert.equal(
-      getPrintButton(tree).props.disabled,
-      true,
-      'canPrint must become false immediately on first render after profile change',
-    )
+    assert.equal(getPrintButton(tree).props.disabled, true, 'canPrint must become false immediately on first render after profile change')
 
     // Flush effects -> schedules 40x20 render
     harness.flushEffects()
@@ -424,21 +446,14 @@ test('PrintDialog batch mode invalidates caches on profile change, cancels in-fl
       assert.equal(buttons.length, 1, 'Expected single batch print button')
       return buttons[0]
     }
-    const getRowCheckboxes = (tree) =>
-      collectNodes(tree, (n) => n.type === 'input' && n.props?.type === 'checkbox')
+    const getRowCheckboxes = (tree) => collectNodes(tree, (n) => n.type === 'input' && n.props?.type === 'checkbox')
     const getExpandButton = (tree, rowNumber) => {
-      const buttons = collectNodes(
-        tree,
-        (n) => n.type === 'button' && n.props?.['aria-label'] === `Expandir prévia da linha ${rowNumber}`,
-      )
+      const buttons = collectNodes(tree, (n) => n.type === 'button' && n.props?.['aria-label'] === `Expandir prévia da linha ${rowNumber}`)
       assert.equal(buttons.length, 1, `Expected expand button for row ${rowNumber}`)
       return buttons[0]
     }
     const getRowPreviewButton = (tree, rowNumber) => {
-      const buttons = collectNodes(
-        tree,
-        (n) => n.type === 'button' && getTextContent(n).includes(`Linha ${rowNumber}:`),
-      )
+      const buttons = collectNodes(tree, (n) => n.type === 'button' && getTextContent(n).includes(`Linha ${rowNumber}:`))
       assert.equal(buttons.length, 1, `Expected preview button for row ${rowNumber}`)
       return buttons[0]
     }
@@ -462,7 +477,7 @@ test('PrintDialog batch mode invalidates caches on profile change, cancels in-fl
     harness.flushEffects()
     assert.deepEqual(
       getRowCheckboxes(tree).map((cb) => cb.props.checked),
-      [true, false, true],
+      [true, false, true]
     )
     assert.equal(getExpandButton(tree, 2).props.disabled, false)
 
@@ -472,17 +487,13 @@ test('PrintDialog batch mode invalidates caches on profile change, cancels in-fl
     assert.equal(
       getBatchPrintButton(tree).props.disabled,
       true,
-      'Batch canPrint must become false immediately on first render after profile change',
+      'Batch canPrint must become false immediately on first render after profile change'
     )
-    assert.equal(
-      getExpandButton(tree, 2).props.disabled,
-      true,
-      'Stale carousel preview must be cleared immediately on profile change',
-    )
+    assert.equal(getExpandButton(tree, 2).props.disabled, true, 'Stale carousel preview must be cleared immediately on profile change')
     assert.deepEqual(
       getRowCheckboxes(tree).map((cb) => cb.props.checked),
       [true, false, true],
-      'Row selections must be preserved when labelProfile changes',
+      'Row selections must be preserved when labelProfile changes'
     )
 
     // Flush effects -> triggers carousel render for unselected row 2 AND batch prep for selected rows 1 & 3
@@ -492,7 +503,7 @@ test('PrintDialog batch mode invalidates caches on profile change, cancels in-fl
     assert.deepEqual(
       calls40x20.map((c) => c.item).sort(),
       ['R1', 'R2', 'R3'],
-      'Should re-render unselected active carousel row and all selected batch rows for new profile',
+      'Should re-render unselected active carousel row and all selected batch rows for new profile'
     )
 
     // 4. Rapid second profile change to 30x15 before 40x20 renders finish
@@ -501,10 +512,7 @@ test('PrintDialog batch mode invalidates caches on profile change, cancels in-fl
     const callsBefore30x15 = renderCalls.length
     harness.flushEffects()
     const calls30x15 = renderCalls.slice(callsBefore30x15)
-    assert.deepEqual(
-      calls30x15.map((c) => c.item).sort(),
-      ['R1', 'R2', 'R3'],
-    )
+    assert.deepEqual(calls30x15.map((c) => c.item).sort(), ['R1', 'R2', 'R3'])
 
     // Stale 40x20 renders resolve -> must be discarded by cancelled batch prep and incremented carousel request id
     for (const call of calls40x20) {
@@ -527,7 +535,7 @@ test('PrintDialog batch mode invalidates caches on profile change, cancels in-fl
     assert.deepEqual(
       getRowCheckboxes(tree).map((cb) => cb.props.checked),
       [true, false, true],
-      'Row selections must remain preserved after re-render completes',
+      'Row selections must remain preserved after re-render completes'
     )
 
     await batchPrintBtn.props.onClick()
@@ -535,17 +543,16 @@ test('PrintDialog batch mode invalidates caches on profile change, cancels in-fl
     assert.equal(submittedBatches[0].length, 2)
     assert.deepEqual(
       submittedBatches[0].map((r) => r.variables.ITEM),
-      ['R1', 'R3'],
+      ['R1', 'R3']
     )
     assert.deepEqual(
       submittedBatches[0].map((r) => [r.width, r.height, r.bitmap[0]]),
       [
         [240, 120, 30],
         [240, 120, 30],
-      ],
+      ]
     )
   } finally {
     harness.unmount()
   }
 })
-

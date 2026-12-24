@@ -31,8 +31,16 @@ const ALIGN_ENTRIES = [
 ]
 
 const DISTRIBUTE_ENTRIES = [
-  { id: 'horizontal' as DistributeDirection, title: ptBR.align.distributeH, icon: mdiDistributeHorizontalCenter },
-  { id: 'vertical' as DistributeDirection, title: ptBR.align.distributeV, icon: mdiDistributeVerticalCenter },
+  {
+    id: 'horizontal' as DistributeDirection,
+    title: ptBR.align.distributeH,
+    icon: mdiDistributeHorizontalCenter,
+  },
+  {
+    id: 'vertical' as DistributeDirection,
+    title: ptBR.align.distributeV,
+    icon: mdiDistributeVerticalCenter,
+  },
 ]
 
 export function AlignPanel({ onAlign, onDistribute }: AlignPanelProps) {

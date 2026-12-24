@@ -1,18 +1,11 @@
 import { type ButtonHTMLAttributes, type ReactNode } from 'react'
 
-export interface IconButtonProps
-  extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'aria-label' | 'type'> {
+export interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'aria-label' | 'type'> {
   'aria-label': string
   children: ReactNode
 }
 
-export function IconButton({
-  'aria-label': ariaLabel,
-  title,
-  className = '',
-  children,
-  ...props
-}: IconButtonProps) {
+export function IconButton({ 'aria-label': ariaLabel, title, className = '', children, ...props }: IconButtonProps) {
   return (
     <button
       type="button"

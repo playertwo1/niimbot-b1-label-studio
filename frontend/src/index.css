@@ -30,5 +30,8 @@ body {
   margin: 0;
   background-color: #1a1a1a;
   color: #ffffff;
-  font-family: system-ui, -apple-system, sans-serif;
+  font-family:
+    system-ui,
+    -apple-system,
+    sans-serif;
 }

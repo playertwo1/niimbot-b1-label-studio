@@ -160,7 +160,9 @@ test('Drawer + nested modal: Escape closes only the nested modal first, then clo
         container: null,
         activeElement: null,
         canClose: true,
-        onClose: () => { drawerClosed += 1 },
+        onClose: () => {
+          drawerClosed += 1
+        },
       }),
       false
     )
@@ -174,7 +176,9 @@ test('Drawer + nested modal: Escape closes only the nested modal first, then clo
         container: null,
         activeElement: null,
         canClose: true,
-        onClose: () => { nestedClosed += 1 },
+        onClose: () => {
+          nestedClosed += 1
+        },
       }),
       true
     )
@@ -196,7 +200,9 @@ test('Drawer + nested modal: Escape closes only the nested modal first, then clo
         container: null,
         activeElement: null,
         canClose: true,
-        onClose: () => { drawerClosed += 1 },
+        onClose: () => {
+          drawerClosed += 1
+        },
       }),
       true
     )
@@ -268,7 +274,10 @@ test('App.tsx wires mobile toggle ARIA attributes, matchMedia desktop reset, and
   assert.equal(appSrc.match(/<LayerPanel\b/g)?.length, 1, 'LayerPanel should not be duplicated')
 
   // Desktop static container and mobile Drawer are mutually exclusive
-  assert.match(appSrc, /isDesktopViewport\s*\?\s*\([\s\S]*lg:flex lg:static lg:w-\[280px\][\s\S]*\)\s*:\s*\([\s\S]*mobilePanelOpen\s*&&\s*\([\s\S]*<Drawer/)
+  assert.match(
+    appSrc,
+    /isDesktopViewport\s*\?\s*\([\s\S]*lg:flex lg:static lg:w-\[280px\][\s\S]*\)\s*:\s*\([\s\S]*mobilePanelOpen\s*&&\s*\([\s\S]*<Drawer/
+  )
 })
 
 test('Nested sidebar modals portal to document.body and follow the z-index layer hierarchy', async () => {

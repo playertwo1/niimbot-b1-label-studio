@@ -57,7 +57,9 @@ export function SettingsPanel({ backendUrl, wsStatus, onSave, onClose, onOpenBac
             label="URL do Backend"
             value={url}
             onChange={(e) => setUrl(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') onSave(url.trim()) }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') onSave(url.trim())
+            }}
             placeholder="http://192.168.1.100:8000"
           />
           <p className="mt-1 text-xs text-ink-muted">
@@ -90,7 +92,9 @@ export function SettingsPanel({ backendUrl, wsStatus, onSave, onClose, onOpenBac
         )}
 
         <div className="flex gap-2 justify-end pt-2 border-t border-white/10">
-          <Button variant="ghost" onClick={onClose}>{ptBR.common.cancel}</Button>
+          <Button variant="ghost" onClick={onClose}>
+            {ptBR.common.cancel}
+          </Button>
           <Button onClick={() => onSave(url.trim())}>Salvar e Conectar</Button>
         </div>
       </div>

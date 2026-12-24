@@ -13,9 +13,7 @@ export interface RetryableLazyComponent<T extends (props: never) => ReactNode> {
  * React.lazy instance so the next render re-invokes `loader` without
  * interfering with React's Suspense -> ErrorBoundary rejection handoff.
  */
-export function retryableLazy<T extends (props: never) => ReactNode>(
-  loader: () => Promise<{ default: T }>
-): RetryableLazyComponent<T> {
+export function retryableLazy<T extends (props: never) => ReactNode>(loader: () => Promise<{ default: T }>): RetryableLazyComponent<T> {
   const typedLoader = loader as unknown as () => Promise<{ default: ComponentType<object> }>
   let LazyComponent = lazy(typedLoader)
 

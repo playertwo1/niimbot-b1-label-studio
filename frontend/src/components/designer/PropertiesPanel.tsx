@@ -1,11 +1,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
 import { createPortal } from 'react-dom'
-import {
-  AUTO_FIT_MIN_FONT_SIZE_FLOOR,
-  clampAutoFitMinFontSize,
-  DEFAULT_AUTO_FIT_MIN_FONT_SIZE,
-  type NodeConfig,
-} from './LabelCanvas'
+import type { NodeConfig } from './LabelCanvas'
+import { AUTO_FIT_MIN_FONT_SIZE_FLOOR, clampAutoFitMinFontSize, DEFAULT_AUTO_FIT_MIN_FONT_SIZE } from './labelCanvasUtils'
 import { IconPrepareModal } from './IconPrepareModal'
 import { QrWizard } from './QrWizard'
 import { suggestCanvasTextFit, formatTextFitPreview } from '../../lib/text-fit-canvas'
@@ -202,14 +198,8 @@ function readState(node: NodeConfig | null): ObjState {
       content: node.content ?? '',
       errorCorrectionLevel: node.type === 'qr' ? (node.errorCorrectionLevel ?? 'M') : 'M',
       barcodeFormat: node.type === 'barcode' ? normalizeBarcodeFormat(node.format) : DEFAULT_BARCODE_FORMAT,
-      barcodeDisplayValue:
-        node.type === 'barcode'
-          ? (node.displayValue ?? DEFAULT_BARCODE_DISPLAY_VALUE)
-          : DEFAULT_BARCODE_DISPLAY_VALUE,
-      barcodeFontSize:
-        node.type === 'barcode'
-          ? clampBarcodeFontSize(node.fontSize)
-          : DEFAULT_BARCODE_FONT_SIZE,
+      barcodeDisplayValue: node.type === 'barcode' ? (node.displayValue ?? DEFAULT_BARCODE_DISPLAY_VALUE) : DEFAULT_BARCODE_DISPLAY_VALUE,
+      barcodeFontSize: node.type === 'barcode' ? clampBarcodeFontSize(node.fontSize) : DEFAULT_BARCODE_FONT_SIZE,
     }
   }
 
@@ -223,58 +213,49 @@ function readState(node: NodeConfig | null): ObjState {
   }
 }
 
-function DateTokenQuickInsert({
-  onInsert,
-}: {
-  onInsert: (token: string) => void
-}) {
-  const {
-    open,
-    setOpen,
-    position,
-    containerRef,
-    buttonRef,
-    menuRef,
-    toggleMenu,
-  } = usePortaledMenu({ align: 'right', defaultWidth: 224, arrows: true })
+function DateTokenQuickInsert({ onInsert }: { onInsert: (token: string) => void }) {
+  const { open, setOpen, position, containerRef, buttonRef, menuRef, toggleMenu } = usePortaledMenu({
+    align: 'right',
+    defaultWidth: 224,
+    arrows: true,
+  })
 
   const now = open ? new Date() : null
-  const menuNode = open && now ? (
-    <div
-      ref={menuRef}
-      role="menu"
-      aria-label={ptBR.properties.text.insertDateTokenAriaLabel}
-      style={
-        position
-          ? {
-              position: 'fixed',
-              top: `${position.top}px`,
-              left: `${position.left}px`,
-              zIndex: 100,
-            }
-          : undefined
-      }
-      className="w-56 max-w-[calc(100vw-16px)] bg-[#1f1f23] border border-white/15 rounded-lg shadow-xl py-1"
-    >
-      {DYNAMIC_DATE_TOKEN_PRESETS.map((preset) => (
-        <button
-          key={preset.id}
-          type="button"
-          role="menuitem"
-          onClick={() => {
-            setOpen(false)
-            onInsert(preset.token)
-          }}
-          className="w-full px-3 py-1.5 flex items-center justify-between gap-2 text-left hover:bg-white/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400 focus-visible:bg-white/10"
-        >
-          <span className="text-xs text-gray-100">{preset.label}</span>
-          <span className="font-mono text-[11px] text-emerald-400 tabular-nums">
-            {resolveDynamicDateTokens(preset.token, now)}
-          </span>
-        </button>
-      ))}
-    </div>
-  ) : null
+  const menuNode =
+    open && now ? (
+      <div
+        ref={menuRef}
+        role="menu"
+        aria-label={ptBR.properties.text.insertDateTokenAriaLabel}
+        style={
+          position
+            ? {
+                position: 'fixed',
+                top: `${position.top}px`,
+                left: `${position.left}px`,
+                zIndex: 100,
+              }
+            : undefined
+        }
+        className="w-56 max-w-[calc(100vw-16px)] bg-[#1f1f23] border border-white/15 rounded-lg shadow-xl py-1"
+      >
+        {DYNAMIC_DATE_TOKEN_PRESETS.map((preset) => (
+          <button
+            key={preset.id}
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setOpen(false)
+              onInsert(preset.token)
+            }}
+            className="w-full px-3 py-1.5 flex items-center justify-between gap-2 text-left hover:bg-white/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400 focus-visible:bg-white/10"
+          >
+            <span className="text-xs text-gray-100">{preset.label}</span>
+            <span className="font-mono text-[11px] text-emerald-400 tabular-nums">{resolveDynamicDateTokens(preset.token, now)}</span>
+          </button>
+        ))}
+      </div>
+    ) : null
 
   return (
     <div ref={containerRef} className="relative">
@@ -288,7 +269,9 @@ function DateTokenQuickInsert({
         className="min-h-6 px-2 py-0.5 rounded bg-blue-600/20 border border-blue-400/40 text-blue-300 text-[11px] font-medium flex items-center gap-1 hover:bg-blue-600/30 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
       >
         <span>{ptBR.properties.text.insertDateToken}</span>
-        <span aria-hidden="true" className="text-[10px] leading-none">{open ? '▴' : '▾'}</span>
+        <span aria-hidden="true" className="text-[10px] leading-none">
+          {open ? '▴' : '▾'}
+        </span>
       </button>
       {menuNode && typeof document !== 'undefined' ? createPortal(menuNode, document.body) : null}
     </div>
@@ -332,13 +315,10 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
     window
       .queryLocalFonts()
       .then((fonts) => {
-        const families = Array.from(new Set(fonts.map((f) => f.family))).sort((a, b) =>
-          a.localeCompare(b)
-        )
+        const families = Array.from(new Set(fonts.map((f) => f.family))).sort((a, b) => a.localeCompare(b))
         setLocalFonts(families)
       })
-      .catch(() => {
-        })
+      .catch(() => {})
   }, [single, fontsAttempted])
 
   const apply = useCallback(
@@ -361,10 +341,7 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
         nodePatch.width = next.width
         nodePatch.text = next.text
         nodePatch.fontSize = next.fontSize
-        nodePatch.fontStyle = composeFontStyle(
-          next.fontWeight === 'bold',
-          next.fontStyle === 'italic'
-        )
+        nodePatch.fontStyle = composeFontStyle(next.fontWeight === 'bold', next.fontStyle === 'italic')
         nodePatch.fontFamily = next.fontFamily
         nodePatch.align = next.textAlign
         nodePatch.fill = next.fill
@@ -437,7 +414,7 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
         textarea.setSelectionRange(caret, caret)
       })
     },
-    [state.text, state.content, apply],
+    [state.text, state.content, apply]
   )
 
   const handleSuggestTextFit = async () => {
@@ -450,20 +427,23 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
       setIsSuggestingTextFit(false)
       return
     }
-    const height = state.heightMode === 'manual'
-      ? state.height
-      : Math.max(0, canvasHeight - Math.max(0, state.y))
+    const height = state.heightMode === 'manual' ? state.height : Math.max(0, canvasHeight - Math.max(0, state.y))
     const fontStyle = composeFontStyle(state.fontWeight === 'bold', state.fontStyle === 'italic')
     setIsSuggestingTextFit(true)
     setTextFitResult(null)
     setTextFitError('')
     try {
-      const result = await suggestCanvasTextFit(state.text, { width: state.width, height }, {
-        fontSize: state.fontSize,
-        fontFamily: state.fontFamily,
-        fontStyle,
-        lineHeightMultiplier: 1,
-      }, localFonts ?? undefined)
+      const result = await suggestCanvasTextFit(
+        state.text,
+        { width: state.width, height },
+        {
+          fontSize: state.fontSize,
+          fontFamily: state.fontFamily,
+          fontStyle,
+          lineHeightMultiplier: 1,
+        },
+        localFonts ?? undefined
+      )
       if (textFitRevisionRef.current === requestRevision) setTextFitResult(result)
     } catch (error) {
       if (textFitRevisionRef.current === requestRevision) {
@@ -489,12 +469,8 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
   if (Array.isArray(selectedObject)) {
     return (
       <div className="flex flex-col gap-3 p-4">
-        <PanelSectionHeading>
-          {ptBR.properties.multiSelectionTitle(selectedObject.length)}
-        </PanelSectionHeading>
-        <p className="text-xs text-ink-secondary leading-relaxed">
-          {ptBR.properties.multiSelectionHint(selectedObject.length)}
-        </p>
+        <PanelSectionHeading>{ptBR.properties.multiSelectionTitle(selectedObject.length)}</PanelSectionHeading>
+        <p className="text-xs text-ink-secondary leading-relaxed">{ptBR.properties.multiSelectionHint(selectedObject.length)}</p>
       </div>
     )
   }
@@ -507,9 +483,7 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
   const isImage = node.type === 'image'
   const isQR = node.type === 'qr'
   const isBarcode = node.type === 'barcode'
-  const barcodeValidation = isBarcode
-    ? validateBarcodeContent(state.content, state.barcodeFormat, { allowPlaceholders: true })
-    : null
+  const barcodeValidation = isBarcode ? validateBarcodeContent(state.content, state.barcodeFormat, { allowPlaceholders: true }) : null
   const barcodeValidationMessage =
     barcodeValidation && !barcodeValidation.valid
       ? barcodeValidation.reason === 'empty'
@@ -523,7 +497,9 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
 
       {isText && (
         <section className="flex flex-col gap-3">
-          <PanelSectionHeading as="h3" variant="subsection">{ptBR.properties.text.title}</PanelSectionHeading>
+          <PanelSectionHeading as="h3" variant="subsection">
+            {ptBR.properties.text.title}
+          </PanelSectionHeading>
 
           <div className="flex flex-col gap-1">
             <div className="flex items-center justify-between gap-2">
@@ -577,7 +553,9 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
                 </label>
               )}
             </div>
-            <p className="mt-2.5 text-[11px] text-ink-muted">Mede com a fonte atual e preserva o texto original. A sugestão só é aplicada quando você confirmar.</p>
+            <p className="mt-2.5 text-[11px] text-ink-muted">
+              Mede com a fonte atual e preserva o texto original. A sugestão só é aplicada quando você confirmar.
+            </p>
             <button
               type="button"
               onClick={() => void handleSuggestTextFit()}
@@ -586,7 +564,11 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
             >
               {isSuggestingTextFit ? 'Medindo…' : 'Sugerir tamanho e quebra'}
             </button>
-            {textFitError && <p role="alert" className="mt-2 text-[11px] text-amber-200">{textFitError}</p>}
+            {textFitError && (
+              <p role="alert" className="mt-2 text-[11px] text-amber-200">
+                {textFitError}
+              </p>
+            )}
             {textFitResult?.status === 'fit' && (
               <div className="mt-2 space-y-2">
                 <p className="text-[11px] text-gray-200">
@@ -594,7 +576,15 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
                     ? `Sugestão: ${textFitResult.fontSize} px · ${textFitResult.lineCount} linha(s).`
                     : `O tamanho atual cabe em ${textFitResult.lineCount} linha(s).`}
                 </p>
-                <p className="whitespace-pre-wrap break-words rounded bg-[#111] p-2 text-[11px] text-gray-300" style={{ fontFamily: state.fontFamily, fontSize: `${Math.min(textFitResult.fontSize, 18)}px`, fontWeight: state.fontWeight, fontStyle: state.fontStyle }}>
+                <p
+                  className="whitespace-pre-wrap break-words rounded bg-[#111] p-2 text-[11px] text-gray-300"
+                  style={{
+                    fontFamily: state.fontFamily,
+                    fontSize: `${Math.min(textFitResult.fontSize, 18)}px`,
+                    fontWeight: state.fontWeight,
+                    fontStyle: state.fontStyle,
+                  }}
+                >
                   {formatTextFitPreview(state.text, textFitResult.lineBreakOffsets)}
                 </p>
                 {textFitResult.fontSize !== state.fontSize && (
@@ -609,13 +599,19 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
               </div>
             )}
             {textFitResult?.status === 'impossible' && (
-              <p role="alert" className="mt-2 text-[11px] text-amber-200">Não cabe nem a 16 px. Simplifique o conteúdo; o texto será mantido integralmente.</p>
+              <p role="alert" className="mt-2 text-[11px] text-amber-200">
+                Não cabe nem a 16 px. Simplifique o conteúdo; o texto será mantido integralmente.
+              </p>
             )}
             {textFitResult?.status === 'measurement-error' && (
-              <p role="alert" className="mt-2 text-[11px] text-amber-200">{textFitResult.message}</p>
+              <p role="alert" className="mt-2 text-[11px] text-amber-200">
+                {textFitResult.message}
+              </p>
             )}
             {textFitResult?.status === 'invalid-input' && (
-              <p role="alert" className="mt-2 text-[11px] text-amber-200">{textFitResult.message}</p>
+              <p role="alert" className="mt-2 text-[11px] text-amber-200">
+                {textFitResult.message}
+              </p>
             )}
           </div>
 
@@ -652,12 +648,7 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
               {(['Sans-Serif', 'Condensada / Display', 'Serif / Luxo', 'Mono / Código', 'Decorativa / Manuscrita'] as const).map((cat) => (
                 <optgroup key={cat} label={`── ${cat} ──`} className="bg-[#242424] text-gray-400 font-semibold">
                   {CURATED_FONTS.filter((f) => f.category === cat).map((font) => (
-                    <option
-                      key={font.name}
-                      value={font.name}
-                      style={{ fontFamily: font.name }}
-                      className="bg-[#1a1a1a] text-white py-1"
-                    >
+                    <option key={font.name} value={font.name} style={{ fontFamily: font.name }} className="bg-[#1a1a1a] text-white py-1">
                       {font.name} — {font.description}
                     </option>
                   ))}
@@ -857,71 +848,48 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
       )}
 
       <section className="flex flex-col gap-3">
-        <PanelSectionHeading as="h3" variant="subsection">{ptBR.properties.transform.title}</PanelSectionHeading>
+        <PanelSectionHeading as="h3" variant="subsection">
+          {ptBR.properties.transform.title}
+        </PanelSectionHeading>
         <div className="grid grid-cols-2 gap-2">
-          {([['x', 'X'], ['y', 'Y']] as const).map(([key, label]) => (
+          {(
+            [
+              ['x', 'X'],
+              ['y', 'Y'],
+            ] as const
+          ).map(([key, label]) => (
             <label key={key} className="flex flex-col gap-1">
               <span className="text-xs text-gray-400">{label}</span>
-              <NumericDraftInput
-                name={key}
-                value={state[key]}
-                allowNegative
-                onCommit={(val) => apply({ [key]: val })}
-              />
+              <NumericDraftInput name={key} value={state[key]} allowNegative onCommit={(val) => apply({ [key]: val })} />
             </label>
           ))}
           {!isCircle && !isLine && !isText && (
             <>
               <label className="flex flex-col gap-1">
                 <span className="text-xs text-gray-400">Largura (W)</span>
-                <NumericDraftInput
-                  name="width"
-                  value={state.width}
-                  allowNegative={false}
-                  onCommit={(width) => apply({ width })}
-                />
+                <NumericDraftInput name="width" value={state.width} allowNegative={false} onCommit={(width) => apply({ width })} />
               </label>
               <label className="flex flex-col gap-1">
                 <span className="text-xs text-gray-400">Altura (H)</span>
-                <NumericDraftInput
-                  name="height"
-                  value={state.height}
-                  allowNegative={false}
-                  onCommit={(height) => apply({ height })}
-                />
+                <NumericDraftInput name="height" value={state.height} allowNegative={false} onCommit={(height) => apply({ height })} />
               </label>
             </>
           )}
           {!isCircle && !isLine && isText && (
             <label className="flex flex-col gap-1">
               <span className="text-xs text-gray-400">Largura (W)</span>
-              <NumericDraftInput
-                name="width"
-                value={state.width}
-                allowNegative={false}
-                onCommit={(width) => apply({ width })}
-              />
+              <NumericDraftInput name="width" value={state.width} allowNegative={false} onCommit={(width) => apply({ width })} />
             </label>
           )}
           {isCircle && (
             <>
               <label className="flex flex-col gap-1">
                 <span className="text-xs text-gray-400">Raio X</span>
-                <NumericDraftInput
-                  name="radius-x"
-                  value={state.radiusX}
-                  allowNegative={false}
-                  onCommit={(radiusX) => apply({ radiusX })}
-                />
+                <NumericDraftInput name="radius-x" value={state.radiusX} allowNegative={false} onCommit={(radiusX) => apply({ radiusX })} />
               </label>
               <label className="flex flex-col gap-1">
                 <span className="text-xs text-gray-400">Raio Y</span>
-                <NumericDraftInput
-                  name="radius-y"
-                  value={state.radiusY}
-                  allowNegative={false}
-                  onCommit={(radiusY) => apply({ radiusY })}
-                />
+                <NumericDraftInput name="radius-y" value={state.radiusY} allowNegative={false} onCommit={(radiusY) => apply({ radiusY })} />
               </label>
             </>
           )}
@@ -941,7 +909,9 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
 
       {(isRectObj || isCircle) && (
         <section className="flex flex-col gap-3">
-          <PanelSectionHeading as="h3" variant="subsection">{ptBR.properties.style.title}</PanelSectionHeading>
+          <PanelSectionHeading as="h3" variant="subsection">
+            {ptBR.properties.style.title}
+          </PanelSectionHeading>
           <label className="flex flex-col gap-1">
             <span className="text-xs text-gray-400">{ptBR.properties.style.fill}</span>
             <input
@@ -978,29 +948,52 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
 
       {isImage && (
         <section className="flex flex-col gap-2">
-          <PanelSectionHeading as="h3" variant="subsection">Preparação NIIMBOT B1</PanelSectionHeading>
-          <button type="button" onClick={() => setShowIconPrepare(true)} className="rounded border border-blue-500/40 bg-blue-950/30 px-3 py-2 text-left text-xs text-blue-100 hover:bg-blue-900/40">
+          <PanelSectionHeading as="h3" variant="subsection">
+            Preparação NIIMBOT B1
+          </PanelSectionHeading>
+          <button
+            type="button"
+            onClick={() => setShowIconPrepare(true)}
+            className="rounded border border-blue-500/40 bg-blue-950/30 px-3 py-2 text-left text-xs text-blue-100 hover:bg-blue-900/40"
+          >
             {node.b1Preparation ? 'Ajustar preparação B1' : 'Preparar imagem para B1'}
           </button>
-          {node.b1Preparation && <p className="text-[11px] text-green-300">Aplicado: limiar {node.b1Preparation.threshold}, engrossamento {node.b1Preparation.thickening} ponto(s). A prévia reprocessa o PNG original.</p>}
+          {node.b1Preparation && (
+            <p className="text-[11px] text-green-300">
+              Aplicado: limiar {node.b1Preparation.threshold}, engrossamento {node.b1Preparation.thickening} ponto(s). A prévia reprocessa o
+              PNG original.
+            </p>
+          )}
         </section>
       )}
 
       {isImage && node.iconGeneration && (
         <section className="flex flex-col gap-1.5 rounded border border-white/10 bg-[#222] p-2.5">
-          <PanelSectionHeading as="h3" variant="subsection">Metadados ChatGPT</PanelSectionHeading>
-          <p className="text-[11px] text-ink-secondary"><strong className="text-white">Descrição:</strong> {node.iconGeneration.description}</p>
-          <p className="text-[10px] text-ink-muted">Estilo: <span className="text-ink-secondary capitalize">{node.iconGeneration.style}</span> · Simplificação: <span className="text-ink-secondary capitalize">{node.iconGeneration.simplification}</span> · Variação: <span className="text-ink-secondary">{node.iconGeneration.variation}</span></p>
+          <PanelSectionHeading as="h3" variant="subsection">
+            Metadados ChatGPT
+          </PanelSectionHeading>
+          <p className="text-[11px] text-ink-secondary">
+            <strong className="text-white">Descrição:</strong> {node.iconGeneration.description}
+          </p>
+          <p className="text-[10px] text-ink-muted">
+            Estilo: <span className="text-ink-secondary capitalize">{node.iconGeneration.style}</span> · Simplificação:{' '}
+            <span className="text-ink-secondary capitalize">{node.iconGeneration.simplification}</span> · Variação:{' '}
+            <span className="text-ink-secondary">{node.iconGeneration.variation}</span>
+          </p>
           <details className="mt-1">
             <summary className="cursor-pointer text-[10px] text-blue-300 hover:text-blue-200">Ver prompt utilizado</summary>
-            <p className="mt-1 text-[10px] leading-relaxed text-ink-secondary bg-[#161616] p-2 rounded border border-white/5 font-mono select-all">{node.iconGeneration.prompt}</p>
+            <p className="mt-1 text-[10px] leading-relaxed text-ink-secondary bg-[#161616] p-2 rounded border border-white/5 font-mono select-all">
+              {node.iconGeneration.prompt}
+            </p>
           </details>
         </section>
       )}
 
       {isImage && !node.b1Preparation && (
         <section className="flex flex-col gap-3">
-          <PanelSectionHeading as="h3" variant="subsection">{ptBR.properties.image.ditherTitle}</PanelSectionHeading>
+          <PanelSectionHeading as="h3" variant="subsection">
+            {ptBR.properties.image.ditherTitle}
+          </PanelSectionHeading>
           <div className="flex flex-col gap-1">
             <span className="text-xs text-ink-secondary">{ptBR.properties.image.algorithm}</span>
             <ToggleButtonGroup
@@ -1025,7 +1018,9 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
             />
           </div>
           <label className="flex flex-col gap-1">
-            <span className="text-xs text-gray-400">{ptBR.properties.image.threshold} ({state.ditherThreshold})</span>
+            <span className="text-xs text-gray-400">
+              {ptBR.properties.image.threshold} ({state.ditherThreshold})
+            </span>
             <input
               type="range"
               name="dither-threshold"
@@ -1072,7 +1067,9 @@ export function PropertiesPanel({ selectedObject, onUpdate, canvasHeight }: Prop
 
       {isLine && (
         <section className="flex flex-col gap-3">
-          <PanelSectionHeading as="h3" variant="subsection">{ptBR.properties.line.title}</PanelSectionHeading>
+          <PanelSectionHeading as="h3" variant="subsection">
+            {ptBR.properties.line.title}
+          </PanelSectionHeading>
           <div className="grid grid-cols-2 gap-2">
             <label className="flex flex-col gap-1">
               <span className="text-xs text-gray-400">{ptBR.properties.line.length}</span>

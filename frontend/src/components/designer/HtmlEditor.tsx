@@ -9,10 +9,7 @@ import { oneDark } from '@codemirror/theme-one-dark'
 import { getCanvasDims, getProfileById } from '../../types/label'
 import type { LabelDisplayOrientation } from '../../types/label'
 import { htmlTo1BitBitmap } from '../../lib/html-renderer'
-import {
-  createHtmlRenderController,
-  type HtmlRenderController,
-} from '../../lib/editor-render-lifecycle'
+import { createHtmlRenderController, type HtmlRenderController } from '../../lib/editor-render-lifecycle'
 import { ptBR } from '../../i18n/pt-BR'
 import { StatusText } from '../ui/StatusText'
 
@@ -41,35 +38,30 @@ function formatHtmlRenderError(error: unknown): string {
   return DEFAULT_HTML_RENDER_ERROR
 }
 
-const editorLayoutTheme = EditorView.theme({
-  '&': {
-    height: '100%',
-    fontSize: '13px',
+const editorLayoutTheme = EditorView.theme(
+  {
+    '&': {
+      height: '100%',
+      fontSize: '13px',
+    },
+    '.cm-scroller': {
+      overflow: 'auto',
+      fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+    },
+    '.cm-gutters': {
+      color: '#9da5b4',
+    },
+    '.cm-gutterElement': {
+      color: '#9da5b4',
+    },
   },
-  '.cm-scroller': {
-    overflow: 'auto',
-    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
-  },
-  '.cm-gutters': {
-    color: '#9da5b4',
-  },
-  '.cm-gutterElement': {
-    color: '#9da5b4',
-  },
-}, { dark: true })
+  { dark: true }
+)
 
 const editorContrastHighlightStyle = HighlightStyle.define([
   { tag: [tags.comment, tags.meta, tags.link], color: '#9aa2b1' },
   {
-    tag: [
-      tags.tagName,
-      tags.name,
-      tags.deleted,
-      tags.character,
-      tags.propertyName,
-      tags.macroName,
-      tags.heading,
-    ],
+    tag: [tags.tagName, tags.name, tags.deleted, tags.character, tags.propertyName, tags.macroName, tags.heading],
     color: '#f07178',
   },
 ])
@@ -219,9 +211,7 @@ export function HtmlEditor({
           role="alert"
           className="flex items-center justify-between gap-2 border-b border-red-500/40 bg-red-950/60 px-3 py-2 text-xs text-red-200 shrink-0"
         >
-          <span className="min-w-0 break-words">
-            Não foi possível renderizar o HTML: {renderError}
-          </span>
+          <span className="min-w-0 break-words">Não foi possível renderizar o HTML: {renderError}</span>
           <button
             type="button"
             onClick={handleRetryRender}

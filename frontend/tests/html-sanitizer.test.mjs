@@ -3,8 +3,21 @@ import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 
 const VOID_TAGS = new Set([
-  'area', 'base', 'br', 'col', 'embed', 'frame', 'hr', 'img',
-  'input', 'link', 'meta', 'param', 'source', 'track', 'wbr',
+  'area',
+  'base',
+  'br',
+  'col',
+  'embed',
+  'frame',
+  'hr',
+  'img',
+  'input',
+  'link',
+  'meta',
+  'param',
+  'source',
+  'track',
+  'wbr',
 ])
 
 const RAW_TEXT_TAGS = new Set(['script', 'style'])
@@ -65,7 +78,10 @@ class MockElement {
   }
 
   querySelectorAll(selector) {
-    const parts = selector.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean)
+    const parts = selector
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean)
     const matchAll = parts.includes('*')
     const tagSet = new Set(parts)
     const results = []
@@ -88,9 +104,7 @@ class MockElement {
   }
 
   get outerHTML() {
-    const attrText = this.attrs
-      .map((a) => ` ${a.name}="${String(a.value).replace(/"/g, '&quot;')}"`)
-      .join('')
+    const attrText = this.attrs.map((a) => ` ${a.name}="${String(a.value).replace(/"/g, '&quot;')}"`).join('')
     if (VOID_TAGS.has(this.tagName)) {
       return `<${this.tagName}${attrText}>`
     }

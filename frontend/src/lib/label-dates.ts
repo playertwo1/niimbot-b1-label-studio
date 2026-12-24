@@ -1,9 +1,4 @@
-import type {
-  CalendarDate,
-  DateFieldsOptions,
-  DateFieldsResult,
-  DateValidationResult,
-} from '../types/label-dates'
+import type { CalendarDate, DateFieldsOptions, DateFieldsResult, DateValidationResult } from '../types/label-dates'
 
 export function isLeapYear(year: number): boolean {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0
@@ -284,7 +279,7 @@ export function resolveDynamicDateTokens(text: string, referenceDate?: Date): st
       }
 
       return formatDateWithPattern(targetDate, DEFAULT_DYNAMIC_DATE_FORMAT)
-    },
+    }
   )
 }
 

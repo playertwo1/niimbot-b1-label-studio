@@ -82,10 +82,7 @@ test('calcula uso de armazenamento em bytes para versões', () => {
 })
 
 test('countCanvasJsonObjects conta nós em snapshots { version: 1, nodes } e arrays legados sem lançar erro', () => {
-  assert.equal(
-    countCanvasJsonObjects(JSON.stringify({ version: 1, nodes: [{ id: 'n1' }, { id: 'n2' }, { id: 'n3' }] })),
-    3
-  )
+  assert.equal(countCanvasJsonObjects(JSON.stringify({ version: 1, nodes: [{ id: 'n1' }, { id: 'n2' }, { id: 'n3' }] })), 3)
   assert.equal(countCanvasJsonObjects(JSON.stringify({ version: 1, nodes: [] })), 0)
   assert.equal(countCanvasJsonObjects(JSON.stringify([{ id: 'legacy-1' }, { id: 'legacy-2' }])), 2)
   assert.equal(countCanvasJsonObjects('[]'), 0)
@@ -102,10 +99,7 @@ test('countCanvasJsonObjects conta nós em snapshots { version: 1, nodes } e arr
 })
 
 test('TemplateVersionsModal usa contagem segura, oculta estado vazio em erro, exibe retry e rótulos em pt-BR', async () => {
-  const modalSource = await readFile(
-    new URL('../src/components/projects/TemplateVersionsModal.tsx', import.meta.url),
-    'utf8'
-  )
+  const modalSource = await readFile(new URL('../src/components/projects/TemplateVersionsModal.tsx', import.meta.url), 'utf8')
 
   // Safe canvas_json counting
   assert.match(modalSource, /countCanvasJsonObjects\(v\.canvas_json\)/)
@@ -113,10 +107,7 @@ test('TemplateVersionsModal usa contagem segura, oculta estado vazio em erro, ex
 
   // Error and empty state exclusivity + retry button inside role="alert"
   assert.match(modalSource, /!loading && !error && versions\.length === 0/)
-  assert.match(
-    modalSource,
-    /role="alert"[\s\S]*?onClick=\{\(\) => void loadVersions\(\)\}[\s\S]*?\{ptBR\.history\.retry\}/
-  )
+  assert.match(modalSource, /role="alert"[\s\S]*?onClick=\{\(\) => void loadVersions\(\)\}[\s\S]*?\{ptBR\.history\.retry\}/)
 
   // Localized pt-BR copy, date formatting, and human-readable metadata labels
   assert.doesNotMatch(modalSource, /<strong>Save<\/strong>/)

@@ -10,11 +10,7 @@ import {
   MAX_MATERIAL_NAME_LENGTH,
   MAX_MATERIAL_NOTES_LENGTH,
 } from '../../types/material'
-import {
-  listMaterialConfigs,
-  saveMaterialConfig,
-  deleteMaterialConfig,
-} from '../../lib/db'
+import { listMaterialConfigs, saveMaterialConfig, deleteMaterialConfig } from '../../lib/db'
 import {
   B1_SUPPORTED_LABEL_TYPES,
   DEFAULT_B1_LABEL_TYPE,
@@ -44,16 +40,17 @@ interface MaterialSettingsModalProps {
 
 const TEST_STATUS_LABELS: Record<MaterialTestStatus, { label: string; badge: string }> = {
   untested: { label: 'Não testado', badge: 'bg-gray-700/60 text-gray-300 border-gray-600/40' },
-  tested_ok: { label: 'Aprovado em teste', badge: 'bg-emerald-900/60 text-emerald-300 border-emerald-500/40' },
-  tested_failed: { label: 'Falhou em teste', badge: 'bg-red-900/60 text-red-300 border-red-500/40' },
+  tested_ok: {
+    label: 'Aprovado em teste',
+    badge: 'bg-emerald-900/60 text-emerald-300 border-emerald-500/40',
+  },
+  tested_failed: {
+    label: 'Falhou em teste',
+    badge: 'bg-red-900/60 text-red-300 border-red-500/40',
+  },
 }
 
-export function MaterialSettingsModal({
-  currentProfileId,
-  selectedMaterialId,
-  onSelectMaterial,
-  onClose,
-}: MaterialSettingsModalProps) {
+export function MaterialSettingsModal({ currentProfileId, selectedMaterialId, onSelectMaterial, onClose }: MaterialSettingsModalProps) {
   const { dialogRef, titleId } = useDialogAccessibility<HTMLDivElement>({ onClose })
   const formId = useId()
   const nameId = `${formId}-name`
@@ -86,12 +83,8 @@ export function MaterialSettingsModal({
   const [testStatus, setTestStatus] = useState<MaterialTestStatus>('untested')
   const { builtInProfiles, customProfiles, allProfiles } = useLabelProfiles()
 
-  const activeInlineProfile =
-    isInlineCustomProfileId(profileId) ? findProfileById(profileId) : null
-  const availableProfileIds = [
-    ...allProfiles.map((p) => p.id),
-    ...(activeInlineProfile ? [activeInlineProfile.id] : []),
-  ]
+  const activeInlineProfile = isInlineCustomProfileId(profileId) ? findProfileById(profileId) : null
+  const availableProfileIds = [...allProfiles.map((p) => p.id), ...(activeInlineProfile ? [activeInlineProfile.id] : [])]
 
   const loadMaterials = async () => {
     setLoading(true)
@@ -230,10 +223,7 @@ export function MaterialSettingsModal({
   const profileNameById = (id: string) => findProfileById(id)?.name ?? id
 
   return (
-    <div
-      className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-2 sm:p-4 overflow-y-auto"
-      onClick={onClose}
-    >
+    <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-2 sm:p-4 overflow-y-auto" onClick={onClose}>
       <div
         ref={dialogRef}
         role="dialog"
@@ -246,10 +236,10 @@ export function MaterialSettingsModal({
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3 border-b border-white/10 bg-[#222]">
           <div>
-            <h2 id={titleId} className="text-sm font-semibold text-white">{ptBR.materials.title}</h2>
-            <p className="text-[11px] text-gray-400 mt-0.5">
-              {ptBR.materials.subtitle}
-            </p>
+            <h2 id={titleId} className="text-sm font-semibold text-white">
+              {ptBR.materials.title}
+            </h2>
+            <p className="text-[11px] text-gray-400 mt-0.5">{ptBR.materials.subtitle}</p>
           </div>
           <button
             type="button"
@@ -263,12 +253,18 @@ export function MaterialSettingsModal({
 
         {/* Feedback / Error */}
         {feedback && (
-          <div role="status" className="mx-4 mt-3 text-xs text-emerald-300 bg-emerald-950/40 border border-emerald-500/30 rounded px-3 py-2">
+          <div
+            role="status"
+            className="mx-4 mt-3 text-xs text-emerald-300 bg-emerald-950/40 border border-emerald-500/30 rounded px-3 py-2"
+          >
             {feedback}
           </div>
         )}
         {error && (
-          <div role="alert" className="mx-4 mt-3 text-xs text-red-300 bg-red-950/40 border border-red-500/40 rounded px-3 py-2 flex items-center justify-between">
+          <div
+            role="alert"
+            className="mx-4 mt-3 text-xs text-red-300 bg-red-950/40 border border-red-500/40 rounded px-3 py-2 flex items-center justify-between"
+          >
             <span>{error}</span>
             <IconButton
               aria-label="Fechar mensagem de erro"
@@ -290,7 +286,9 @@ export function MaterialSettingsModal({
               </h3>
 
               <div>
-                <label htmlFor={nameId} className="block text-xs text-gray-300 mb-1">Nome ou Referência do Material *</label>
+                <label htmlFor={nameId} className="block text-xs text-gray-300 mb-1">
+                  Nome ou Referência do Material *
+                </label>
                 <Input
                   size="sm"
                   id={nameId}
@@ -306,7 +304,9 @@ export function MaterialSettingsModal({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor={profileSelectId} className="block text-xs text-gray-300 mb-1">Perfil da Etiqueta *</label>
+                  <label htmlFor={profileSelectId} className="block text-xs text-gray-300 mb-1">
+                    Perfil da Etiqueta *
+                  </label>
                   <Select
                     size="sm"
                     id={profileSelectId}
@@ -331,11 +331,7 @@ export function MaterialSettingsModal({
                         })}
                       </optgroup>
                     )}
-                    {activeInlineProfile && (
-                      <option value={activeInlineProfile.id}>
-                        Personalizado ({activeInlineProfile.name})
-                      </option>
-                    )}
+                    {activeInlineProfile && <option value={activeInlineProfile.id}>Personalizado ({activeInlineProfile.name})</option>}
                   </Select>
                 </div>
 
@@ -412,7 +408,9 @@ export function MaterialSettingsModal({
               </div>
 
               <div>
-                <label htmlFor={testStatusId} className="block text-xs text-gray-300 mb-1">Status do Teste Físico</label>
+                <label htmlFor={testStatusId} className="block text-xs text-gray-300 mb-1">
+                  Status do Teste Físico
+                </label>
                 <Select
                   size="sm"
                   id={testStatusId}
@@ -430,7 +428,9 @@ export function MaterialSettingsModal({
               </div>
 
               <div>
-                <label htmlFor={notesId} className="block text-xs text-gray-300 mb-1">Observações do Material (Opcional)</label>
+                <label htmlFor={notesId} className="block text-xs text-gray-300 mb-1">
+                  Observações do Material (Opcional)
+                </label>
                 <Textarea
                   size="sm"
                   id={notesId}
@@ -464,9 +464,7 @@ export function MaterialSettingsModal({
             /* Lista de Materiais */
             <div className="flex flex-col gap-3">
               <div className="flex items-center justify-between pb-2 border-b border-white/10">
-                <span className="text-xs text-ink-muted">
-                  {materials.length} material(is) cadastrado(s)
-                </span>
+                <span className="text-xs text-ink-muted">{materials.length} material(is) cadastrado(s)</span>
                 <button
                   type="button"
                   onClick={startCreate}
@@ -491,9 +489,7 @@ export function MaterialSettingsModal({
                       <div
                         key={mat.id}
                         className={`rounded-lg border p-3 flex flex-col gap-2 transition-colors ${
-                          isSelected
-                            ? 'bg-blue-950/20 border-blue-500/50'
-                            : 'bg-[#202020] border-white/10 hover:border-white/20'
+                          isSelected ? 'bg-blue-950/20 border-blue-500/50' : 'bg-[#202020] border-white/10 hover:border-white/20'
                         }`}
                       >
                         <div className="flex items-start justify-between gap-2">
@@ -501,16 +497,18 @@ export function MaterialSettingsModal({
                             <div className="flex items-center gap-2">
                               <h4 className="text-xs font-semibold text-white">{mat.name}</h4>
                               {isSelected && (
-                                <span className="text-[10px] bg-accent text-white px-1.5 py-0.2 rounded font-bold">
-                                  Ativo
-                                </span>
+                                <span className="text-[10px] bg-accent text-white px-1.5 py-0.2 rounded font-bold">Ativo</span>
                               )}
-                              <span className={`text-[10px] px-1.5 py-0.2 rounded border ${statusInfo.badge}`}>
-                                {statusInfo.label}
-                              </span>
+                              <span className={`text-[10px] px-1.5 py-0.2 rounded border ${statusInfo.badge}`}>{statusInfo.label}</span>
                             </div>
                             <p className="text-[11px] text-gray-400 mt-0.5">
-                              Perfil: <strong className="text-gray-200">{profileNameById(mat.profile_id)}</strong> · {ptBR.mediaType.shortLabel}: <strong className="text-gray-200">{ptBR.mediaType.options[normalizeB1LabelType(mat.label_type ?? findProfileById(mat.profile_id)?.labelType)]}</strong> · Densidade: <strong className="text-gray-200">{mat.density}</strong> · Offset: X={mat.offset_x_dots} pt, Y={mat.offset_y_dots} pt
+                              Perfil: <strong className="text-gray-200">{profileNameById(mat.profile_id)}</strong> ·{' '}
+                              {ptBR.mediaType.shortLabel}:{' '}
+                              <strong className="text-gray-200">
+                                {ptBR.mediaType.options[normalizeB1LabelType(mat.label_type ?? findProfileById(mat.profile_id)?.labelType)]}
+                              </strong>{' '}
+                              · Densidade: <strong className="text-gray-200">{mat.density}</strong> · Offset: X={mat.offset_x_dots} pt, Y=
+                              {mat.offset_y_dots} pt
                             </p>
                           </div>
                           <div className="flex items-center gap-1 shrink-0">
@@ -519,9 +517,7 @@ export function MaterialSettingsModal({
                                 type="button"
                                 onClick={() => handleSelect(mat)}
                                 className={`text-xs px-2.5 py-1 rounded transition-colors ${
-                                  isSelected
-                                    ? 'bg-accent text-white'
-                                    : 'bg-[#333] hover:bg-[#444] text-gray-200 border border-control'
+                                  isSelected ? 'bg-accent text-white' : 'bg-[#333] hover:bg-[#444] text-gray-200 border border-control'
                                 }`}
                               >
                                 {isSelected ? 'Selecionado' : 'Selecionar'}

@@ -1,12 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
-import {
-  bitmapToPngBlob,
-  buildLabelPngFilename,
-  downloadPngBlob,
-  savePngFile,
-} from '../src/lib/png-file-save.ts'
+import { bitmapToPngBlob, buildLabelPngFilename, downloadPngBlob, savePngFile } from '../src/lib/png-file-save.ts'
 import { ptBR } from '../src/i18n/pt-BR.ts'
 
 async function withMockBrowserEnv({ hasWindow = true, showSaveFilePicker, toBlobImpl } = {}, fn) {
@@ -154,24 +149,12 @@ test('buildLabelPngFilename sanitizes invalid characters and handles single vs b
   assert.equal(buildLabelPngFilename('...'), 'etiqueta.png')
 
   // Single-row mode omits row suffix
-  assert.equal(
-    buildLabelPngFilename('Produto', { printCount: 1, activePrintRow: 0 }),
-    'Produto.png',
-  )
+  assert.equal(buildLabelPngFilename('Produto', { printCount: 1, activePrintRow: 0 }), 'Produto.png')
 
   // Multi-row batch appends 1-based row suffix
-  assert.equal(
-    buildLabelPngFilename('Produto: Especial/01', { printCount: 5, activePrintRow: 0 }),
-    'Produto_ Especial_01-linha-1.png',
-  )
-  assert.equal(
-    buildLabelPngFilename('Produto', { printCount: 5, activePrintRow: 2 }),
-    'Produto-linha-3.png',
-  )
-  assert.equal(
-    buildLabelPngFilename('Produto', { printCount: 3, activePrintRow: -1 }),
-    'Produto-linha-1.png',
-  )
+  assert.equal(buildLabelPngFilename('Produto: Especial/01', { printCount: 5, activePrintRow: 0 }), 'Produto_ Especial_01-linha-1.png')
+  assert.equal(buildLabelPngFilename('Produto', { printCount: 5, activePrintRow: 2 }), 'Produto-linha-3.png')
+  assert.equal(buildLabelPngFilename('Produto', { printCount: 3, activePrintRow: -1 }), 'Produto-linha-1.png')
 })
 
 test('bitmapToPngBlob renders exact 1-bit bitmap at native resolution and encodes image/png', async () => {
@@ -191,15 +174,7 @@ test('bitmapToPngBlob renders exact 1-bit bitmap at native resolution and encode
     assert.equal(imageData.width, 2)
     assert.equal(imageData.height, 2)
     // Pixel 0 = black (0), Pixel 1 = white (255), Pixel 2 = white (255), Pixel 3 = black (0)
-    assert.deepEqual(
-      Array.from(imageData.data),
-      [
-        0, 0, 0, 255,
-        255, 255, 255, 255,
-        255, 255, 255, 255,
-        0, 0, 0, 255,
-      ],
-    )
+    assert.deepEqual(Array.from(imageData.data), [0, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255, 255, 0, 0, 0, 255])
   })
 })
 
@@ -214,11 +189,8 @@ test('bitmapToPngBlob rejects invalid dimensions, mismatched length, or null toB
       },
     },
     async () => {
-      await assert.rejects(
-        () => bitmapToPngBlob(new Uint8Array([0, 255]), 2, 1),
-        /Não foi possível gerar a imagem PNG/,
-      )
-    },
+      await assert.rejects(() => bitmapToPngBlob(new Uint8Array([0, 255]), 2, 1), /Não foi possível gerar a imagem PNG/)
+    }
   )
 })
 
@@ -271,7 +243,7 @@ test('savePngFile writes PNG blob via showSaveFilePicker when available', async 
       })
       assert.equal(createdBlobs.length, 0)
       assert.equal(createdLinks.length, 0)
-    },
+    }
   )
 })
 
@@ -286,11 +258,11 @@ test('savePngFile propagates AbortError without falling back to blob download', 
     async ({ createdBlobs, createdLinks }) => {
       await assert.rejects(
         () => savePngFile(blob, { filename: 'aborted.png', description: 'Imagem PNG' }),
-        (err) => err instanceof DOMException && err.name === 'AbortError',
+        (err) => err instanceof DOMException && err.name === 'AbortError'
       )
       assert.equal(createdBlobs.length, 0)
       assert.equal(createdLinks.length, 0)
-    },
+    }
   )
 })
 
@@ -305,11 +277,11 @@ test('savePngFile propagates non-abort picker errors without falling back to blo
     async ({ createdBlobs, createdLinks }) => {
       await assert.rejects(
         () => savePngFile(blob, { filename: 'failed.png', description: 'Imagem PNG' }),
-        (err) => err instanceof Error && err.message === 'Disk full',
+        (err) => err instanceof Error && err.message === 'Disk full'
       )
       assert.equal(createdBlobs.length, 0)
       assert.equal(createdLinks.length, 0)
-    },
+    }
   )
 })
 
@@ -387,7 +359,7 @@ test('downloadPngBlob triggers direct blob download even when showSaveFilePicker
       assert.equal(createdLinks[0].download, 'direct.png')
       scheduledTimers[0].callback()
       assert.deepEqual(revokedUrls, ['blob:mock-png-1'])
-    },
+    }
   )
 })
 
@@ -401,17 +373,14 @@ test('PNG export UI copy and wiring exist in pt-BR, BitmapPreview, and App', asy
   assert.ok(ptBR.messages.labelPngDownloadStarted.includes('PNG'))
   assert.ok(ptBR.messages.exportLabelPngFailed.includes('PNG'))
 
-  const bitmapPreviewSrc = await readFile(
-    new URL('../src/components/designer/BitmapPreview.tsx', import.meta.url),
-    'utf8',
-  )
+  const bitmapPreviewSrc = await readFile(new URL('../src/components/designer/BitmapPreview.tsx', import.meta.url), 'utf8')
   assert.match(bitmapPreviewSrc, /onExportPng\?:/)
   assert.match(bitmapPreviewSrc, /disabled=\{!printBitmap\}/)
   assert.match(bitmapPreviewSrc, /disabled=\{!canExportPng\}/)
   assert.equal(
     (bitmapPreviewSrc.match(/ptBR\.bitmapPreview\.exportPng\b/g) ?? []).length,
     2,
-    'BitmapPreview should render Exportar PNG in both the panel and ZoomDialog',
+    'BitmapPreview should render Exportar PNG in both the panel and ZoomDialog'
   )
 
   const appSrc = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8')
@@ -420,8 +389,5 @@ test('PNG export UI copy and wiring exist in pt-BR, BitmapPreview, and App', asy
   assert.match(appSrc, /onExportPng=\{handleExportLabelPng\}/)
   const saveFileIdx = appSrc.indexOf("id: 'save-file'")
   const exportPngIdx = appSrc.indexOf("id: 'export-png'")
-  assert.ok(
-    saveFileIdx > 0 && exportPngIdx > saveFileIdx,
-    'export-png menu item should appear below save-file in HeaderOverflowMenu',
-  )
+  assert.ok(saveFileIdx > 0 && exportPngIdx > saveFileIdx, 'export-png menu item should appear below save-file in HeaderOverflowMenu')
 })

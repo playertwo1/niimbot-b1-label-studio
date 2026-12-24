@@ -1,12 +1,7 @@
 import { useId, useRef, useState, useMemo } from 'react'
 import type { Variable } from '../../types/project'
 import type { SequenceApplyMode, SequenceOptions } from '../../types/sequence'
-import {
-  MAX_SEQUENCE_COUNT,
-  generateSequenceValues,
-  previewSequence,
-  validateSequenceOptions,
-} from '../../lib/sequence-generator'
+import { MAX_SEQUENCE_COUNT, generateSequenceValues, previewSequence, validateSequenceOptions } from '../../lib/sequence-generator'
 import { Input } from '../ui/Input'
 import { Modal, ModalActionFooter } from '../ui/Modal'
 import { NumericDraftInput, type NumericDraftInputHandle } from '../ui/NumericDraftInput'
@@ -16,19 +11,10 @@ interface SequenceModalProps {
   existingVariables: Variable[]
   existingRowCount: number
   onClose: () => void
-  onApply: (
-    sequenceValues: string[],
-    targetVariable: string,
-    mode: SequenceApplyMode,
-  ) => void
+  onApply: (sequenceValues: string[], targetVariable: string, mode: SequenceApplyMode) => void
 }
 
-export function SequenceModal({
-  existingVariables,
-  existingRowCount,
-  onClose,
-  onApply,
-}: SequenceModalProps) {
+export function SequenceModal({ existingVariables, existingRowCount, onClose, onApply }: SequenceModalProps) {
   const formId = useId()
   const targetVarId = `${formId}-target-var`
   const prefixId = `${formId}-prefix`
@@ -59,15 +45,18 @@ export function SequenceModal({
 
   const targetVariable = isCustomVar ? customVar.trim() : selectedVar.trim()
 
-  const currentOpts: SequenceOptions = {
-    targetVariable,
-    prefix,
-    suffix,
-    start,
-    step,
-    count,
-    minDigits,
-  }
+  const currentOpts: SequenceOptions = useMemo(
+    () => ({
+      targetVariable,
+      prefix,
+      suffix,
+      start,
+      step,
+      count,
+      minDigits,
+    }),
+    [targetVariable, prefix, suffix, start, step, count, minDigits]
+  )
 
   const validation = useMemo(() => validateSequenceOptions(currentOpts), [currentOpts])
 
@@ -106,15 +95,8 @@ export function SequenceModal({
     <ModalActionFooter
       onCancel={onClose}
       onConfirm={handleGenerate}
-      confirmDisabled={
-        !validation.valid ||
-        (existingRowCount > 0 && mode === 'replace' && !confirmReplace)
-      }
-      confirmLabel={
-        existingRowCount > 0 && mode === 'replace' && !confirmReplace
-          ? 'Confirmar substituição'
-          : 'Gerar sequência'
-      }
+      confirmDisabled={!validation.valid || (existingRowCount > 0 && mode === 'replace' && !confirmReplace)}
+      confirmLabel={existingRowCount > 0 && mode === 'replace' && !confirmReplace ? 'Confirmar substituição' : 'Gerar sequência'}
     />
   )
 
@@ -184,7 +166,9 @@ export function SequenceModal({
         {/* Affixes */}
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label htmlFor={prefixId} className="block text-gray-400 mb-1">Prefixo (opcional):</label>
+            <label htmlFor={prefixId} className="block text-gray-400 mb-1">
+              Prefixo (opcional):
+            </label>
             <Input
               size="sm"
               id={prefixId}
@@ -196,7 +180,9 @@ export function SequenceModal({
             />
           </div>
           <div>
-            <label htmlFor={suffixId} className="block text-gray-400 mb-1">Sufixo (opcional):</label>
+            <label htmlFor={suffixId} className="block text-gray-400 mb-1">
+              Sufixo (opcional):
+            </label>
             <Input
               size="sm"
               id={suffixId}
@@ -212,7 +198,9 @@ export function SequenceModal({
         {/* Range & increment */}
         <div className="grid grid-cols-3 gap-3">
           <div>
-            <label htmlFor={startId} className="block text-gray-400 mb-1">Início:</label>
+            <label htmlFor={startId} className="block text-gray-400 mb-1">
+              Início:
+            </label>
             <NumericDraftInput
               ref={startInputRef}
               size="sm"
@@ -227,7 +215,9 @@ export function SequenceModal({
             />
           </div>
           <div>
-            <label htmlFor={stepId} className="block text-gray-400 mb-1">Incremento (+):</label>
+            <label htmlFor={stepId} className="block text-gray-400 mb-1">
+              Incremento (+):
+            </label>
             <NumericDraftInput
               ref={stepInputRef}
               size="sm"
@@ -242,7 +232,9 @@ export function SequenceModal({
             />
           </div>
           <div>
-            <label htmlFor={countId} className="block text-gray-400 mb-1">Quantidade (máx {MAX_SEQUENCE_COUNT}):</label>
+            <label htmlFor={countId} className="block text-gray-400 mb-1">
+              Quantidade (máx {MAX_SEQUENCE_COUNT}):
+            </label>
             <NumericDraftInput
               ref={countInputRef}
               size="sm"
@@ -275,20 +267,14 @@ export function SequenceModal({
             onCommit={setMinDigits}
             className="w-32 bg-[#181818] px-2.5 py-1.5 font-mono"
           />
-          <span className="ml-2 text-ink-muted text-[11px]">
-            Ex: 3 dígitos formata &quot;1&quot; como &quot;001&quot;
-          </span>
+          <span className="ml-2 text-ink-muted text-[11px]">Ex: 3 dígitos formata &quot;1&quot; como &quot;001&quot;</span>
         </div>
 
         {/* Live Preview Card */}
         <div className="bg-[#181818] border border-white/10 rounded p-3">
           <div className="text-gray-400 font-semibold mb-2 flex items-center justify-between">
             <span>Prévia da Sequência:</span>
-            {preview && (
-              <span className="text-accent-fg font-mono font-normal">
-                {preview.count} etiquetas
-              </span>
-            )}
+            {preview && <span className="text-accent-fg font-mono font-normal">{preview.count} etiquetas</span>}
           </div>
 
           {preview ? (
@@ -305,18 +291,14 @@ export function SequenceModal({
               )}
             </div>
           ) : (
-            <div className="text-amber-400 text-xs">
-              {validation.errors[0] ?? 'Parâmetros inválidos.'}
-            </div>
+            <div className="text-amber-400 text-xs">{validation.errors[0] ?? 'Parâmetros inválidos.'}</div>
           )}
         </div>
 
         {/* Mode when rows already exist */}
         {existingRowCount > 0 && (
           <div className="bg-[#1c1c1c] border border-white/10 rounded p-3 space-y-2">
-            <span className="text-gray-300 font-semibold block">
-              O lote atual já possui {existingRowCount} linhas:
-            </span>
+            <span className="text-gray-300 font-semibold block">O lote atual já possui {existingRowCount} linhas:</span>
             <div className="flex gap-4">
               <label className="flex items-center gap-1.5 cursor-pointer text-gray-300">
                 <input
@@ -331,12 +313,7 @@ export function SequenceModal({
                 <span>Adicionar ao final (+{count})</span>
               </label>
               <label className="flex items-center gap-1.5 cursor-pointer text-gray-300">
-                <input
-                  type="radio"
-                  name="seq-mode"
-                  checked={mode === 'replace'}
-                  onChange={() => setMode('replace')}
-                />
+                <input type="radio" name="seq-mode" checked={mode === 'replace'} onChange={() => setMode('replace')} />
                 <span>Substituir linhas existentes</span>
               </label>
             </div>
@@ -344,11 +321,7 @@ export function SequenceModal({
             {mode === 'replace' && (
               <div className="mt-2 p-2 bg-red-950/40 border border-red-500/30 rounded text-red-200 text-xs">
                 <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={confirmReplace}
-                    onChange={(e) => setConfirmReplace(e.target.checked)}
-                  />
+                  <input type="checkbox" checked={confirmReplace} onChange={(e) => setConfirmReplace(e.target.checked)} />
                   <span>Confirmo a substituição de todas as {existingRowCount} linhas existentes por esta sequência.</span>
                 </label>
               </div>

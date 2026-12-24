@@ -31,7 +31,19 @@ interface LabelSettingsProps {
   materialConfigId?: string | null
   materials?: MaterialConfig[]
   onProfileChange: (presetId: string) => void
-  onChange: (patch: Partial<Pick<{ display_orientation: LabelDisplayOrientation; density: number; corner_style: 'rect' | 'rounded'; material_config_id?: string | null }, 'display_orientation' | 'density' | 'corner_style' | 'material_config_id'>>) => void
+  onChange: (
+    patch: Partial<
+      Pick<
+        {
+          display_orientation: LabelDisplayOrientation
+          density: number
+          corner_style: 'rect' | 'rounded'
+          material_config_id?: string | null
+        },
+        'display_orientation' | 'density' | 'corner_style' | 'material_config_id'
+      >
+    >
+  ) => void
   onOpenMaterialModal?: () => void
   onCustomProfilesChanged?: (profiles: LabelProfile[]) => void
   printerConnected?: boolean
@@ -65,7 +77,10 @@ export function LabelSettings({
   const materialSelectId = useId()
   const { customProfiles } = useLabelProfiles()
   const [customModeForced, setCustomModeForced] = useState(() => isInlineCustomProfileId(labelProfile.id))
-  const [presetPendingDelete, setPresetPendingDelete] = useState<{ id: string; name: string } | null>(null)
+  const [presetPendingDelete, setPresetPendingDelete] = useState<{
+    id: string
+    name: string
+  } | null>(null)
   const [presetNotice, setPresetNotice] = useState<string | null>(null)
   const groups = ['simple', 'double', 'cable'] as const
   const activeMaterial = materials.find((m) => m.id === materialConfigId)
@@ -75,9 +90,7 @@ export function LabelSettings({
   const isSavedCustomPreset = Boolean(labelProfile.custom) && !isInlineCustom && !isBuiltInProfileId(labelProfile.id)
   const { widthMm, heightMm } = getProfileDimensionsMm(labelProfile)
   const printDirectionLabel =
-    labelProfile.printDirection === 'left'
-      ? ptBR.labelSettings.printDirectionLeft
-      : ptBR.labelSettings.printDirectionTop
+    labelProfile.printDirection === 'left' ? ptBR.labelSettings.printDirectionLeft : ptBR.labelSettings.printDirectionTop
 
   const handleSelectChange = (value: string) => {
     setPresetNotice(null)
@@ -87,7 +100,7 @@ export function LabelSettings({
         widthMm,
         heightMm,
         labelProfile.printDirection,
-        normalizeB1LabelType(labelProfile.labelType),
+        normalizeB1LabelType(labelProfile.labelType)
       )
       onProfileChange(inlineId)
       return
@@ -100,7 +113,7 @@ export function LabelSettings({
     nextWidthMm: number,
     nextHeightMm: number,
     nextDirection: LabelPrintDirection,
-    nextLabelType: B1LabelType,
+    nextLabelType: B1LabelType
   ) => {
     setPresetNotice(null)
     const inlineId = formatInlineCustomProfileId(nextWidthMm, nextHeightMm, nextDirection, nextLabelType)
@@ -138,10 +151,7 @@ export function LabelSettings({
       ? customProfiles.map((p) => (p.id === updated.id ? updated : p))
       : [...customProfiles, updated]
     onCustomProfilesChanged?.(nextProfiles)
-    const nextDirectionLabel =
-      nextDirection === 'left'
-        ? ptBR.labelSettings.printDirectionLeft
-        : ptBR.labelSettings.printDirectionTop
+    const nextDirectionLabel = nextDirection === 'left' ? ptBR.labelSettings.printDirectionLeft : ptBR.labelSettings.printDirectionTop
     setPresetNotice(ptBR.labelSettings.presetDirectionUpdatedNotice(updated.name, nextDirectionLabel))
   }
 
@@ -161,11 +171,7 @@ export function LabelSettings({
   }
 
   const rfid = printerConnected ? (printerTelemetry?.rfid ?? null) : null
-  const hasRfidDimensions = Boolean(
-    rfid?.tagPresent &&
-      typeof rfid.paperWidthMm === 'number' &&
-      typeof rfid.paperHeightMm === 'number'
-  )
+  const hasRfidDimensions = Boolean(rfid?.tagPresent && typeof rfid.paperWidthMm === 'number' && typeof rfid.paperHeightMm === 'number')
 
   const handleApplyRfidSize = () => {
     if (!hasRfidDimensions || !rfid) return
@@ -174,7 +180,7 @@ export function LabelSettings({
       rfid.paperHeightMm!,
       customProfiles,
       labelProfile.printDirection,
-      rfid.consumablesType,
+      rfid.consumablesType
     )
     setCustomModeForced(!resolution.matchedExisting)
     onProfileChange(resolution.profileId)
@@ -285,7 +291,8 @@ export function LabelSettings({
         <div className="flex flex-col gap-2 bg-black/20 border border-white/10 rounded p-2.5 text-[11px] text-gray-300">
           <div className="flex items-center justify-between gap-2">
             <span>
-              {widthMm}×{heightMm} mm · {labelProfile.canvasSize.w}×{labelProfile.canvasSize.h} px ({printDirectionLabel}) · {ptBR.mediaType.options[normalizeB1LabelType(labelProfile.labelType)]}
+              {widthMm}×{heightMm} mm · {labelProfile.canvasSize.w}×{labelProfile.canvasSize.h} px ({printDirectionLabel}) ·{' '}
+              {ptBR.mediaType.options[normalizeB1LabelType(labelProfile.labelType)]}
             </span>
             <button
               type="button"
@@ -366,13 +373,11 @@ export function LabelSettings({
       {/* Configuração por Material (E15 - G10.1) */}
       <div className="flex flex-col gap-1 border-t border-white/10 pt-3">
         <div className="flex items-center justify-between">
-          <label htmlFor={materialSelectId} className="text-xs text-gray-400">Material / Calibração</label>
+          <label htmlFor={materialSelectId} className="text-xs text-gray-400">
+            Material / Calibração
+          </label>
           {onOpenMaterialModal && (
-            <button
-              type="button"
-              onClick={onOpenMaterialModal}
-              className="text-[11px] text-accent-fg hover:text-blue-300 underline"
-            >
+            <button type="button" onClick={onOpenMaterialModal} className="text-[11px] text-accent-fg hover:text-blue-300 underline">
               Gerenciar...
             </button>
           )}
@@ -400,12 +405,19 @@ export function LabelSettings({
             <div className="flex justify-between">
               <span>Status:</span>
               <span className={activeMaterial.test_status === 'tested_ok' ? 'text-emerald-400' : 'text-gray-400'}>
-                {activeMaterial.test_status === 'tested_ok' ? '✓ Aprovado em teste físico' : activeMaterial.test_status === 'tested_failed' ? '✕ Falhou em teste' : '⚪ Não testado neste aparelho'}
+                {activeMaterial.test_status === 'tested_ok'
+                  ? '✓ Aprovado em teste físico'
+                  : activeMaterial.test_status === 'tested_failed'
+                    ? '✕ Falhou em teste'
+                    : '⚪ Não testado neste aparelho'}
               </span>
             </div>
             <div className="flex justify-between">
               <span>Deslocamento:</span>
-              <span>X: {activeMaterial.offset_x_dots > 0 ? `+${activeMaterial.offset_x_dots}` : activeMaterial.offset_x_dots} pt | Y: {activeMaterial.offset_y_dots > 0 ? `+${activeMaterial.offset_y_dots}` : activeMaterial.offset_y_dots} pt</span>
+              <span>
+                X: {activeMaterial.offset_x_dots > 0 ? `+${activeMaterial.offset_x_dots}` : activeMaterial.offset_x_dots} pt | Y:{' '}
+                {activeMaterial.offset_y_dots > 0 ? `+${activeMaterial.offset_y_dots}` : activeMaterial.offset_y_dots} pt
+              </span>
             </div>
           </div>
         )}

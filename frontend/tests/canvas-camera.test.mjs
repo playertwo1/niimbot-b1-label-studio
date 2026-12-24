@@ -120,7 +120,6 @@ test('LabelCanvas source enforces relativeTo: layerRef.current for snap rects, n
 })
 
 test('createCameraFrameScheduler coalesces rapid wheel, pan, and pinch bursts into one commit per frame and cancels on unmount', async () => {
-
   let committedCamera = { scale: 1, x: 50, y: 40 }
   const commits = []
   let nextFrameId = 1

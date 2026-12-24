@@ -143,7 +143,10 @@ test('decodePng expands palette entries and tRNS alpha', () => {
     height: 1,
     colorType: 3,
     raw: Buffer.from([0, 0, 1, 2]),
-    extra: [['PLTE', Buffer.from([255, 0, 0, 0, 255, 0, 0, 0, 255])], ['tRNS', Buffer.from([128])]],
+    extra: [
+      ['PLTE', Buffer.from([255, 0, 0, 0, 255, 0, 0, 0, 255])],
+      ['tRNS', Buffer.from([128])],
+    ],
   })
   assert.deepEqual(decodePng(png).rgba, Uint8Array.from([255, 0, 0, 128, 0, 255, 0, 255, 0, 0, 255, 255]))
 })
@@ -151,26 +154,22 @@ test('decodePng expands palette entries and tRNS alpha', () => {
 test('decodePng reads grey+alpha, and RGB with a colour key as transparent', () => {
   const ga = decodePng(buildPng({ width: 1, height: 1, colorType: 4, raw: Buffer.from([0, 100, 50]) }))
   assert.deepEqual(ga.rgba, Uint8Array.from([100, 100, 100, 50]))
-  const rgb = decodePng(buildPng({
-    width: 2,
-    height: 1,
-    colorType: 2,
-    raw: Buffer.from([0, 1, 2, 3, 4, 5, 6]),
-    extra: [['tRNS', Buffer.from([0, 1, 0, 2, 0, 3])]],
-  }))
+  const rgb = decodePng(
+    buildPng({
+      width: 2,
+      height: 1,
+      colorType: 2,
+      raw: Buffer.from([0, 1, 2, 3, 4, 5, 6]),
+      extra: [['tRNS', Buffer.from([0, 1, 0, 2, 0, 3])]],
+    })
+  )
   assert.deepEqual(rgb.rgba, Uint8Array.from([1, 2, 3, 0, 4, 5, 6, 255]))
 })
 
 test('decodePng rejects bad signatures, other bit depths and interlaced files', () => {
   assert.throws(() => decodePng(Buffer.from('not a png at all')), /bad signature/)
-  assert.throws(
-    () => decodePng(buildPng({ width: 1, height: 1, bitDepth: 16, colorType: 0, raw: Buffer.from([0, 0, 0]) })),
-    /bit depth 16/
-  )
-  assert.throws(
-    () => decodePng(buildPng({ width: 1, height: 1, colorType: 0, interlace: 1, raw: Buffer.from([0, 0]) })),
-    /interlaced/
-  )
+  assert.throws(() => decodePng(buildPng({ width: 1, height: 1, bitDepth: 16, colorType: 0, raw: Buffer.from([0, 0, 0]) })), /bit depth 16/)
+  assert.throws(() => decodePng(buildPng({ width: 1, height: 1, colorType: 0, interlace: 1, raw: Buffer.from([0, 0]) })), /interlaced/)
 })
 
 test('a transparent source gives an all-white 400x240 bitmap', () => {
@@ -183,7 +182,10 @@ test('a transparent source gives an all-white 400x240 bitmap', () => {
 
 test('output holds only 0 and 255', () => {
   const { bitmap } = iconToB1Bitmap(disc(300), 300, 300)
-  assert.deepEqual([...new Set(bitmap)].sort((a, b) => a - b), [0, 255])
+  assert.deepEqual(
+    [...new Set(bitmap)].sort((a, b) => a - b),
+    [0, 255]
+  )
 })
 
 test('a 200x100 black rectangle keeps 2:1 proportion and is centred', () => {
@@ -232,14 +234,20 @@ test('PNG transparente mantém a área sem imagem transparente e bitmap com some
   const rgba = new Uint8Array(2 * 2 * 4)
   rgba.set([0, 0, 0, 255], 0)
   const result = processIconForB1(rgba, 2, 2, {
-    crop: { x: 0, y: 0, width: 1, height: 1 }, objectWidth: 4, objectHeight: 2,
-    threshold: 128, thickening: 0,
+    crop: { x: 0, y: 0, width: 1, height: 1 },
+    objectWidth: 4,
+    objectHeight: 2,
+    threshold: 128,
+    thickening: 0,
   })
 
   assert.deepEqual([...result.rgba.slice(0, 4)], [255, 255, 255, 0])
   assert.deepEqual([...result.rgba.slice(12, 16)], [255, 255, 255, 0])
   assert.equal(result.rgba[(0 * 4 + 1) * 4 + 3], 255)
-  assert.deepEqual([...new Set(result.bitmap)].sort((a, b) => a - b), [0, 255])
+  assert.deepEqual(
+    [...new Set(result.bitmap)].sort((a, b) => a - b),
+    [0, 255]
+  )
 })
 
 test('recorte normalizado é proporcional, centralizado e exclui pixels fora da região', () => {
@@ -248,8 +256,11 @@ test('recorte normalizado é proporcional, centralizado e exclui pixels fora da 
     for (let x = 0; x < 2; x++) rgba.set([0, 0, 0, 255], (y * 4 + x) * 4)
   }
   const result = processIconForB1(rgba, 4, 2, {
-    crop: { x: 0, y: 0, width: 0.5, height: 1 }, objectWidth: 8, objectHeight: 4,
-    threshold: 128, thickening: 0,
+    crop: { x: 0, y: 0, width: 0.5, height: 1 },
+    objectWidth: 8,
+    objectHeight: 4,
+    threshold: 128,
+    thickening: 0,
   })
   const box = blackBox(result.bitmap, 8)
 
@@ -263,8 +274,11 @@ test('recorte normalizado é proporcional, centralizado e exclui pixels fora da 
 test('limiar personalizado separa 127 de 128 sem dithering', () => {
   const rgba = Uint8Array.from([127, 127, 127, 255, 128, 128, 128, 255])
   const result = processIconForB1(rgba, 2, 1, {
-    crop: { x: 0, y: 0, width: 1, height: 1 }, objectWidth: 2, objectHeight: 1,
-    threshold: 128, thickening: 0,
+    crop: { x: 0, y: 0, width: 1, height: 1 },
+    objectWidth: 2,
+    objectHeight: 1,
+    threshold: 128,
+    thickening: 0,
   })
   assert.deepEqual([...result.bitmap], [0, 255])
 })
@@ -272,10 +286,14 @@ test('limiar personalizado separa 127 de 128 sem dithering', () => {
 test('engrossamento usa sempre o original e cresce 0, 1 ou 2 pontos de saída', () => {
   const rgba = solid(5, 5, 255, 255, 255)
   rgba.set([0, 0, 0, 255], (2 * 5 + 2) * 4)
-  const process = (thickening) => processIconForB1(rgba, 5, 5, {
-    crop: { x: 0, y: 0, width: 1, height: 1 }, objectWidth: 5, objectHeight: 5,
-    threshold: 128, thickening,
-  })
+  const process = (thickening) =>
+    processIconForB1(rgba, 5, 5, {
+      crop: { x: 0, y: 0, width: 1, height: 1 },
+      objectWidth: 5,
+      objectHeight: 5,
+      threshold: 128,
+      thickening,
+    })
   const thin = process(0)
   const oneDot = process(1)
   const twoDots = process(2)
@@ -289,8 +307,11 @@ test('diagnósticos contam redução e fechamento de vazio e detectam tinta na b
   const rgba = solid(3, 3, 0, 0, 0)
   rgba.set([255, 255, 255, 255], (1 * 3 + 1) * 4)
   const result = processIconForB1(rgba, 3, 3, {
-    crop: { x: 0, y: 0, width: 1, height: 1 }, objectWidth: 3, objectHeight: 3,
-    threshold: 128, thickening: 1,
+    crop: { x: 0, y: 0, width: 1, height: 1 },
+    objectWidth: 3,
+    objectHeight: 3,
+    threshold: 128,
+    thickening: 1,
   })
 
   assert.equal(result.diagnostics.hasInk, true)
@@ -305,18 +326,27 @@ test('diagnósticos contam redução e fechamento de vazio e detectam tinta na b
 
 test('diagnósticos de arte vazia e totalmente opaca são definidos e finitos', () => {
   const empty = processIconForB1(new Uint8Array(3 * 3 * 4), 3, 3, {
-    crop: { x: 0, y: 0, width: 1, height: 1 }, objectWidth: 3, objectHeight: 3,
-    threshold: 128, thickening: 2,
+    crop: { x: 0, y: 0, width: 1, height: 1 },
+    objectWidth: 3,
+    objectHeight: 3,
+    threshold: 128,
+    thickening: 2,
   })
   const opaque = processIconForB1(solid(3, 3, 0, 0, 0), 3, 3, {
-    crop: { x: 0, y: 0, width: 1, height: 1 }, objectWidth: 3, objectHeight: 3,
-    threshold: 128, thickening: 0,
+    crop: { x: 0, y: 0, width: 1, height: 1 },
+    objectWidth: 3,
+    objectHeight: 3,
+    threshold: 128,
+    thickening: 0,
   })
 
   assert.equal(empty.diagnostics.hasInk, false)
   assert.equal(empty.diagnostics.inkTouchesCropEdge, false)
   assert.equal(empty.diagnostics.enclosedVoidsBefore, 0)
-  assert.equal(empty.rgba.every((value) => Number.isFinite(value)), true)
+  assert.equal(
+    empty.rgba.every((value) => Number.isFinite(value)),
+    true
+  )
   assert.equal(opaque.diagnostics.hasInk, true)
   assert.equal(opaque.diagnostics.inkTouchesCropEdge, true)
   assert.equal(opaque.diagnostics.inkTouchesOutputEdge, true)
@@ -326,18 +356,30 @@ test('diagnósticos de arte vazia e totalmente opaca são definidos e finitos', 
 test('disco preto preserva proporção 1:1 circular dentro de caixa retangular', () => {
   const d = disc(40)
   const result = processIconForB1(d, 40, 40, {
-    crop: { x: 0, y: 0, width: 1, height: 1 }, objectWidth: 80, objectHeight: 40,
-    threshold: 128, thickening: 0,
+    crop: { x: 0, y: 0, width: 1, height: 1 },
+    objectWidth: 80,
+    objectHeight: 40,
+    threshold: 128,
+    thickening: 0,
   })
   const box = blackBox(result.bitmap, 80)
   assert.equal(box.width, box.height)
-  assert.deepEqual([...new Set(result.bitmap)].sort((a, b) => a - b), [0, 255])
+  assert.deepEqual(
+    [...new Set(result.bitmap)].sort((a, b) => a - b),
+    [0, 255]
+  )
 })
 
 test('reprocessamento repetido a partir do original é idempotente e não-cumulativo', () => {
   const rgba = solid(10, 10, 255, 255, 255)
   rgba.set([0, 0, 0, 255], (5 * 10 + 5) * 4)
-  const opt0 = { crop: { x: 0, y: 0, width: 1, height: 1 }, objectWidth: 10, objectHeight: 10, threshold: 128, thickening: 0 }
+  const opt0 = {
+    crop: { x: 0, y: 0, width: 1, height: 1 },
+    objectWidth: 10,
+    objectHeight: 10,
+    threshold: 128,
+    thickening: 0,
+  }
   const opt1 = { ...opt0, thickening: 1 }
   const opt2 = { ...opt0, thickening: 2 }
 
@@ -355,8 +397,11 @@ test('reprocessamento repetido a partir do original é idempotente e não-cumula
 test('dimensões do raster e bitmap são exatamente iguais a objectWidth e objectHeight sem extravasar', () => {
   const rgba = solid(20, 20, 0, 0, 0)
   const result = processIconForB1(rgba, 20, 20, {
-    crop: { x: 0, y: 0, width: 1, height: 1 }, objectWidth: 35, objectHeight: 17,
-    threshold: 128, thickening: 1,
+    crop: { x: 0, y: 0, width: 1, height: 1 },
+    objectWidth: 35,
+    objectHeight: 17,
+    threshold: 128,
+    thickening: 1,
   })
   assert.equal(result.width, 35)
   assert.equal(result.height, 17)
@@ -386,28 +431,52 @@ test('rasterizeIconForB1 produz os mesmos pixels RGBA que processIconForB1 em cr
       src: transparentRing,
       srcW: 48,
       srcH: 48,
-      options: { crop: { x: 0, y: 0, width: 1, height: 1 }, objectWidth: 32, objectHeight: 24, threshold: 128, thickening: 0 },
+      options: {
+        crop: { x: 0, y: 0, width: 1, height: 1 },
+        objectWidth: 32,
+        objectHeight: 24,
+        threshold: 128,
+        thickening: 0,
+      },
     },
     {
       name: 'transparente com crop parcial e thickening 1',
       src: transparentRing,
       srcW: 48,
       srcH: 48,
-      options: { crop: { x: 0.1, y: 0.15, width: 0.75, height: 0.7 }, objectWidth: 64, objectHeight: 48, threshold: 210, thickening: 1 },
+      options: {
+        crop: { x: 0.1, y: 0.15, width: 0.75, height: 0.7 },
+        objectWidth: 64,
+        objectHeight: 48,
+        threshold: 210,
+        thickening: 1,
+      },
     },
     {
       name: 'opaco com limiar baixo e thickening 2',
       src: opaqueGradient,
       srcW: 40,
       srcH: 30,
-      options: { crop: { x: 0.2, y: 0.1, width: 0.6, height: 0.8 }, objectWidth: 45, objectHeight: 35, threshold: 90, thickening: 2 },
+      options: {
+        crop: { x: 0.2, y: 0.1, width: 0.6, height: 0.8 },
+        objectWidth: 45,
+        objectHeight: 35,
+        threshold: 90,
+        thickening: 2,
+      },
     },
     {
       name: 'opaco com limiar alto e thickening 0',
       src: opaqueGradient,
       srcW: 40,
       srcH: 30,
-      options: { crop: { x: 0, y: 0, width: 1, height: 1 }, objectWidth: 20, objectHeight: 20, threshold: 220, thickening: 0 },
+      options: {
+        crop: { x: 0, y: 0, width: 1, height: 1 },
+        objectWidth: 20,
+        objectHeight: 20,
+        threshold: 220,
+        thickening: 0,
+      },
     },
   ]
 
@@ -481,19 +550,54 @@ test('pipeline em estágios produz rgba, bitmap e diagnósticos idênticos byte 
     }
   }
 
-  const boundaryGrey = Uint8Array.from([
-    127, 127, 127, 255,
-    128, 128, 128, 255,
-    129, 129, 129, 255,
-    0, 0, 0, 255,
-  ])
+  const boundaryGrey = Uint8Array.from([127, 127, 127, 255, 128, 128, 128, 255, 129, 129, 129, 255, 0, 0, 0, 255])
 
   const inputs = [
-    { name: 'ringAlpha-full', src: ringAlpha, w: 48, h: 48, crop: { x: 0, y: 0, width: 1, height: 1 }, ow: 40, oh: 32 },
-    { name: 'ringAlpha-crop', src: ringAlpha, w: 48, h: 48, crop: { x: 0.1, y: 0.15, width: 0.75, height: 0.7 }, ow: 64, oh: 48 },
-    { name: 'opaque-full', src: opaqueGradient, w: 40, h: 30, crop: { x: 0, y: 0, width: 1, height: 1 }, ow: 32, oh: 24 },
-    { name: 'opaque-crop', src: opaqueGradient, w: 40, h: 30, crop: { x: 0.2, y: 0.1, width: 0.6, height: 0.8 }, ow: 45, oh: 35 },
-    { name: 'boundary-grey', src: boundaryGrey, w: 4, h: 1, crop: { x: 0, y: 0, width: 1, height: 1 }, ow: 4, oh: 1 },
+    {
+      name: 'ringAlpha-full',
+      src: ringAlpha,
+      w: 48,
+      h: 48,
+      crop: { x: 0, y: 0, width: 1, height: 1 },
+      ow: 40,
+      oh: 32,
+    },
+    {
+      name: 'ringAlpha-crop',
+      src: ringAlpha,
+      w: 48,
+      h: 48,
+      crop: { x: 0.1, y: 0.15, width: 0.75, height: 0.7 },
+      ow: 64,
+      oh: 48,
+    },
+    {
+      name: 'opaque-full',
+      src: opaqueGradient,
+      w: 40,
+      h: 30,
+      crop: { x: 0, y: 0, width: 1, height: 1 },
+      ow: 32,
+      oh: 24,
+    },
+    {
+      name: 'opaque-crop',
+      src: opaqueGradient,
+      w: 40,
+      h: 30,
+      crop: { x: 0.2, y: 0.1, width: 0.6, height: 0.8 },
+      ow: 45,
+      oh: 35,
+    },
+    {
+      name: 'boundary-grey',
+      src: boundaryGrey,
+      w: 4,
+      h: 1,
+      crop: { x: 0, y: 0, width: 1, height: 1 },
+      ow: 4,
+      oh: 1,
+    },
   ]
 
   for (const item of inputs) {
@@ -539,10 +643,19 @@ test('pipeline em estágios produz rgba, bitmap e diagnósticos idênticos byte 
 test('estágios individuais preservam validações e estrutura sem closure no loop BFS nem dupla varredura com thickening 0', async () => {
   const rgba = solid(4, 4, 0, 0, 0)
   assert.throws(
-    () => sampleIconForB1(rgba, 4, 4, { crop: { x: 0.5, y: 0, width: 0.6, height: 1 }, objectWidth: 4, objectHeight: 4 }),
+    () =>
+      sampleIconForB1(rgba, 4, 4, {
+        crop: { x: 0.5, y: 0, width: 0.6, height: 1 },
+        objectWidth: 4,
+        objectHeight: 4,
+      }),
     RangeError
   )
-  const sampled = sampleIconForB1(rgba, 4, 4, { crop: { x: 0, y: 0, width: 1, height: 1 }, objectWidth: 4, objectHeight: 4 })
+  const sampled = sampleIconForB1(rgba, 4, 4, {
+    crop: { x: 0, y: 0, width: 1, height: 1 },
+    objectWidth: 4,
+    objectHeight: 4,
+  })
   assert.throws(() => processSampledIconForB1(sampled, { threshold: 256, thickening: 0 }), RangeError)
   assert.throws(() => processSampledIconForB1(sampled, { threshold: 128, thickening: 3 }), RangeError)
   assert.throws(() => rasterizeSampledIconForB1(sampled, { threshold: -1, thickening: 0 }), RangeError)
@@ -601,7 +714,7 @@ test('regressão de desempenho: ajustes de limiar e engrossamento em PNG 2048x20
   for (let i = 0; i < ticks; i++) {
     lastResult = processSampledIconForB1(sampled, {
       threshold: 100 + i * 4,
-      thickening: (i % 3),
+      thickening: i % 3,
     })
   }
   const avgMs = (performance.now() - start) / ticks

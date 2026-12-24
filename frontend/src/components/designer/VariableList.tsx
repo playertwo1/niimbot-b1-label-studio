@@ -46,9 +46,7 @@ export function VariableList({
   syncKey,
   templatePlaceholders = [],
 }: VariableListProps) {
-  const [text, setText] = useState(() =>
-    migrateTsvToCsv(initialText || serialize(variables, printRows))
-  )
+  const [text, setText] = useState(() => migrateTsvToCsv(initialText || serialize(variables, printRows)))
   const [scrollTop, setScrollTop] = useState(0)
   const [pasteNotice, setPasteNotice] = useState<string | null>(null)
   const pasteNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -77,15 +75,28 @@ export function VariableList({
   const onPrintRowsChangeRef = useRef(onPrintRowsChange)
   const onActivePrintRowChangeRef = useRef(onActivePrintRowChange)
 
-  useEffect(() => { onChangeRef.current = onChange }, [onChange])
-  useEffect(() => { onValuesChangeRef.current = onValuesChange }, [onValuesChange])
-  useEffect(() => { onTextChangeRef.current = onTextChange }, [onTextChange])
-  useEffect(() => { onPrintRowsChangeRef.current = onPrintRowsChange }, [onPrintRowsChange])
-  useEffect(() => { onActivePrintRowChangeRef.current = onActivePrintRowChange }, [onActivePrintRowChange])
+  useEffect(() => {
+    onChangeRef.current = onChange
+  }, [onChange])
+  useEffect(() => {
+    onValuesChangeRef.current = onValuesChange
+  }, [onValuesChange])
+  useEffect(() => {
+    onTextChangeRef.current = onTextChange
+  }, [onTextChange])
+  useEffect(() => {
+    onPrintRowsChangeRef.current = onPrintRowsChange
+  }, [onPrintRowsChange])
+  useEffect(() => {
+    onActivePrintRowChangeRef.current = onActivePrintRowChange
+  }, [onActivePrintRowChange])
 
-  useEffect(() => () => {
-    if (pasteNoticeTimerRef.current) clearTimeout(pasteNoticeTimerRef.current)
-  }, [])
+  useEffect(
+    () => () => {
+      if (pasteNoticeTimerRef.current) clearTimeout(pasteNoticeTimerRef.current)
+    },
+    []
+  )
 
   // Parse initial CSV once on mount (skip no-op sync when toggling open an empty pane)
   useEffect(() => {
@@ -123,9 +134,10 @@ export function VariableList({
   const updateActiveRowFromTarget = (el: HTMLTextAreaElement) => {
     const selectionStart = el.selectionStart ?? 0
     const cached = parsedCacheRef.current
-    const row = cached && cached.text === el.value
-      ? getActivePrintRowFromIndex(cached.index, selectionStart)
-      : getActivePrintRowFromSelection(el.value, selectionStart)
+    const row =
+      cached && cached.text === el.value
+        ? getActivePrintRowFromIndex(cached.index, selectionStart)
+        : getActivePrintRowFromSelection(el.value, selectionStart)
     onActivePrintRowChangeRef.current(row)
   }
 
@@ -151,10 +163,7 @@ export function VariableList({
 
     commitText(nextText, nextCursor)
 
-    const notice =
-      normalized.delimiter === '\t'
-        ? ptBR.variables.delimiterConvertedTsv
-        : ptBR.variables.delimiterConvertedSemicolon
+    const notice = normalized.delimiter === '\t' ? ptBR.variables.delimiterConvertedTsv : ptBR.variables.delimiterConvertedSemicolon
     setPasteNotice(notice)
     if (pasteNoticeTimerRef.current) clearTimeout(pasteNoticeTimerRef.current)
     pasteNoticeTimerRef.current = setTimeout(() => setPasteNotice(null), 4000)
@@ -188,22 +197,12 @@ export function VariableList({
   }
 
   const hasValidationWarnings =
-    parsedIndex.invalidTimesRows.length > 0 ||
-    parsedIndex.mismatchedColumnRows.length > 0 ||
-    missingPlaceholders.length > 0
+    parsedIndex.invalidTimesRows.length > 0 || parsedIndex.mismatchedColumnRows.length > 0 || missingPlaceholders.length > 0
 
-  const clampedActiveRow = printRows.length > 0
-    ? Math.max(0, Math.min(activePrintRow, printRows.length - 1))
-    : -1
-  const activeRowBounds = clampedActiveRow >= 0
-    ? getCsvRowLineBoundsFromIndex(parsedIndex, clampedActiveRow)
-    : null
-  const activeHighlightTop = activeRowBounds
-    ? CSV_PADDING_TOP_PX + activeRowBounds.startLine * CSV_LINE_HEIGHT_PX - scrollTop
-    : 0
-  const activeHighlightHeight = activeRowBounds
-    ? activeRowBounds.lineCount * CSV_LINE_HEIGHT_PX
-    : CSV_LINE_HEIGHT_PX
+  const clampedActiveRow = printRows.length > 0 ? Math.max(0, Math.min(activePrintRow, printRows.length - 1)) : -1
+  const activeRowBounds = clampedActiveRow >= 0 ? getCsvRowLineBoundsFromIndex(parsedIndex, clampedActiveRow) : null
+  const activeHighlightTop = activeRowBounds ? CSV_PADDING_TOP_PX + activeRowBounds.startLine * CSV_LINE_HEIGHT_PX - scrollTop : 0
+  const activeHighlightHeight = activeRowBounds ? activeRowBounds.lineCount * CSV_LINE_HEIGHT_PX : CSV_LINE_HEIGHT_PX
 
   return (
     <div className="flex flex-col shrink-0 bg-[#1e1e1e]">

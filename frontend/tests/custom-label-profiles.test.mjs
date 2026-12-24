@@ -184,7 +184,10 @@ test('prepareB1PrintBitmap e preflight funcionam em dimensões personalizadas ar
     bitmapWidth: w40,
     bitmapHeight: h20,
   })
-  assert.equal(preflightOk.some((w) => /384/.test(w)), false)
+  assert.equal(
+    preflightOk.some((w) => /384/.test(w)),
+    false
+  )
 
   // 60×30 mm = 480×240 px with black pixel on the left edge (x = 2)
   const w60 = 480
@@ -211,7 +214,10 @@ test('prepareB1PrintBitmap e preflight funcionam em dimensões personalizadas ar
     bitmapWidth: w60,
     bitmapHeight: h30,
   })
-  assert.equal(preflightCrop.some((w) => /384/.test(w)), true)
+  assert.equal(
+    preflightCrop.some((w) => /384/.test(w)),
+    true
+  )
 
   // In 'left' direction, transverse is 240 -> fits completely, no crop warning
   const preparedLeft = rendererMod.prepareB1PrintBitmap({
@@ -232,7 +238,10 @@ test('prepareB1PrintBitmap e preflight funcionam em dimensões personalizadas ar
     bitmapWidth: w60,
     bitmapHeight: h30,
   })
-  assert.equal(preflightLeftOk.some((w) => /384/.test(w)), false)
+  assert.equal(
+    preflightLeftOk.some((w) => /384/.test(w)),
+    false
+  )
 })
 
 test('Backup e restauração preservam perfis personalizados, modelos e materiais e mantêm compatibilidade v1', () => {
@@ -302,19 +311,21 @@ test('Backup e restauração preservam perfis personalizados, modelos e materiai
   assert.equal(validation.valid, true)
 
   // Restore in replace mode writes customLabelProfiles setting
-  const replacePayload = restoreMod.prepareRestorePayload(pkg, {
-    templates: [],
-    drafts: [],
-    personalIcons: [],
-    templateVersions: [],
-    materialConfigs: [],
-    settings: [],
-    printHistory: [],
-  }, { mode: 'replace' })
-
-  const replaceCustomSetting = replacePayload.settingsToSet.find(
-    (s) => s.key === backupMod.CUSTOM_LABEL_PROFILES_SETTING_KEY,
+  const replacePayload = restoreMod.prepareRestorePayload(
+    pkg,
+    {
+      templates: [],
+      drafts: [],
+      personalIcons: [],
+      templateVersions: [],
+      materialConfigs: [],
+      settings: [],
+      printHistory: [],
+    },
+    { mode: 'replace' }
   )
+
+  const replaceCustomSetting = replacePayload.settingsToSet.find((s) => s.key === backupMod.CUSTOM_LABEL_PROFILES_SETTING_KEY)
   assert.ok(replaceCustomSetting)
   assert.equal(JSON.parse(replaceCustomSetting.value)[0].id, customProfile.id)
 
@@ -330,20 +341,22 @@ test('Backup e restauração preservam perfis personalizados, modelos e materiai
     widthMm: 30,
     heightMm: 20,
   }
-  const addPayload = restoreMod.prepareRestorePayload(pkg, {
-    templates: [],
-    drafts: [],
-    personalIcons: [],
-    templateVersions: [],
-    materialConfigs: [],
-    customLabelProfiles: [existingProfile],
-    settings: [],
-    printHistory: [],
-  }, { mode: 'add-copies' })
-
-  const addCustomSetting = addPayload.settingsToSet.find(
-    (s) => s.key === backupMod.CUSTOM_LABEL_PROFILES_SETTING_KEY,
+  const addPayload = restoreMod.prepareRestorePayload(
+    pkg,
+    {
+      templates: [],
+      drafts: [],
+      personalIcons: [],
+      templateVersions: [],
+      materialConfigs: [],
+      customLabelProfiles: [existingProfile],
+      settings: [],
+      printHistory: [],
+    },
+    { mode: 'add-copies' }
   )
+
+  const addCustomSetting = addPayload.settingsToSet.find((s) => s.key === backupMod.CUSTOM_LABEL_PROFILES_SETTING_KEY)
   assert.ok(addCustomSetting)
   const mergedProfiles = JSON.parse(addCustomSetting.value)
   assert.equal(mergedProfiles.length, 2)
@@ -389,20 +402,15 @@ test('Backup e restauração preservam perfis personalizados, modelos e materiai
 })
 
 test('BackupPanel aguarda onRestoreSuccess antes de recarregar o snapshot com loadData', () => {
-  const backupPanelSource = readFileSync(
-    resolve(__dirname, '../src/components/settings/BackupPanel.tsx'),
-    'utf8',
-  )
+  const backupPanelSource = readFileSync(resolve(__dirname, '../src/components/settings/BackupPanel.tsx'), 'utf8')
 
   assert.match(
     backupPanelSource,
     /onRestoreSuccess\?:\s*\(\)\s*=>\s*void\s*\|\s*Promise<void>/,
-    'BackupPanelProps.onRestoreSuccess deve aceitar retorno void | Promise<void>',
+    'BackupPanelProps.onRestoreSuccess deve aceitar retorno void | Promise<void>'
   )
 
-  const handleRestoreMatch = backupPanelSource.match(
-    /const handleExecuteRestore = async \(\) => \{[\s\S]*?\n  \}/,
-  )
+  const handleRestoreMatch = backupPanelSource.match(/const handleExecuteRestore = async \(\) => \{[\s\S]*?\n {2}\}/)
   assert.ok(handleRestoreMatch, 'handleExecuteRestore deve existir em BackupPanel.tsx')
   const handleRestoreBody = handleRestoreMatch[0]
 
@@ -413,12 +421,15 @@ test('BackupPanel aguarda onRestoreSuccess antes de recarregar o snapshot com lo
   assert.ok(awaitCallbackIdx !== -1, 'handleExecuteRestore deve aguardar onRestoreSuccess?.()')
   assert.ok(
     mountedGuardIdx !== -1 && mountedGuardIdx > awaitCallbackIdx,
-    'handleExecuteRestore deve verificar mountedRef.current após aguardar onRestoreSuccess?.()',
+    'handleExecuteRestore deve verificar mountedRef.current após aguardar onRestoreSuccess?.()'
   )
-  assert.ok(awaitLoadDataIdx !== -1, 'handleExecuteRestore deve recarregar o snapshot silenciosamente via await loadData(includePrintHistory, { silent: true })')
+  assert.ok(
+    awaitLoadDataIdx !== -1,
+    'handleExecuteRestore deve recarregar o snapshot silenciosamente via await loadData(includePrintHistory, { silent: true })'
+  )
   assert.ok(
     awaitCallbackIdx < awaitLoadDataIdx,
-    'await onRestoreSuccess?.() deve executar antes de await loadData(includePrintHistory, { silent: true })',
+    'await onRestoreSuccess?.() deve executar antes de await loadData(includePrintHistory, { silent: true })'
   )
 })
 
@@ -433,20 +444,15 @@ const uiScope = await createLoaderScope(
     [labelUrl]: labelUrl,
     [new URL('../src/components/ui/useDialogAccessibility.ts', import.meta.url).href]: new URL(
       './helpers/dialog-a11y-shim.mjs',
-      import.meta.url,
+      import.meta.url
     ).href,
   },
-  import.meta.url,
+  import.meta.url
 )
 
-const { CustomLabelSizeEditor, isValidCustomDimensionInput } = await uiScope.import(
-  '../src/components/designer/CustomLabelSizeEditor.tsx',
-  import.meta.url,
-)
-const { LabelSettings } = await uiScope.import(
-  '../src/components/designer/LabelSettings.tsx',
-  import.meta.url,
-)
+const { CustomLabelSizeEditor } = await uiScope.import('../src/components/designer/CustomLabelSizeEditor.tsx', import.meta.url)
+const { isValidCustomDimensionInput } = await uiScope.import('../src/components/designer/customLabelSizeUtils.ts', import.meta.url)
+const { LabelSettings } = await uiScope.import('../src/components/designer/LabelSettings.tsx', import.meta.url)
 
 function createComponentRenderer(Component) {
   const stores = new Map()
@@ -630,14 +636,14 @@ test('LabelSettings exibe status role="status" após salvar, localiza direção,
   const fullText = getTextContent(tree)
   assert.ok(
     fullText.includes(`px (${ptBR.labelSettings.printDirectionTop})`),
-    'Cartão de predefinição salva deve exibir direção localizada ptBR.labelSettings.printDirectionTop',
+    'Cartão de predefinição salva deve exibir direção localizada ptBR.labelSettings.printDirectionTop'
   )
   assert.equal(fullText.includes('px (top)'), false, 'Cartão não deve exibir "px (top)" cru')
 
   // 3. B1PrintheadGuardrail on saved preset card offers working switch button
   const switchBtn = collectNodes(
     tree,
-    (n) => n.type === 'button' && getTextContent(n) === `Trocar para ${ptBR.labelSettings.printDirectionLeft}`,
+    (n) => n.type === 'button' && getTextContent(n) === `Trocar para ${ptBR.labelSettings.printDirectionLeft}`
   )[0]
   assert.ok(switchBtn, 'Guardrail no cartão salvo deve oferecer botão para alternar direção')
 
@@ -649,14 +655,11 @@ test('LabelSettings exibe status role="status" após salvar, localiza direção,
   assert.equal(activeProfileId, savedIdBeforeSwitch, 'Alternar direção deve atualizar a predefinição no mesmo ID')
   assert.equal(labelMod.getProfileById(activeProfileId).printDirection, 'left')
   assert.equal(customProfilesChanges.length, changesBeforeSwitch + 1, 'Deve notificar onCustomProfilesChanged')
-  assert.equal(
-    customProfilesChanges.at(-1).find((p) => p.id === savedIdBeforeSwitch)?.printDirection,
-    'left',
-  )
+  assert.equal(customProfilesChanges.at(-1).find((p) => p.id === savedIdBeforeSwitch)?.printDirection, 'left')
   const textAfterSwitch = getTextContent(tree)
   assert.ok(
     textAfterSwitch.includes(`px (${ptBR.labelSettings.printDirectionLeft})`),
-    'Cartão deve exibir ptBR.labelSettings.printDirectionLeft após a troca',
+    'Cartão deve exibir ptBR.labelSettings.printDirectionLeft após a troca'
   )
   const guardrailAlertsAfterSwitch = collectNodes(tree, (n) => n.props?.role === 'alert')
   assert.equal(guardrailAlertsAfterSwitch.length, 0, 'Aviso da cabeça B1 deve desaparecer quando a nova direção cabe')
@@ -688,7 +691,7 @@ test('LabelSettings exibe status role="status" após salvar, localiza direção,
   const confirmDialogAgain = collectNodes(tree, (n) => n.props?.role === 'alertdialog')[0]
   const confirmBtn = collectNodes(
     confirmDialogAgain,
-    (n) => n.type === 'button' && getTextContent(n) === ptBR.confirmDialogs.deleteCustomPreset.confirm,
+    (n) => n.type === 'button' && getTextContent(n) === ptBR.confirmDialogs.deleteCustomPreset.confirm
   )[0]
   assert.ok(confirmBtn)
   assert.match(confirmBtn.props.className, /bg-red-600/, 'Botão de confirmação deve usar confirmVariant="danger"')
@@ -704,8 +707,14 @@ test('label.ts exporta limites em pontos, validador estrito e parser JSON compar
   assert.equal(labelMod.MIN_CUSTOM_LABEL_DOTS, 80)
   assert.equal(labelMod.MAX_CUSTOM_LABEL_DOTS, 1600)
   assert.equal(materialMod.B1_MAX_PRINT_WIDTH_DOTS, labelMod.B1_MAX_PRINT_WIDTH_DOTS)
-  assert.deepEqual(materialMod.DEFAULT_AVAILABLE_PROFILES, labelMod.LABEL_PROFILES.map((p) => p.id))
-  assert.deepEqual(backupMod.SUPPORTED_BACKUP_PROFILES, labelMod.LABEL_PROFILES.map((p) => p.id))
+  assert.deepEqual(
+    materialMod.DEFAULT_AVAILABLE_PROFILES,
+    labelMod.LABEL_PROFILES.map((p) => p.id)
+  )
+  assert.deepEqual(
+    backupMod.SUPPORTED_BACKUP_PROFILES,
+    labelMod.LABEL_PROFILES.map((p) => p.id)
+  )
   assert.equal(backupMod.CUSTOM_LABEL_PROFILES_SETTING_KEY, labelMod.CUSTOM_PROFILES_SETTING_KEY)
 
   assert.equal(labelMod.parseCustomProfilesJson(null), null)
@@ -726,7 +735,7 @@ test('label.ts exporta limites em pontos, validador estrito e parser JSON compar
       widthMm: 40,
       heightMm: 20,
     }),
-    true,
+    true
   )
   // Built-in ID, non-integer dots, or out-of-range dimensions must fail strict validation
   assert.equal(
@@ -736,7 +745,7 @@ test('label.ts exporta limites em pontos, validador estrito e parser JSON compar
       canvasSize: { w: 400, h: 240 },
       printDirection: 'top',
     }),
-    false,
+    false
   )
   assert.equal(
     labelMod.isValidCustomProfile({
@@ -745,7 +754,7 @@ test('label.ts exporta limites em pontos, validador estrito e parser JSON compar
       canvasSize: { w: 320.5, h: 160 },
       printDirection: 'top',
     }),
-    false,
+    false
   )
   assert.equal(
     labelMod.isValidCustomProfile({
@@ -754,7 +763,7 @@ test('label.ts exporta limites em pontos, validador estrito e parser JSON compar
       canvasSize: { w: 79, h: 160 },
       printDirection: 'top',
     }),
-    false,
+    false
   )
 })
 
@@ -790,10 +799,7 @@ test('validateBackupPackage rejeita IDs inline com espaços extras e validateMat
   // Warm label.ts module cache, then mutate localStorage directly without reloading label.ts cache
   mockLocalStorage.clear()
   labelMod.reloadCustomProfilesFromStorage()
-  mockLocalStorage.setItem(
-    labelMod.CUSTOM_PROFILES_STORAGE_KEY,
-    JSON.stringify([{ id: 'custom-fresh-storage-id' }]),
-  )
+  mockLocalStorage.setItem(labelMod.CUSTOM_PROFILES_STORAGE_KEY, JSON.stringify([{ id: 'custom-fresh-storage-id' }]))
   const matResult = materialMod.validateMaterialConfig({
     name: 'Material fresco',
     profile_id: 'custom-fresh-storage-id',
@@ -907,7 +913,7 @@ test('Tipos de mídia B1 (1, 2, 5): helpers, saveCustomProfile, validação de b
       ...baseBackup,
       materialConfigs: [{ ...baseBackup.materialConfigs[0], label_type: 3 }],
     }).valid,
-    false,
+    false
   )
 
   // CustomLabelSizeEditor + LabelSettings salvam labelType escolhido e preservam ao alternar direção
@@ -945,7 +951,7 @@ test('Tipos de mídia B1 (1, 2, 5): helpers, saveCustomProfile, validação de b
   // Alternar direção no guardrail deve preservar labelType=5
   const switchBtn = collectNodes(
     tree,
-    (n) => n.type === 'button' && getTextContent(n) === `Trocar para ${ptBR.labelSettings.printDirectionLeft}`,
+    (n) => n.type === 'button' && getTextContent(n) === `Trocar para ${ptBR.labelSettings.printDirectionLeft}`
   )[0]
   assert.ok(switchBtn)
   switchBtn.props.onClick()
@@ -1056,10 +1062,7 @@ test('CustomLabelSizeEditor e LabelSettings atualizam tipo de mídia ao vivo e p
   assert.equal(activeProfileId, 'custom-45x20-top-t2')
 
   tree = renderSettings()
-  const leftDirBtn = collectNodes(
-    tree,
-    (n) => n.type === 'button' && getTextContent(n) === ptBR.labelSettings.printDirectionLeft,
-  )[0]
+  const leftDirBtn = collectNodes(tree, (n) => n.type === 'button' && getTextContent(n) === ptBR.labelSettings.printDirectionLeft)[0]
   leftDirBtn.props.onClick()
   assert.equal(activeProfileId, 'custom-45x20-left-t2')
 

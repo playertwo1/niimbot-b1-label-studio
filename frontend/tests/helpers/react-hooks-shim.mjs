@@ -60,8 +60,7 @@ export function useMemo(factory, deps) {
   const idx = currentCursor++
   store.memos ??= {}
   const prev = store.memos[idx]
-  const changed =
-    !prev || !deps || deps.length !== prev.deps.length || deps.some((d, i) => !Object.is(d, prev.deps[i]))
+  const changed = !prev || !deps || deps.length !== prev.deps.length || deps.some((d, i) => !Object.is(d, prev.deps[i]))
   if (changed) {
     store.memos[idx] = { deps, value: factory() }
   }
@@ -84,8 +83,7 @@ export function useEffect(fn, deps) {
   const store = currentStates
   const idx = currentCursor++
   const prev = store.effects[idx]
-  const changed =
-    !prev || !deps || deps.length !== prev.length || deps.some((d, i) => !Object.is(d, prev[i]))
+  const changed = !prev || !deps || deps.length !== prev.length || deps.some((d, i) => !Object.is(d, prev[i]))
   if (changed) {
     store.effects[idx] = deps
     if (store.deferEffects) {

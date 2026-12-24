@@ -18,6 +18,7 @@ import { IconButton } from '../ui/IconButton'
 import type { NodeConfig } from './LabelCanvas'
 import { ptBR } from '../../i18n/pt-BR'
 import { PanelSectionHeading } from '../ui/PanelSectionHeading'
+import { computeLayerDropReorder } from './layerPanelUtils'
 
 interface LayerPanelProps {
   nodes: NodeConfig[]
@@ -28,38 +29,6 @@ interface LayerPanelProps {
   onMoveToBack: (id: string) => void
   onMoveForward: (id: string) => void
   onMoveBackward: (id: string) => void
-}
-
-export function computeLayerDropReorder(
-  nodeCount: number,
-  draggedDisplayIndex: number,
-  targetDisplayIndex: number,
-  position: 'top' | 'bottom',
-): { fromIndex: number; toIndex: number } | null {
-  if (
-    nodeCount < 2 ||
-    draggedDisplayIndex < 0 ||
-    draggedDisplayIndex >= nodeCount ||
-    targetDisplayIndex < 0 ||
-    targetDisplayIndex >= nodeCount ||
-    draggedDisplayIndex === targetDisplayIndex
-  ) {
-    return null
-  }
-
-  const nextDisplayIndex =
-    draggedDisplayIndex < targetDisplayIndex
-      ? (position === 'top' ? targetDisplayIndex - 1 : targetDisplayIndex)
-      : (position === 'top' ? targetDisplayIndex : targetDisplayIndex + 1)
-
-  if (nextDisplayIndex === draggedDisplayIndex || nextDisplayIndex < 0 || nextDisplayIndex >= nodeCount) {
-    return null
-  }
-
-  return {
-    fromIndex: nodeCount - 1 - draggedDisplayIndex,
-    toIndex: nodeCount - 1 - nextDisplayIndex,
-  }
 }
 
 function iconForNode(node: NodeConfig): string {
@@ -112,7 +81,10 @@ export function LayerPanel({
   const displayed = [...nodes].reverse()
 
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null)
-  const [dropIndicator, setDropIndicator] = useState<{ index: number; position: 'top' | 'bottom' } | null>(null)
+  const [dropIndicator, setDropIndicator] = useState<{
+    index: number
+    position: 'top' | 'bottom'
+  } | null>(null)
   const dragCounter = useRef(0)
 
   function getPointerPosition(e: React.DragEvent): 'top' | 'bottom' {
@@ -147,8 +119,7 @@ export function LayerPanel({
   function handleDrop(e: React.DragEvent, targetIndex: number) {
     e.preventDefault()
     const currentDragged = draggedIndex
-    const position: 'top' | 'bottom' =
-      dropIndicator?.index === targetIndex ? dropIndicator.position : getPointerPosition(e)
+    const position: 'top' | 'bottom' = dropIndicator?.index === targetIndex ? dropIndicator.position : getPointerPosition(e)
 
     setDraggedIndex(null)
     setDropIndicator(null)
@@ -194,19 +165,13 @@ export function LayerPanel({
                 onDrop={(e) => handleDrop(e, index)}
                 onDragEnd={handleDragEnd}
                 className={`flex items-center gap-1 px-1.5 py-1 rounded border transition-colors select-none
-                  ${isSelected
-                    ? 'border-focus bg-accent/20 text-white'
-                    : 'border-control bg-[#1a1a1a] text-gray-200 hover:border-white/60'
-                  }
+                  ${isSelected ? 'border-focus bg-accent/20 text-white' : 'border-control bg-[#1a1a1a] text-gray-200 hover:border-white/60'}
                   ${isDragging ? 'opacity-40' : ''}
                   ${indicator === 'top' ? 'border-t-2 border-t-blue-400' : ''}
                   ${indicator === 'bottom' ? 'border-b-2 border-b-blue-400' : ''}
                 `}
               >
-                <span
-                  aria-hidden="true"
-                  className="text-ink-muted hover:text-gray-200 cursor-grab active:cursor-grabbing flex-shrink-0"
-                >
+                <span aria-hidden="true" className="text-ink-muted hover:text-gray-200 cursor-grab active:cursor-grabbing flex-shrink-0">
                   <Icon path={mdiDragVertical} size={0.55} />
                 </span>
                 <label className="inline-flex items-center justify-center min-h-6 min-w-6 shrink-0 cursor-pointer">

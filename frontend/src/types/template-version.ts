@@ -20,10 +20,7 @@ export interface TemplateVersion {
   reason?: 'save' | 'restore' | 'manual'
 }
 
-export function isSameVersionContent(
-  a: Partial<Template>,
-  b: Partial<TemplateVersion | Template>,
-): boolean {
+export function isSameVersionContent(a: Partial<Template>, b: Partial<TemplateVersion | Template>): boolean {
   if ((a.name ?? '').trim() !== (b.name ?? '').trim()) return false
   if (a.label_profile !== b.label_profile) return false
   if (a.mode !== b.mode) return false
@@ -50,7 +47,9 @@ export function createVersionSnapshot(
   template: Template,
   versionNumber: number,
   reason: 'save' | 'restore' | 'manual' = 'save',
-  id: string = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID().replace(/-/g, '').slice(0, 12) : Math.random().toString(36).slice(2, 14),
+  id: string = typeof crypto !== 'undefined' && crypto.randomUUID
+    ? crypto.randomUUID().replace(/-/g, '').slice(0, 12)
+    : Math.random().toString(36).slice(2, 14)
 ): TemplateVersion {
   return {
     id,
@@ -73,10 +72,7 @@ export function createVersionSnapshot(
   }
 }
 
-export function reconstructTemplateFromVersion(
-  version: TemplateVersion,
-  existingTemplate?: Template | null,
-): Template {
+export function reconstructTemplateFromVersion(version: TemplateVersion, existingTemplate?: Template | null): Template {
   const now = new Date().toISOString()
   return {
     id: version.template_id,
@@ -101,9 +97,7 @@ export function reconstructTemplateFromVersion(
 
 export function calculateVersionsStorageBytes(versions: TemplateVersion[]): number {
   const json = JSON.stringify(versions)
-  return typeof TextEncoder !== 'undefined'
-    ? new TextEncoder().encode(json).length
-    : Buffer.byteLength(json, 'utf8')
+  return typeof TextEncoder !== 'undefined' ? new TextEncoder().encode(json).length : Buffer.byteLength(json, 'utf8')
 }
 
 export function countCanvasJsonObjects(canvasJson?: string | null): number {

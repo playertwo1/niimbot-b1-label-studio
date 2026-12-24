@@ -80,7 +80,9 @@ test('buildB1PreparedImageCacheKey rounds dimensions and distinguishes src, crop
     makeNode({ src: 'data:image/png;base64,ICON_B' }),
     makeNode({ width: 65 }),
     makeNode({ height: 49 }),
-    makeNode({ b1Preparation: { ...base.b1Preparation, crop: { x: 0.2, y: 0.1, width: 0.8, height: 0.8 } } }),
+    makeNode({
+      b1Preparation: { ...base.b1Preparation, crop: { x: 0.2, y: 0.1, width: 0.8, height: 0.8 } },
+    }),
     makeNode({ b1Preparation: { ...base.b1Preparation, threshold: 160 } }),
     makeNode({ b1Preparation: { ...base.b1Preparation, thickening: 2 } }),
   ]
@@ -249,10 +251,7 @@ test('20-row batch with a B1-prepared icon calls processIconForB1 once, skips to
   }
 
   // Verify LabelCanvas no longer calls toDataURL('image/png') for B1 preparation and uses rasterizeIconForB1
-  const labelCanvasSrc = await readFile(
-    new URL('../src/components/designer/LabelCanvas.tsx', import.meta.url),
-    'utf8'
-  )
+  const labelCanvasSrc = await readFile(new URL('../src/components/designer/LabelCanvas.tsx', import.meta.url), 'utf8')
   assert.doesNotMatch(labelCanvasSrc, /outputCanvas\.toDataURL\(['"]image\/png['"]\)/)
   assert.match(labelCanvasSrc, /processIcon:\s*rasterizeIconForB1/)
 })

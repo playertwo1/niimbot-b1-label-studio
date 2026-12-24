@@ -83,15 +83,12 @@ test('canPrintBatchReview allows printing when selected rows are ready and batch
 })
 
 test('PrintDialog renders carouselError in a role="alert" banner with retry and does not gate batch printing on carouselError', async () => {
-  const source = await readFile(
-    new URL('../src/components/printer/PrintDialog.tsx', import.meta.url),
-    'utf8'
-  )
+  const source = await readFile(new URL('../src/components/printer/PrintDialog.tsx', import.meta.url), 'utf8')
 
   // Renders carouselError inside role="alert" with Portuguese copy and retry button
   assert.match(
     source,
-    /\{carouselError && isBatchMode && \(\s*<div role="alert"[\s\S]*?Não foi possível carregar a prévia da linha \{carouselIndex \+ 1\}: \{carouselError\}[\s\S]*?<button type="button" onClick=\{retryCarouselPreview\}[\s\S]*?>Tentar novamente<\/button>/
+    /\{carouselError && isBatchMode && \(\s*<div role="alert"[\s\S]*?Não foi possível carregar a prévia da linha \{carouselIndex \+ 1\}: \{carouselError\}[\s\S]*?<button\s+type="button"\s+onClick=\{retryCarouselPreview\}[\s\S]*?>\s*Tentar novamente\s*<\/button>/
   )
 
   // Retry clears carouselError and increments carouselRetryNonce to re-run onRenderRow
@@ -201,10 +198,7 @@ test('HtmlEditor surfaces persistent role="alert" banner with retry and notifies
 
   // App wires onRenderError to invalidate bitmap so + Cesta and Imprimir stay disabled (!bitmap)
   assert.match(appSrc, /onRenderError=\{handleHtmlRenderError\}/)
-  assert.match(
-    appSrc,
-    /const handleHtmlRenderError = useCallback\([\s\S]*?if \(renderError\) \{\s*setBitmap\(null\)\s*\}/
-  )
+  assert.match(appSrc, /const handleHtmlRenderError = useCallback\([\s\S]*?if \(renderError\) \{\s*setBitmap\(null\)\s*\}/)
   assert.match(appSrc, /onClick=\{handleAddToBasket\}\s*disabled=\{!bitmap \|\| addingToBasket\}/)
   assert.match(appSrc, /onClick=\{handleOpenPrintDialog\}\s*disabled=\{!bitmap\}/)
 })

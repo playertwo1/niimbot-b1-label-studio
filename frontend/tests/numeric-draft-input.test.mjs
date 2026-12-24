@@ -7,18 +7,9 @@ import {
   parseNumericDraft,
   resolveNumericDraftCommit,
   stepNumericDraft,
-} from '../src/components/ui/NumericDraftInput.tsx'
-import {
-  clampBarcodeFontSize,
-  MAX_BARCODE_FONT_SIZE,
-  MIN_BARCODE_FONT_SIZE,
-} from '../src/lib/canvas-utils.ts'
-import {
-  MAX_OFFSET_X_DOTS,
-  MAX_OFFSET_Y_DOTS,
-  MIN_OFFSET_X_DOTS,
-  MIN_OFFSET_Y_DOTS,
-} from '../src/types/material.ts'
+} from '../src/components/ui/numericDraftUtils.ts'
+import { clampBarcodeFontSize, MAX_BARCODE_FONT_SIZE, MIN_BARCODE_FONT_SIZE } from '../src/lib/canvas-utils.ts'
+import { MAX_OFFSET_X_DOTS, MAX_OFFSET_Y_DOTS, MIN_OFFSET_X_DOTS, MIN_OFFSET_Y_DOTS } from '../src/types/material.ts'
 
 test('parseNumericDraft accepts valid numbers and rejects intermediate or non-numeric drafts', () => {
   assert.equal(parseNumericDraft('20'), 20)
@@ -170,26 +161,23 @@ test('stepNumericDraft nudges with ArrowUp/ArrowDown and respects bounds and nor
 })
 
 test('NumericDraftInput component implements draft buffering, Enter/blur commit, Escape stopPropagation, Arrow stepping, and external resync', async () => {
-  const src = await readFile(
-    new URL('../src/components/ui/NumericDraftInput.tsx', import.meta.url),
-    'utf8'
-  )
+  const src = await readFile(new URL('../src/components/ui/NumericDraftInput.tsx', import.meta.url), 'utf8')
 
   assert.match(src, /type="text"/)
   assert.match(src, /inputMode=\{inputMode\}/)
   assert.match(src, /inputMode = 'numeric'/)
   assert.match(src, /useEffect\(\(\) => \{\s*setDraft\(formattedValue\)\s*draftRef\.current = formattedValue\s*\}, \[formattedValue\]\)/)
   assert.match(src, /if \(e\.key === 'Enter'\)/)
-  assert.match(src, /if \(e\.key === 'Escape'\)[\s\S]*?draftRef\.current !== formattedValue[\s\S]*?e\.stopPropagation\(\)[\s\S]*?revertDraft\(\)/)
+  assert.match(
+    src,
+    /if \(e\.key === 'Escape'\)[\s\S]*?draftRef\.current !== formattedValue[\s\S]*?e\.stopPropagation\(\)[\s\S]*?revertDraft\(\)/
+  )
   assert.match(src, /e\.key === 'ArrowUp' \|\| e\.key === 'ArrowDown'/)
   assert.match(src, /useImperativeHandle\(/)
 })
 
 test('PropertiesPanel migrates all numeric inputs to NumericDraftInput and disables barcode-font-size when caption is hidden', async () => {
-  const src = await readFile(
-    new URL('../src/components/designer/PropertiesPanel.tsx', import.meta.url),
-    'utf8'
-  )
+  const src = await readFile(new URL('../src/components/designer/PropertiesPanel.tsx', import.meta.url), 'utf8')
 
   assert.match(src, /import \{ NumericDraftInput \} from '\.\.\/ui\/NumericDraftInput'/)
   assert.doesNotMatch(src, /type="number"/, 'PropertiesPanel must not retain any raw type="number" inputs')
@@ -224,10 +212,7 @@ test('PropertiesPanel migrates all numeric inputs to NumericDraftInput and disab
 })
 
 test('MaterialSettingsModal migrates offsetX/offsetY to NumericDraftInput and commits pending drafts on save', async () => {
-  const src = await readFile(
-    new URL('../src/components/settings/MaterialSettingsModal.tsx', import.meta.url),
-    'utf8'
-  )
+  const src = await readFile(new URL('../src/components/settings/MaterialSettingsModal.tsx', import.meta.url), 'utf8')
 
   assert.match(src, /import \{ NumericDraftInput, type NumericDraftInputHandle \} from '\.\.\/ui\/NumericDraftInput'/)
   assert.doesNotMatch(src, /type="number"/, 'MaterialSettingsModal must not retain any raw type="number" inputs')

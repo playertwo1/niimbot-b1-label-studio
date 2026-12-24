@@ -49,13 +49,8 @@ export function resolveNextSelectedTemplateId(
 /**
  * Sorts saved templates by most recently updated first, with an optional limit.
  */
-export function sortRecentTemplates(
-  templates: ReadonlyArray<Template>,
-  limit = 6
-): Template[] {
-  return [...templates]
-    .sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || ''))
-    .slice(0, limit)
+export function sortRecentTemplates(templates: ReadonlyArray<Template>, limit = 6): Template[] {
+  return [...templates].sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || '')).slice(0, limit)
 }
 
 export interface StartupTemplateLoadOptions {
@@ -91,11 +86,7 @@ export async function runStartupTemplateLoad({
     const localState = await loadLocalState()
     if (isCancelled?.()) return
     storedBackendUrl = localState.storedBackendUrl
-    const initialSelectedId = resolveStartupTemplateId(
-      localState.templates,
-      routeTemplateId,
-      localState.lastTemplateId
-    )
+    const initialSelectedId = resolveStartupTemplateId(localState.templates, routeTemplateId, localState.lastTemplateId)
     onLoaded(localState.templates, initialSelectedId)
   } finally {
     if (!isCancelled?.()) {
@@ -130,12 +121,10 @@ export type RestoredBackendUrlAction = 'preserve' | 'unchanged' | 'connect' | 'd
  *   live socket open without reconnecting.
  * - Changed non-empty URL: connects to the new relay URL.
  */
-export function syncRestoredBackendUrl({
-  currentBackendUrl,
-  storedBackendUrl,
-  connect,
-  disconnect,
-}: SyncRestoredBackendUrlOptions): { action: RestoredBackendUrlAction; nextBackendUrl: string } {
+export function syncRestoredBackendUrl({ currentBackendUrl, storedBackendUrl, connect, disconnect }: SyncRestoredBackendUrlOptions): {
+  action: RestoredBackendUrlAction
+  nextBackendUrl: string
+} {
   if (storedBackendUrl === undefined) {
     return { action: 'preserve', nextBackendUrl: currentBackendUrl }
   }

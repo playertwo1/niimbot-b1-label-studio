@@ -34,7 +34,7 @@ export function resolveLabelProfileLabel(profileId: string | undefined | null): 
 export function resolvePrintHistoryDisplay(
   job: PrintJobRecord,
   templatesById: ReadonlyMap<string, Template>,
-  maxVariableChips = MAX_HISTORY_VARIABLE_CHIPS,
+  maxVariableChips = MAX_HISTORY_VARIABLE_CHIPS
 ): PrintHistoryDisplayItem {
   const liveTemplate = templatesById.get(job.template_id) ?? null
   const isDeleted = liveTemplate === null
@@ -46,9 +46,7 @@ export function resolvePrintHistoryDisplay(
   const labelProfileId = liveTemplate?.label_profile?.trim() || job.label_profile?.trim() || null
   const labelProfileLabel = resolveLabelProfileLabel(labelProfileId)
 
-  const rawVariables = job.variables_used && typeof job.variables_used === 'object'
-    ? Object.entries(job.variables_used)
-    : []
+  const rawVariables = job.variables_used && typeof job.variables_used === 'object' ? Object.entries(job.variables_used) : []
   const entries: PrintHistoryVariableChip[] = rawVariables
     .filter(([key]) => {
       const trimmed = key.trim()
@@ -61,11 +59,7 @@ export function resolvePrintHistoryDisplay(
   const overflowCount = Math.max(0, entries.length - visibleVariables.length)
 
   const hasSavedImage = typeof job.bitmap_png_b64 === 'string' && job.bitmap_png_b64.trim().length > 0
-  const reprintMode: PrintHistoryReprintMode = liveTemplate
-    ? 'template'
-    : hasSavedImage
-      ? 'saved-bitmap'
-      : 'unavailable'
+  const reprintMode: PrintHistoryReprintMode = liveTemplate ? 'template' : hasSavedImage ? 'saved-bitmap' : 'unavailable'
 
   return {
     templateName,
@@ -81,26 +75,25 @@ export function resolvePrintHistoryDisplay(
 export function buildFallbackTemplateForPrintJob(
   job: PrintJobRecord,
   bitmapWidth: number,
-  bitmapHeight: number,
+  bitmapHeight: number
 ): { template: Template; labelProfile: LabelProfile } {
   const labelProfile = getProfileById(job.label_profile?.trim() || DEFAULT_PROFILE_ID)
   const displayOrientation: LabelDisplayOrientation =
-    labelProfile.canvasSize.w > labelProfile.canvasSize.h && bitmapHeight > bitmapWidth
-      ? 'portrait'
-      : 'landscape'
+    labelProfile.canvasSize.w > labelProfile.canvasSize.h && bitmapHeight > bitmapWidth ? 'portrait' : 'landscape'
 
-  const variables = job.variables_used && typeof job.variables_used === 'object'
-    ? Object.entries(job.variables_used)
-        .filter(([name]) => {
-          const trimmed = name.trim()
-          return trimmed.length > 0 && !isCsvControlColumn(trimmed)
-        })
-        .map(([name, value]) => ({
-          name: name.trim(),
-          type: 'text' as const,
-          default: String(value ?? ''),
-        }))
-    : []
+  const variables =
+    job.variables_used && typeof job.variables_used === 'object'
+      ? Object.entries(job.variables_used)
+          .filter(([name]) => {
+            const trimmed = name.trim()
+            return trimmed.length > 0 && !isCsvControlColumn(trimmed)
+          })
+          .map(([name, value]) => ({
+            name: name.trim(),
+            type: 'text' as const,
+            default: String(value ?? ''),
+          }))
+      : []
 
   const template: Template = {
     id: job.template_id,

@@ -31,12 +31,7 @@ export interface UsePortaledMenuResult {
  * manages open state, anchored fixed positioning on resize/scroll, outside-click
  * dismissal, topmost-overlay Escape handling, and keyboard focus via useMenuFocus.
  */
-export function usePortaledMenu({
-  align,
-  defaultWidth,
-  margin = 8,
-  arrows = false,
-}: UsePortaledMenuOptions): UsePortaledMenuResult {
+export function usePortaledMenu({ align, defaultWidth, margin = 8, arrows = false }: UsePortaledMenuOptions): UsePortaledMenuResult {
   const [open, setOpen] = useState(false)
   const [position, setPosition] = useState<PortaledMenuPosition | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
@@ -73,11 +68,7 @@ export function usePortaledMenu({
     const handleScrollOrResize = () => updatePosition()
     const handleMouseDown = (e: MouseEvent) => {
       const target = e.target as Node
-      if (
-        containerRef.current &&
-        !containerRef.current.contains(target) &&
-        (!menuRef.current || !menuRef.current.contains(target))
-      ) {
+      if (containerRef.current && !containerRef.current.contains(target) && (!menuRef.current || !menuRef.current.contains(target))) {
         setOpen(false)
       }
     }

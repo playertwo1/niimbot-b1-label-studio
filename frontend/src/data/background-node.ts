@@ -16,11 +16,7 @@ function createUniqueBackgroundId(): string {
 }
 
 /** Um nó image do tamanho da área; id começa com 'background-' e é único a cada chamada. */
-export function createBackgroundNode(
-  background: BackgroundDefinition,
-  width: number,
-  height: number,
-): NodeConfig {
+export function createBackgroundNode(background: BackgroundDefinition, width: number, height: number): NodeConfig {
   const svg = background.createSvg(width, height)
   return {
     id: createUniqueBackgroundId(),

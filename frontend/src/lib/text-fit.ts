@@ -30,11 +30,7 @@ export interface TextFitTypography {
   lineHeightMultiplier: number
 }
 
-export type TextFitMeasure = (
-  text: string,
-  fontSize: number,
-  typography: Readonly<TextFitTypography>,
-) => number
+export type TextFitMeasure = (text: string, fontSize: number, typography: Readonly<TextFitTypography>) => number
 
 export type TextFitResult =
   | {
@@ -77,7 +73,7 @@ function wrapParagraph(
   fontSize: number,
   maxWidth: number,
   measure: TextFitMeasure,
-  typography: Readonly<TextFitTypography>,
+  typography: Readonly<TextFitTypography>
 ): WrappedParagraph {
   const breaks: number[] = []
   let remainder = text
@@ -136,7 +132,7 @@ function layoutAtSize(
   fontSize: number,
   region: TextFitRegion,
   typography: Readonly<TextFitTypography>,
-  measure: TextFitMeasure,
+  measure: TextFitMeasure
 ): WrappedParagraph {
   const paragraphs = /\r\n|\r|\n/gu
   let start = 0
@@ -167,7 +163,7 @@ export function layoutTextAtSize(
   text: string,
   region: TextFitRegion,
   typography: TextFitTypography,
-  measure: TextFitMeasure,
+  measure: TextFitMeasure
 ): { lineBreakOffsets: number[]; lineCount: number; fits: boolean } {
   if (!Number.isFinite(region.width) || region.width <= 0 || !Number.isFinite(region.height) || region.height <= 0) {
     return { lineBreakOffsets: [], lineCount: 0, fits: false }
@@ -182,15 +178,24 @@ export function suggestTextFit(
   region: TextFitRegion,
   typography: TextFitTypography,
   measure: TextFitMeasure,
-  minFontSize: number = TEXT_FIT_MIN_FONT_SIZE,
+  minFontSize: number = TEXT_FIT_MIN_FONT_SIZE
 ): TextFitResult {
-  const invalid = (message: string): TextFitResult => ({ status: 'invalid-input', originalText: text, message })
+  const invalid = (message: string): TextFitResult => ({
+    status: 'invalid-input',
+    originalText: text,
+    message,
+  })
   if (!Number.isFinite(region.width) || region.width <= 0 || !Number.isFinite(region.height) || region.height <= 0) {
     return invalid('A região deve ter largura e altura positivas.')
   }
-  if (!Number.isFinite(typography.fontSize) || typography.fontSize <= 0 ||
-    !Number.isFinite(typography.lineHeightMultiplier) || typography.lineHeightMultiplier <= 0 ||
-    !typography.fontFamily.trim() || !typography.fontStyle.trim()) {
+  if (
+    !Number.isFinite(typography.fontSize) ||
+    typography.fontSize <= 0 ||
+    !Number.isFinite(typography.lineHeightMultiplier) ||
+    typography.lineHeightMultiplier <= 0 ||
+    !typography.fontFamily.trim() ||
+    !typography.fontStyle.trim()
+  ) {
     return invalid('As propriedades tipográficas são inválidas.')
   }
   if (!Number.isFinite(minFontSize) || minFontSize <= 0) {
@@ -260,4 +265,3 @@ export function suggestTextFit(
     reason: 'content-exceeds-region',
   }
 }
-

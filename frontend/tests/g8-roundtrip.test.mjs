@@ -1,14 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { previewSequence, generateSequenceValues, applySequenceToRows } from '../src/lib/sequence-generator.ts'
-import { calculateDateFields, formatCalendarDate } from '../src/lib/label-dates.ts'
+import { calculateDateFields } from '../src/lib/label-dates.ts'
 import { buildQrPayload, analyzeQrViability } from '../src/lib/qr-payload.ts'
-import {
-  validateBasketCompatibility,
-  createBasketItem,
-  getBasketSummary,
-  executeBasketPrint,
-} from '../src/lib/print-basket.ts'
+import { validateBasketCompatibility, createBasketItem, getBasketSummary, executeBasketPrint } from '../src/lib/print-basket.ts'
 
 test('G8.5 integração completa: sequência (E10) + datas (E11) + QR (E12) na cesta (E13)', async () => {
   // 1. Modelo 1: Numeração sequencial (E10)
@@ -146,7 +141,10 @@ test('G8.5 integração completa: sequência (E10) + datas (E11) + QR (E12) na c
   assert.equal(execSuccess.completedCount, 3)
   assert.equal(execSuccess.stopped, false)
   assert.equal(printCalls.length, 3)
-  assert.equal(execSuccess.finalItems.every((it) => it.status === 'completed'), true)
+  assert.equal(
+    execSuccess.finalItems.every((it) => it.status === 'completed'),
+    true
+  )
 
   // 6. Simulação de falha no meio do lote
   const failedCalls = []

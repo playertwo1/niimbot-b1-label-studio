@@ -17,11 +17,7 @@ export interface Size2D {
   h: number
 }
 
-export function clampCameraZoom(
-  scale: number,
-  minZoom = CAMERA_MIN_ZOOM,
-  maxZoom = CAMERA_MAX_ZOOM
-): number {
+export function clampCameraZoom(scale: number, minZoom = CAMERA_MIN_ZOOM, maxZoom = CAMERA_MAX_ZOOM): number {
   if (!Number.isFinite(scale)) return 1
   return Math.max(minZoom, Math.min(maxZoom, scale))
 }
@@ -31,11 +27,7 @@ export function computeFitPadding(viewport: Size2D): number {
   return Math.min(28, Math.max(16, Math.round(minSide * 0.06)))
 }
 
-export function computeFitCamera(
-  viewport: Size2D,
-  label: Size2D,
-  options?: { padding?: number; maxScale?: number }
-): CameraState {
+export function computeFitCamera(viewport: Size2D, label: Size2D, options?: { padding?: number; maxScale?: number }): CameraState {
   const vw = Math.max(1, viewport.w)
   const vh = Math.max(1, viewport.h)
   const lw = Math.max(1, label.w)
@@ -55,11 +47,7 @@ export function computeFitCamera(
   }
 }
 
-export function computeCenteredCamera(
-  viewport: Size2D,
-  label: Size2D,
-  scale = 1
-): CameraState {
+export function computeCenteredCamera(viewport: Size2D, label: Size2D, scale = 1): CameraState {
   const clampedScale = clampCameraZoom(scale)
   return {
     scale: clampedScale,
@@ -83,11 +71,7 @@ export function labelToScreen(point: Point2D, camera: CameraState): Point2D {
   }
 }
 
-export function zoomCameraAtPoint(
-  camera: CameraState,
-  anchor: Point2D,
-  targetScale: number
-): CameraState {
+export function zoomCameraAtPoint(camera: CameraState, anchor: Point2D, targetScale: number): CameraState {
   const nextScale = clampCameraZoom(targetScale)
   const labelPoint = screenToLabel(anchor, camera)
   return {
@@ -105,12 +89,7 @@ export function panCamera(camera: CameraState, dx: number, dy: number): CameraSt
   }
 }
 
-export function pinchCamera(
-  baseCamera: CameraState,
-  startMidpoint: Point2D,
-  currentMidpoint: Point2D,
-  scaleRatio: number
-): CameraState {
+export function pinchCamera(baseCamera: CameraState, startMidpoint: Point2D, currentMidpoint: Point2D, scaleRatio: number): CameraState {
   const nextScale = clampCameraZoom(baseCamera.scale * scaleRatio)
   const labelAnchor = screenToLabel(startMidpoint, baseCamera)
   return {
@@ -140,15 +119,9 @@ export interface CameraFrameScheduler {
  * Buffers rapid camera input updates (wheel, mouse pan, touch pan/pinch) and
  * commits the latest state at most once per animation frame.
  */
-export function createCameraFrameScheduler(
-  options: CameraFrameSchedulerOptions
-): CameraFrameScheduler {
-  const requestFrame =
-    options.requestFrame ??
-    ((cb: FrameRequestCallback) => globalThis.requestAnimationFrame(cb))
-  const cancelFrame =
-    options.cancelFrame ??
-    ((id: number) => globalThis.cancelAnimationFrame(id))
+export function createCameraFrameScheduler(options: CameraFrameSchedulerOptions): CameraFrameScheduler {
+  const requestFrame = options.requestFrame ?? ((cb: FrameRequestCallback) => globalThis.requestAnimationFrame(cb))
+  const cancelFrame = options.cancelFrame ?? ((id: number) => globalThis.cancelAnimationFrame(id))
 
   let pendingCamera: CameraState | null = null
   let rafId: number | null = null

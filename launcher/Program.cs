@@ -1,291 +1,290 @@
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.Logging;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Threading;
 using System.Windows.Forms;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
 
-namespace NiimbotLabelStudioLauncher
+namespace NiimbotLabelStudioLauncher;
+
+internal static class Program
 {
-    internal static class Program
+    private const string AppUrl = "http://localhost:5173";
+    private const string DaemonUrl = "http://localhost:8000";
+    private const int DaemonPort = 8000;
+    private const string MutexName = "Global\\NiimbotB1LabelStudioLauncherMutex";
+    private static WebApplication? webApp;
+    private static Process? daemon;
+    private static NotifyIcon? trayIcon;
+    private static ContextMenuStrip? trayMenu;
+
+    [STAThread]
+    private static void Main()
     {
-        private const string AppUrl = "http://localhost:5173";
-        private const string DaemonUrl = "http://localhost:8000";
-        private const int DaemonPort = 8000;
-        private const string MutexName = "Global\\NiimbotB1LabelStudioLauncherMutex";
-        private static WebApplication? webApp;
-        private static Process? daemon;
-        private static NotifyIcon? trayIcon;
-        private static ContextMenuStrip? trayMenu;
-
-        [STAThread]
-        private static void Main()
+        using Mutex mutex = new(true, MutexName, out bool isNewInstance);
+        if (!isNewInstance)
         {
-            using Mutex mutex = new(true, MutexName, out bool isNewInstance);
-            if (!isNewInstance)
-            {
-                OpenBrowser(AppUrl);
-                return;
-            }
-
-            Application.EnableVisualStyles();
-            Application.SetCompatibleTextRenderingDefault(false);
-
-            try
-            {
-                StartDaemon();
-                StartServer();
-            }
-            catch (Exception ex)
-            {
-                StopServer();
-                StopDaemon();
-                MessageBox.Show(
-                    "Não foi possível iniciar o Niimbot Label Studio.\n\n" +
-                    "Confira se a pasta portátil está completa e se a porta localhost:5173 está livre.\n\n" +
-                    "Detalhes: " + ex.Message,
-                    "Niimbot B1 Label Studio",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Error
-                );
-                return;
-            }
-
-            Application.ApplicationExit += OnApplicationExit;
             OpenBrowser(AppUrl);
-            SetupTray();
-            Application.Run();
+            return;
         }
 
-        private static void StartServer()
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
+
+        try
         {
-            string webRoot = Path.Combine(AppContext.BaseDirectory, "wwwroot");
-            if (!File.Exists(Path.Combine(webRoot, "index.html")))
-            {
-                throw new FileNotFoundException(
-                    "Os arquivos do aplicativo não foram encontrados na pasta wwwroot.",
-                    Path.Combine(webRoot, "index.html")
-                );
-            }
-
-            WebApplicationBuilder builder = WebApplication.CreateBuilder(new WebApplicationOptions
-            {
-                ContentRootPath = AppContext.BaseDirectory,
-                WebRootPath = webRoot,
-                Args = Array.Empty<string>()
-            });
-
-            builder.Logging.ClearProviders();
-            builder.WebHost.ConfigureKestrel(options => options.ListenLocalhost(5173));
-
-            WebApplication server = builder.Build();
-            // Tells the web app whether the bundled daemon (print relay) is starting, ready, or unavailable.
-            server.MapGet("/launcher.json", async (CancellationToken cancellationToken) =>
-            {
-                (string status, string backendUrl) = await DaemonProbe.GetDaemonStateAsync(
-                    DaemonPort,
-                    DaemonUrl,
-                    IsDaemonProcessRunning,
-                    cancellationToken);
-                return Results.Json(new { status, backendUrl });
-            });
-            server.UseDefaultFiles();
-            server.UseStaticFiles();
-            server.MapFallbackToFile("index.html");
-            server.StartAsync().GetAwaiter().GetResult();
-            webApp = server;
+            StartDaemon();
+            StartServer();
+        }
+        catch (Exception ex)
+        {
+            StopServer();
+            StopDaemon();
+            MessageBox.Show(
+                "Não foi possível iniciar o Niimbot Label Studio.\n\n" +
+                "Confira se a pasta portátil está completa e se a porta localhost:5173 está livre.\n\n" +
+                "Detalhes: " + ex.Message,
+                "Niimbot B1 Label Studio",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Error
+            );
+            return;
         }
 
-        private static bool IsDaemonProcessRunning()
-        {
-            Process? process = daemon;
-            if (process is null) return false;
+        Application.ApplicationExit += OnApplicationExit;
+        OpenBrowser(AppUrl);
+        SetupTray();
+        Application.Run();
+    }
 
-            try
-            {
-                return !process.HasExited;
-            }
-            catch
-            {
-                return false;
-            }
+    private static void StartServer()
+    {
+        string webRoot = Path.Combine(AppContext.BaseDirectory, "wwwroot");
+        if (!File.Exists(Path.Combine(webRoot, "index.html")))
+        {
+            throw new FileNotFoundException(
+                "Os arquivos do aplicativo não foram encontrados na pasta wwwroot.",
+                Path.Combine(webRoot, "index.html")
+            );
         }
 
-        // The daemon is the bundled FastAPI print relay (daemon/niimbot-daemon.exe). A daemon that is already
-        // listening on port 8000 (for example Docker) is reused instead of starting a second one.
-        private static void StartDaemon()
+        WebApplicationBuilder builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
-            if (IsDaemonProcessRunning() || DaemonProbe.PortInUse(DaemonPort)) return;
+            ContentRootPath = AppContext.BaseDirectory,
+            WebRootPath = webRoot,
+            Args = Array.Empty<string>()
+        });
 
-            if (daemon is not null)
-            {
-                try { daemon.Dispose(); } catch { }
-                daemon = null;
-            }
+        builder.Logging.ClearProviders();
+        builder.WebHost.ConfigureKestrel(options => options.ListenLocalhost(5173));
 
-            string exe = Path.Combine(AppContext.BaseDirectory, "daemon", "niimbot-daemon.exe");
-            if (!File.Exists(exe)) return;
+        WebApplication server = builder.Build();
+        // Tells the web app whether the bundled daemon (print relay) is starting, ready, or unavailable.
+        server.MapGet("/launcher.json", async (CancellationToken cancellationToken) =>
+        {
+            (string status, string backendUrl) = await DaemonProbe.GetDaemonStateAsync(
+                DaemonPort,
+                DaemonUrl,
+                IsDaemonProcessRunning,
+                cancellationToken);
+            return Results.Json(new { status, backendUrl });
+        });
+        server.UseDefaultFiles();
+        server.UseStaticFiles();
+        server.MapFallbackToFile("index.html");
+        server.StartAsync().GetAwaiter().GetResult();
+        webApp = server;
+    }
 
-            try
-            {
-                daemon = Process.Start(new ProcessStartInfo
-                {
-                    FileName = exe,
-                    WorkingDirectory = Path.GetDirectoryName(exe)!,
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                    WindowStyle = ProcessWindowStyle.Hidden
-                });
-                if (daemon is not null) KillOnCloseJob.Add(daemon);
-            }
-            catch
-            {
-                daemon = null;
-            }
+    private static bool IsDaemonProcessRunning()
+    {
+        Process? process = daemon;
+        if (process is null) return false;
+
+        try
+        {
+            return !process.HasExited;
         }
-
-        private static void StopDaemon()
+        catch
         {
-            Process? process = daemon;
+            return false;
+        }
+    }
+
+    // The daemon is the bundled FastAPI print relay (daemon/niimbot-daemon.exe). A daemon that is already
+    // listening on port 8000 (for example Docker) is reused instead of starting a second one.
+    private static void StartDaemon()
+    {
+        if (IsDaemonProcessRunning() || DaemonProbe.PortInUse(DaemonPort)) return;
+
+        if (daemon is not null)
+        {
+            try { daemon.Dispose(); } catch { }
             daemon = null;
-            if (process is null) return;
-
-            try
-            {
-                if (!process.HasExited) process.Kill(entireProcessTree: true);
-                process.WaitForExit(3000);
-            }
-            catch { }
-            finally
-            {
-                process.Dispose();
-            }
         }
 
-        private static void RestartServer()
+        string exe = Path.Combine(AppContext.BaseDirectory, "daemon", "niimbot-daemon.exe");
+        if (!File.Exists(exe)) return;
+
+        try
+        {
+            daemon = Process.Start(new ProcessStartInfo
+            {
+                FileName = exe,
+                WorkingDirectory = Path.GetDirectoryName(exe)!,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WindowStyle = ProcessWindowStyle.Hidden
+            });
+            if (daemon is not null) KillOnCloseJob.Add(daemon);
+        }
+        catch
+        {
+            daemon = null;
+        }
+    }
+
+    private static void StopDaemon()
+    {
+        Process? process = daemon;
+        daemon = null;
+        if (process is null) return;
+
+        try
+        {
+            if (!process.HasExited) process.Kill(entireProcessTree: true);
+            process.WaitForExit(3000);
+        }
+        catch { }
+        finally
+        {
+            process.Dispose();
+        }
+    }
+
+    private static void RestartServer()
+    {
+        try
+        {
+            StopServer();
+            StopDaemon();
+            StartDaemon();
+            StartServer();
+            OpenBrowser(AppUrl);
+        }
+        catch (Exception ex)
+        {
+            StopServer();
+            StopDaemon();
+            MessageBox.Show(
+                "Não foi possível reiniciar o servidor local.\n\nDetalhes: " + ex.Message,
+                "Niimbot B1 Label Studio",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Warning
+            );
+        }
+    }
+
+    private static void OpenBrowser(string url)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = url,
+                UseShellExecute = true
+            });
+        }
+        catch
         {
             try
             {
-                StopServer();
-                StopDaemon();
-                StartDaemon();
-                StartServer();
-                OpenBrowser(AppUrl);
+                Process.Start(new ProcessStartInfo("explorer.exe", url)
+                {
+                    UseShellExecute = true
+                });
             }
-            catch (Exception ex)
+            catch
             {
-                StopServer();
-                StopDaemon();
                 MessageBox.Show(
-                    "Não foi possível reiniciar o servidor local.\n\nDetalhes: " + ex.Message,
+                    "Não foi possível abrir o navegador. Acesse " + url + " manualmente.",
                     "Niimbot B1 Label Studio",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning
                 );
             }
         }
+    }
 
-        private static void OpenBrowser(string url)
+    private static void SetupTray()
+    {
+        trayMenu = new ContextMenuStrip();
+        trayMenu.Items.Add("🌐 Abrir no Navegador", null, (_, _) => OpenBrowser(AppUrl));
+        trayMenu.Items.Add("📋 Copiar Link (" + AppUrl + ")", null, (_, _) =>
         {
-            try
-            {
-                Process.Start(new ProcessStartInfo
-                {
-                    FileName = url,
-                    UseShellExecute = true
-                });
-            }
-            catch
-            {
-                try
-                {
-                    Process.Start(new ProcessStartInfo("explorer.exe", url)
-                    {
-                        UseShellExecute = true
-                    });
-                }
-                catch
-                {
-                    MessageBox.Show(
-                        "Não foi possível abrir o navegador. Acesse " + url + " manualmente.",
-                        "Niimbot B1 Label Studio",
-                        MessageBoxButtons.OK,
-                        MessageBoxIcon.Warning
-                    );
-                }
-            }
-        }
-
-        private static void SetupTray()
+            try { Clipboard.SetText(AppUrl); } catch { }
+        });
+        trayMenu.Items.Add(new ToolStripSeparator());
+        trayMenu.Items.Add(new ToolStripMenuItem("🖨️ Daemon de impressão (porta " + DaemonPort + ")") { Enabled = false });
+        trayMenu.Opening += (_, _) =>
         {
-            trayMenu = new ContextMenuStrip();
-            trayMenu.Items.Add("🌐 Abrir no Navegador", null, (_, _) => OpenBrowser(AppUrl));
-            trayMenu.Items.Add("📋 Copiar Link (" + AppUrl + ")", null, (_, _) =>
+            (string status, _) = DaemonProbe.GetDaemonState(DaemonPort, DaemonUrl, IsDaemonProcessRunning);
+            string label = status switch
             {
-                try { Clipboard.SetText(AppUrl); } catch { }
-            });
-            trayMenu.Items.Add(new ToolStripSeparator());
-            trayMenu.Items.Add(new ToolStripMenuItem("🖨️ Daemon de impressão (porta " + DaemonPort + ")") { Enabled = false });
-            trayMenu.Opening += (_, _) =>
-            {
-                (string status, _) = DaemonProbe.GetDaemonState(DaemonPort, DaemonUrl, IsDaemonProcessRunning);
-                string label = status switch
-                {
-                    "ready" => "✅ Daemon ativo",
-                    "starting" => "⏳ Daemon iniciando",
-                    _ => "⚠️ Daemon parado"
-                };
-                trayMenu.Items[3].Text = label + " (porta " + DaemonPort + ")";
+                "ready" => "✅ Daemon ativo",
+                "starting" => "⏳ Daemon iniciando",
+                _ => "⚠️ Daemon parado"
             };
-            trayMenu.Items.Add("🔄 Reiniciar Servidor e Daemon", null, (_, _) => RestartServer());
-            trayMenu.Items.Add(new ToolStripSeparator());
-            trayMenu.Items.Add("❌ Sair do Estúdio", null, (_, _) => Application.Exit());
+            trayMenu.Items[3].Text = label + " (porta " + DaemonPort + ")";
+        };
+        trayMenu.Items.Add("🔄 Reiniciar Servidor e Daemon", null, (_, _) => RestartServer());
+        trayMenu.Items.Add(new ToolStripSeparator());
+        trayMenu.Items.Add("❌ Sair do Estúdio", null, (_, _) => Application.Exit());
 
-            Icon appIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? SystemIcons.Application;
-            trayIcon = new NotifyIcon
-            {
-                Text = "Niimbot B1 Label Studio",
-                Icon = appIcon,
-                ContextMenuStrip = trayMenu,
-                Visible = true
-            };
-
-            trayIcon.DoubleClick += (_, _) => OpenBrowser(AppUrl);
-            trayIcon.ShowBalloonTip(
-                3000,
-                "Niimbot B1 Label Studio",
-                "Estúdio pronto em " + AppUrl + ". Clique no ícone da bandeja para opções.",
-                ToolTipIcon.Info
-            );
-        }
-
-        private static void StopServer()
+        Icon appIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? SystemIcons.Application;
+        trayIcon = new NotifyIcon
         {
-            WebApplication? server = webApp;
-            webApp = null;
-            if (server is null) return;
+            Text = "Niimbot B1 Label Studio",
+            Icon = appIcon,
+            ContextMenuStrip = trayMenu,
+            Visible = true
+        };
 
-            try { server.StopAsync().GetAwaiter().GetResult(); } catch { }
-            try { server.DisposeAsync().AsTask().GetAwaiter().GetResult(); } catch { }
-        }
+        trayIcon.DoubleClick += (_, _) => OpenBrowser(AppUrl);
+        trayIcon.ShowBalloonTip(
+            3000,
+            "Niimbot B1 Label Studio",
+            "Estúdio pronto em " + AppUrl + ". Clique no ícone da bandeja para opções.",
+            ToolTipIcon.Info
+        );
+    }
 
-        private static void OnApplicationExit(object? sender, EventArgs e)
+    private static void StopServer()
+    {
+        WebApplication? server = webApp;
+        webApp = null;
+        if (server is null) return;
+
+        try { server.StopAsync().GetAwaiter().GetResult(); } catch { }
+        try { server.DisposeAsync().AsTask().GetAwaiter().GetResult(); } catch { }
+    }
+
+    private static void OnApplicationExit(object? sender, EventArgs e)
+    {
+        StopServer();
+        StopDaemon();
+
+        if (trayIcon is not null)
         {
-            StopServer();
-            StopDaemon();
-
-            if (trayIcon is not null)
-            {
-                trayIcon.Visible = false;
-                trayIcon.Dispose();
-                trayIcon = null;
-            }
-
-            trayMenu?.Dispose();
-            trayMenu = null;
+            trayIcon.Visible = false;
+            trayIcon.Dispose();
+            trayIcon = null;
         }
+
+        trayMenu?.Dispose();
+        trayMenu = null;
     }
 }

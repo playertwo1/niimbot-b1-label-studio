@@ -31,14 +31,22 @@ test('WsClient.connect closes prior socket and ignores stale socket callbacks', 
     const events = []
     const statuses = []
 
-    client.connect('ws://localhost:8000/ws/terminal', (e) => events.push(e), (s) => statuses.push(s))
+    client.connect(
+      'ws://localhost:8000/ws/terminal',
+      (e) => events.push(e),
+      (s) => statuses.push(s)
+    )
     assert.equal(MockWebSocket.instances.length, 1)
     const ws1 = MockWebSocket.instances[0]
     ws1.onopen?.()
     assert.equal(client.getStatus(), 'connected')
 
     // Reconnect while ws1 is active
-    client.connect('ws://localhost:8001/ws/terminal', (e) => events.push(e), (s) => statuses.push(s))
+    client.connect(
+      'ws://localhost:8001/ws/terminal',
+      (e) => events.push(e),
+      (s) => statuses.push(s)
+    )
     assert.equal(ws1.closed, true, 'prior socket should be closed before opening new socket')
     assert.equal(MockWebSocket.instances.length, 2)
     const ws2 = MockWebSocket.instances[1]
@@ -46,7 +54,9 @@ test('WsClient.connect closes prior socket and ignores stale socket callbacks', 
     assert.equal(client.getStatus(), 'connected')
 
     // Late callbacks from ws1 must be ignored
-    ws1.onmessage?.({ data: JSON.stringify({ type: 'queue:variables', template_id: 'stale', rows: [] }) })
+    ws1.onmessage?.({
+      data: JSON.stringify({ type: 'queue:variables', template_id: 'stale', rows: [] }),
+    })
     ws1.onerror?.()
     ws1.onclose?.()
 
@@ -54,7 +64,9 @@ test('WsClient.connect closes prior socket and ignores stale socket callbacks', 
     assert.equal(events.length, 0, 'stale onmessage must be ignored')
 
     // Active socket still delivers messages
-    ws2.onmessage?.({ data: JSON.stringify({ type: 'queue:variables', template_id: 'live', rows: [] }) })
+    ws2.onmessage?.({
+      data: JSON.stringify({ type: 'queue:variables', template_id: 'live', rows: [] }),
+    })
     assert.equal(events.length, 1)
     assert.equal(events[0].template_id, 'live')
 
@@ -155,7 +167,9 @@ test('WsClient auto-reconnects after unexpected close and ignores late callbacks
     ws1.onerror?.()
     assert.equal(client.getStatus(), 'connected')
 
-    ws2.onmessage?.({ data: JSON.stringify({ type: 'queue:variables', template_id: 'reconnected', rows: [] }) })
+    ws2.onmessage?.({
+      data: JSON.stringify({ type: 'queue:variables', template_id: 'reconnected', rows: [] }),
+    })
     assert.equal(events.length, 1)
     assert.equal(events[0].template_id, 'reconnected')
 
@@ -209,7 +223,13 @@ test('WsClient.onmessage ignores malformed JSON but reports handler exceptions w
 
     // Runtime exception thrown by handler is logged and forwarded, not swallowed
     ws.onmessage?.({
-      data: JSON.stringify({ type: 'queue:bitmap', bitmap_b64: 'THROW', width: 1, height: 1, density: 3 }),
+      data: JSON.stringify({
+        type: 'queue:bitmap',
+        bitmap_b64: 'THROW',
+        width: 1,
+        height: 1,
+        density: 3,
+      }),
     })
     assert.equal(consoleErrors.length, 1)
     assert.equal(handlerErrors.length, 1)
@@ -220,7 +240,13 @@ test('WsClient.onmessage ignores malformed JSON but reports handler exceptions w
 
     // Subsequent valid messages still work on the same open socket
     ws.onmessage?.({
-      data: JSON.stringify({ type: 'queue:bitmap', bitmap_b64: 'AA==', width: 1, height: 1, density: 5 }),
+      data: JSON.stringify({
+        type: 'queue:bitmap',
+        bitmap_b64: 'AA==',
+        width: 1,
+        height: 1,
+        density: 5,
+      }),
     })
     assert.equal(received.length, 1)
     assert.equal(received[0].density, 5)

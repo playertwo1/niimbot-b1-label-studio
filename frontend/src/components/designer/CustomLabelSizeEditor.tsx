@@ -19,24 +19,14 @@ import {
 import { ptBR } from '../../i18n/pt-BR'
 import { Input } from '../ui/Input'
 import { Select } from '../ui/Select'
-
-export function isValidCustomDimensionInput(raw: string): boolean {
-  if (raw.trim() === '') return false
-  const num = Number(raw)
-  return Number.isFinite(num) && num >= MIN_CUSTOM_LABEL_MM && num <= MAX_CUSTOM_LABEL_MM
-}
+import { isValidCustomDimensionInput } from './customLabelSizeUtils'
 
 interface CustomLabelSizeEditorProps {
   widthMm: number
   heightMm: number
   printDirection: LabelPrintDirection
   labelType?: B1LabelType
-  onDimensionsChange: (
-    widthMm: number,
-    heightMm: number,
-    printDirection: LabelPrintDirection,
-    labelType: B1LabelType,
-  ) => void
+  onDimensionsChange: (widthMm: number, heightMm: number, printDirection: LabelPrintDirection, labelType: B1LabelType) => void
   onSavePreset: (input: {
     name: string
     widthMm: number
@@ -67,8 +57,7 @@ export function B1PrintheadGuardrail({
   const alternateDir: LabelPrintDirection = printDirection === 'top' ? 'left' : 'top'
   const alternateTransverseMm = getTransverseMm(widthMm, heightMm, alternateDir)
   const alternateFits = !exceedsB1PrintheadWidth(widthPx, heightPx, alternateDir)
-  const alternateDirLabel =
-    alternateDir === 'left' ? ptBR.labelSettings.printDirectionLeft : ptBR.labelSettings.printDirectionTop
+  const alternateDirLabel = alternateDir === 'left' ? ptBR.labelSettings.printDirectionLeft : ptBR.labelSettings.printDirectionTop
 
   if (!exceeds) {
     return (
@@ -90,7 +79,8 @@ export function B1PrintheadGuardrail({
         ⚠ Limite da cabeça B1 excedido ({transverseMm} mm / {transverseDots} pt)
       </div>
       <p className="text-[10px] leading-relaxed text-amber-200/90">
-        O eixo transversal supera o limite de {B1_MAX_PRINT_WIDTH_MM} mm ({B1_MAX_PRINT_WIDTH_DOTS} pt) da B1 e as bordas serão cortadas sem redimensionamento.{' '}
+        O eixo transversal supera o limite de {B1_MAX_PRINT_WIDTH_MM} mm ({B1_MAX_PRINT_WIDTH_DOTS} pt) da B1 e as bordas serão cortadas sem
+        redimensionamento.{' '}
         {alternateFits
           ? `Mude a direção para "${alternateDirLabel}" (${alternateTransverseMm} mm) ou reduza para até ${B1_MAX_PRINT_WIDTH_MM} mm.`
           : `Reduza a largura ou altura para no máximo ${B1_MAX_PRINT_WIDTH_MM} mm.`}
@@ -235,7 +225,9 @@ export function CustomLabelSizeEditor({
 
       <div className="flex items-center justify-between text-[11px] text-gray-400">
         <span>Resolução (203 DPI):</span>
-        <span className="font-mono text-gray-200">{widthPx} × {heightPx} px</span>
+        <span className="font-mono text-gray-200">
+          {widthPx} × {heightPx} px
+        </span>
       </div>
 
       <div className="flex flex-col gap-1">
@@ -270,12 +262,7 @@ export function CustomLabelSizeEditor({
 
       <label className="flex flex-col gap-1">
         <span className="text-[11px] text-gray-300">{ptBR.mediaType.shortLabel}</span>
-        <Select
-          size="sm"
-          name="custom-label-type"
-          value={selectedLabelType}
-          onChange={(e) => handleLabelTypeChange(e.target.value)}
-        >
+        <Select size="sm" name="custom-label-type" value={selectedLabelType} onChange={(e) => handleLabelTypeChange(e.target.value)}>
           {B1_SUPPORTED_LABEL_TYPES.map((typeValue) => (
             <option key={typeValue} value={typeValue}>
               {ptBR.mediaType.options[typeValue]}

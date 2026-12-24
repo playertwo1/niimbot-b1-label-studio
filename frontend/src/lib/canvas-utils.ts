@@ -4,49 +4,34 @@ import JsBarcode from 'jsbarcode'
 import { resolveDynamicDateTokens } from './label-dates'
 
 export function escapeHtml(str: string): string {
-  return str
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
+  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
 }
 
-export function applyVariables(
-  text: string,
-  vars: Record<string, string>,
-  referenceDate?: Date,
-): string {
-  const withVars = text.replace(/\{\{(\w+)\}\}/g, (_, name) =>
-    vars[name] !== undefined ? vars[name] : `{{${name}}}`,
-  )
+export function applyVariables(text: string, vars: Record<string, string>, referenceDate?: Date): string {
+  const withVars = text.replace(/\{\{(\w+)\}\}/g, (_, name) => (vars[name] !== undefined ? vars[name] : `{{${name}}}`))
   return resolveDynamicDateTokens(withVars, referenceDate)
 }
 
-export async function konvaStageToCanvas(
-  stage: Konva.Stage,
-  w: number,
-  h: number,
-  offsetX = 0,
-  offsetY = 0
-): Promise<HTMLCanvasElement> {
+export async function konvaStageToCanvas(stage: Konva.Stage, w: number, h: number, offsetX = 0, offsetY = 0): Promise<HTMLCanvasElement> {
   const prevScale = { x: stage.scaleX(), y: stage.scaleY() }
   const prevPos = { x: stage.x(), y: stage.y() }
   stage.scale({ x: 1, y: 1 })
   stage.position({ x: 0, y: 0 })
   try {
-    return stage.toCanvas({ x: offsetX, y: offsetY, width: w, height: h, pixelRatio: 1 }) as HTMLCanvasElement
+    return stage.toCanvas({
+      x: offsetX,
+      y: offsetY,
+      width: w,
+      height: h,
+      pixelRatio: 1,
+    }) as HTMLCanvasElement
   } finally {
     stage.scale(prevScale)
     stage.position(prevPos)
   }
 }
 
-export async function generateQRDataURL(
-  content: string,
-  size: number,
-  errorCorrectionLevel: 'L' | 'M' | 'Q' | 'H' = 'M'
-): Promise<string> {
+export async function generateQRDataURL(content: string, size: number, errorCorrectionLevel: 'L' | 'M' | 'Q' | 'H' = 'M'): Promise<string> {
   // Generate at 4x to ensure downscaling (sharper than upscaling)
   const renderSize = Math.max(size * 4, 400)
   return QRCode.toDataURL(content, {
@@ -97,9 +82,7 @@ export interface BarcodeGenerationOptions {
   fontSize?: number
 }
 
-export type BarcodeValidationResult =
-  | { valid: true }
-  | { valid: false; reason: 'empty' | 'invalid'; message: string }
+export type BarcodeValidationResult = { valid: true } | { valid: false; reason: 'empty' | 'invalid'; message: string }
 
 export function normalizeBarcodeFormat(format?: unknown): BarcodeFormat {
   if (typeof format === 'string' && BARCODE_FORMAT_SET.has(format)) {
@@ -183,9 +166,7 @@ export async function generateBarcodeDataURLAsync(
       lineColor: '#000000',
     })
   } catch (error) {
-    throw error instanceof Error
-      ? error
-      : new Error(`Conteúdo inválido para o formato ${format}.`)
+    throw error instanceof Error ? error : new Error(`Conteúdo inválido para o formato ${format}.`)
   }
   svgNode.setAttribute('shape-rendering', 'crispEdges')
   const serializer = new XMLSerializer()

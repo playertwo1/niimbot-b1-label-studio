@@ -4,11 +4,7 @@ import type { PersonalIcon } from '../types/icon'
 import type { TemplateVersion } from '../types/template-version'
 import type { MaterialConfig } from '../types/material'
 import type { DraftRecord, PrintJobRecord, RawDbSnapshot } from './db'
-import type {
-  PreparedRestoreData,
-  RestoreOptions,
-  RestorePreview,
-} from '../types/restore'
+import type { PreparedRestoreData, RestoreOptions, RestorePreview } from '../types/restore'
 
 import {
   CUSTOM_LABEL_PROFILES_SETTING_KEY,
@@ -22,10 +18,7 @@ export { SUPPORTED_BACKUP_PROFILES }
 
 export const DEFAULT_PRINT_HISTORY_LIMIT = 200
 
-export function capPrintHistoryRecords(
-  records: PrintJobRecord[],
-  maxRecords: number = DEFAULT_PRINT_HISTORY_LIMIT,
-): PrintJobRecord[] {
+export function capPrintHistoryRecords(records: PrintJobRecord[], maxRecords: number = DEFAULT_PRINT_HISTORY_LIMIT): PrintJobRecord[] {
   const limit = Math.max(0, Math.floor(maxRecords))
   if (limit === 0) return []
   if (records.length <= limit) return [...records]
@@ -40,10 +33,7 @@ export function capPrintHistoryRecords(
     .slice(0, limit)
 }
 
-export function trimPrintHistoryStore(
-  store: IDBObjectStore,
-  maxRecords: number = DEFAULT_PRINT_HISTORY_LIMIT,
-): void {
+export function trimPrintHistoryStore(store: IDBObjectStore, maxRecords: number = DEFAULT_PRINT_HISTORY_LIMIT): void {
   const limit = Math.max(0, Math.floor(maxRecords))
   const countReq = store.count()
   countReq.onsuccess = () => {
@@ -81,9 +71,7 @@ export function genRestoreId(): string {
   return Math.random().toString(36).slice(2, 14)
 }
 
-export function validateBackupForRestore(
-  pkg: unknown,
-): { valid: true; package: BackupPackage } | { valid: false; error: string } {
+export function validateBackupForRestore(pkg: unknown): { valid: true; package: BackupPackage } | { valid: false; error: string } {
   const result = validateBackupPackage(pkg)
   if (!result.valid) {
     return result
@@ -91,10 +79,7 @@ export function validateBackupForRestore(
   return { valid: true, package: result.data }
 }
 
-export function analyzeRestoreConflicts(
-  pkg: BackupPackage,
-  currentSnapshot: RawDbSnapshot,
-): RestorePreview {
+export function analyzeRestoreConflicts(pkg: BackupPackage, currentSnapshot: RawDbSnapshot): RestorePreview {
   const existingTpls = currentSnapshot.templates || []
   const existingIcons = currentSnapshot.personalIcons || []
 
@@ -105,7 +90,11 @@ export function analyzeRestoreConflicts(
   const existingIconNames = new Map(existingIcons.map((i) => [i.name.trim().toLowerCase(), i.id]))
 
   const templateIdCollisions: string[] = []
-  const templateNameCollisions: Array<{ originalName: string; incomingId: string; existingId: string }> = []
+  const templateNameCollisions: Array<{
+    originalName: string
+    incomingId: string
+    existingId: string
+  }> = []
 
   for (const tpl of pkg.templates || []) {
     if (existingTplIds.has(tpl.id)) {
@@ -122,7 +111,11 @@ export function analyzeRestoreConflicts(
   }
 
   const personalIconIdCollisions: string[] = []
-  const personalIconNameCollisions: Array<{ originalName: string; incomingId: string; existingId: string }> = []
+  const personalIconNameCollisions: Array<{
+    originalName: string
+    incomingId: string
+    existingId: string
+  }> = []
 
   for (const icon of pkg.personalIcons || []) {
     if (existingIconIds.has(icon.id)) {
@@ -164,21 +157,12 @@ export function analyzeRestoreConflicts(
   }
 }
 
-function remapMaterialConfigId(
-  materialConfigId: string | null | undefined,
-  materialIdMap: Record<string, string>,
-): string | undefined {
+function remapMaterialConfigId(materialConfigId: string | null | undefined, materialIdMap: Record<string, string>): string | undefined {
   if (typeof materialConfigId !== 'string') return undefined
-  return Object.prototype.hasOwnProperty.call(materialIdMap, materialConfigId)
-    ? materialIdMap[materialConfigId]
-    : undefined
+  return Object.prototype.hasOwnProperty.call(materialIdMap, materialConfigId) ? materialIdMap[materialConfigId] : undefined
 }
 
-export function prepareRestorePayload(
-  pkg: BackupPackage,
-  currentSnapshot: RawDbSnapshot,
-  options: RestoreOptions,
-): PreparedRestoreData {
+export function prepareRestorePayload(pkg: BackupPackage, currentSnapshot: RawDbSnapshot, options: RestoreOptions): PreparedRestoreData {
   const mode = options.mode
   const idRemapping = {
     templates: {} as Record<string, string>,
@@ -228,10 +212,7 @@ export function prepareRestorePayload(
         test_status: 'untested' as const, // Regra E15: material importado não é promovido a aprovado
         updated_at: new Date().toISOString(),
       })),
-      printHistory:
-        options.includePrintHistory && Array.isArray(pkg.printHistory)
-          ? capPrintHistoryRecords(pkg.printHistory)
-          : undefined,
+      printHistory: options.includePrintHistory && Array.isArray(pkg.printHistory) ? capPrintHistoryRecords(pkg.printHistory) : undefined,
       settingsToSet,
       idRemapping,
     }
@@ -301,10 +282,7 @@ export function prepareRestorePayload(
   for (const draft of pkg.drafts || []) {
     const remappedId = idRemapping.templates[draft.id]
     if (remappedId) {
-      const remappedDraftMaterialId = remapMaterialConfigId(
-        draft.data?.material_config_id,
-        idRemapping.materialConfigs,
-      )
+      const remappedDraftMaterialId = remapMaterialConfigId(draft.data?.material_config_id, idRemapping.materialConfigs)
       newDrafts.push({
         ...draft,
         id: remappedId,
@@ -358,10 +336,7 @@ export function prepareRestorePayload(
   for (const vs of pkg.templateVersions || []) {
     const remappedTemplateId = idRemapping.templates[vs.template_id]
     if (remappedTemplateId) {
-      const remappedVersionMaterialId = remapMaterialConfigId(
-        vs.material_config_id,
-        idRemapping.materialConfigs,
-      )
+      const remappedVersionMaterialId = remapMaterialConfigId(vs.material_config_id, idRemapping.materialConfigs)
       newVersions.push({
         ...vs,
         id: genRestoreId(),
@@ -404,16 +379,14 @@ export function prepareRestorePayload(
     if (Array.isArray(currentSnapshot.customLabelProfiles)) {
       currentProfiles = [...currentSnapshot.customLabelProfiles]
     } else {
-      const existingProfilesSetting = (currentSnapshot.settings || []).find(
-        (s) => s.key === CUSTOM_LABEL_PROFILES_SETTING_KEY,
-      )
+      const existingProfilesSetting = (currentSnapshot.settings || []).find((s) => s.key === CUSTOM_LABEL_PROFILES_SETTING_KEY)
       if (existingProfilesSetting && typeof existingProfilesSetting.value === 'string') {
         try {
           const parsed: unknown = JSON.parse(existingProfilesSetting.value)
           if (Array.isArray(parsed)) {
             currentProfiles = parsed.filter(
               (item): item is { id: string } =>
-                Boolean(item) && typeof item === 'object' && typeof (item as { id?: unknown }).id === 'string',
+                Boolean(item) && typeof item === 'object' && typeof (item as { id?: unknown }).id === 'string'
             )
           }
         } catch {
@@ -451,7 +424,7 @@ export function prepareRestorePayload(
 
 export async function executeRestore(
   payload: PreparedRestoreData,
-  openDatabaseFn: () => Promise<IDBDatabase>,
+  openDatabaseFn: () => Promise<IDBDatabase>
 ): Promise<{ templatesRestored: number; iconsRestored: number }> {
   const db = await openDatabaseFn()
 
@@ -528,11 +501,7 @@ export async function executeRestore(
       for (const job of capPrintHistoryRecords(payload.printHistory)) {
         historyStore.put(job)
       }
-      if (
-        payload.printHistory.length > 0 &&
-        typeof historyStore.count === 'function' &&
-        typeof historyStore.index === 'function'
-      ) {
+      if (payload.printHistory.length > 0 && typeof historyStore.count === 'function' && typeof historyStore.index === 'function') {
         trimPrintHistoryStore(historyStore, DEFAULT_PRINT_HISTORY_LIMIT)
       }
     }

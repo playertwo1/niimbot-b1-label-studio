@@ -2,17 +2,15 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { runStartupTemplateLoad } from '../src/lib/workspace-state.ts'
-import {
-  discoverLauncherBackendUrl,
-  fetchLauncherBackendUrl,
-  fetchLauncherStatus,
-} from '../src/lib/launcher.ts'
+import { discoverLauncherBackendUrl, fetchLauncherBackendUrl, fetchLauncherStatus } from '../src/lib/launcher.ts'
 
-const reply = (body, { ok = true, type = 'application/json' } = {}) => async () => ({
-  ok,
-  headers: { get: () => type },
-  json: async () => body,
-})
+const reply =
+  (body, { ok = true, type = 'application/json' } = {}) =>
+  async () => ({
+    ok,
+    headers: { get: () => type },
+    json: async () => body,
+  })
 
 test('returns the daemon URL served by the launcher', async () => {
   assert.equal(await fetchLauncherBackendUrl(reply({ backendUrl: ' http://localhost:8000 ' })), 'http://localhost:8000')
@@ -25,45 +23,50 @@ test('empty when the daemon is not running', async () => {
 test('ignores the SPA fallback (html), errors, network failures and wrong shapes', async () => {
   assert.equal(await fetchLauncherBackendUrl(reply({}, { type: 'text/html' })), '')
   assert.equal(await fetchLauncherBackendUrl(reply({ backendUrl: 'x' }, { ok: false })), '')
-  assert.equal(await fetchLauncherBackendUrl(async () => { throw new Error('offline') }), '')
+  assert.equal(
+    await fetchLauncherBackendUrl(async () => {
+      throw new Error('offline')
+    }),
+    ''
+  )
   assert.equal(await fetchLauncherBackendUrl(reply({ backendUrl: 42 })), '')
 })
 
 test('fetchLauncherStatus parses structured starting, ready, unavailable, and legacy payloads', async () => {
-  assert.deepEqual(
-    await fetchLauncherStatus(reply({ status: 'starting', backendUrl: '' })),
-    { status: 'starting', backendUrl: '' },
-  )
-  assert.deepEqual(
-    await fetchLauncherStatus(reply({ status: 'ready', backendUrl: ' http://localhost:8000 ' })),
-    { status: 'ready', backendUrl: 'http://localhost:8000' },
-  )
-  assert.deepEqual(
-    await fetchLauncherStatus(reply({ status: 'unavailable', backendUrl: '' })),
-    { status: 'unavailable', backendUrl: '' },
-  )
+  assert.deepEqual(await fetchLauncherStatus(reply({ status: 'starting', backendUrl: '' })), {
+    status: 'starting',
+    backendUrl: '',
+  })
+  assert.deepEqual(await fetchLauncherStatus(reply({ status: 'ready', backendUrl: ' http://localhost:8000 ' })), {
+    status: 'ready',
+    backendUrl: 'http://localhost:8000',
+  })
+  assert.deepEqual(await fetchLauncherStatus(reply({ status: 'unavailable', backendUrl: '' })), {
+    status: 'unavailable',
+    backendUrl: '',
+  })
   // Backward compatibility: legacy payload with only backendUrl
-  assert.deepEqual(
-    await fetchLauncherStatus(reply({ backendUrl: 'http://localhost:8000' })),
-    { status: 'ready', backendUrl: 'http://localhost:8000' },
-  )
-  assert.deepEqual(
-    await fetchLauncherStatus(reply({ backendUrl: '' })),
-    { status: 'unavailable', backendUrl: '' },
-  )
+  assert.deepEqual(await fetchLauncherStatus(reply({ backendUrl: 'http://localhost:8000' })), {
+    status: 'ready',
+    backendUrl: 'http://localhost:8000',
+  })
+  assert.deepEqual(await fetchLauncherStatus(reply({ backendUrl: '' })), {
+    status: 'unavailable',
+    backendUrl: '',
+  })
   // Malformed or non-JSON responses map to unavailable
-  assert.deepEqual(
-    await fetchLauncherStatus(reply({ status: 'ready', backendUrl: '' })),
-    { status: 'unavailable', backendUrl: '' },
-  )
-  assert.deepEqual(
-    await fetchLauncherStatus(reply('not-an-object')),
-    { status: 'unavailable', backendUrl: '' },
-  )
-  assert.deepEqual(
-    await fetchLauncherStatus(reply({}, { type: 'text/html; charset=utf-8' })),
-    { status: 'unavailable', backendUrl: '' },
-  )
+  assert.deepEqual(await fetchLauncherStatus(reply({ status: 'ready', backendUrl: '' })), {
+    status: 'unavailable',
+    backendUrl: '',
+  })
+  assert.deepEqual(await fetchLauncherStatus(reply('not-an-object')), {
+    status: 'unavailable',
+    backendUrl: '',
+  })
+  assert.deepEqual(await fetchLauncherStatus(reply({}, { type: 'text/html; charset=utf-8' })), {
+    status: 'unavailable',
+    backendUrl: '',
+  })
 })
 
 test('discoverLauncherBackendUrl retries with bounded backoff while starting and resolves once ready', async () => {
@@ -126,7 +129,9 @@ test('discoverLauncherBackendUrl makes no retries on unavailable, 404, HTML fall
     reply({ backendUrl: '' }),
     reply({}, { ok: false }),
     reply({}, { type: 'text/html' }),
-    async () => { throw new Error('ECONNREFUSED') },
+    async () => {
+      throw new Error('ECONNREFUSED')
+    },
   ]
 
   for (const stub of cases) {
@@ -232,25 +237,28 @@ test('runStartupTemplateLoad finishes local template loading immediately while l
     },
     resolveBackendUrl: async (storedUrl) => {
       if (controller.signal.aborted) return null
-      return storedUrl ?? (await discoverLauncherBackendUrl({
-        signal: controller.signal,
-        fetchImpl: async () => {
-          fetchCalls += 1
-          return {
-            ok: true,
-            headers: { get: () => 'application/json' },
-            json: async () => ({ status: 'starting', backendUrl: '' }),
-          }
-        },
-        retryDelaysMs: [60_000],
-        sleep: async (_ms, sig) => {
-          releaseSleep()
-          await new Promise((resolve) => {
-            if (sig?.aborted) return resolve()
-            sig?.addEventListener('abort', () => resolve(), { once: true })
-          })
-        },
-      }))
+      return (
+        storedUrl ??
+        (await discoverLauncherBackendUrl({
+          signal: controller.signal,
+          fetchImpl: async () => {
+            fetchCalls += 1
+            return {
+              ok: true,
+              headers: { get: () => 'application/json' },
+              json: async () => ({ status: 'starting', backendUrl: '' }),
+            }
+          },
+          retryDelaysMs: [60_000],
+          sleep: async (_ms, sig) => {
+            releaseSleep()
+            await new Promise((resolve) => {
+              if (sig?.aborted) return resolve()
+              sig?.addEventListener('abort', () => resolve(), { once: true })
+            })
+          },
+        }))
+      )
     },
     onBackendUrl: (url) => {
       if (controller.signal.aborted) return
@@ -284,7 +292,7 @@ test('App.tsx and launcher/Program.cs wire discovery cancellation and daemon cle
   assert.match(programSrc, /MapGet\("\/launcher\.json"/)
   assert.match(
     programSrc,
-    /DaemonProbe\.GetDaemonStateAsync\(\s*DaemonPort,\s*DaemonUrl,\s*IsDaemonProcessRunning,\s*cancellationToken\s*\)/,
+    /DaemonProbe\.GetDaemonStateAsync\(\s*DaemonPort,\s*DaemonUrl,\s*IsDaemonProcessRunning,\s*cancellationToken\s*\)/
   )
   assert.match(programSrc, /Results\.Json\(new\s*\{\s*status,\s*backendUrl\s*\}\)/)
   assert.match(daemonProbeSrc, /return \("ready", daemonUrl\)/)

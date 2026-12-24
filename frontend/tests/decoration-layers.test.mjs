@@ -1,19 +1,25 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { getLabelAreas } from '../src/lib/label-areas.ts'
-import {
-  insertBackground,
-  insertFrame,
-  isDecorationId,
-  placeInAreas,
-} from '../src/lib/decoration-layers.ts'
+import { insertBackground, insertFrame, isDecorationId, placeInAreas } from '../src/lib/decoration-layers.ts'
 import { getProfileById } from '../src/types/label.ts'
 
 const simple = getProfileById('simple-50x30')
 const double = getProfileById('double-30x15')
 const cable = getProfileById('cable-40x30')
 
-const rect = (id, x = 0, y = 0) => ({ id, type: 'rect', x, y, width: 10, height: 10, rotation: 0, fill: '', stroke: '#000', strokeWidth: 1 })
+const rect = (id, x = 0, y = 0) => ({
+  id,
+  type: 'rect',
+  x,
+  y,
+  width: 10,
+  height: 10,
+  rotation: 0,
+  fill: '',
+  stroke: '#000',
+  strokeWidth: 1,
+})
 const ids = (nodes) => nodes.map((n) => n.id)
 
 test('áreas: simple é o canvas inteiro nas duas orientações', () => {
@@ -51,8 +57,17 @@ test('placeInAreas chama create por área e desloca os nós', () => {
     calls.push([w, h])
     return [rect(`frame-${calls.length}`, 4, 6)]
   })
-  assert.deepEqual(calls, [[240, 120], [240, 120]])
-  assert.deepEqual(nodes.map((n) => [n.x, n.y]), [[4, 6], [4, 126]])
+  assert.deepEqual(calls, [
+    [240, 120],
+    [240, 120],
+  ])
+  assert.deepEqual(
+    nodes.map((n) => [n.x, n.y]),
+    [
+      [4, 6],
+      [4, 126],
+    ]
+  )
 })
 
 test('insertBackground põe o fundo no início e substitui o anterior', () => {

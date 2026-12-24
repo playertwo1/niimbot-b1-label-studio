@@ -19,7 +19,7 @@ export function textNode(
   fontStyle: 'normal' | 'bold' = 'normal',
   align: 'left' | 'center' | 'right' = 'left',
   fill: string = BLACK,
-  fontFamily: string = 'Arial',
+  fontFamily: string = 'Arial'
 ): NodeConfig {
   return {
     id,
@@ -48,13 +48,23 @@ export function rectNode(
   height: number,
   strokeWidth = 3,
   fill = WHITE,
-  stroke = BLACK,
+  stroke = BLACK
 ): NodeConfig {
   return { id, type: 'rect', x, y, width, height, rotation: 0, fill, stroke, strokeWidth }
 }
 
 export function lineNode(id: string, x: number, y: number, points: number[], strokeWidth = 3): NodeConfig {
-  return { id, type: 'line', x, y, points, stroke: BLACK, strokeWidth, draggable: true, rotation: 0 }
+  return {
+    id,
+    type: 'line',
+    x,
+    y,
+    points,
+    stroke: BLACK,
+    strokeWidth,
+    draggable: true,
+    rotation: 0,
+  }
 }
 
 export function circleNode(id: string, x: number, y: number, radiusX: number, radiusY = radiusX): NodeConfig {
@@ -97,7 +107,7 @@ export function defineStarter(
   category: string,
   description: string,
   nodes: NodeConfig[],
-  profile: StarterProfileId = DEFAULT_STARTER_PROFILE,
+  profile: StarterProfileId = DEFAULT_STARTER_PROFILE
 ): StarterTemplateDefinition {
   const canvasNodes = Object.freeze(nodes.map((node) => Object.freeze({ ...node }))) as unknown as NodeConfig[]
   const content: Omit<Template, 'id' | 'created_at' | 'updated_at'> = Object.freeze({
