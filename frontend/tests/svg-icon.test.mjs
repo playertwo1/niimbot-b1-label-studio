@@ -1,12 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {
-  sanitizeSvgIcon,
-  rasterizeSvgToPng,
-  B1_MAX_ICON_WIDTH,
-  B1_MAX_ICON_HEIGHT,
-  MAX_SVG_SIZE_BYTES,
-} from '../src/lib/svg-icon.ts'
+import { sanitizeSvgIcon, rasterizeSvgToPng, B1_MAX_ICON_WIDTH, B1_MAX_ICON_HEIGHT } from '../src/lib/svg-icon.ts'
 
 test('G10.2 - SVG válido: círculo e retângulo com viewBox são sanitizados e aprovados', () => {
   const svgCircle = `

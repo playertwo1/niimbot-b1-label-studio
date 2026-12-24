@@ -3,12 +3,7 @@ import { BitmapPreview } from './BitmapPreview'
 import { listPersonalIcons } from '../../lib/db'
 import type { PersonalIcon } from '../../types/icon'
 import type { LabelCanvasNodeDraft } from '../../lib/label-compose'
-import {
-  QUICK_LABEL_LAYOUTS,
-  QUICK_LABEL_PROFILE_ID,
-  createQuickLabelOption,
-  readQuickLabelIcon,
-} from '../../lib/quick-label'
+import { QUICK_LABEL_LAYOUTS, QUICK_LABEL_PROFILE_ID, createQuickLabelOption, readQuickLabelIcon } from '../../lib/quick-label'
 import type { QuickLabelIcon, QuickLabelLayoutId, QuickLabelOption } from '../../lib/quick-label'
 import { getProfileById } from '../../types/label'
 import { IconButton } from '../ui/IconButton'
@@ -39,7 +34,9 @@ export function QuickLabelModal({ onCreate, onClose }: QuickLabelModalProps) {
   const [isReadingIcon, setIsReadingIcon] = useState(false)
 
   useEffect(() => {
-    void listPersonalIcons().then(setPersonalIcons).catch(() => {})
+    void listPersonalIcons()
+      .then(setPersonalIcons)
+      .catch(() => {})
   }, [])
   const [step, setStep] = useState<'fields' | 'options'>('fields')
   const [selectedLayout, setSelectedLayout] = useState<QuickLabelLayoutId>('icon-left')
@@ -84,28 +81,31 @@ export function QuickLabelModal({ onCreate, onClose }: QuickLabelModalProps) {
     setIsPreparing(true)
     setActionError('')
 
-    Promise.all(QUICK_LABEL_LAYOUTS.map((layout) =>
-      createQuickLabelOption({ title, complement, icon }, layout.id)
-    )).then((nextOptions) => {
-      if (cancelled || requestedRevision !== fieldsRevisionRef.current) return
-      setPreviewSnapshot({ revision: requestedRevision, options: nextOptions })
-    }).catch((error: unknown) => {
-      if (cancelled || requestedRevision !== fieldsRevisionRef.current) return
-      setPreviewSnapshot({
-        revision: requestedRevision,
-        options: [],
-        error: error instanceof Error ? error.message : 'Não foi possível gerar as prévias locais.',
+    Promise.all(QUICK_LABEL_LAYOUTS.map((layout) => createQuickLabelOption({ title, complement, icon }, layout.id)))
+      .then((nextOptions) => {
+        if (cancelled || requestedRevision !== fieldsRevisionRef.current) return
+        setPreviewSnapshot({ revision: requestedRevision, options: nextOptions })
       })
-    }).finally(() => {
-      if (!cancelled && requestedRevision === fieldsRevisionRef.current) setIsPreparing(false)
-    })
+      .catch((error: unknown) => {
+        if (cancelled || requestedRevision !== fieldsRevisionRef.current) return
+        setPreviewSnapshot({
+          revision: requestedRevision,
+          options: [],
+          error: error instanceof Error ? error.message : 'Não foi possível gerar as prévias locais.',
+        })
+      })
+      .finally(() => {
+        if (!cancelled && requestedRevision === fieldsRevisionRef.current) setIsPreparing(false)
+      })
 
-    return () => { cancelled = true }
+    return () => {
+      cancelled = true
+    }
   }, [step, title, complement, icon, fieldsRevision])
 
   const hasCurrentPreview = previewSnapshot?.revision === fieldsRevision
-  const options = hasCurrentPreview ? previewSnapshot.options ?? [] : []
-  const previewError = hasCurrentPreview ? previewSnapshot.error ?? '' : ''
+  const options = hasCurrentPreview ? (previewSnapshot.options ?? []) : []
+  const previewError = hasCurrentPreview ? (previewSnapshot.error ?? '') : ''
   const isCurrentPreparing = step === 'options' && (!hasCurrentPreview || isPreparing)
 
   const handleIconChange = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -149,9 +149,11 @@ export function QuickLabelModal({ onCreate, onClose }: QuickLabelModalProps) {
 
   const handleApplyTextFit = async (option: QuickLabelOption) => {
     const requestedRevision = fieldsRevisionRef.current
-    const fontSizesByNodeIndex = Object.fromEntries(option.textFitSuggestions.flatMap(({ nodeIndex, sourceFontSize, result }) =>
-      result.status === 'fit' && result.fontSize < sourceFontSize ? [[nodeIndex, result.fontSize]] : []
-    ))
+    const fontSizesByNodeIndex = Object.fromEntries(
+      option.textFitSuggestions.flatMap(({ nodeIndex, sourceFontSize, result }) =>
+        result.status === 'fit' && result.fontSize < sourceFontSize ? [[nodeIndex, result.fontSize]] : []
+      )
+    )
     if (Object.keys(fontSizesByNodeIndex).length === 0) return
 
     const fields = { title, complement, icon }
@@ -160,9 +162,14 @@ export function QuickLabelModal({ onCreate, onClose }: QuickLabelModalProps) {
     try {
       const updated = await createQuickLabelOption(fields, option.id, fontSizesByNodeIndex)
       if (requestedRevision !== fieldsRevisionRef.current) return
-      setPreviewSnapshot((current) => current?.revision === requestedRevision
-        ? { ...current, options: (current.options ?? []).map((candidate) => candidate.id === option.id ? updated : candidate) }
-        : current)
+      setPreviewSnapshot((current) =>
+        current?.revision === requestedRevision
+          ? {
+              ...current,
+              options: (current.options ?? []).map((candidate) => (candidate.id === option.id ? updated : candidate)),
+            }
+          : current
+      )
       setSelectedLayout(option.id)
     } catch (error) {
       if (requestedRevision === fieldsRevisionRef.current) {
@@ -208,7 +215,9 @@ export function QuickLabelModal({ onCreate, onClose }: QuickLabelModalProps) {
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3"
       role="presentation"
-      onMouseDown={(event) => { if (event.target === event.currentTarget) requestClose() }}
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) requestClose()
+      }}
     >
       <section
         ref={dialogRef}
@@ -221,10 +230,10 @@ export function QuickLabelModal({ onCreate, onClose }: QuickLabelModalProps) {
       >
         <div className="flex shrink-0 items-center justify-between border-b border-white/10 px-4 py-3">
           <div>
-            <h2 id={titleId} className="text-sm font-semibold">Criar etiqueta rápida</h2>
-            <p className="mt-1 text-[11px] text-ink-muted">
-              {step === 'fields' ? '1 de 2 · Conteúdo' : '2 de 2 · Escolha uma composição'}
-            </p>
+            <h2 id={titleId} className="text-sm font-semibold">
+              Criar etiqueta rápida
+            </h2>
+            <p className="mt-1 text-[11px] text-ink-muted">{step === 'fields' ? '1 de 2 · Conteúdo' : '2 de 2 · Escolha uma composição'}</p>
           </div>
           <IconButton
             onClick={requestClose}
@@ -238,7 +247,8 @@ export function QuickLabelModal({ onCreate, onClose }: QuickLabelModalProps) {
 
         <div className="flex-1 space-y-4 overflow-y-auto p-4 text-sm">
           <p className="rounded border border-blue-500/20 bg-blue-950/20 p-3 text-xs text-blue-100">
-            A etiqueta será criada como um novo modelo independente no perfil 50×30 mm. O modelo e o rascunho atualmente abertos serão preservados; nenhum serviço externo é chamado.
+            A etiqueta será criada como um novo modelo independente no perfil 50×30 mm. O modelo e o rascunho atualmente abertos serão
+            preservados; nenhum serviço externo é chamado.
           </p>
 
           {step === 'fields' ? (
@@ -249,7 +259,11 @@ export function QuickLabelModal({ onCreate, onClose }: QuickLabelModalProps) {
                   ref={titleInputRef}
                   value={title}
                   maxLength={160}
-                  onChange={(event) => { invalidatePreview(); setTitle(event.target.value); setActionError('') }}
+                  onChange={(event) => {
+                    invalidatePreview()
+                    setTitle(event.target.value)
+                    setActionError('')
+                  }}
                   placeholder="CARREGADOR"
                   aria-required="true"
                   aria-invalid={!!actionError && !title.trim()}
@@ -263,7 +277,11 @@ export function QuickLabelModal({ onCreate, onClose }: QuickLabelModalProps) {
                 <Input
                   value={complement}
                   maxLength={160}
-                  onChange={(event) => { invalidatePreview(); setComplement(event.target.value); setActionError('') }}
+                  onChange={(event) => {
+                    invalidatePreview()
+                    setComplement(event.target.value)
+                    setActionError('')
+                  }}
                   placeholder="USB-C · 65 W"
                   className="mt-1 w-full bg-[#111] py-2"
                 />
@@ -317,25 +335,42 @@ export function QuickLabelModal({ onCreate, onClose }: QuickLabelModalProps) {
                     >
                       <option value="">Selecionar ícone da biblioteca…</option>
                       {personalIcons.map((pi) => (
-                        <option key={pi.id} value={pi.id}>{pi.name} ({pi.width}×{pi.height} px)</option>
+                        <option key={pi.id} value={pi.id}>
+                          {pi.name} ({pi.width}×{pi.height} px)
+                        </option>
                       ))}
                     </Select>
                   </div>
                 )}
-                {isReadingIcon && <p role="status" className="mt-1 text-[11px] text-gray-400">Carregando ícone…</p>}
+                {isReadingIcon && (
+                  <p role="status" className="mt-1 text-[11px] text-gray-400">
+                    Carregando ícone…
+                  </p>
+                )}
                 {iconName && icon && (
                   <div className="mt-2 flex items-center justify-between gap-2 text-xs text-gray-300">
-                    <span className="min-w-0 truncate">{iconName} · {icon.width}×{icon.height}px</span>
+                    <span className="min-w-0 truncate">
+                      {iconName} · {icon.width}×{icon.height}px
+                    </span>
                     <button
                       type="button"
-                      onClick={() => { invalidatePreview(); setIcon(null); setIconName(''); setIconError('') }}
+                      onClick={() => {
+                        invalidatePreview()
+                        setIcon(null)
+                        setIconName('')
+                        setIconError('')
+                      }}
                       className="shrink-0 rounded px-2 py-1 text-[11px] text-gray-400 hover:bg-white/10 hover:text-white"
                     >
                       Remover ícone
                     </button>
                   </div>
                 )}
-                {iconError && <p role="alert" className="mt-2 text-[11px] text-red-300">{iconError}</p>}
+                {iconError && (
+                  <p role="alert" className="mt-2 text-[11px] text-red-300">
+                    {iconError}
+                  </p>
+                )}
               </div>
 
               <div className="flex justify-end gap-2">
@@ -360,15 +395,25 @@ export function QuickLabelModal({ onCreate, onClose }: QuickLabelModalProps) {
             <>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <p className="font-medium text-gray-200">{title.trim()}{complement.trim() ? ` / ${complement.trim()}` : ''}</p>
+                  <p className="font-medium text-gray-200">
+                    {title.trim()}
+                    {complement.trim() ? ` / ${complement.trim()}` : ''}
+                  </p>
                   <p className="mt-1 text-[11px] text-ink-muted">
-                    As três prévias são renderizadas localmente como bitmap B1. {icon ? 'Com ícone, a proporção do PNG é preservada.' : 'Sem ícone, os textos usam a área livre sem reservar um espaço vazio.'}
+                    As três prévias são renderizadas localmente como bitmap B1.{' '}
+                    {icon
+                      ? 'Com ícone, a proporção do PNG é preservada.'
+                      : 'Sem ícone, os textos usam a área livre sem reservar um espaço vazio.'}
                   </p>
                 </div>
                 <button
                   type="button"
                   ref={optionsFocusRef}
-                  onClick={() => { invalidatePreview(); setActionError(''); setStep('fields') }}
+                  onClick={() => {
+                    invalidatePreview()
+                    setActionError('')
+                    setStep('fields')
+                  }}
                   disabled={isCreating}
                   className="rounded border border-control bg-[#333] px-3 py-2 text-xs text-gray-200 hover:bg-[#444] disabled:opacity-40"
                 >
@@ -376,8 +421,16 @@ export function QuickLabelModal({ onCreate, onClose }: QuickLabelModalProps) {
                 </button>
               </div>
 
-              {isCurrentPreparing && <p role="status" className="rounded bg-[#222] p-4 text-center text-xs text-gray-400">Gerando prévias locais…</p>}
-              {previewError && <p role="alert" className="rounded border border-red-500/30 bg-red-950/20 p-3 text-xs text-red-200">{previewError}</p>}
+              {isCurrentPreparing && (
+                <p role="status" className="rounded bg-[#222] p-4 text-center text-xs text-gray-400">
+                  Gerando prévias locais…
+                </p>
+              )}
+              {previewError && (
+                <p role="alert" className="rounded border border-red-500/30 bg-red-950/20 p-3 text-xs text-red-200">
+                  {previewError}
+                </p>
+              )}
 
               {!isCurrentPreparing && hasCurrentPreview && !previewError && (
                 <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
@@ -394,7 +447,10 @@ export function QuickLabelModal({ onCreate, onClose }: QuickLabelModalProps) {
                             name="quick-label-layout"
                             value={option.id}
                             checked={selected}
-                            onChange={() => { setSelectedLayout(option.id); setActionError('') }}
+                            onChange={() => {
+                              setSelectedLayout(option.id)
+                              setActionError('')
+                            }}
                             className="mt-0.5 accent-blue-500"
                           />
                           <span>
@@ -415,19 +471,34 @@ export function QuickLabelModal({ onCreate, onClose }: QuickLabelModalProps) {
                           <div className="m-3 mt-0 space-y-2 rounded bg-amber-950/40 p-2 text-[10px] text-amber-200">
                             {option.textFitSuggestions.map(({ nodeIndex, sourceFontSize, result }) => {
                               if (result.status === 'fit' && result.fontSize < sourceFontSize) {
-                                const label = option.nodes[nodeIndex]?.type === 'text' && option.nodes[nodeIndex].fontStyle === 'bold'
-                                  ? 'título' : 'texto'
-                                return <p key={nodeIndex}>Sugestão para {label}: {result.fontSize} px, em {result.lineCount} linha(s). O conteúdo original será preservado.</p>
+                                const label =
+                                  option.nodes[nodeIndex]?.type === 'text' && option.nodes[nodeIndex].fontStyle === 'bold'
+                                    ? 'título'
+                                    : 'texto'
+                                return (
+                                  <p key={nodeIndex}>
+                                    Sugestão para {label}: {result.fontSize} px, em {result.lineCount} linha(s). O conteúdo original será
+                                    preservado.
+                                  </p>
+                                )
                               }
                               if (result.status === 'impossible') {
-                                return <p key={nodeIndex}>Este texto não cabe nem com 16 px. Simplifique o conteúdo; ele não será cortado.</p>
+                                return (
+                                  <p key={nodeIndex}>Este texto não cabe nem com 16 px. Simplifique o conteúdo; ele não será cortado.</p>
+                                )
                               }
                               if (result.status === 'measurement-error') {
-                                return <p key={nodeIndex} role="alert">Não foi possível medir a fonte: {result.message}</p>
+                                return (
+                                  <p key={nodeIndex} role="alert">
+                                    Não foi possível medir a fonte: {result.message}
+                                  </p>
+                                )
                               }
                               return null
                             })}
-                            {option.textFitSuggestions.some(({ sourceFontSize, result }) => result.status === 'fit' && result.fontSize < sourceFontSize) && (
+                            {option.textFitSuggestions.some(
+                              ({ sourceFontSize, result }) => result.status === 'fit' && result.fontSize < sourceFontSize
+                            ) && (
                               <button
                                 type="button"
                                 onClick={() => void handleApplyTextFit(option)}
@@ -445,7 +516,11 @@ export function QuickLabelModal({ onCreate, onClose }: QuickLabelModalProps) {
                 </div>
               )}
 
-              {actionError && <p role="alert" className="rounded border border-red-500/40 bg-red-950/30 p-2 text-xs text-red-200">{actionError}</p>}
+              {actionError && (
+                <p role="alert" className="rounded border border-red-500/40 bg-red-950/30 p-2 text-xs text-red-200">
+                  {actionError}
+                </p>
+              )}
             </>
           )}
         </div>
@@ -465,7 +540,9 @@ export function QuickLabelModal({ onCreate, onClose }: QuickLabelModalProps) {
               <button
                 type="button"
                 onClick={() => void handleCreate()}
-                disabled={isCurrentPreparing || isApplyingFit || !!previewError || !selectedOption || selectedOption.textOverflow || isCreating}
+                disabled={
+                  isCurrentPreparing || isApplyingFit || !!previewError || !selectedOption || selectedOption.textOverflow || isCreating
+                }
                 className="rounded bg-green-700 px-4 py-2 text-xs font-medium text-white hover:bg-green-600 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {isCreating ? 'Criando…' : 'Criar novo modelo 50×30'}

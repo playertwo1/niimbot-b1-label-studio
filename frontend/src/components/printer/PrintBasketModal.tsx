@@ -21,12 +21,8 @@ import { useDialogAccessibility } from '../ui/useDialogAccessibility'
 import { IconButton } from '../ui/IconButton'
 import { NumericDraftInput } from '../ui/NumericDraftInput'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
-import {
-  getPrintProgressDisplay,
-  InlinePrinterConnectionBar,
-  PrintExecutionStatusBanners,
-  type PrintModalConnectionProps,
-} from './PrintModalShared'
+import { InlinePrinterConnectionBar, PrintExecutionStatusBanners, type PrintModalConnectionProps } from './PrintModalShared'
+import { getPrintProgressDisplay } from './printModalUtils'
 
 interface PrintBasketModalProps extends PrintModalConnectionProps {
   items: BasketItem[]
@@ -76,11 +72,7 @@ function BasketItemPreview({
 
   return (
     <div className="bg-white rounded p-1 shadow-sm flex items-center justify-center shrink-0 border border-white/20">
-      <canvas
-        ref={canvasRef}
-        className="max-h-16 max-w-28 object-contain"
-        style={{ imageRendering: 'pixelated' }}
-      />
+      <canvas ref={canvasRef} className="max-h-16 max-w-28 object-contain" style={{ imageRendering: 'pixelated' }} />
     </div>
   )
 }
@@ -236,11 +228,7 @@ export function PrintBasketModal({
     fallbackTotalPages: activeItemProgress?.item.quantity ?? 1,
   })
   const activeItemLabel = activeItemProgress
-    ? ptBR.printBasket.itemProgress(
-        activeItemProgress.itemNumber,
-        activeItemProgress.totalItems,
-        activeItemProgress.item.templateName,
-      )
+    ? ptBR.printBasket.itemProgress(activeItemProgress.itemNumber, activeItemProgress.totalItems, activeItemProgress.item.templateName)
     : null
 
   return (
@@ -266,9 +254,7 @@ export function PrintBasketModal({
               <h2 id="basket-modal-title" className="text-sm font-semibold text-white">
                 {ptBR.printBasket.title}
               </h2>
-              <p className="text-[11px] text-ink-muted">
-                {ptBR.printBasket.subtitle}
-              </p>
+              <p className="text-[11px] text-ink-muted">{ptBR.printBasket.subtitle}</p>
             </div>
           </div>
           <IconButton
@@ -300,10 +286,7 @@ export function PrintBasketModal({
         {/* Content */}
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
           {executionError && (
-            <div
-              role="alert"
-              className="p-3 bg-red-950/50 border border-red-500/50 rounded text-xs text-red-200 space-y-1"
-            >
+            <div role="alert" className="p-3 bg-red-950/50 border border-red-500/50 rounded text-xs text-red-200 space-y-1">
               <div className="font-semibold flex items-center gap-1.5">
                 <span>⚠️</span>
                 <span>Interrupção de envio</span>
@@ -317,8 +300,8 @@ export function PrintBasketModal({
               <span className="text-4xl block">🧺</span>
               <p className="text-sm font-medium text-ink-primary">A cesta de impressão está vazia.</p>
               <p className="text-xs text-ink-muted max-w-sm mx-auto">
-                Abra qualquer modelo no editor e clique no botão <strong>"+ Cesta"</strong> para
-                adicionar um snapshot à fila de produção em lote.
+                Abra qualquer modelo no editor e clique no botão <strong>"+ Cesta"</strong> para adicionar um snapshot à fila de produção em
+                lote.
               </p>
             </div>
           ) : (
@@ -332,10 +315,10 @@ export function PrintBasketModal({
                       item.status === 'completed'
                         ? 'bg-green-950/20 border-green-500/30'
                         : item.status === 'failed'
-                        ? 'bg-red-950/25 border-red-500/40'
-                        : item.status === 'sending'
-                        ? 'bg-blue-950/30 border-blue-500/40'
-                        : 'bg-[#1a1a1a] border-white/10'
+                          ? 'bg-red-950/25 border-red-500/40'
+                          : item.status === 'sending'
+                            ? 'bg-blue-950/30 border-blue-500/40'
+                            : 'bg-[#1a1a1a] border-white/10'
                     }`}
                   >
                     {/* Preview + Info */}
@@ -351,9 +334,7 @@ export function PrintBasketModal({
                       />
                       <div className="min-w-0 space-y-1">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-xs font-semibold text-white truncate max-w-[200px]">
-                            {item.templateName}
-                          </span>
+                          <span className="text-xs font-semibold text-white truncate max-w-[200px]">{item.templateName}</span>
                           <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/10 text-gray-300 font-mono whitespace-nowrap shrink-0">
                             {formatLabelProfileName(item.labelProfile)}
                           </span>
@@ -396,9 +377,7 @@ export function PrintBasketModal({
                         )}
 
                         {item.preflightWarnings.length > 0 && (
-                          <p className="text-[10px] text-amber-300">
-                            ⚠️ {item.preflightWarnings.join(' · ')}
-                          </p>
+                          <p className="text-[10px] text-amber-300">⚠️ {item.preflightWarnings.join(' · ')}</p>
                         )}
                       </div>
                     </div>
@@ -514,19 +493,15 @@ export function PrintBasketModal({
             {isBatchCompleted ? (
               <span className="text-green-300 font-medium">
                 ✓ {ptBR.printBasket.batchCompletedLabel}:{' '}
-                <strong className="text-white">
-                  {ptBR.printBasket.formatModelCount(summary.completedItemCount)}
-                </strong>{' '}
-                ({ptBR.printBasket.formatLabelCount(summary.completedLabels)})
+                <strong className="text-white">{ptBR.printBasket.formatModelCount(summary.completedItemCount)}</strong> (
+                {ptBR.printBasket.formatLabelCount(summary.completedLabels)})
               </span>
             ) : isResuming ? (
               <>
                 <span>
                   {ptBR.printBasket.remainingLabel}:{' '}
-                  <strong className="text-white">
-                    {ptBR.printBasket.formatModelCount(summary.remainingItemCount)}
-                  </strong>{' '}
-                  (<strong className="text-white">{ptBR.printBasket.formatLabelCount(summary.remainingLabels)}</strong>)
+                  <strong className="text-white">{ptBR.printBasket.formatModelCount(summary.remainingItemCount)}</strong> (
+                  <strong className="text-white">{ptBR.printBasket.formatLabelCount(summary.remainingLabels)}</strong>)
                 </span>
                 <span>·</span>
                 <span className="text-green-300">
@@ -544,13 +519,11 @@ export function PrintBasketModal({
             ) : (
               <>
                 <span>
-                  {ptBR.printBasket.modelsLabel}:{' '}
-                  <strong className="text-white">{summary.remainingItemCount}</strong>
+                  {ptBR.printBasket.modelsLabel}: <strong className="text-white">{summary.remainingItemCount}</strong>
                 </span>
                 <span>·</span>
                 <span>
-                  {ptBR.printBasket.totalLabelsLabel}:{' '}
-                  <strong className="text-white">{summary.remainingLabels}</strong>
+                  {ptBR.printBasket.totalLabelsLabel}: <strong className="text-white">{summary.remainingLabels}</strong>
                 </span>
                 {summary.failedItemCount > 0 && (
                   <>
@@ -679,29 +652,19 @@ export function PrintBasketModal({
           >
             <p>
               Você está prestes a enviar{' '}
-              <strong className="text-white">
-                {ptBR.printBasket.formatLabelCount(summary.remainingLabels)}
-              </strong>{' '}
-              divididas em{' '}
-              <strong className="text-white">
-                {ptBR.printBasket.formatModelCount(summary.remainingItemCount)}
-              </strong>{' '}
-              sequencialmente para a impressora NIIMBOT B1.
+              <strong className="text-white">{ptBR.printBasket.formatLabelCount(summary.remainingLabels)}</strong> divididas em{' '}
+              <strong className="text-white">{ptBR.printBasket.formatModelCount(summary.remainingItemCount)}</strong> sequencialmente para a
+              impressora NIIMBOT B1.
             </p>
             {isResuming && (
               <p className="text-[11px] text-green-300">
-                {ptBR.printBasket.confirmSkippedCompletedNotice(
-                  summary.completedItemCount,
-                  summary.completedLabels,
-                )}
+                {ptBR.printBasket.confirmSkippedCompletedNotice(summary.completedItemCount, summary.completedLabels)}
               </p>
             )}
             <p className="text-[11px] text-ink-muted">
               Certifique-se de que o rolo carregado corresponde ao perfil{' '}
-              <strong className="text-white">
-                {summary.profileId ? formatLabelProfileName(summary.profileId) : ''}
-              </strong>. Falhas de comunicação
-              interrompem o lote sem reenvio automático.
+              <strong className="text-white">{summary.profileId ? formatLabelProfileName(summary.profileId) : ''}</strong>. Falhas de
+              comunicação interrompem o lote sem reenvio automático.
             </p>
           </ConfirmDialog>
         )}

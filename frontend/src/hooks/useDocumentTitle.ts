@@ -7,23 +7,15 @@ export interface DocumentTitleOptions {
   templateName?: string | null
 }
 
-export function formatDocumentTitle({
-  isPreview,
-  isPrint,
-  templateName,
-}: DocumentTitleOptions): string {
+export function formatDocumentTitle({ isPreview, isPrint, templateName }: DocumentTitleOptions): string {
   const cleanName = typeof templateName === 'string' ? templateName.trim() : ''
 
   if (isPrint) {
-    return cleanName
-      ? ptBR.documentTitle.print(cleanName)
-      : ptBR.documentTitle.print()
+    return cleanName ? ptBR.documentTitle.print(cleanName) : ptBR.documentTitle.print()
   }
 
   if (isPreview) {
-    return cleanName
-      ? ptBR.documentTitle.preview(cleanName)
-      : ptBR.documentTitle.preview()
+    return cleanName ? ptBR.documentTitle.preview(cleanName) : ptBR.documentTitle.preview()
   }
 
   if (cleanName) {
@@ -33,11 +25,7 @@ export function formatDocumentTitle({
   return ptBR.documentTitle.home
 }
 
-export function useDocumentTitle({
-  isPreview,
-  isPrint,
-  templateName,
-}: DocumentTitleOptions): void {
+export function useDocumentTitle({ isPreview, isPrint, templateName }: DocumentTitleOptions): void {
   const title = formatDocumentTitle({ isPreview, isPrint, templateName })
 
   useEffect(() => {

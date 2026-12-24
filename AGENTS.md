@@ -15,9 +15,11 @@ Antes de enviar alterações, execute os mesmos comandos do workflow `.github/wo
 cd frontend
 npm ci
 npm run lint
+npm run format:check
 npm run typecheck
 npm test
 npm run build
+# (Para formatar automaticamente: npm run format)
 
 # Backend
 cd backend
@@ -28,8 +30,22 @@ uv run mypy app tests daemon.py
 uv run python -m unittest discover -s tests -v
 
 # Launcher (.NET)
-dotnet test launcher.Tests/NiimbotLabelStudio.Tests.csproj --configuration Release
-dotnet build launcher/NiimbotLabelStudio.csproj --configuration Release
+dotnet restore launcher.Tests/NiimbotLabelStudio.Tests.csproj
+dotnet restore launcher/NiimbotLabelStudio.csproj
+dotnet format launcher/NiimbotLabelStudio.csproj --verify-no-changes --no-restore
+dotnet format launcher.Tests/NiimbotLabelStudio.Tests.csproj --verify-no-changes --no-restore
+dotnet test launcher.Tests/NiimbotLabelStudio.Tests.csproj --configuration Release --no-restore
+dotnet build launcher/NiimbotLabelStudio.csproj --configuration Release --no-restore
+```
+
+### Hooks locais (pre-commit)
+
+O repositório inclui `.pre-commit-config.yaml` com verificações de higiene de texto, `ruff`, `mypy`, `ESLint`, `Prettier` e `dotnet format`:
+
+```bash
+pip install pre-commit
+pre-commit install
+pre-commit run --all-files
 ```
 
 ## Empacotamento portátil (Windows) e verificação SHA-256

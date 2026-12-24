@@ -13,7 +13,14 @@ test('createDynamicCodeImageCache deduplicates in-flight loads, caches hits, evi
 
   const keyA = { type: 'qr', content: 'A', width: 100, height: 100, errorCorrectionLevel: 'M' }
   const keyB = { type: 'qr', content: 'B', width: 100, height: 100, errorCorrectionLevel: 'M' }
-  const keyC = { type: 'barcode', content: 'C', width: 140, height: 60, format: 'CODE128', displayValue: true }
+  const keyC = {
+    type: 'barcode',
+    content: 'C',
+    width: 140,
+    height: 60,
+    format: 'CODE128',
+    displayValue: true,
+  }
   const keyErr = { type: 'qr', content: 'ERR', width: 100, height: 100 }
   const keyStale = { type: 'qr', content: 'STALE', width: 100, height: 100 }
 
@@ -78,7 +85,7 @@ test('createDynamicCodeImageCache deduplicates in-flight loads, caches hits, evi
       failAttempts += 1
       throw new Error('boom')
     }),
-    /boom/,
+    /boom/
   )
   const recovered = await cache.getOrCreate(keyErr, async () => {
     failAttempts += 1
@@ -94,7 +101,7 @@ test('createDynamicCodeImageCache deduplicates in-flight loads, caches hits, evi
     () =>
       new Promise((resolve) => {
         resolveStale = resolve
-      }),
+      })
   )
   cache.clear()
   assert.equal(cache.size(), 0)
@@ -110,7 +117,7 @@ test('renderStageWithVariables reuses measurement canvas, indexes text configs v
   assert.match(src, /dynamicCodeImageCacheRef\.current = createDynamicCodeImageCache<HTMLImageElement>\(\)/)
   assert.match(src, /dynamicCodeImageCacheRef\.current\?\.clear\(\)/)
 
-  const renderFnMatch = src.match(/const renderStageWithVariables = useCallback\([\s\S]*?\n    \}, \[/)
+  const renderFnMatch = src.match(/const renderStageWithVariables = useCallback\([\s\S]*?\n {4}\},\s*\[/)
   assert.ok(renderFnMatch, 'expected renderStageWithVariables in LabelCanvas.tsx')
   const renderFn = renderFnMatch[0]
 

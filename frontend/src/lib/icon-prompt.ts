@@ -45,9 +45,7 @@ function normalizeDescription(description: string): string {
     throw new TypeError('A descrição do ícone precisa ser um texto.')
   }
 
-  const normalized = replaceControlChars(description)
-    .replace(/\s+/g, ' ')
-    .trim()
+  const normalized = replaceControlChars(description).replace(/\s+/g, ' ').trim()
 
   if (!normalized) {
     throw new RangeError('Descreva o objeto que deseja transformar em ícone.')
@@ -81,9 +79,7 @@ export function buildIconPrompt(options: IconPromptOptions): string {
   ].join('\n\n')
 }
 
-export function createIconGenerationMetadata(
-  options: IconPromptOptions,
-): IconGenerationMetadata | undefined {
+export function createIconGenerationMetadata(options: IconPromptOptions): IconGenerationMetadata | undefined {
   if (typeof options.description !== 'string' || !options.description.trim()) return undefined
 
   const prompt = buildIconPrompt(options)
@@ -94,7 +90,7 @@ export function createIconGenerationMetadata(
 
 export function attachIconGenerationMetadata<T extends { type: string }>(
   node: T,
-  metadata?: IconGenerationMetadata,
+  metadata?: IconGenerationMetadata
 ): T & { iconGeneration?: IconGenerationMetadata } {
   if (node.type !== 'image' || !metadata) return node
   return { ...node, iconGeneration: metadata }

@@ -5,17 +5,7 @@ import { EXTRA_STARTER_TEMPLATES } from '../src/data/starter-templates-extra.ts'
 import { STARTER_TEMPLATES_COUNT } from '../src/data/starter-templates-meta.ts'
 
 const PROFILES = ['simple-50x30', 'double-30x15', 'cable-40x30']
-const ORIGINAL_CATEGORIES = [
-  'Cozinha',
-  'Organização',
-  'Comércio',
-  'Eletrônicos',
-  'Escritório',
-  'Rede',
-  'Oficina',
-  'Logística',
-  'Saúde',
-]
+const ORIGINAL_CATEGORIES = ['Cozinha', 'Organização', 'Comércio', 'Eletrônicos', 'Escritório', 'Rede', 'Oficina', 'Logística', 'Saúde']
 const NEW_CATEGORIES = ['Festas', 'Pets', 'Escola', 'Beleza', 'Plantas', 'Casa e Limpeza']
 const expectedCategories = new Set([...ORIGINAL_CATEGORIES, ...NEW_CATEGORIES])
 const NODE_TYPES = ['text', 'rect', 'line', 'circle', 'image']
@@ -44,8 +34,7 @@ function boxOf(node) {
   return [node.x, node.y, node.x + node.width, node.y + node.height]
 }
 
-const inside = (inner, outer) =>
-  inner[0] >= outer[0] && inner[1] >= outer[1] && inner[2] <= outer[2] && inner[3] <= outer[3]
+const inside = (inner, outer) => inner[0] >= outer[0] && inner[1] >= outer[1] && inner[2] <= outer[2] && inner[3] <= outer[3]
 const overlaps = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]
 
 /** Regiões úteis por perfil: [x1, y1, x2, y2]. */
@@ -102,8 +91,7 @@ test('starterTemplates: catálogo possui 60 modelos completos e categorias váli
   assert.equal(count('double-30x15'), 6)
   assert.equal(count('cable-40x30'), 6)
 
-  const extraCount = (profile) =>
-    EXTRA_STARTER_TEMPLATES.filter((starter) => starter.content.label_profile === profile).length
+  const extraCount = (profile) => EXTRA_STARTER_TEMPLATES.filter((starter) => starter.content.label_profile === profile).length
   assert.equal(extraCount('simple-50x30'), 24)
   assert.equal(extraCount('double-30x15'), 6)
   assert.equal(extraCount('cable-40x30'), 6)
@@ -170,10 +158,7 @@ test('modelos extras: nós, geometria por perfil e regiões independentes', () =
 
       const box = boxOf(node)
       const regionIndex = regions.findIndex((region) => inside(box, region))
-      assert.ok(
-        regionIndex >= 0,
-        `Nó ${node.id} em ${starter.id} fora da área útil de ${profile}: [${box.join(', ')}]`,
-      )
+      assert.ok(regionIndex >= 0, `Nó ${node.id} em ${starter.id} fora da área útil de ${profile}: [${box.join(', ')}]`)
       if (node.type === 'text') textsByRegion[regionIndex].add(node.text)
     }
 
@@ -211,7 +196,10 @@ test('modelos extras: só preto e branco, traço mínimo e ícones SVG locais', 
         assert.ok(svg.startsWith('<svg') && svg.includes('viewBox="0 0 24 24"'), `SVG inválido em ${where}`)
         assert.ok(svg.includes('stroke="#000000"') && svg.includes('stroke-width="2"'), `Traço do ícone inválido em ${where}`)
         const colors = svg.match(/#[0-9a-fA-F]{3,8}\b/g) ?? []
-        assert.ok(colors.every((color) => color === '#000000'), `Ícone com cor fora de preto em ${where}`)
+        assert.ok(
+          colors.every((color) => color === '#000000'),
+          `Ícone com cor fora de preto em ${where}`
+        )
         assert.ok(!/<(image|script|foreignObject)/i.test(svg), `SVG não local em ${where}`)
       }
     }
@@ -238,12 +226,12 @@ test('modelos extras: texto legível, em uma linha e sem sobreposição', () => 
       if (node.fill === '#FFFFFF') {
         assert.ok(
           blackRects.some((rect) => inside(box, boxOf(rect))),
-          `Texto branco fora de fundo preto em ${where}`,
+          `Texto branco fora de fundo preto em ${where}`
         )
       } else {
         assert.ok(
           blackRects.every((rect) => !overlaps(box, boxOf(rect))),
-          `Texto preto sobre fundo preto em ${where}`,
+          `Texto preto sobre fundo preto em ${where}`
         )
       }
     }
@@ -251,10 +239,7 @@ test('modelos extras: texto legível, em uma linha e sem sobreposição', () => 
     const items = nodes.filter((node) => node.type === 'text' || node.type === 'image')
     for (let i = 0; i < items.length; i += 1) {
       for (let j = i + 1; j < items.length; j += 1) {
-        assert.ok(
-          !overlaps(boxOf(items[i]), boxOf(items[j])),
-          `Sobreposição entre ${items[i].id} e ${items[j].id} em ${starter.id}`,
-        )
+        assert.ok(!overlaps(boxOf(items[i]), boxOf(items[j])), `Sobreposição entre ${items[i].id} e ${items[j].id} em ${starter.id}`)
       }
     }
   }
@@ -281,20 +266,13 @@ test('modelos extras: hierarquia com um título maior em cada área', () => {
 })
 
 test('modelos extras: pelo menos metade usa ícone e os layouts variam', () => {
-  const withIcon = EXTRA_STARTER_TEMPLATES.filter((starter) =>
-    parseNodes(starter).some((node) => node.type === 'image'),
-  )
-  assert.ok(
-    withIcon.length >= EXTRA_STARTER_TEMPLATES.length / 2,
-    `Esperava ícone em ao menos 18 modelos, obteve ${withIcon.length}`,
-  )
+  const withIcon = EXTRA_STARTER_TEMPLATES.filter((starter) => parseNodes(starter).some((node) => node.type === 'image'))
+  assert.ok(withIcon.length >= EXTRA_STARTER_TEMPLATES.length / 2, `Esperava ícone em ao menos 18 modelos, obteve ${withIcon.length}`)
 
   const names = new Set(EXTRA_STARTER_TEMPLATES.map((starter) => starter.name))
   assert.equal(names.size, EXTRA_STARTER_TEMPLATES.length, 'Nomes duplicados entre os modelos extras')
   assert.ok(
-    EXTRA_STARTER_TEMPLATES.some((starter) =>
-      parseNodes(starter).some((node) => node.type === 'text' && node.fill === '#FFFFFF'),
-    ),
-    'Nenhum modelo com tarja preta e texto branco',
+    EXTRA_STARTER_TEMPLATES.some((starter) => parseNodes(starter).some((node) => node.type === 'text' && node.fill === '#FFFFFF')),
+    'Nenhum modelo com tarja preta e texto branco'
   )
 })

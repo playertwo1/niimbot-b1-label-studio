@@ -68,19 +68,16 @@ function parseCanvasNodes(canvasJson: string | null | undefined): JsonRecord[] {
 }
 
 function hasValidBitmap(bitmap: Uint8Array | null, width: number, height: number): bitmap is Uint8Array {
-  return bitmap !== null
-    && Number.isInteger(width)
-    && Number.isInteger(height)
-    && width > 0
-    && height > 0
-    && bitmap.length === width * height
+  return (
+    bitmap !== null && Number.isInteger(width) && Number.isInteger(height) && width > 0 && height > 0 && bitmap.length === width * height
+  )
 }
 
 function getSelectedHalfBounds(
   width: number,
   height: number,
   printDirection: LabelPrintDirection,
-  printHalf: B1PrintHalf = 'both',
+  printHalf: B1PrintHalf = 'both'
 ): { startX: number; endX: number; startY: number; endY: number } {
   if (printHalf === 'both') {
     return { startX: 0, endX: width, startY: 0, endY: height }
@@ -103,15 +100,10 @@ function hasBlackPixelsInCroppedArea(
   height: number,
   printDirection: LabelPrintDirection,
   prepareOptions?: B1PrepareOptions,
-  printHalf: B1PrintHalf = 'both',
+  printHalf: B1PrintHalf = 'both'
 ): boolean {
   try {
-    const { sourceStartX, sourceStartY, outputWidth, outputHeight } = getB1PrepareWindow(
-      width,
-      height,
-      printDirection,
-      prepareOptions,
-    )
+    const { sourceStartX, sourceStartY, outputWidth, outputHeight } = getB1PrepareWindow(width, height, printDirection, prepareOptions)
     const evalRegion = getSelectedHalfBounds(width, height, printDirection, printHalf)
 
     let keepStartX = sourceStartX
@@ -131,12 +123,7 @@ function hasBlackPixelsInCroppedArea(
       }
     }
 
-    if (
-      keepStartX <= evalRegion.startX
-      && keepEndX >= evalRegion.endX
-      && keepStartY <= evalRegion.startY
-      && keepEndY >= evalRegion.endY
-    ) {
+    if (keepStartX <= evalRegion.startX && keepEndX >= evalRegion.endX && keepStartY <= evalRegion.startY && keepEndY >= evalRegion.endY) {
       return false
     }
 
@@ -165,7 +152,7 @@ function getImageBounds(node: JsonRecord, canvasWidth: number, canvasHeight: num
   }
   if ((width as number) <= 0 || (height as number) <= 0) return null
 
-  const radians = (rotation as number) * Math.PI / 180
+  const radians = ((rotation as number) * Math.PI) / 180
   const cos = Math.cos(radians)
   const sin = Math.sin(radians)
   const corners = [
@@ -173,10 +160,7 @@ function getImageBounds(node: JsonRecord, canvasWidth: number, canvasHeight: num
     [width as number, 0],
     [width as number, height as number],
     [0, height as number],
-  ].map(([localX, localY]) => [
-    (x as number) + localX * cos - localY * sin,
-    (y as number) + localX * sin + localY * cos,
-  ])
+  ].map(([localX, localY]) => [(x as number) + localX * cos - localY * sin, (y as number) + localX * sin + localY * cos])
   const left = Math.max(0, Math.floor(Math.min(...corners.map(([cornerX]) => cornerX))))
   const top = Math.max(0, Math.floor(Math.min(...corners.map(([, cornerY]) => cornerY))))
   const right = Math.min(canvasWidth - 1, Math.ceil(Math.max(...corners.map(([cornerX]) => cornerX))) - 1)
@@ -186,9 +170,7 @@ function getImageBounds(node: JsonRecord, canvasWidth: number, canvasHeight: num
 
 function hasLikelyOneDotStroke(bitmap: Uint8Array, width: number, bounds: Bounds): boolean {
   const isBlack = (x: number, y: number) =>
-    x >= bounds.left && x <= bounds.right
-    && y >= bounds.top && y <= bounds.bottom
-    && bitmap[y * width + x] < 128
+    x >= bounds.left && x <= bounds.right && y >= bounds.top && y <= bounds.bottom && bitmap[y * width + x] < 128
 
   const directions = [
     { x: 1, y: 0, perpendicularX: 0, perpendicularY: 1 },
@@ -212,9 +194,10 @@ function hasLikelyOneDotStroke(bitmap: Uint8Array, width: number, bounds: Bounds
         }
         if (run.length < 5) continue
 
-        const remainsOneDot = run.every(([pixelX, pixelY]) =>
-          !isBlack(pixelX + direction.perpendicularX, pixelY + direction.perpendicularY)
-          && !isBlack(pixelX - direction.perpendicularX, pixelY - direction.perpendicularY),
+        const remainsOneDot = run.every(
+          ([pixelX, pixelY]) =>
+            !isBlack(pixelX + direction.perpendicularX, pixelY + direction.perpendicularY) &&
+            !isBlack(pixelX - direction.perpendicularX, pixelY - direction.perpendicularY)
         )
         if (remainsOneDot) return true
       }
@@ -224,17 +207,13 @@ function hasLikelyOneDotStroke(bitmap: Uint8Array, width: number, bounds: Bounds
 }
 
 function hasSmallTextNode(nodes: JsonRecord[]): boolean {
-  return nodes.some((node) =>
-    node.type === 'text'
-    && typeof node.fontSize === 'number'
-    && Number.isFinite(node.fontSize)
-    && node.fontSize < 16,
+  return nodes.some(
+    (node) => node.type === 'text' && typeof node.fontSize === 'number' && Number.isFinite(node.fontSize) && node.fontSize < 16
   )
 }
 
 function isIconCandidateNode(node: JsonRecord): boolean {
-  return node.type === 'image'
-    && (node.compositionIcon === true || isRecord(node.iconGeneration) || isRecord(node.b1Preparation))
+  return node.type === 'image' && (node.compositionIcon === true || isRecord(node.iconGeneration) || isRecord(node.b1Preparation))
 }
 
 function needsCalibrationWarning(profileId: string): boolean {
@@ -248,7 +227,7 @@ function hasFineDetailWarning(
   bitmapWidth: number,
   bitmapHeight: number,
   printDirection: LabelPrintDirection,
-  printHalf: B1PrintHalf = 'both',
+  printHalf: B1PrintHalf = 'both'
 ): boolean {
   const evalRegion = getSelectedHalfBounds(bitmapWidth, bitmapHeight, printDirection, printHalf)
   return iconCandidateNodes.some((node) => {
@@ -260,16 +239,11 @@ function hasFineDetailWarning(
       right: Math.min(bounds.right, evalRegion.endX - 1),
       bottom: Math.min(bounds.bottom, evalRegion.endY - 1),
     }
-    return clipped.left <= clipped.right
-      && clipped.top <= clipped.bottom
-      && hasLikelyOneDotStroke(bitmap, bitmapWidth, clipped)
+    return clipped.left <= clipped.right && clipped.top <= clipped.bottom && hasLikelyOneDotStroke(bitmap, bitmapWidth, clipped)
   })
 }
 
-export function hasRfidDimensionMismatch(
-  profile: LabelProfile,
-  rfid: PrintPreflightRfidInput | null | undefined,
-): boolean {
+export function hasRfidDimensionMismatch(profile: LabelProfile, rfid: PrintPreflightRfidInput | null | undefined): boolean {
   if (!rfid?.tagPresent) return false
   const rfidWidth = rfid.paperWidthMm
   const rfidHeight = rfid.paperHeightMm
@@ -312,8 +286,8 @@ export function getRfidPreflightWarnings(options: {
         templateHeightMm,
         rfid.paperWidthMm!,
         rfid.paperHeightMm!,
-        profile.type !== 'simple',
-      ),
+        profile.type !== 'simple'
+      )
     )
   }
 
@@ -365,16 +339,7 @@ export function createPrintPreflightContext(options: PrintPreflightContextOption
     }
 
     const warnings: string[] = [...rfidWarnings]
-    if (
-      hasBlackPixelsInCroppedArea(
-        bitmap,
-        bitmapWidth,
-        bitmapHeight,
-        options.printDirection,
-        prepareOptions,
-        printHalf,
-      )
-    ) {
+    if (hasBlackPixelsInCroppedArea(bitmap, bitmapWidth, bitmapHeight, options.printDirection, prepareOptions, printHalf)) {
       warnings.push(CROP_WARNING)
     }
 

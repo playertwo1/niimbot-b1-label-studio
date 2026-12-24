@@ -5,7 +5,6 @@ import { clampDropdownLeft, clampRightAlignedDropdownLeft } from '../src/lib/vie
 import { hasTemplateVariablesContent } from '../src/lib/variable-csv.ts'
 
 test('clampDropdownLeft keeps dropdown inside viewport with >= 8px margin on 360px, 768px, and 1280px', async () => {
-
   // Narrow 360px viewport: 360px menu constrained to 344px should sit at left=8
   assert.equal(clampDropdownLeft(200, 360, 360, 8), 8)
   assert.equal(clampDropdownLeft(0, 344, 360, 8), 8)
@@ -27,7 +26,6 @@ test('clampDropdownLeft keeps dropdown inside viewport with >= 8px margin on 360
 })
 
 test('clampRightAlignedDropdownLeft aligns right edge while staying inside viewport', async () => {
-
   // Trigger right at 1268 on 1280px viewport with 224px menu
   assert.equal(clampRightAlignedDropdownLeft(1268, 224, 1280, 8), 1044)
 
@@ -96,12 +94,25 @@ test('App.tsx renders FeedbackOverlay outside header, groups actions in Mais men
 })
 
 test('hasTemplateVariablesContent returns false for empty templates and true when variables, rows, or CSV text exist', async () => {
-
   assert.equal(hasTemplateVariablesContent({ variables: [], print_rows: [], variable_text: null }), false)
   assert.equal(hasTemplateVariablesContent({ variables: [], print_rows: [], variable_text: '   \n  ' }), false)
-  assert.equal(hasTemplateVariablesContent({ variables: [{ name: 'nome', type: 'text', default: '' }], print_rows: [], variable_text: '' }), true)
+  assert.equal(
+    hasTemplateVariablesContent({
+      variables: [{ name: 'nome', type: 'text', default: '' }],
+      print_rows: [],
+      variable_text: '',
+    }),
+    true
+  )
   assert.equal(hasTemplateVariablesContent({ variables: [], print_rows: [{ nome: 'A' }], variable_text: '' }), true)
-  assert.equal(hasTemplateVariablesContent({ variables: [], print_rows: [], variable_text: 'nome,codigo\nA,001' }), true)
+  assert.equal(
+    hasTemplateVariablesContent({
+      variables: [],
+      print_rows: [],
+      variable_text: 'nome,codigo\nA,001',
+    }),
+    true
+  )
 })
 
 test('TemplateDropdown clamps horizontal position, constrains width, and places ID copy inside dropdown menu', async () => {
@@ -114,8 +125,9 @@ test('TemplateDropdown clamps horizontal position, constrains width, and places 
   assert.match(hookSource, /clampDropdownLeft/)
 
   // Template ID copy button appears after `{open && createPortal(` (inside dropdown menu), not inline next to trigger
-  const openIdx = source.indexOf('{open && createPortal(')
-  const copyIdx = source.indexOf('navigator.clipboard.writeText(selectedTemplate.id)')
+  const openIdx = source.match(/\{open &&\s*createPortal\(/)?.index ?? -1
+  const copyMatch = source.match(/navigator\.clipboard\s*\.writeText\(selectedTemplate\.id\)/)
+  const copyIdx = copyMatch?.index ?? -1
   assert.ok(openIdx > 0 && copyIdx > openIdx, 'Template ID copy action must be inside the dropdown menu')
 })
 

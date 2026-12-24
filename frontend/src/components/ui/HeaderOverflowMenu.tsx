@@ -60,16 +60,12 @@ export function HeaderOverflowMenu({ items }: HeaderOverflowMenuProps) {
               item.onSelect()
             }}
             className={`w-full text-left px-3 py-2 text-xs hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed transition-colors ${
-              item.tone === 'warning'
-                ? 'text-amber-400 hover:text-amber-300'
-                : 'text-gray-200 hover:text-white'
+              item.tone === 'warning' ? 'text-amber-400 hover:text-amber-300' : 'text-gray-200 hover:text-white'
             }`}
           >
             {item.label}
           </button>
-          {item.dividerAfter && (
-            <div role="separator" className="my-1 border-t border-white/10" />
-          )}
+          {item.dividerAfter && <div role="separator" className="my-1 border-t border-white/10" />}
         </Fragment>
       ))}
     </div>
@@ -87,7 +83,9 @@ export function HeaderOverflowMenu({ items }: HeaderOverflowMenuProps) {
         className="flex items-center gap-1 text-xs px-2.5 py-1.5 bg-[#333] hover:bg-[#444] text-gray-200 rounded transition-colors border border-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
       >
         <span>{ptBR.header.more}</span>
-        <span aria-hidden="true" className="text-gray-400">▾</span>
+        <span aria-hidden="true" className="text-gray-400">
+          ▾
+        </span>
       </button>
 
       {menuNode && createPortal(menuNode, document.body)}

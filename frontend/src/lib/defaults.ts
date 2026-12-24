@@ -57,7 +57,6 @@ export function defaultHtmlForProfile(profileId: string): string {
 </body>
 </html>`
 
-
     case 'double-30x15':
       return `<!DOCTYPE html>
 <html>

@@ -83,10 +83,7 @@ test('appendMissingCsvHeaders appends missing placeholder columns cleanly and pa
   assert.equal(padded, 'nome,preco,lote\nCafé,,')
   assert.deepEqual(parseCsvWithIndex(padded).mismatchedColumnRows, [])
 
-  const multilineCrlf = appendMissingCsvHeaders(
-    '"nome\ncompleto"\r\n"Café"\r\n\r\n"Chá"',
-    ['preco'],
-  )
+  const multilineCrlf = appendMissingCsvHeaders('"nome\ncompleto"\r\n"Café"\r\n\r\n"Chá"', ['preco'])
   assert.equal(multilineCrlf, '"nome\ncompleto",preco\r\n"Café",\r\n\r\n"Chá",')
   const parsedMultiline = parseCsvWithIndex(multilineCrlf)
   assert.deepEqual(parsedMultiline.mismatchedColumnRows, [])

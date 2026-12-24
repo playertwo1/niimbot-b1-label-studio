@@ -363,11 +363,7 @@ export function buildContactPayload(fields: QrContactFields): string {
   const note = (fields.note ?? '').trim()
 
   if (format === 'vcard') {
-    const lines = [
-      'BEGIN:VCARD',
-      'VERSION:3.0',
-      `FN:${name}`,
-    ]
+    const lines = ['BEGIN:VCARD', 'VERSION:3.0', `FN:${name}`]
     if (org) lines.push(`ORG:${org.replace(/([;,])/g, '\\$1')}`)
     if (phone) lines.push(`TEL:${phone}`)
     if (email) lines.push(`EMAIL:${email}`)
@@ -448,7 +444,7 @@ export function analyzeQrViability(
   payload: string,
   targetSizeDots: number,
   errorCorrection: QrErrorCorrection = 'M',
-  maxCanvasHeight: number = 240,
+  maxCanvasHeight: number = 240
 ): QrAnalysisResult {
   const warnings: string[] = []
 
@@ -470,15 +466,13 @@ export function analyzeQrViability(
   if (actualDotsPerModule < 2.5) {
     isViable = false
     warnings.push(
-      `Densidade insuficiente (${actualDotsPerModule.toFixed(1)} dots/módulo). Mínimo recomendado é 3.0 dots/módulo (tamanho mínimo: ${minRecommendedDots} px).`,
+      `Densidade insuficiente (${actualDotsPerModule.toFixed(1)} dots/módulo). Mínimo recomendado é 3.0 dots/módulo (tamanho mínimo: ${minRecommendedDots} px).`
     )
   }
 
   if (targetSizeDots > maxCanvasHeight) {
     isViable = false
-    warnings.push(
-      `O tamanho solicitado (${targetSizeDots} px) excede a altura útil da etiqueta (${maxCanvasHeight} px).`,
-    )
+    warnings.push(`O tamanho solicitado (${targetSizeDots} px) excede a altura útil da etiqueta (${maxCanvasHeight} px).`)
   }
 
   return {

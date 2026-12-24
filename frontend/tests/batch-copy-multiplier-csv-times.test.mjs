@@ -18,17 +18,15 @@ import {
 import { ptBR } from '../src/i18n/pt-BR.ts'
 
 test('parseCsvWithIndex recognizes $times column, excludes it from template variables/values, and parses per-row copies', () => {
-  const csv = [
-    'nome,codigo,$times',
-    'Café Arábica,CAF-001,3',
-    'Chá Verde,CHA-002,0',
-    'Açúcar Mascavo,ACU-003,5',
-  ].join('\n')
+  const csv = ['nome,codigo,$times', 'Café Arábica,CAF-001,3', 'Chá Verde,CHA-002,0', 'Açúcar Mascavo,ACU-003,5'].join('\n')
 
   const parsed = parseCsvWithIndex(csv)
 
   assert.equal(parsed.hasTimesColumn, true)
-  assert.deepEqual(parsed.variables.map((v) => v.name), ['nome', 'codigo'])
+  assert.deepEqual(
+    parsed.variables.map((v) => v.name),
+    ['nome', 'codigo']
+  )
   assert.equal('$times' in parsed.values, false)
   assert.deepEqual(parsed.values, { nome: 'Café Arábica', codigo: 'CAF-001' })
   assert.deepEqual(parsed.rowCopies, [3, 0, 5])
@@ -49,21 +47,15 @@ test('parseCsvWithIndex recognizes $times column, excludes it from template vari
 })
 
 test('parseCsvWithIndex defaults missing/blank $times to 1 and warns on negative or non-numeric values', () => {
-  const csv = [
-    'item,$times',
-    'Sem valor,',
-    'Espaços,   ',
-    'Negativo,-2',
-    'Texto,abc',
-    'Decimal,2.5',
-    'Zero,0',
-    'Excesso,1500',
-  ].join('\n')
+  const csv = ['item,$times', 'Sem valor,', 'Espaços,   ', 'Negativo,-2', 'Texto,abc', 'Decimal,2.5', 'Zero,0', 'Excesso,1500'].join('\n')
 
   const parsed = parseCsvWithIndex(csv)
 
   assert.equal(parsed.hasTimesColumn, true)
-  assert.deepEqual(parsed.variables.map((v) => v.name), ['item'])
+  assert.deepEqual(
+    parsed.variables.map((v) => v.name),
+    ['item']
+  )
   assert.deepEqual(parsed.rowCopies, [1, 1, 1, 1, 1, 0, MAX_BATCH_ROW_COPIES])
   assert.deepEqual(parsed.invalidTimesRows, [3, 4, 5])
 
@@ -81,7 +73,10 @@ test('parseCsvWithIndex remains backward-compatible for CSVs without $times', ()
   assert.equal(parsed.hasTimesColumn, false)
   assert.deepEqual(parsed.rowCopies, [1, 1])
   assert.deepEqual(parsed.invalidTimesRows, [])
-  assert.deepEqual(parsed.variables.map((v) => v.name), ['nome', 'codigo'])
+  assert.deepEqual(
+    parsed.variables.map((v) => v.name),
+    ['nome', 'codigo']
+  )
   assert.equal(serialize(parsed.variables, parsed.printRows), csv)
 })
 
@@ -110,9 +105,7 @@ test('parseRowTimesValue, extractBatchRowCopies, and computeEffectiveRowCopies e
   assert.deepEqual(extracted.rowCopies, [3, 0, 2])
   assert.deepEqual(extracted.invalidTimesRows, [])
 
-  const totalWithMultiplier2 = extracted.rowCopies
-    .map((c) => computeEffectiveRowCopies(c, 2))
-    .reduce((sum, n) => sum + n, 0)
+  const totalWithMultiplier2 = extracted.rowCopies.map((c) => computeEffectiveRowCopies(c, 2)).reduce((sum, n) => sum + n, 0)
   assert.equal(totalWithMultiplier2, 10)
 })
 
@@ -149,18 +142,9 @@ test('BatchRowSelectionList renders per-row copy badges and dims skipped 0x rows
 })
 
 test('PrintDialog and App wire batch copies-per-row input, $times warnings, per-copy progress, and physical label totals', async () => {
-  const dialogSource = await readFile(
-    new URL('../src/components/printer/PrintDialog.tsx', import.meta.url),
-    'utf8',
-  )
-  const sharedSource = await readFile(
-    new URL('../src/components/printer/PrintModalShared.tsx', import.meta.url),
-    'utf8',
-  )
-  const appSource = await readFile(
-    new URL('../src/App.tsx', import.meta.url),
-    'utf8',
-  )
+  const dialogSource = await readFile(new URL('../src/components/printer/PrintDialog.tsx', import.meta.url), 'utf8')
+  const sharedUtilsSource = await readFile(new URL('../src/components/printer/printModalUtils.ts', import.meta.url), 'utf8')
+  const appSource = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8')
 
   // Quantity input stays visible in batch mode with copiesPerRow label and $times hint
   assert.match(dialogSource, /isBatchMode \? ptBR\.printDialog\.copiesPerRow : 'Quantidade'/)
@@ -174,7 +158,7 @@ test('PrintDialog and App wire batch copies-per-row input, $times warnings, per-
   assert.doesNotMatch(dialogSource, /!isBatchMode && \(printProgress\.totalPages/)
   assert.match(dialogSource, /getPrintProgressDisplay\(/)
   assert.match(dialogSource, /<PrintExecutionStatusBanners[\s\S]*?activePhaseLabel=\{activePhaseLabel\}/)
-  assert.match(sharedSource, /ptBR\.printDialog\.printingCopy\(progress\.page, progress\.totalPages\)/)
+  assert.match(sharedUtilsSource, /ptBR\.printDialog\.printingCopy\(progress\.page, progress\.totalPages\)/)
 
   // App.tsx reports totalLabels and completedLabels for batch success and cancellation
   assert.match(appSource, /completedLabels \+= rowOptions\.quantity/)

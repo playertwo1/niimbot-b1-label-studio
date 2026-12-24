@@ -112,8 +112,7 @@ export const ptBR = {
     title: 'Propriedades',
     emptySelection: 'Selecione um elemento para editar as propriedades',
     multiSelectionTitle: (count: number) => `Propriedades (${count})`,
-    multiSelectionHint: (count: number) =>
-      `${count} elementos selecionados. Use o painel de alinhamento acima para alinhá-los.`,
+    multiSelectionHint: (count: number) => `${count} elementos selecionados. Use o painel de alinhamento acima para alinhá-los.`,
     text: {
       title: 'Texto',
       content: 'Conteúdo',
@@ -147,8 +146,7 @@ export const ptBR = {
       showCaption: 'Exibir legenda legível',
       captionFontSize: 'Tamanho da fonte da legenda',
       barcodeEmptyError: 'Informe um conteúdo para o código de barras.',
-      barcodeInvalidFormatError: (format: string) =>
-        `Conteúdo inválido para o formato ${format}. O último código válido foi mantido.`,
+      barcodeInvalidFormatError: (format: string) => `Conteúdo inválido para o formato ${format}. O último código válido foi mantido.`,
     },
     transform: {
       title: 'Posição e Dimensões',
@@ -187,17 +185,11 @@ export const ptBR = {
         : `CSV importado (${rows === 1 ? '1 linha' : `${rows} linhas`}).`,
     importFailed: 'Não foi possível ler o arquivo CSV/TSV.',
     validationInvalidTimes: (rows: readonly number[]) =>
-      rows.length === 1
-        ? `$times inválido na linha ${rows[0]}`
-        : `$times inválido nas linhas ${rows.join(', ')}`,
+      rows.length === 1 ? `$times inválido na linha ${rows[0]}` : `$times inválido nas linhas ${rows.join(', ')}`,
     validationColumnMismatch: (rows: readonly number[]) =>
-      rows.length === 1
-        ? `Colunas divergentes na linha ${rows[0]}`
-        : `Colunas divergentes nas linhas ${rows.join(', ')}`,
+      rows.length === 1 ? `Colunas divergentes na linha ${rows[0]}` : `Colunas divergentes nas linhas ${rows.join(', ')}`,
     validationMissingPlaceholders: (names: readonly string[]) =>
-      names.length === 1
-        ? `Variável sem coluna: {{${names[0]}}}`
-        : `Variáveis sem coluna: ${names.map((n) => `{{${n}}}`).join(', ')}`,
+      names.length === 1 ? `Variável sem coluna: {{${names[0]}}}` : `Variáveis sem coluna: ${names.map((n) => `{{${n}}}`).join(', ')}`,
     addMissingColumns: '+ Adicionar colunas',
     countSummary: (varCount: number, rowCount: number) => {
       if (varCount === 0 && rowCount === 0) return '0'
@@ -224,7 +216,8 @@ export const ptBR = {
     bleUnavailableBrowser: 'Bluetooth (Web Bluetooth) não é suportado neste navegador. Use Google Chrome ou Microsoft Edge.',
     usbUnavailableBrowser: 'USB/Serial (Web Serial) não é suportado neste navegador. Use Google Chrome ou Microsoft Edge no desktop.',
     noTransportInsecureNotice: 'Conexão direta com a impressora requer HTTPS ou localhost em Google Chrome ou Microsoft Edge.',
-    noTransportBrowserNotice: 'Este navegador não suporta Web Bluetooth nem Web Serial. Use Google Chrome ou Microsoft Edge para conectar a NIIMBOT B1.',
+    noTransportBrowserNotice:
+      'Este navegador não suporta Web Bluetooth nem Web Serial. Use Google Chrome ou Microsoft Edge para conectar a NIIMBOT B1.',
     bleConnectionFailed: 'Falha na conexão Bluetooth (BLE).',
     serialConnectionFailed: 'Falha na conexão USB / Serial.',
     unknownDevice: 'Impressora desconhecida',
@@ -324,10 +317,8 @@ export const ptBR = {
     close: 'Fechar',
     printing: 'Imprimindo cesta…',
     allPrintedButton: 'Tudo Impresso',
-    printButton: (labels: number) =>
-      `Imprimir Cesta (${labels === 1 ? '1 etiqueta' : `${labels} etiquetas`})`,
-    resumeButton: (labels: number) =>
-      `Retomar (${labels === 1 ? '1 etiqueta' : `${labels} etiquetas`})`,
+    printButton: (labels: number) => `Imprimir Cesta (${labels === 1 ? '1 etiqueta' : `${labels} etiquetas`})`,
+    resumeButton: (labels: number) => `Retomar (${labels === 1 ? '1 etiqueta' : `${labels} etiquetas`})`,
     confirmPrintTitle: '⚠️ Confirmar Impressão da Cesta',
     confirmPrintAction: 'Confirmar e Imprimir',
     confirmResumeTitle: '⚠️ Retomar Impressão da Cesta',
@@ -343,8 +334,7 @@ export const ptBR = {
     interruptedError: (templateName: string, reason: string) =>
       `Envio interrompido na etiqueta "${templateName}": ${reason}. As etiquetas seguintes não foram enviadas.`,
     progressBarAriaLabel: 'Progresso da impressão da cesta',
-    itemProgress: (current: number, total: number, templateName: string) =>
-      `Modelo ${current} de ${total} · ${templateName}`,
+    itemProgress: (current: number, total: number, templateName: string) => `Modelo ${current} de ${total} · ${templateName}`,
     printCancelledNotice: (completedItems: number, totalItems: number) =>
       completedItems > 0
         ? `Impressão da cesta cancelada após ${completedItems} de ${totalItems} ${totalItems === 1 ? 'modelo' : 'modelos'}. Os itens restantes podem ser retomados.`
@@ -358,10 +348,8 @@ export const ptBR = {
     batchPreviewRequired: 'As linhas selecionadas precisam de uma prévia renderizada antes da impressão.',
     batchRowRenderFailed: (row: number) => `Não foi possível renderizar a linha ${row}.`,
     batchPrintUnavailable: 'A impressão em lote não está disponível para esta revisão.',
-    batchRowMissingBitmap: (row: number) =>
-      `A linha ${row} não possui prévia revisada; nenhuma etiqueta foi enviada.`,
-    batchRowInvalidBitmap: (row: number) =>
-      `A prévia da linha ${row} é inválida; nenhuma etiqueta foi enviada.`,
+    batchRowMissingBitmap: (row: number) => `A linha ${row} não possui prévia revisada; nenhuma etiqueta foi enviada.`,
+    batchRowInvalidBitmap: (row: number) => `A prévia da linha ${row} é inválida; nenhuma etiqueta foi enviada.`,
     cancelling: 'Cancelando…',
     cancellingStatus: 'Cancelando impressão…',
     sendingData: 'Enviando dados…',
@@ -376,8 +364,7 @@ export const ptBR = {
       const labelsLabel = totalLabels === 1 ? '1 etiqueta no total' : `${totalLabels} etiquetas no total`
       return `${selectedRows} de ${totalRows} ${rowsLabel} · ${labelsLabel}`
     },
-    printBatchButton: (totalLabels: number) =>
-      totalLabels === 1 ? 'Imprimir 1 etiqueta' : `Imprimir ${totalLabels} etiquetas`,
+    printBatchButton: (totalLabels: number) => (totalLabels === 1 ? 'Imprimir 1 etiqueta' : `Imprimir ${totalLabels} etiquetas`),
     invalidTimesWarning: (rows: readonly number[]) =>
       rows.length === 1
         ? `Valor inválido na coluna $times na linha ${rows[0]}; usando 1 cópia por padrão.`
@@ -393,7 +380,7 @@ export const ptBR = {
       templateHeightMm: number,
       rfidWidthMm: number,
       rfidHeightMm: number,
-      isNonSimpleProfile: boolean,
+      isNonSimpleProfile: boolean
     ) =>
       isNonSimpleProfile
         ? `O rolo RFID detectado mede ${rfidWidthMm}×${rfidHeightMm} mm, mas este modelo usa um perfil composto de ${templateWidthMm}×${templateHeightMm} mm. Confira o rolo antes de imprimir.`
@@ -402,8 +389,7 @@ export const ptBR = {
       remainingLabels === 0
         ? `O rolo RFID indica 0 etiquetas restantes, mas o trabalho solicita ${requestedLabels} ${requestedLabels === 1 ? 'etiqueta' : 'etiquetas'}.`
         : `O trabalho solicita ${requestedLabels} ${requestedLabels === 1 ? 'etiqueta' : 'etiquetas'}, mas o rolo RFID indica apenas ${remainingLabels} ${remainingLabels === 1 ? 'restante' : 'restantes'}.`,
-    rfidApplyInlineAction: (widthMm: number, heightMm: number) =>
-      `Aplicar tamanho do rolo (${widthMm}×${heightMm} mm)`,
+    rfidApplyInlineAction: (widthMm: number, heightMm: number) => `Aplicar tamanho do rolo (${widthMm}×${heightMm} mm)`,
   },
   history: {
     title: 'Histórico de Impressão',
@@ -441,8 +427,7 @@ export const ptBR = {
     presetNamePlaceholder: 'Ex.: 40×20 mm Envio',
     saveAsPreset: 'Salvar predefinição',
     deletePreset: 'Excluir predefinição',
-    customDimensionsRangeError: (minMm: number, maxMm: number) =>
-      `Informe dimensões entre ${minMm} mm e ${maxMm} mm.`,
+    customDimensionsRangeError: (minMm: number, maxMm: number) => `Informe dimensões entre ${minMm} mm e ${maxMm} mm.`,
     presetSavedNotice: (name: string) => `Predefinição "${name}" salva.`,
     presetDeletedNotice: (name: string) => `Predefinição "${name}" excluída.`,
     presetDirectionUpdatedNotice: (name: string, directionLabel: string) =>
@@ -514,8 +499,7 @@ export const ptBR = {
     sourceSaved: 'Meus modelos',
     sourceStarters: 'Exemplos prontos',
     newModelsSummary: (count: number) => `✨ ${count} Novos Modelos`,
-    deleteConfirmMessage: (name: string) =>
-      `Deseja excluir permanentemente o modelo "${name}"? Esta ação não pode ser desfeita.`,
+    deleteConfirmMessage: (name: string) => `Deseja excluir permanentemente o modelo "${name}"? Esta ação não pode ser desfeita.`,
   },
   emptyWorkspace: {
     loading: 'Carregando modelos…',
@@ -537,9 +521,7 @@ export const ptBR = {
     batchPrintSuccess: (total: number, device: string) => `Lote concluído: ${total} etiqueta(s) impressa(s) em ${device}.`,
     printCancelled: 'Impressão cancelada.',
     batchPrintCancelled: (completed: number, total: number) =>
-      completed > 0
-        ? `Lote cancelado após ${completed} de ${total} etiqueta(s).`
-        : 'Impressão em lote cancelada.',
+      completed > 0 ? `Lote cancelado após ${completed} de ${total} etiqueta(s).` : 'Impressão em lote cancelada.',
     incompatibleMaterial: (currentProfile: string, newProfile: string) =>
       `Material incompatível: a cesta contém itens para perfil "${currentProfile}", mas o modelo usa "${newProfile}".`,
     incompatibleOrientation: (currentOrientation: string, newOrientation: string) =>
@@ -554,13 +536,11 @@ export const ptBR = {
     renameFailed: 'Não foi possível renomear o modelo.',
     jsonFileDescription: 'Arquivo JSON',
     templateFileSaved: 'Arquivo do modelo salvo.',
-    templateFileDownloadStarted:
-      'Download iniciado. A pasta de destino é controlada pelas configurações do navegador.',
+    templateFileDownloadStarted: 'Download iniciado. A pasta de destino é controlada pelas configurações do navegador.',
     saveTemplateFileFailed: 'Não foi possível salvar o arquivo do modelo.',
     pngFileDescription: 'Imagem PNG',
     labelPngSaved: 'Imagem PNG da etiqueta salva.',
-    labelPngDownloadStarted:
-      'Download da imagem PNG iniciado. A pasta de destino é controlada pelas configurações do navegador.',
+    labelPngDownloadStarted: 'Download da imagem PNG iniciado. A pasta de destino é controlada pelas configurações do navegador.',
     exportLabelPngFailed: 'Não foi possível exportar a imagem PNG da etiqueta.',
     noReviewedContent: 'Nenhum conteúdo de etiqueta revisado está disponível.',
     invalidReviewedBitmap: 'O bitmap revisado não corresponde às suas dimensões.',
@@ -569,10 +549,8 @@ export const ptBR = {
     invalidBatchBitmap: 'Um bitmap revisado do lote é inválido; nenhuma etiqueta foi enviada.',
     canvasNotReadyForPreview: 'O editor da etiqueta ainda não está pronto para gerar a prévia de impressão.',
     remotePrintEmptyRows: 'A solicitação remota de impressão não contém linhas para revisão.',
-    remotePrintUnknownTemplate: (id: string) =>
-      `A solicitação remota de impressão referencia um modelo desconhecido (${id}).`,
-    remotePrintTemplateSwitched:
-      'Modelo alternado por solicitação remota de impressão; revise antes de imprimir.',
+    remotePrintUnknownTemplate: (id: string) => `A solicitação remota de impressão referencia um modelo desconhecido (${id}).`,
+    remotePrintTemplateSwitched: 'Modelo alternado por solicitação remota de impressão; revise antes de imprimir.',
     remotePrintPrepareFailed: 'Não foi possível preparar a revisão da impressão remota.',
     remoteBitmapInvalidBase64: 'O bitmap remoto recebido possui base64 inválido.',
     remoteBitmapSizeMismatch: (actual: number, expected: number) =>
@@ -583,31 +561,24 @@ export const ptBR = {
     unexpected: 'Ocorreu um erro inesperado. Tente novamente.',
     networkFailed: 'Falha de comunicação. Verifique a conexão e tente novamente.',
     printer: {
-      bluetoothConnectionSuperseded:
-        'A conexão Bluetooth foi substituída por uma nova tentativa de conexão.',
-      serialConnectionSuperseded:
-        'A conexão USB/Serial foi substituída por uma nova tentativa de conexão.',
-      notConnected:
-        'Impressora desconectada. Conecte a NIIMBOT B1 via Bluetooth ou USB/Serial antes de imprimir.',
+      bluetoothConnectionSuperseded: 'A conexão Bluetooth foi substituída por uma nova tentativa de conexão.',
+      serialConnectionSuperseded: 'A conexão USB/Serial foi substituída por uma nova tentativa de conexão.',
+      notConnected: 'Impressora desconectada. Conecte a NIIMBOT B1 via Bluetooth ou USB/Serial antes de imprimir.',
       printWidthExceeded: (widthDots: number, maxWidthDots: number) =>
         `A largura da etiqueta (${widthDots} pontos) excede o limite de ${maxWidthDots} pontos da NIIMBOT B1.`,
-      printWidthExceededGeneric:
-        'A largura da etiqueta excede o limite suportado pela NIIMBOT B1.',
+      printWidthExceededGeneric: 'A largura da etiqueta excede o limite suportado pela NIIMBOT B1.',
       deviceSelectionCancelled: 'Seleção de dispositivo cancelada.',
       connectionLost: 'Conexão com a impressora perdida. Reconecte e tente novamente.',
       printCancelled: 'Impressão cancelada pelo usuário.',
       insecureContext:
         'A conexão com a impressora exige um endereço seguro (HTTPS ou localhost). Abra o app no Google Chrome ou Microsoft Edge via HTTPS ou localhost.',
-      bluetoothUnsupported:
-        'Web Bluetooth não é suportado neste navegador. Use Google Chrome ou Microsoft Edge em HTTPS ou localhost.',
+      bluetoothUnsupported: 'Web Bluetooth não é suportado neste navegador. Use Google Chrome ou Microsoft Edge em HTTPS ou localhost.',
       serialUnsupported:
         'Web Serial (USB) não é suportado neste navegador. Use Google Chrome ou Microsoft Edge no desktop em HTTPS ou localhost.',
       securityError:
         'Acesso bloqueado por segurança do navegador. Verifique se o site está em HTTPS ou localhost no Google Chrome ou Microsoft Edge e tente novamente.',
-      permissionDenied:
-        'Permissão de acesso à impressora negada ou cancelada pelo navegador. Autorize o dispositivo e tente novamente.',
-      deviceNotFound:
-        'Nenhuma impressora NIIMBOT B1 foi selecionada ou encontrada. Ligue a impressora, aproxime-a e tente novamente.',
+      permissionDenied: 'Permissão de acesso à impressora negada ou cancelada pelo navegador. Autorize o dispositivo e tente novamente.',
+      deviceNotFound: 'Nenhuma impressora NIIMBOT B1 foi selecionada ou encontrada. Ligue a impressora, aproxime-a e tente novamente.',
       transportNetworkError:
         'Falha de comunicação com a impressora. Verifique se a NIIMBOT B1 está ligada, próxima ou com o cabo USB conectado e tente reconectar.',
     },
@@ -654,15 +625,11 @@ export const ptBR = {
       fileTooLarge: (maxMb: number) =>
         `O arquivo PDF excede o limite de ${maxMb} MB. Reduza o tamanho do arquivo ou divida em páginas menores.`,
       emptyFile: 'O arquivo PDF está vazio. Selecione outro arquivo.',
-      passwordProtected:
-        'Este PDF está protegido por senha. Remova a proteção do arquivo e tente importar novamente.',
-      invalidPdf:
-        'Não foi possível abrir o PDF. O arquivo pode estar corrompido ou em um formato inválido.',
+      passwordProtected: 'Este PDF está protegido por senha. Remova a proteção do arquivo e tente importar novamente.',
+      invalidPdf: 'Não foi possível abrir o PDF. O arquivo pode estar corrompido ou em um formato inválido.',
       noPages: 'O documento PDF não possui páginas válidas para importação.',
-      renderFailed:
-        'Não foi possível renderizar esta página do PDF. Tente outra página ou outro arquivo.',
-      unknown:
-        'Não foi possível importar o arquivo PDF. Verifique o arquivo e tente novamente.',
+      renderFailed: 'Não foi possível renderizar esta página do PDF. Tente outra página ou outro arquivo.',
+      unknown: 'Não foi possível importar o arquivo PDF. Verifique o arquivo e tente novamente.',
     },
   },
   confirmDialogs: {
@@ -679,8 +646,7 @@ export const ptBR = {
     },
     deleteVersion: {
       title: 'Excluir versão',
-      message: (versionNumber: number) =>
-        `Excluir permanentemente o registro da versão ${versionNumber}? Esta ação não pode ser desfeita.`,
+      message: (versionNumber: number) => `Excluir permanentemente o registro da versão ${versionNumber}? Esta ação não pode ser desfeita.`,
       confirm: 'Excluir',
     },
     deleteMaterial: {
@@ -690,8 +656,7 @@ export const ptBR = {
     },
     deletePersonalIcon: {
       title: 'Excluir ícone pessoal',
-      message: (name: string) =>
-        `Excluir “${name}” da biblioteca pessoal? Etiquetas que já usam o ícone mantêm sua própria imagem.`,
+      message: (name: string) => `Excluir “${name}” da biblioteca pessoal? Etiquetas que já usam o ícone mantêm sua própria imagem.`,
       confirm: 'Excluir',
     },
     deleteCustomPreset: {
@@ -705,12 +670,8 @@ export const ptBR = {
     home: 'Editor de Etiquetas Niimbot',
     editor: (templateName: string) => `${templateName} — Editor de Etiquetas Niimbot`,
     preview: (templateName?: string) =>
-      templateName
-        ? `Prévia: ${templateName} — Editor de Etiquetas Niimbot`
-        : 'Prévia — Editor de Etiquetas Niimbot',
+      templateName ? `Prévia: ${templateName} — Editor de Etiquetas Niimbot` : 'Prévia — Editor de Etiquetas Niimbot',
     print: (templateName?: string) =>
-      templateName
-        ? `Imprimir: ${templateName} — Editor de Etiquetas Niimbot`
-        : 'Imprimir — Editor de Etiquetas Niimbot',
+      templateName ? `Imprimir: ${templateName} — Editor de Etiquetas Niimbot` : 'Imprimir — Editor de Etiquetas Niimbot',
   },
 } as const

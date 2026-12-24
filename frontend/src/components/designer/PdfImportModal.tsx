@@ -50,13 +50,7 @@ interface CropDragState {
   containerHeight: number
 }
 
-export function PdfImportModal({
-  initialFile = null,
-  targetWidth,
-  targetHeight,
-  onInsert,
-  onClose,
-}: PdfImportModalProps) {
+export function PdfImportModal({ initialFile = null, targetWidth, targetHeight, onInsert, onClose }: PdfImportModalProps) {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const previewCanvasRef = useRef<HTMLCanvasElement>(null)
   const cropContainerRef = useRef<HTMLDivElement>(null)
@@ -248,26 +242,20 @@ export function PdfImportModal({
           y: drag.startRect.y + dy,
           width: drag.startRect.width,
           height: drag.startRect.height,
-        }),
+        })
       )
       return
     }
 
-    const nextWidth = Math.min(
-      1 - drag.startRect.x,
-      Math.max(MIN_CROP_FRACTION, drag.startRect.width + dx),
-    )
-    const nextHeight = Math.min(
-      1 - drag.startRect.y,
-      Math.max(MIN_CROP_FRACTION, drag.startRect.height + dy),
-    )
+    const nextWidth = Math.min(1 - drag.startRect.x, Math.max(MIN_CROP_FRACTION, drag.startRect.width + dx))
+    const nextHeight = Math.min(1 - drag.startRect.y, Math.max(MIN_CROP_FRACTION, drag.startRect.height + dy))
     setCropRect(
       clampNormalizedCropRect({
         x: drag.startRect.x,
         y: drag.startRect.y,
         width: nextWidth,
         height: nextHeight,
-      }),
+      })
     )
   }
 
@@ -291,9 +279,7 @@ export function PdfImportModal({
         })
       onInsert(result)
     } catch (error) {
-      setErrorMessage(
-        error instanceof PdfImportError ? error.message : ptBR.pdfImport.errors.renderFailed,
-      )
+      setErrorMessage(error instanceof PdfImportError ? error.message : ptBR.pdfImport.errors.renderFailed)
       setIsInserting(false)
     }
   }
@@ -344,13 +330,7 @@ export function PdfImportModal({
         </div>
       }
     >
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept=".pdf,application/pdf"
-        className="hidden"
-        onChange={handleFileInputChange}
-      />
+      <input ref={fileInputRef} type="file" accept=".pdf,application/pdf" className="hidden" onChange={handleFileInputChange} />
 
       <div className="flex flex-col sm:flex-row gap-4">
         {/* Left column (~58%): Preview frame & compact page navigator */}
@@ -364,11 +344,7 @@ export function PdfImportModal({
             className="bg-[#121212] border border-[#333333] rounded-md p-4 flex flex-col items-center justify-center min-h-[260px] relative"
           >
             {isLoadingDoc || isRenderingPage ? (
-              <div
-                role="status"
-                aria-live="polite"
-                className="flex flex-col items-center gap-2 text-xs text-gray-300"
-              >
+              <div role="status" aria-live="polite" className="flex flex-col items-center gap-2 text-xs text-gray-300">
                 <Icon path={mdiFilePdfBox} size={1.4} className="text-blue-400 animate-pulse" aria-hidden="true" />
                 <span>{isLoadingDoc ? ptBR.pdfImport.loadingDocument : ptBR.pdfImport.renderingPage}</span>
               </div>
@@ -402,9 +378,7 @@ export function PdfImportModal({
                   <Icon path={mdiUpload} size={0.7} aria-hidden="true" />
                   <span>{ptBR.pdfImport.selectFile}</span>
                 </Button>
-                <p className="text-[11px] text-gray-400 leading-snug">
-                  {ptBR.pdfImport.dropSubHint}
-                </p>
+                <p className="text-[11px] text-gray-400 leading-snug">{ptBR.pdfImport.dropSubHint}</p>
               </div>
             ) : fitMode === 'free-crop' && renderedPageCanvas ? (
               <div className="flex flex-col items-center gap-2 w-full">
@@ -417,11 +391,7 @@ export function PdfImportModal({
                     width: `min(100%, ${Math.round((220 * renderedPageCanvas.width) / Math.max(1, renderedPageCanvas.height))}px)`,
                   }}
                 >
-                  <canvas
-                    ref={previewCanvasRef}
-                    aria-label={ptBR.pdfImport.previewLabel(currentPage)}
-                    className="block w-full h-full"
-                  />
+                  <canvas ref={previewCanvasRef} aria-label={ptBR.pdfImport.previewLabel(currentPage)} className="block w-full h-full" />
                   <div
                     role="presentation"
                     onPointerDown={handleCropPointerDown('move')}
@@ -502,9 +472,7 @@ export function PdfImportModal({
           <div className="space-y-4">
             {/* Control 1: Ajuste */}
             <div>
-              <div className="block text-[11px] font-semibold uppercase tracking-wider text-gray-400 mb-1.5">
-                {ptBR.pdfImport.fitLabel}
-              </div>
+              <div className="block text-[11px] font-semibold uppercase tracking-wider text-gray-400 mb-1.5">{ptBR.pdfImport.fitLabel}</div>
               <div
                 role="group"
                 aria-label={ptBR.pdfImport.fitLabel}
@@ -520,9 +488,7 @@ export function PdfImportModal({
                       disabled={!hasLoadedDoc}
                       onClick={() => setFitMode(opt.value)}
                       className={`min-h-[36px] py-1.5 px-1.5 rounded text-[11px] font-medium leading-tight text-center transition-colors disabled:opacity-40 ${
-                        active
-                          ? 'bg-blue-600 text-white'
-                          : 'text-gray-300 hover:bg-[#2e2e2e] hover:text-white'
+                        active ? 'bg-blue-600 text-white' : 'text-gray-300 hover:bg-[#2e2e2e] hover:text-white'
                       }`}
                     >
                       {opt.label}
@@ -571,9 +537,7 @@ export function PdfImportModal({
                       disabled={!hasLoadedDoc}
                       onClick={() => setContrastMode(opt.value)}
                       className={`min-h-[36px] py-1.5 px-2 rounded text-[11px] font-medium leading-tight text-center transition-colors disabled:opacity-40 ${
-                        active
-                          ? 'bg-blue-600 text-white'
-                          : 'text-gray-300 hover:bg-[#2e2e2e] hover:text-white'
+                        active ? 'bg-blue-600 text-white' : 'text-gray-300 hover:bg-[#2e2e2e] hover:text-white'
                       }`}
                     >
                       {opt.label}
@@ -586,9 +550,7 @@ export function PdfImportModal({
 
           {/* Footer metadata & change file action */}
           <div className="space-y-1.5 pt-2">
-            <p className="text-[11px] text-gray-400">
-              {ptBR.pdfImport.outputSummary(targetWidth, targetHeight)}
-            </p>
+            <p className="text-[11px] text-gray-400">{ptBR.pdfImport.outputSummary(targetWidth, targetHeight)}</p>
             {selectedFileName && (
               <div className="flex items-center justify-between gap-2 text-[11px] text-gray-400">
                 <span className="truncate" title={selectedFileName}>

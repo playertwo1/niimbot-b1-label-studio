@@ -46,7 +46,11 @@ function drawText(bitmap: Uint8Array, text: string, x: number, y: number, scale:
 /**
  * `qrModules[row][col]`, true = dark. Drawn in the bottom-right corner with a 4-module white quiet zone.
  */
-export function renderB1Calibration(qrModules?: boolean[][]): { bitmap: Uint8Array; width: number; height: number } {
+export function renderB1Calibration(qrModules?: boolean[][]): {
+  bitmap: Uint8Array
+  width: number
+  height: number
+} {
   const bitmap = new Uint8Array(WIDTH * HEIGHT).fill(255)
   const windowWidth = WIN_RIGHT - WIN_LEFT + 1
 
@@ -89,9 +93,11 @@ export function renderB1Calibration(qrModules?: boolean[][]): { bitmap: Uint8Arr
     const x0 = 387 - size // right edge at column 386, four clear columns before the frame
     const y0 = 235 - size // bottom edge at row 234, four clear rows before the frame
     fillRect(bitmap, x0, y0, size, size, 255)
-    qrModules.forEach((row, my) => row.forEach((dark, mx) => {
-      if (dark) fillRect(bitmap, x0 + (mx + 4) * scale, y0 + (my + 4) * scale, scale, scale)
-    }))
+    qrModules.forEach((row, my) =>
+      row.forEach((dark, mx) => {
+        if (dark) fillRect(bitmap, x0 + (mx + 4) * scale, y0 + (my + 4) * scale, scale, scale)
+      })
+    )
   }
 
   return { bitmap, width: WIDTH, height: HEIGHT }

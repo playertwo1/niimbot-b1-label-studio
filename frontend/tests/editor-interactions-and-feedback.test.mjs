@@ -14,7 +14,7 @@ test('mode switching is idempotent, accessible, localized, and cleans up timers'
 
   // handleSwitchMode accepts targetMode and returns early when already in targetMode
   const switchModeMatch = appSource.match(
-    /const handleSwitchMode = useCallback\(\(targetMode:\s*'canvas'\s*\|\s*'html'\)\s*=>\s*\{([\s\S]*?)\n  \}, \[editorMode, selectedTemplateId, selectedTemplate\]\)/
+    /const handleSwitchMode = useCallback\(\s*\(targetMode:\s*'canvas'\s*\|\s*'html'\)\s*=>\s*\{([\s\S]*?)\n {2}\},\s*\[[^\]]*\]\s*\)/
   )
   assert.ok(switchModeMatch, 'Expected handleSwitchMode callback in App.tsx')
   const switchModeBody = switchModeMatch[1]
@@ -24,15 +24,13 @@ test('mode switching is idempotent, accessible, localized, and cleans up timers'
   assert.match(switchModeBody, /setEditorMode\(targetMode\)/)
   assert.match(
     switchModeBody,
-    /setTemplates\(\(prev\)\s*=>\s*prev\.map\(\(t\)\s*=>\s*t\.id === selectedTemplateId \? \{ \.\.\.t, mode: targetMode \} : t\)\s*\)/
+    /setTemplates\(\(prev\)\s*=>\s*prev\.map\(\(t\)\s*=>\s*\(?t\.id === selectedTemplateId \? \{ \.\.\.t, mode: targetMode \} : t\)?\s*\)\s*\)/
   )
   assert.match(switchModeBody, /draftQueue\.schedule\(selectedTemplateId,\s*\{\s*mode:\s*targetMode\s*\}\)/)
   assert.match(switchModeBody, /void draftQueue\.flush\(selectedTemplateId\)/)
 
   // handleSaveTemplate persists selectedTemplate.mode via db.updateTemplate
-  const saveMatch = appSource.match(
-    /const handleSaveTemplate = useCallback\(async \(\) => \{([\s\S]*?)\n  \}, \[selectedTemplateId, selectedTemplate, showToast\]\)/
-  )
+  const saveMatch = appSource.match(/const handleSaveTemplate = useCallback\(\s*async \(\) => \{([\s\S]*?)\n {2}\},\s*\[[^\]]*\]\s*\)/)
   assert.ok(saveMatch, 'Expected handleSaveTemplate callback in App.tsx')
   assert.match(saveMatch[1], /mode:\s*selectedTemplate\.mode/)
   assert.match(saveMatch[1], /db\.updateTemplate\(selectedTemplateId,\s*patch\)/)
@@ -63,22 +61,23 @@ test('mode switching is idempotent, accessible, localized, and cleans up timers'
 })
 
 test('layer reordering inverts indices only once in LayerPanel and guards bounds in LabelCanvas', async () => {
-  const [layerPanelSource, labelCanvasSource] = await Promise.all([
+  const [layerPanelSource, layerPanelUtilsSource, labelCanvasSource] = await Promise.all([
     readFile(new URL('../src/components/designer/LayerPanel.tsx', import.meta.url), 'utf8'),
+    readFile(new URL('../src/components/designer/layerPanelUtils.ts', import.meta.url), 'utf8'),
     readFile(new URL('../src/components/designer/LabelCanvas.tsx', import.meta.url), 'utf8'),
   ])
 
   // LayerPanel performs the single display-to-array conversion via computeLayerDropReorder
-  assert.match(layerPanelSource, /export function computeLayerDropReorder\(/)
-  assert.match(layerPanelSource, /fromIndex:\s*nodeCount - 1 - draggedDisplayIndex/)
-  assert.match(layerPanelSource, /toIndex:\s*nodeCount - 1 - nextDisplayIndex/)
+  assert.match(layerPanelUtilsSource, /export function computeLayerDropReorder\(/)
+  assert.match(layerPanelUtilsSource, /fromIndex:\s*nodeCount - 1 - draggedDisplayIndex/)
+  assert.match(layerPanelUtilsSource, /toIndex:\s*nodeCount - 1 - nextDisplayIndex/)
   assert.match(layerPanelSource, /onReorder\(move\.fromIndex,\s*move\.toIndex\)/)
 
   // LabelCanvasHandle.reorderNodes uses actual array indices (fromIndex, toIndex)
   assert.match(labelCanvasSource, /reorderNodes:\s*\(fromIndex:\s*number,\s*toIndex:\s*number\)\s*=>\s*void/)
 
   // Extract reorderNodes implementation from LabelCanvas.tsx and verify no duplicate inversion + bounds guard
-  const implMatch = labelCanvasSource.match(/reorderNodes\(fromIndex:\s*number,\s*toIndex:\s*number\)\s*\{([\s\S]*?)\n      \},/)
+  const implMatch = labelCanvasSource.match(/reorderNodes\(fromIndex:\s*number,\s*toIndex:\s*number\)\s*\{([\s\S]*?)\n {4,6}\},/)
   assert.ok(implMatch, 'Expected reorderNodes(fromIndex, toIndex) implementation in LabelCanvas.tsx')
   const implBody = implMatch[1]
 
@@ -92,13 +91,7 @@ test('layer reordering inverts indices only once in LayerPanel and guards bounds
 
   // Behavioral check: simulate LayerPanel display inversion + LabelCanvas reorderNodes
   const applyReorder = (nodes, fromIndex, toIndex) => {
-    if (
-      fromIndex === toIndex ||
-      fromIndex < 0 ||
-      toIndex < 0 ||
-      fromIndex >= nodes.length ||
-      toIndex >= nodes.length
-    ) {
+    if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0 || fromIndex >= nodes.length || toIndex >= nodes.length) {
       return nodes
     }
     const next = [...nodes]
@@ -124,7 +117,7 @@ test('layer reordering inverts indices only once in LayerPanel and guards bounds
 test('failed template save retains draft, keeps isDirty true, and uses localized saved toast on success', async () => {
   const appSource = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8')
 
-  const saveMatch = appSource.match(/const handleSaveTemplate = useCallback\(async \(\) => \{([\s\S]*?)\n  \}, \[selectedTemplateId, selectedTemplate, showToast\]\)/)
+  const saveMatch = appSource.match(/const handleSaveTemplate = useCallback\(\s*async \(\) => \{([\s\S]*?)\n {2}\},\s*\[[^\]]*\]\s*\)/)
   assert.ok(saveMatch, 'Expected handleSaveTemplate callback in App.tsx')
   const saveBody = saveMatch[1]
 
@@ -177,9 +170,7 @@ test('template loading state renders a centered role="status" indicator with loc
 
 test('handleSaveTemplate persists material_config_id alongside mode and all template fields', async () => {
   const appSource = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8')
-  const saveMatch = appSource.match(
-    /const handleSaveTemplate = useCallback\(async \(\) => \{([\s\S]*?)\n  \}, \[selectedTemplateId, selectedTemplate, showToast\]\)/
-  )
+  const saveMatch = appSource.match(/const handleSaveTemplate = useCallback\(\s*async \(\) => \{([\s\S]*?)\n {2}\},\s*\[[^\]]*\]\s*\)/)
   assert.ok(saveMatch, 'Expected handleSaveTemplate callback in App.tsx')
   const saveBody = saveMatch[1]
 
@@ -204,10 +195,10 @@ test('LabelCanvas remounts via canvasSyncNonce and editor state syncs on revert,
   const appSource = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8')
 
   assert.match(appSource, /const \[canvasSyncNonce,\s*setCanvasSyncNonce\] = useState\(0\)/)
-  assert.match(appSource, /<LabelCanvas[\s\S]*?key=\{\`\$\{selectedTemplate\.id\}:\$\{canvasSyncNonce\}\`\}/)
+  assert.match(appSource, /<LabelCanvas[\s\S]*?key=\{`\$\{selectedTemplate\.id\}:\$\{canvasSyncNonce\}`\}/)
 
   const syncHelperMatch = appSource.match(
-    /const syncEditorToTemplate = useCallback\(\(template:\s*Template,\s*dirty = false\)\s*=>\s*\{([\s\S]*?)\n  \}, \[\]\)/
+    /const syncEditorToTemplate = useCallback\(\s*\(template:\s*Template,\s*dirty = false\)\s*=>\s*\{([\s\S]*?)\n {2}\},\s*\[[^\]]*\]\s*\)/
   )
   assert.ok(syncHelperMatch, 'Expected syncEditorToTemplate helper in App.tsx')
   const syncBody = syncHelperMatch[1]
@@ -218,21 +209,17 @@ test('LabelCanvas remounts via canvasSyncNonce and editor state syncs on revert,
   assert.match(syncBody, /setVarSyncNonce\(\(n\) => n \+ 1\)/)
   assert.match(syncBody, /setCanvasSyncNonce\(\(n\) => n \+ 1\)/)
 
-  const revertMatch = appSource.match(
-    /const handleRevertTemplate = useCallback\(async \(\) => \{([\s\S]*?)\n  \}, \[selectedTemplateId, syncEditorToTemplate\]\)/
-  )
+  const revertMatch = appSource.match(/const handleRevertTemplate = useCallback\(\s*async \(\) => \{([\s\S]*?)\n {2}\},\s*\[[^\]]*\]\s*\)/)
   assert.ok(revertMatch, 'Expected handleRevertTemplate callback in App.tsx')
   assert.match(revertMatch[1], /syncEditorToTemplate\(committed,\s*false\)/)
 
   const restoreBackupMatch = appSource.match(
-    /const handleRestoreSuccess = useCallback\(async \(\) => \{([\s\S]*?)\n  \}, \[selectedTemplateId, syncEditorToTemplate, showToast\]\)/
+    /const handleRestoreSuccess = useCallback\(\s*async \(\) => \{([\s\S]*?)\n {2}\},\s*\[[^\]]*\]\s*\)/
   )
   assert.ok(restoreBackupMatch, 'Expected handleRestoreSuccess callback in App.tsx')
   assert.match(restoreBackupMatch[1], /syncEditorToTemplate\(effective,\s*draft !== null\)/)
 
-  const versionsModalMatch = appSource.match(
-    /<TemplateVersionsModal[\s\S]*?onRestore=\{\(restored\) => \{([\s\S]*?)\}\}/
-  )
+  const versionsModalMatch = appSource.match(/<TemplateVersionsModal[\s\S]*?onRestore=\{\(restored\) => \{([\s\S]*?)\}\}/)
   assert.ok(versionsModalMatch, 'Expected TemplateVersionsModal onRestore handler in App.tsx')
   assert.match(versionsModalMatch[1], /syncEditorToTemplate\(restored,\s*false\)/)
 })
@@ -240,7 +227,7 @@ test('LabelCanvas remounts via canvasSyncNonce and editor state syncs on revert,
 test('handlePrintBasketItem resolves item profile via getProfileById without dereferencing editor labelProfile', async () => {
   const appSource = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8')
   const basketPrintMatch = appSource.match(
-    /const handlePrintBasketItem = useCallback\(async \(\s*item:\s*BasketItem,\s*control\?:\s*ReviewedPrintExecutionControl,?\s*\) => \{([\s\S]*?)\n  \}, \[handlePrint\]\)/
+    /const handlePrintBasketItem = useCallback\(\s*async \(\s*item:\s*BasketItem,\s*control\?:\s*ReviewedPrintExecutionControl,?\s*\) => \{([\s\S]*?)\n {2,4}\},\s*\[[^\]]*\]\s*\)/
   )
   assert.ok(basketPrintMatch, 'Expected handlePrintBasketItem callback in App.tsx')
   const body = basketPrintMatch[1]
@@ -250,6 +237,6 @@ test('handlePrintBasketItem resolves item profile via getProfileById without der
   assert.match(body, /printDirection:\s*getEffectivePrintDirection\(itemProfile,\s*item\.displayOrientation\)/)
   assert.match(body, /offsetTransverseDots:\s*item\.offsetTransverseDots/)
   assert.match(body, /offsetFeedDots:\s*item\.offsetFeedDots/)
-  assert.match(body, /await handlePrint\([\s\S]*?,\s*control\)/)
+  assert.match(body, /await handlePrint\([\s\S]*?,\s*control\s*\)/)
   assert.doesNotMatch(body, /labelProfile!/)
 })

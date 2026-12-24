@@ -59,11 +59,7 @@ function linearizeChannel(channel255: number): number {
 export function getRelativeLuminance(color: string): number {
   const rgb = parseCssColor(color)
   if (!rgb) return 0
-  return (
-    0.2126 * linearizeChannel(rgb.r) +
-    0.7152 * linearizeChannel(rgb.g) +
-    0.0722 * linearizeChannel(rgb.b)
-  )
+  return 0.2126 * linearizeChannel(rgb.r) + 0.7152 * linearizeChannel(rgb.g) + 0.0722 * linearizeChannel(rgb.b)
 }
 
 export function getContrastRatio(foreground: string, background: string): number {

@@ -33,7 +33,9 @@ function PreviewSvg({ nodes, label }: { nodes: NodeConfig[]; label: string }) {
   return (
     <svg viewBox={`0 0 ${PREVIEW_W} ${PREVIEW_H}`} role="img" aria-label={label} className="w-full h-full">
       <rect x="0" y="0" width={PREVIEW_W} height={PREVIEW_H} fill="#ffffff" />
-      {nodes.map((node) => <NodeThumbnail key={node.id} node={node} />)}
+      {nodes.map((node) => (
+        <NodeThumbnail key={node.id} node={node} />
+      ))}
     </svg>
   )
 }
@@ -111,22 +113,25 @@ export function FrameModal({ onSelect, onSelectBackground, onClose }: FrameModal
     }
   }, [tab, backgroundTemplates, backgroundsError])
 
-  const itemsByTab = useMemo<Record<DecorationTab, DecorationItem[]>>(() => ({
-    frames: (frameTemplates ?? []).map((frame) => ({
-      id: frame.id,
-      name: frame.name,
-      category: frame.category,
-      description: frame.description,
-      nodes: frame.createNodes(PREVIEW_W, PREVIEW_H),
-    })),
-    backgrounds: (backgroundTemplates ?? []).map((bg) => ({
-      id: bg.id,
-      name: bg.name,
-      category: bg.category,
-      description: bg.description,
-      nodes: [createBackgroundNode(bg, PREVIEW_W, PREVIEW_H)],
-    })),
-  }), [frameTemplates, backgroundTemplates])
+  const itemsByTab = useMemo<Record<DecorationTab, DecorationItem[]>>(
+    () => ({
+      frames: (frameTemplates ?? []).map((frame) => ({
+        id: frame.id,
+        name: frame.name,
+        category: frame.category,
+        description: frame.description,
+        nodes: frame.createNodes(PREVIEW_W, PREVIEW_H),
+      })),
+      backgrounds: (backgroundTemplates ?? []).map((bg) => ({
+        id: bg.id,
+        name: bg.name,
+        category: bg.category,
+        description: bg.description,
+        nodes: [createBackgroundNode(bg, PREVIEW_W, PREVIEW_H)],
+      })),
+    }),
+    [frameTemplates, backgroundTemplates]
+  )
 
   const items = itemsByTab[tab]
   const isLoading =
@@ -147,7 +152,9 @@ export function FrameModal({ onSelect, onSelectBackground, onClose }: FrameModal
 
   const showEmpty = !isLoading && !activeError && filtered.length === 0
   const statusMessage = isLoading
-    ? (tab === 'frames' ? 'Carregando molduras…' : 'Carregando fundos…')
+    ? tab === 'frames'
+      ? 'Carregando molduras…'
+      : 'Carregando fundos…'
     : showEmpty
       ? `${tab === 'frames' ? 'Nenhuma moldura encontrada' : 'Nenhum fundo encontrado'}${search ? ` para "${search}"` : ''}.`
       : ''
@@ -184,10 +191,10 @@ export function FrameModal({ onSelect, onSelectBackground, onClose }: FrameModal
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-white/10 bg-[#262626] shrink-0">
           <div>
-            <h2 id={titleId} className="text-sm font-semibold text-white">Molduras e Fundos</h2>
-            <p className="text-[11px] text-gray-400 mt-0.5">
-              Escolha uma moldura ou um fundo pronto para a sua etiqueta.
-            </p>
+            <h2 id={titleId} className="text-sm font-semibold text-white">
+              Molduras e Fundos
+            </h2>
+            <p className="text-[11px] text-gray-400 mt-0.5">Escolha uma moldura ou um fundo pronto para a sua etiqueta.</p>
           </div>
           <button
             type="button"
@@ -228,131 +235,111 @@ export function FrameModal({ onSelect, onSelectBackground, onClose }: FrameModal
         </div>
 
         <div role="tabpanel" id="decoration-tabpanel" aria-labelledby={`decoration-tab-${tab}`} className="flex flex-col min-h-0 flex-1">
-        {/* Search & Category Filter */}
-        <div className="flex flex-wrap items-center gap-2.5 px-5 py-2.5 border-b border-white/10 bg-[#202020] shrink-0">
-          <SearchInput
-            label={tab === 'frames' ? ptBR.frameModal.framesSearchLabel : ptBR.frameModal.backgroundsSearchLabel}
-            hideLabel
-            name="decoration-search"
-            placeholder={tab === 'frames' ? 'Buscar moldura (ex: dupla, botica, alerta, cabos)…' : 'Buscar fundo (ex: listras, flores, estrelas)…'}
-            value={search}
-            onChange={setSearch}
-            wrapperClassName="flex-1 min-w-[200px] max-w-sm"
-            className="rounded-lg px-3"
-            autoFocus
-          />
-          <div className="flex items-center gap-1.5 overflow-x-auto py-0.5">
-            <button
-              type="button"
-              onClick={() => setSelectedCategory(null)}
-              className={`text-xs px-2.5 py-1 rounded-full whitespace-nowrap transition-colors ${
-                selectedCategory === null
-                  ? 'bg-accent text-white font-medium'
-                  : 'bg-[#2e2e2e] text-gray-300 hover:bg-[#383838]'
-              }`}
-            >
-              Todas ({items.length})
-            </button>
-            {categories.map((cat) => (
+          {/* Search & Category Filter */}
+          <div className="flex flex-wrap items-center gap-2.5 px-5 py-2.5 border-b border-white/10 bg-[#202020] shrink-0">
+            <SearchInput
+              label={tab === 'frames' ? ptBR.frameModal.framesSearchLabel : ptBR.frameModal.backgroundsSearchLabel}
+              hideLabel
+              name="decoration-search"
+              placeholder={
+                tab === 'frames' ? 'Buscar moldura (ex: dupla, botica, alerta, cabos)…' : 'Buscar fundo (ex: listras, flores, estrelas)…'
+              }
+              value={search}
+              onChange={setSearch}
+              wrapperClassName="flex-1 min-w-[200px] max-w-sm"
+              className="rounded-lg px-3"
+              autoFocus
+            />
+            <div className="flex items-center gap-1.5 overflow-x-auto py-0.5">
               <button
-                key={cat}
                 type="button"
-                onClick={() => setSelectedCategory(cat)}
+                onClick={() => setSelectedCategory(null)}
                 className={`text-xs px-2.5 py-1 rounded-full whitespace-nowrap transition-colors ${
-                  selectedCategory === cat
-                    ? 'bg-accent text-white font-medium'
-                    : 'bg-[#2e2e2e] text-gray-300 hover:bg-[#383838]'
+                  selectedCategory === null ? 'bg-accent text-white font-medium' : 'bg-[#2e2e2e] text-gray-300 hover:bg-[#383838]'
                 }`}
               >
-                {cat}
+                Todas ({items.length})
               </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Frames Grid */}
-        <div className="flex-1 overflow-y-auto p-5">
-          <div
-            className={
-              isLoading || showEmpty
-                ? 'flex flex-col items-center justify-center py-16 text-gray-400 text-xs'
-                : 'sr-only'
-            }
-          >
-            <StatusText
-              as="p"
-              text={statusMessage}
-              debounceMs={isLoading ? 0 : DEFAULT_STATUS_DEBOUNCE_MS}
-            />
-            {showEmpty && (
-              <button
-                type="button"
-                onClick={() => { setSearch(''); setSelectedCategory(null) }}
-                className="mt-2 text-accent-fg hover:underline"
-              >
-                Limpar filtros
-              </button>
-            )}
-          </div>
-          {activeError ? (
-            <div role="alert" className="flex flex-col items-center justify-center py-16 text-red-300 text-xs text-center gap-3">
-              <p>{activeError}</p>
-              <button
-                type="button"
-                onClick={() => {
-                  if (tab === 'frames') {
-                    setFramesError(null)
-                  } else {
-                    setBackgroundsError(null)
-                  }
-                }}
-                className="px-3 py-1.5 rounded bg-accent hover:bg-accent-hover text-white font-medium transition-colors"
-              >
-                Tentar novamente
-              </button>
-            </div>
-          ) : !isLoading && filtered.length > 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {filtered.map((item) => (
+              {categories.map((cat) => (
                 <button
-                  key={item.id}
+                  key={cat}
                   type="button"
-                  onClick={() => choose(item.id)}
-                  className="flex flex-col items-start p-3.5 rounded-xl border border-white/10 bg-[#252525] hover:bg-[#2b2b2b] hover:border-blue-500/70 hover:shadow-lg transition-all text-left group cursor-pointer"
+                  onClick={() => setSelectedCategory(cat)}
+                  className={`text-xs px-2.5 py-1 rounded-full whitespace-nowrap transition-colors ${
+                    selectedCategory === cat ? 'bg-accent text-white font-medium' : 'bg-[#2e2e2e] text-gray-300 hover:bg-[#383838]'
+                  }`}
                 >
-                  {/* Visual Preview Box */}
-                  <div className="w-full aspect-[5/3] bg-white rounded-lg flex items-center justify-center p-2 mb-2.5 shadow-sm border border-gray-200 transition-transform group-hover:scale-[1.02]">
-                    <PreviewSvg nodes={item.nodes} label={`Prévia de ${item.name}`} />
-                  </div>
-                  <div className="w-full">
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-xs font-semibold text-white group-hover:text-blue-400 transition-colors">
-                        {item.name}
-                      </span>
-                      <span className="text-[10px] text-gray-400 bg-white/5 px-2 py-0.5 rounded-full">
-                        {item.category}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-gray-400 leading-snug line-clamp-2">
-                      {item.description}
-                    </p>
-                  </div>
+                  {cat}
                 </button>
               ))}
             </div>
-          ) : null}
-        </div>
+          </div>
 
+          {/* Frames Grid */}
+          <div className="flex-1 overflow-y-auto p-5">
+            <div className={isLoading || showEmpty ? 'flex flex-col items-center justify-center py-16 text-gray-400 text-xs' : 'sr-only'}>
+              <StatusText as="p" text={statusMessage} debounceMs={isLoading ? 0 : DEFAULT_STATUS_DEBOUNCE_MS} />
+              {showEmpty && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearch('')
+                    setSelectedCategory(null)
+                  }}
+                  className="mt-2 text-accent-fg hover:underline"
+                >
+                  Limpar filtros
+                </button>
+              )}
+            </div>
+            {activeError ? (
+              <div role="alert" className="flex flex-col items-center justify-center py-16 text-red-300 text-xs text-center gap-3">
+                <p>{activeError}</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (tab === 'frames') {
+                      setFramesError(null)
+                    } else {
+                      setBackgroundsError(null)
+                    }
+                  }}
+                  className="px-3 py-1.5 rounded bg-accent hover:bg-accent-hover text-white font-medium transition-colors"
+                >
+                  Tentar novamente
+                </button>
+              </div>
+            ) : !isLoading && filtered.length > 0 ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {filtered.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => choose(item.id)}
+                    className="flex flex-col items-start p-3.5 rounded-xl border border-white/10 bg-[#252525] hover:bg-[#2b2b2b] hover:border-blue-500/70 hover:shadow-lg transition-all text-left group cursor-pointer"
+                  >
+                    {/* Visual Preview Box */}
+                    <div className="w-full aspect-[5/3] bg-white rounded-lg flex items-center justify-center p-2 mb-2.5 shadow-sm border border-gray-200 transition-transform group-hover:scale-[1.02]">
+                      <PreviewSvg nodes={item.nodes} label={`Prévia de ${item.name}`} />
+                    </div>
+                    <div className="w-full">
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="text-xs font-semibold text-white group-hover:text-blue-400 transition-colors">{item.name}</span>
+                        <span className="text-[10px] text-gray-400 bg-white/5 px-2 py-0.5 rounded-full">{item.category}</span>
+                      </div>
+                      <p className="text-[11px] text-gray-400 leading-snug line-clamp-2">{item.description}</p>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
         </div>
 
         {/* Footer */}
         <div className="px-5 py-2.5 bg-[#202020] border-t border-white/10 flex items-center justify-between text-[11px] text-gray-400 shrink-0">
           <span>Entram atrás do conteúdo. Escolher outro fundo substitui o atual.</span>
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-3 py-1 rounded bg-[#333] hover:bg-[#444] text-gray-200 transition-colors"
-          >
+          <button type="button" onClick={onClose} className="px-3 py-1 rounded bg-[#333] hover:bg-[#444] text-gray-200 transition-colors">
             Fechar
           </button>
         </div>

@@ -114,8 +114,14 @@ test('shouldIgnoreGlobalShortcut detects editable targets and activeElement incl
   const textarea = makeFakeElement('textarea', { tagName: 'TEXTAREA' })
   const select = makeFakeElement('select', { tagName: 'SELECT' })
   const editableTrue = makeFakeElement('editable', { tagName: 'DIV', isContentEditable: true })
-  const editableAttr = makeFakeElement('editable-attr', { tagName: 'DIV', attrs: { contenteditable: '' } })
-  const editableFalse = makeFakeElement('editable-false', { tagName: 'DIV', attrs: { contenteditable: 'false' } })
+  const editableAttr = makeFakeElement('editable-attr', {
+    tagName: 'DIV',
+    attrs: { contenteditable: '' },
+  })
+  const editableFalse = makeFakeElement('editable-false', {
+    tagName: 'DIV',
+    attrs: { contenteditable: 'false' },
+  })
   const codeEditorChild = makeFakeElement('cm-editor', { tagName: 'DIV', insideCodeEditor: true })
 
   // Editable event.target
@@ -146,7 +152,15 @@ test('handleMenuKeyDown stops propagation on arrow/Home/End navigation and Tab e
   // ArrowDown moves focus and stops propagation
   const down = makeKeyEvent('ArrowDown')
   assert.equal(
-    handleMenuKeyDown(down, { items, activeElement: itemA, trigger, close: () => { closeCount += 1 }, arrows: true }),
+    handleMenuKeyDown(down, {
+      items,
+      activeElement: itemA,
+      trigger,
+      close: () => {
+        closeCount += 1
+      },
+      arrows: true,
+    }),
     true
   )
   assert.equal(down.defaultPrevented, true)
@@ -157,7 +171,15 @@ test('handleMenuKeyDown stops propagation on arrow/Home/End navigation and Tab e
   itemB.resetFocus()
   const up = makeKeyEvent('ArrowUp')
   assert.equal(
-    handleMenuKeyDown(up, { items, activeElement: itemA, trigger, close: () => { closeCount += 1 }, arrows: true }),
+    handleMenuKeyDown(up, {
+      items,
+      activeElement: itemA,
+      trigger,
+      close: () => {
+        closeCount += 1
+      },
+      arrows: true,
+    }),
     true
   )
   assert.equal(up.defaultPrevented, true)
@@ -168,7 +190,15 @@ test('handleMenuKeyDown stops propagation on arrow/Home/End navigation and Tab e
   itemC.resetFocus()
   const home = makeKeyEvent('Home')
   assert.equal(
-    handleMenuKeyDown(home, { items, activeElement: itemB, trigger, close: () => { closeCount += 1 }, arrows: true }),
+    handleMenuKeyDown(home, {
+      items,
+      activeElement: itemB,
+      trigger,
+      close: () => {
+        closeCount += 1
+      },
+      arrows: true,
+    }),
     true
   )
   assert.equal(home.defaultPrevented, true)
@@ -178,7 +208,15 @@ test('handleMenuKeyDown stops propagation on arrow/Home/End navigation and Tab e
   itemA.resetFocus()
   const end = makeKeyEvent('End')
   assert.equal(
-    handleMenuKeyDown(end, { items, activeElement: itemA, trigger, close: () => { closeCount += 1 }, arrows: true }),
+    handleMenuKeyDown(end, {
+      items,
+      activeElement: itemA,
+      trigger,
+      close: () => {
+        closeCount += 1
+      },
+      arrows: true,
+    }),
     true
   )
   assert.equal(end.defaultPrevented, true)
@@ -188,7 +226,15 @@ test('handleMenuKeyDown stops propagation on arrow/Home/End navigation and Tab e
   // Arrows disabled (TemplateDropdown): arrow keys are ignored by menu handler
   const downNoArrows = makeKeyEvent('ArrowDown')
   assert.equal(
-    handleMenuKeyDown(downNoArrows, { items, activeElement: itemA, trigger, close: () => { closeCount += 1 }, arrows: false }),
+    handleMenuKeyDown(downNoArrows, {
+      items,
+      activeElement: itemA,
+      trigger,
+      close: () => {
+        closeCount += 1
+      },
+      arrows: false,
+    }),
     false
   )
   assert.equal(downNoArrows.defaultPrevented, false)
@@ -197,7 +243,15 @@ test('handleMenuKeyDown stops propagation on arrow/Home/End navigation and Tab e
   // Shift+Tab leaves menu, prevents default, stops propagation, focuses trigger, and closes
   const shiftTab = makeKeyEvent('Tab', { shiftKey: true })
   assert.equal(
-    handleMenuKeyDown(shiftTab, { items, activeElement: itemA, trigger, close: () => { closeCount += 1 }, arrows: true }),
+    handleMenuKeyDown(shiftTab, {
+      items,
+      activeElement: itemA,
+      trigger,
+      close: () => {
+        closeCount += 1
+      },
+      arrows: true,
+    }),
     true
   )
   assert.equal(shiftTab.defaultPrevented, true)
@@ -209,7 +263,15 @@ test('handleMenuKeyDown stops propagation on arrow/Home/End navigation and Tab e
   trigger.resetFocus()
   const forwardTab = makeKeyEvent('Tab', { shiftKey: false })
   assert.equal(
-    handleMenuKeyDown(forwardTab, { items, activeElement: itemC, trigger, close: () => { closeCount += 1 }, arrows: false }),
+    handleMenuKeyDown(forwardTab, {
+      items,
+      activeElement: itemC,
+      trigger,
+      close: () => {
+        closeCount += 1
+      },
+      arrows: false,
+    }),
     true
   )
   assert.equal(forwardTab.defaultPrevented, false)
@@ -230,7 +292,9 @@ test('Escape closes only topmost overlay and stops propagation when dialog is st
         container: null,
         activeElement: null,
         canClose: true,
-        onClose: () => { dialogClosed += 1 },
+        onClose: () => {
+          dialogClosed += 1
+        },
       }),
       true
     )
@@ -252,7 +316,8 @@ test('App and LabelCanvas share shouldIgnoreGlobalShortcut and LabelCanvas is si
   assert.match(appSrc, /import\s*\{\s*shouldIgnoreGlobalShortcut\s*\}\s*from\s*'\.\/components\/ui\/useDialogAccessibility'/)
   assert.match(appSrc, /if\s*\(shouldIgnoreGlobalShortcut\(e\)\)\s*return/)
   assert.doesNotMatch(appSrc, /e\.key === 'Delete'\s*\|\|\s*e\.key === 'Backspace'/)
-  const appKeyDownBlock = appSrc.match(/const handleKeyDown = \(e: KeyboardEvent\) => \{[\s\S]*?window\.addEventListener\('keydown', handleKeyDown\)/)?.[0] ?? ''
+  const appKeyDownBlock =
+    appSrc.match(/const handleKeyDown = \(e: KeyboardEvent\) => \{[\s\S]*?window\.addEventListener\('keydown', handleKeyDown\)/)?.[0] ?? ''
   assert.ok(appKeyDownBlock.length > 0, 'App.tsx deve definir handleKeyDown')
   assert.doesNotMatch(appKeyDownBlock, /deleteSelected/)
 
@@ -273,14 +338,25 @@ test('portaled menus register in overlay stack, stop Escape propagation, and exp
   assert.match(menuFocusSrc, /e\.stopPropagation\(\)/)
 
   assert.match(portaledMenuSrc, /useMenuFocus\(open, menuRef, buttonRef/)
-  assert.match(portaledMenuSrc, /isTopmostOverlay\(menuOverlayId\)/, 'usePortaledMenu deve respeitar o overlay no topo ao pressionar Escape')
+  assert.match(
+    portaledMenuSrc,
+    /isTopmostOverlay\(menuOverlayId\)/,
+    'usePortaledMenu deve respeitar o overlay no topo ao pressionar Escape'
+  )
   assert.match(portaledMenuSrc, /e\.stopPropagation\(\)/, 'usePortaledMenu deve chamar e.stopPropagation() no Escape')
 
   assert.match(overflowSrc, /role="menu"/, 'HeaderOverflowMenu deve expor role="menu"')
   assert.doesNotMatch(dropdownSrc, /role="menu"/, 'TemplateDropdown não deve usar role="menu" no popover composto')
-  assert.match(dropdownSrc, /role="dialog"[\s\S]*?aria-label=\{ptBR\.templateDropdown\.selectTemplate\}/, 'TemplateDropdown deve expor role="dialog" rotulado no popover composto')
+  assert.match(
+    dropdownSrc,
+    /role="dialog"[\s\S]*?aria-label=\{ptBR\.templateDropdown\.selectTemplate\}/,
+    'TemplateDropdown deve expor role="dialog" rotulado no popover composto'
+  )
 
-  for (const [name, src] of [['HeaderOverflowMenu', overflowSrc], ['TemplateDropdown', dropdownSrc]]) {
+  for (const [name, src] of [
+    ['HeaderOverflowMenu', overflowSrc],
+    ['TemplateDropdown', dropdownSrc],
+  ]) {
     assert.match(src, /usePortaledMenu\(/, `${name} deve usar o hook compartilhado usePortaledMenu`)
     assert.doesNotMatch(src, /addEventListener\('(resize|scroll|mousedown|keydown)'/, `${name} não deve duplicar listeners de menu`)
   }
@@ -288,7 +364,7 @@ test('portaled menus register in overlay stack, stop Escape propagation, and exp
   const propertiesSrc = await readFile(new URL('../src/components/designer/PropertiesPanel.tsx', import.meta.url), 'utf8')
   const quickInsertBlock = propertiesSrc.match(/function DateTokenQuickInsert[\s\S]*?(?=\nexport function PropertiesPanel)/)?.[0] ?? ''
   assert.ok(quickInsertBlock.length > 0, 'PropertiesPanel deve definir DateTokenQuickInsert')
-  assert.match(quickInsertBlock, /usePortaledMenu\(\{\s*align:\s*'right',\s*defaultWidth:\s*224,\s*arrows:\s*true\s*\}\)/)
+  assert.match(quickInsertBlock, /usePortaledMenu\(\{\s*align:\s*'right',\s*defaultWidth:\s*224,\s*arrows:\s*true,?\s*\}\)/)
   assert.match(quickInsertBlock, /createPortal\(menuNode,\s*document\.body\)/)
   assert.doesNotMatch(quickInsertBlock, /addEventListener\('(mousedown|keydown)'/)
 })
@@ -307,7 +383,9 @@ test('pushing a menu overlay above a dialog overlay lets Escape dismiss only the
       container: null,
       activeElement: null,
       canClose: true,
-      onClose: () => { drawerClosed += 1 },
+      onClose: () => {
+        drawerClosed += 1
+      },
     })
     assert.equal(handledByDrawer, false, 'Drawer Escape handler must ignore Escape while a menu overlay is above it')
     assert.equal(drawerClosed, 0)
@@ -334,24 +412,14 @@ test('TemplateGallery e QuickLabelModal usam useDialogAccessibility sem listener
 })
 
 test('DateTokenQuickInsert reuses usePortaledMenu (useMenuFocus + isTopmostOverlay) and labels role="menu"', async () => {
-  const propertiesSrc = await readFile(
-    new URL('../src/components/designer/PropertiesPanel.tsx', import.meta.url),
-    'utf8'
-  )
-  const portaledMenuSrc = await readFile(
-    new URL('../src/components/ui/usePortaledMenu.ts', import.meta.url),
-    'utf8'
-  )
+  const propertiesSrc = await readFile(new URL('../src/components/designer/PropertiesPanel.tsx', import.meta.url), 'utf8')
+  const portaledMenuSrc = await readFile(new URL('../src/components/ui/usePortaledMenu.ts', import.meta.url), 'utf8')
 
   assert.match(propertiesSrc, /import\s*\{\s*usePortaledMenu\s*\}\s*from\s*'\.\.\/ui\/usePortaledMenu'/)
 
-  const dateTokenBlock =
-    propertiesSrc.match(/function DateTokenQuickInsert[\s\S]*?(?=export function PropertiesPanel)/)?.[0] ?? ''
+  const dateTokenBlock = propertiesSrc.match(/function DateTokenQuickInsert[\s\S]*?(?=export function PropertiesPanel)/)?.[0] ?? ''
   assert.ok(dateTokenBlock.length > 0, 'PropertiesPanel must define DateTokenQuickInsert')
-  assert.match(
-    dateTokenBlock,
-    /usePortaledMenu\(\{\s*align:\s*'right',\s*defaultWidth:\s*224,\s*arrows:\s*true\s*\}\)/
-  )
+  assert.match(dateTokenBlock, /usePortaledMenu\(\{\s*align:\s*'right',\s*defaultWidth:\s*224,\s*arrows:\s*true,?\s*\}\)/)
   assert.match(dateTokenBlock, /<button[\s\S]*?ref=\{buttonRef\}/)
   assert.match(
     dateTokenBlock,

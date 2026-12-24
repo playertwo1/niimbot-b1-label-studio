@@ -1,11 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
-import {
-  getPrinterTransportSupport,
-  PrinterClient,
-  PrinterClientError,
-} from '../src/lib/printer-client.ts'
+import { getPrinterTransportSupport, PrinterClient, PrinterClientError } from '../src/lib/printer-client.ts'
 import { formatUiError } from '../src/i18n/error-messages.ts'
 import { ptBR } from '../src/i18n/pt-BR.ts'
 
@@ -73,29 +69,27 @@ test('getPrinterTransportSupport reports secure, insecure, bluetooth-only, seria
 
 test('PrinterClient.connectTransport guards against insecure contexts and unsupported APIs with typed PrinterClientError codes', async () => {
   const insecureClient = new PrinterClient({
-    getTransportSupport: () =>
-      getPrinterTransportSupport({ isSecureContext: false, hasBluetooth: true, hasSerial: true }),
+    getTransportSupport: () => getPrinterTransportSupport({ isSecureContext: false, hasBluetooth: true, hasSerial: true }),
   })
   await assert.rejects(
     () => insecureClient.connectBluetooth(),
-    (err) => err instanceof PrinterClientError && err.code === 'INSECURE_CONTEXT',
+    (err) => err instanceof PrinterClientError && err.code === 'INSECURE_CONTEXT'
   )
   await assert.rejects(
     () => insecureClient.connectSerial(),
-    (err) => err instanceof PrinterClientError && err.code === 'INSECURE_CONTEXT',
+    (err) => err instanceof PrinterClientError && err.code === 'INSECURE_CONTEXT'
   )
 
   const unsupportedClient = new PrinterClient({
-    getTransportSupport: () =>
-      getPrinterTransportSupport({ isSecureContext: true, hasBluetooth: false, hasSerial: false }),
+    getTransportSupport: () => getPrinterTransportSupport({ isSecureContext: true, hasBluetooth: false, hasSerial: false }),
   })
   await assert.rejects(
     () => unsupportedClient.connectBluetooth(),
-    (err) => err instanceof PrinterClientError && err.code === 'BLUETOOTH_UNSUPPORTED',
+    (err) => err instanceof PrinterClientError && err.code === 'BLUETOOTH_UNSUPPORTED'
   )
   await assert.rejects(
     () => unsupportedClient.connectSerial(),
-    (err) => err instanceof PrinterClientError && err.code === 'SERIAL_UNSUPPORTED',
+    (err) => err instanceof PrinterClientError && err.code === 'SERIAL_UNSUPPORTED'
   )
 })
 
@@ -116,7 +110,9 @@ test('formatUiError translates typed capability codes and DOMException names int
   assert.match(serialUnsupportedMsg, /Chrome/i)
   assert.match(serialUnsupportedMsg, /Edge/i)
 
-  const secErr = Object.assign(new Error('Must be handling a user gesture'), { name: 'SecurityError' })
+  const secErr = Object.assign(new Error('Must be handling a user gesture'), {
+    name: 'SecurityError',
+  })
   const secMsg = formatUiError(secErr)
   assert.equal(secMsg, ptBR.errors.printer.securityError)
   assert.match(secMsg, /HTTPS|localhost/i)

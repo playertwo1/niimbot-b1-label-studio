@@ -1,31 +1,24 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
-import { createLiveAnnouncerController } from '../src/components/ui/LiveAnnouncer.tsx'
-import {
-  DEFAULT_STATUS_DEBOUNCE_MS,
-  createDebouncedStatusController,
-  normalizeStatusText,
-} from '../src/components/ui/StatusText.tsx'
+import { createLiveAnnouncerController } from '../src/components/ui/liveAnnouncerUtils.ts'
+import { DEFAULT_STATUS_DEBOUNCE_MS, createDebouncedStatusController, normalizeStatusText } from '../src/components/ui/statusTextUtils.ts'
 
 test('createLiveAnnouncerController clears region text and writes on next frame for identical consecutive messages', () => {
   const updates = []
   let nextFrameId = 1
   const scheduled = new Map()
 
-  const controller = createLiveAnnouncerController(
-    (politeness, message) => updates.push({ politeness, message }),
-    {
-      requestFrame: (cb) => {
-        const id = nextFrameId++
-        scheduled.set(id, cb)
-        return id
-      },
-      cancelFrame: (id) => {
-        scheduled.delete(id)
-      },
-    }
-  )
+  const controller = createLiveAnnouncerController((politeness, message) => updates.push({ politeness, message }), {
+    requestFrame: (cb) => {
+      const id = nextFrameId++
+      scheduled.set(id, cb)
+      return id
+    },
+    cancelFrame: (id) => {
+      scheduled.delete(id)
+    },
+  })
 
   // First polite announcement
   controller.announce('Copiado!', 'polite')
@@ -159,7 +152,7 @@ test('App, HtmlEditor, TemplateDropdown, IconModal, and FrameModal wire persiste
   assert.match(htmlEditorSrc, /<StatusText[\s\S]*?text=\{rendering \? ptBR\.htmlEditor\.rendering : ''\}/)
 
   // TemplateDropdown.tsx: useLiveAnnouncer on copy + persistent StatusText for loading
-  assert.match(dropdownSrc, /import \{ useLiveAnnouncer \} from '\.\.\/ui\/LiveAnnouncer'/)
+  assert.match(dropdownSrc, /import \{ useLiveAnnouncer \} from '\.\.\/ui\/liveAnnouncerUtils'/)
   assert.match(dropdownSrc, /import \{ StatusText \} from '\.\.\/ui\/StatusText'/)
   assert.match(dropdownSrc, /announce\(ptBR\.templateDropdown\.copied,\s*'polite'\)/)
   assert.match(dropdownSrc, /<StatusText[\s\S]*?text=\{loading \? ptBR\.templateDropdown\.loading : ''\}/)

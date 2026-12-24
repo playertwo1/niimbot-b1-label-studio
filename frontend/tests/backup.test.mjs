@@ -104,7 +104,8 @@ test('exporta modelo com variáveis, nós de canvas, modelo HTML e rascunhos', (
         name: 'Chave de Fenda',
         categories: ['Oficina', 'Ferramentas'],
         favorite: true,
-        originalPng: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+        originalPng:
+          'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
         width: 1,
         height: 1,
         source: 'chatgpt-manual',
@@ -182,10 +183,24 @@ test('calcula resumo e estimativa de tamanho para a interface', () => {
     drafts: [],
     personalIcons: [],
     settings: [{ key: 'backendUrl', value: 'http://relay.local:8000' }],
-    printHistory: [{ id: 'p1', template_id: 't1', printed_at: '2026-10-26', variables_used: {}, bitmap_png_b64: null, printer_name: 'B1', success: true, error: null }],
+    printHistory: [
+      {
+        id: 'p1',
+        template_id: 't1',
+        printed_at: '2026-10-26',
+        variables_used: {},
+        bitmap_png_b64: null,
+        printer_name: 'B1',
+        success: true,
+        error: null,
+      },
+    ],
   }
 
-  const summaryWithout = calculateBackupSummary(rawData, { includePrintHistory: false, includeRelayUrl: false })
+  const summaryWithout = calculateBackupSummary(rawData, {
+    includePrintHistory: false,
+    includeRelayUrl: false,
+  })
   assert.equal(summaryWithout.templatesCount, 1)
   assert.equal(summaryWithout.personalIconsCount, 0)
   assert.equal(summaryWithout.draftsCount, 0)
@@ -194,7 +209,10 @@ test('calcula resumo e estimativa de tamanho para a interface', () => {
   assert.equal(summaryWithout.relayUrl, 'http://relay.local:8000')
   assert.ok(summaryWithout.estimatedBytes > 100)
 
-  const summaryWith = calculateBackupSummary(rawData, { includePrintHistory: true, includeRelayUrl: true })
+  const summaryWith = calculateBackupSummary(rawData, {
+    includePrintHistory: true,
+    includeRelayUrl: true,
+  })
   assert.ok(summaryWith.estimatedBytes > summaryWithout.estimatedBytes)
 
   const lazySnapshot = {
@@ -202,7 +220,10 @@ test('calcula resumo e estimativa de tamanho para a interface', () => {
     printHistory: [],
     printHistoryCount: 42,
   }
-  const summaryLazy = calculateBackupSummary(lazySnapshot, { includePrintHistory: false, includeRelayUrl: false })
+  const summaryLazy = calculateBackupSummary(lazySnapshot, {
+    includePrintHistory: false,
+    includeRelayUrl: false,
+  })
   assert.equal(summaryLazy.printHistoryCount, 42)
   assert.equal(summaryLazy.estimatedBytes, summaryWithout.estimatedBytes)
 })
@@ -258,7 +279,14 @@ test('rejeita modelo com perfil de etiqueta não suportado', () => {
     format: 'niimbot-b1-backup',
     version: 1,
     exportedAt: '2026-10-26T12:00:00Z',
-    templates: [{ id: 'tpl-1', name: 'Etiqueta Inválida', mode: 'canvas', label_profile: 'unsupported-99x99' }],
+    templates: [
+      {
+        id: 'tpl-1',
+        name: 'Etiqueta Inválida',
+        mode: 'canvas',
+        label_profile: 'unsupported-99x99',
+      },
+    ],
     drafts: [],
     personalIcons: [],
     templateVersions: [],
@@ -308,7 +336,14 @@ test('rejeita configurações de material fora dos limites suportados', () => {
   const badDensity = validateBackupPackage({
     ...basePkg,
     materialConfigs: [
-      { id: 'm1', name: 'Densidade Alta', profile_id: 'simple-50x30', density: 6, offset_x_dots: 0, offset_y_dots: 0 },
+      {
+        id: 'm1',
+        name: 'Densidade Alta',
+        profile_id: 'simple-50x30',
+        density: 6,
+        offset_x_dots: 0,
+        offset_y_dots: 0,
+      },
     ],
   })
   assert.equal(badDensity.valid, false)
@@ -317,7 +352,14 @@ test('rejeita configurações de material fora dos limites suportados', () => {
   const badOffsetX = validateBackupPackage({
     ...basePkg,
     materialConfigs: [
-      { id: 'm2', name: 'Offset X Inválido', profile_id: 'simple-50x30', density: 3, offset_x_dots: 40, offset_y_dots: 0 },
+      {
+        id: 'm2',
+        name: 'Offset X Inválido',
+        profile_id: 'simple-50x30',
+        density: 3,
+        offset_x_dots: 40,
+        offset_y_dots: 0,
+      },
     ],
   })
   assert.equal(badOffsetX.valid, false)
@@ -326,7 +368,14 @@ test('rejeita configurações de material fora dos limites suportados', () => {
   const badOffsetY = validateBackupPackage({
     ...basePkg,
     materialConfigs: [
-      { id: 'm3', name: 'Offset Y Inválido', profile_id: 'simple-50x30', density: 3, offset_x_dots: 0, offset_y_dots: -70 },
+      {
+        id: 'm3',
+        name: 'Offset Y Inválido',
+        profile_id: 'simple-50x30',
+        density: 3,
+        offset_x_dots: 0,
+        offset_y_dots: -70,
+      },
     ],
   })
   assert.equal(badOffsetY.valid, false)
@@ -335,7 +384,14 @@ test('rejeita configurações de material fora dos limites suportados', () => {
   const badProfile = validateBackupPackage({
     ...basePkg,
     materialConfigs: [
-      { id: 'm4', name: 'Perfil Inválido', profile_id: 'desconhecido', density: 3, offset_x_dots: 0, offset_y_dots: 0 },
+      {
+        id: 'm4',
+        name: 'Perfil Inválido',
+        profile_id: 'desconhecido',
+        density: 3,
+        offset_x_dots: 0,
+        offset_y_dots: 0,
+      },
     ],
   })
   assert.equal(badProfile.valid, false)
@@ -348,7 +404,10 @@ test('exportação lê favoritos da chave legada quando a chave canônica está 
     drafts: [],
     personalIcons: [],
     settings: [
-      { key: LEGACY_STARTER_FAVORITES_SETTING_KEY, value: JSON.stringify(['legado-1', 'legado-2']) },
+      {
+        key: LEGACY_STARTER_FAVORITES_SETTING_KEY,
+        value: JSON.stringify(['legado-1', 'legado-2']),
+      },
     ],
     printHistory: [],
   })
@@ -388,7 +447,10 @@ test('exportação ignora com segurança JSON inválido ou não-array nos favori
     personalIcons: [],
     settings: [
       { key: STARTER_FAVORITES_SETTING_KEY, value: '{not-valid-json' },
-      { key: LEGACY_STARTER_FAVORITES_SETTING_KEY, value: JSON.stringify(['nao-deve-ressuscitar']) },
+      {
+        key: LEGACY_STARTER_FAVORITES_SETTING_KEY,
+        value: JSON.stringify(['nao-deve-ressuscitar']),
+      },
     ],
     printHistory: [],
   })
@@ -398,23 +460,15 @@ test('exportação ignora com segurança JSON inválido ou não-array nos favori
     templates: [],
     drafts: [],
     personalIcons: [],
-    settings: [
-      { key: STARTER_FAVORITES_SETTING_KEY, value: JSON.stringify({ not: 'an-array' }) },
-    ],
+    settings: [{ key: STARTER_FAVORITES_SETTING_KEY, value: JSON.stringify({ not: 'an-array' }) }],
     printHistory: [],
   })
   assert.equal(pkgNonArray.settings.favoriteStarterKeys, undefined)
 })
 
 test('TemplateGallery importa STARTER_FAVORITES_SETTING_KEY compartilhada de backup.ts', async () => {
-  const gallerySource = await readFile(
-    new URL('../src/components/projects/TemplateGallery.tsx', import.meta.url),
-    'utf8',
-  )
-  assert.match(
-    gallerySource,
-    /import\s*\{[^}]*\bSTARTER_FAVORITES_SETTING_KEY\b[^}]*\}\s*from\s*['"]\.\.\/\.\.\/lib\/backup['"]/,
-  )
+  const gallerySource = await readFile(new URL('../src/components/projects/TemplateGallery.tsx', import.meta.url), 'utf8')
+  assert.match(gallerySource, /import\s*\{[^}]*\bSTARTER_FAVORITES_SETTING_KEY\b[^}]*\}\s*from\s*['"]\.\.\/\.\.\/lib\/backup['"]/)
   assert.equal(gallerySource.includes("'starterTemplateFavorites'"), false)
   assert.equal(gallerySource.includes('"starterTemplateFavorites"'), false)
 })

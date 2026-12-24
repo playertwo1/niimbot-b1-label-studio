@@ -11,13 +11,7 @@ import { ptBR } from '../../i18n/pt-BR'
 import { IconButton } from '../ui/IconButton'
 import { PanelSectionHeading } from '../ui/PanelSectionHeading'
 
-export type AlignDocDirection =
-  | 'left'
-  | 'center-h'
-  | 'right'
-  | 'top'
-  | 'middle-v'
-  | 'bottom'
+export type AlignDocDirection = 'left' | 'center-h' | 'right' | 'top' | 'middle-v' | 'bottom'
 
 interface DocAlignPanelProps {
   onAlign: (dir: AlignDocDirection) => void

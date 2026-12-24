@@ -50,15 +50,9 @@ export function downloadJsonFile(data: unknown, filename: string): { filename: s
   return { filename, bytes: blob.size }
 }
 
-export async function saveJsonFile(
-  data: unknown,
-  options: SaveJsonFileOptions,
-): Promise<SaveJsonFileResult> {
+export async function saveJsonFile(data: unknown, options: SaveJsonFileOptions): Promise<SaveJsonFileResult> {
   const { filename, description } = options
-  const picker =
-    typeof window !== 'undefined'
-      ? (window as SaveFilePickerWindow).showSaveFilePicker
-      : undefined
+  const picker = typeof window !== 'undefined' ? (window as SaveFilePickerWindow).showSaveFilePicker : undefined
 
   if (typeof picker === 'function') {
     const json = JSON.stringify(data, null, 2)

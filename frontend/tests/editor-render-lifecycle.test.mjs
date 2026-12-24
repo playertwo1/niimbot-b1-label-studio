@@ -273,11 +273,7 @@ test('createHtmlRenderController reads latest props and drops stale out-of-order
   await Promise.resolve()
   await Promise.resolve()
   assert.equal(bitmapUpdates.length, 0, 'stale render must not emit onBitmapUpdate')
-  assert.equal(
-    renderingStates.at(-1),
-    true,
-    'stale render completion must not clear rendering state while newer render is active'
-  )
+  assert.equal(renderingStates.at(-1), true, 'stale render completion must not clear rendering state while newer render is active')
 
   // Resolve render #2: must emit update with current context and clear rendering=false
   renderCalls[1].deferred.resolve({ bitmap: new Uint8Array([2]), width: 200, height: 100 })
@@ -333,11 +329,7 @@ test('createHtmlRenderController drops post-unmount completions and cancels pend
   await Promise.resolve()
 
   assert.equal(bitmapUpdates.length, 0, 'post-unmount render must not emit bitmap')
-  assert.equal(
-    renderingStates.length,
-    stateCountBeforeDispose,
-    'post-unmount render must not update rendering state'
-  )
+  assert.equal(renderingStates.length, stateCountBeforeDispose, 'post-unmount render must not update rendering state')
 
   // Triggering after dispose must be ignored
   controller.triggerRender('<div>after unmount</div>')
@@ -789,24 +781,47 @@ test('LabelCanvas exposes flushCanvasChange and App flushes pending JSON at life
 
   // Flush before draftQueue.flush in unmount, persistCurrentDraftRef, handleSwitchMode, and template selection switches
   assert.match(appSrc, /return \(\) => \{\s*canvasRef\.current\?\.flushCanvasChange\(\)\s*void draftQueue\.flush\(\)/)
-  assert.match(appSrc, /persistCurrentDraftRef\.current = async \(\) => \{[\s\S]*?canvasRef\.current\?\.flushCanvasChange\(\)\s*await draftQueue\.flush\(currentId\)/)
-  assert.match(appSrc, /const handleSwitchMode = useCallback\([\s\S]*?canvasRef\.current\?\.flushCanvasChange\(\)[\s\S]*?void draftQueue\.flush\(selectedTemplateId\)/)
-  assert.match(appSrc, /const handleSelectTemplate = useCallback\([\s\S]*?canvasRef\.current\?\.flushCanvasChange\(\)[\s\S]*?void draftQueue\.flush\(currentId\)/)
+  assert.match(
+    appSrc,
+    /persistCurrentDraftRef\.current = async \(\) => \{[\s\S]*?canvasRef\.current\?\.flushCanvasChange\(\)\s*await draftQueue\.flush\(currentId\)/
+  )
+  assert.match(
+    appSrc,
+    /const handleSwitchMode = useCallback\([\s\S]*?canvasRef\.current\?\.flushCanvasChange\(\)[\s\S]*?void draftQueue\.flush\(selectedTemplateId\)/
+  )
+  assert.match(
+    appSrc,
+    /const handleSelectTemplate = useCallback\([\s\S]*?canvasRef\.current\?\.flushCanvasChange\(\)[\s\S]*?void draftQueue\.flush\(currentId\)/
+  )
   assert.match(appSrc, /onSelectTemplate=\{handleSelectTemplate\}/)
   assert.match(appSrc, /onOpenTemplate=\{\(id\) => \{\s*handleSelectTemplate\(id\)/)
 
   // Flush and use returned JSON immediately in save, file export, basket, and PrintDialog open
-  assert.match(appSrc, /const handleSaveTemplate = useCallback\(async \(\) => \{[\s\S]*?const flushedCanvasJson = canvasRef\.current\?\.flushCanvasChange\(\) \?\? null[\s\S]*?canvas_json:\s*flushedCanvasJson \?\? selectedTemplate\.canvas_json/)
-  assert.match(appSrc, /const handleSaveTemplateFile = useCallback\(async \(\) => \{[\s\S]*?const flushedCanvasJson = canvasRef\.current\?\.flushCanvasChange\(\) \?\? null[\s\S]*?saveJsonFile\(templateToSave,/)
-  assert.match(appSrc, /const handleAddToBasket = useCallback\(async \(\) => \{[\s\S]*?const flushedCanvasJson = canvasRef\.current\?\.flushCanvasChange\(\) \?\? null[\s\S]*?templateSnapshot\.canvas_json/)
-  assert.match(appSrc, /const handleOpenPrintDialog = useCallback\(\(\) => \{\s*canvasRef\.current\?\.flushCanvasChange\(\)\s*setShowPrintDialog\(true\)/)
+  assert.match(
+    appSrc,
+    /const handleSaveTemplate = useCallback\(async \(\) => \{[\s\S]*?const flushedCanvasJson = canvasRef\.current\?\.flushCanvasChange\(\) \?\? null[\s\S]*?canvas_json:\s*flushedCanvasJson \?\? selectedTemplate\.canvas_json/
+  )
+  assert.match(
+    appSrc,
+    /const handleSaveTemplateFile = useCallback\(async \(\) => \{[\s\S]*?const flushedCanvasJson = canvasRef\.current\?\.flushCanvasChange\(\) \?\? null[\s\S]*?saveJsonFile\(templateToSave,/
+  )
+  assert.match(
+    appSrc,
+    /const handleAddToBasket = useCallback\(async \(\) => \{[\s\S]*?const flushedCanvasJson = canvasRef\.current\?\.flushCanvasChange\(\) \?\? null[\s\S]*?templateSnapshot\.canvas_json/
+  )
+  assert.match(
+    appSrc,
+    /const handleOpenPrintDialog = useCallback\(\(\) => \{\s*canvasRef\.current\?\.flushCanvasChange\(\)\s*setShowPrintDialog\(true\)/
+  )
 
   // Delete and revert must NOT call flushCanvasChange
-  const deleteMatch = appSrc.match(/const handleDeleteTemplate = useCallback\(async \(id: string\) => \{([\s\S]*?)\n  \}, \[draftQueue\]\)/)
+  const deleteMatch = appSrc.match(
+    /const handleDeleteTemplate = useCallback\(\s*async \(id: string\) => \{([\s\S]*?)\n {2}\},\s*\[[^\]]*\]\s*\)/
+  )
   assert.ok(deleteMatch, 'Expected handleDeleteTemplate in App.tsx')
   assert.doesNotMatch(deleteMatch[1], /flushCanvasChange/)
 
-  const revertMatch = appSrc.match(/const handleRevertTemplate = useCallback\(async \(\) => \{([\s\S]*?)\n  \}, \[selectedTemplateId, syncEditorToTemplate\]\)/)
+  const revertMatch = appSrc.match(/const handleRevertTemplate = useCallback\(\s*async \(\) => \{([\s\S]*?)\n {2}\},\s*\[[^\]]*\]\s*\)/)
   assert.ok(revertMatch, 'Expected handleRevertTemplate in App.tsx')
   assert.doesNotMatch(revertMatch[1], /flushCanvasChange/)
 })

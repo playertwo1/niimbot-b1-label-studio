@@ -105,18 +105,8 @@ export interface HtmlRenderControllerOptions {
   getProfileId: () => string
   getVariableValues: () => Record<string, string>
   getCanvasSize: (profileId: string) => { w: number; h: number }
-  renderHtml: (
-    html: string,
-    w: number,
-    h: number,
-    variableValues: Record<string, string>
-  ) => Promise<HtmlRenderResult>
-  onBitmapUpdate: (
-    bitmap: Uint8Array,
-    w: number,
-    h: number,
-    renderContext: HtmlRenderContext
-  ) => void
+  renderHtml: (html: string, w: number, h: number, variableValues: Record<string, string>) => Promise<HtmlRenderResult>
+  onBitmapUpdate: (bitmap: Uint8Array, w: number, h: number, renderContext: HtmlRenderContext) => void
   onRenderingChange: (rendering: boolean) => void
   onError?: (error: unknown) => void
 }
@@ -128,9 +118,7 @@ export interface HtmlRenderController {
   getGeneration: () => number
 }
 
-export function createHtmlRenderController(
-  options: HtmlRenderControllerOptions
-): HtmlRenderController {
+export function createHtmlRenderController(options: HtmlRenderControllerOptions): HtmlRenderController {
   const debounceMs = options.debounceMs ?? 600
   let debounceTimer: ReturnType<typeof setTimeout> | null = null
   let mounted = true
@@ -200,9 +188,7 @@ export interface NodeRefRegistry<TNode> {
  * identities across renders (e.g. pan/zoom frames) and evicts callbacks
  * when node IDs leave the active node list.
  */
-export function createNodeRefRegistry<TNode>(
-  nodeMap: Map<string, TNode>
-): NodeRefRegistry<TNode> {
+export function createNodeRefRegistry<TNode>(nodeMap: Map<string, TNode>): NodeRefRegistry<TNode> {
   const callbacks = new Map<string, (node: TNode | null) => void>()
 
   return {
@@ -249,10 +235,7 @@ export interface CanvasRenderController {
   mount: () => void
   dispose: () => void
   scheduleInitial: () => void
-  scheduleChange: (options: {
-    reason: CanvasRenderChangeReason
-    emitCanvasChange?: boolean
-  }) => void
+  scheduleChange: (options: { reason: CanvasRenderChangeReason; emitCanvasChange?: boolean }) => void
   flushCanvasChange: () => boolean
   getGeneration: () => number
 }
@@ -264,9 +247,7 @@ export interface CanvasRenderController {
  * debounced canvas JSON emit + renderBitmap invocation, and exposes
  * flushCanvasChange() for explicit lifecycle boundaries.
  */
-export function createCanvasRenderController(
-  options: CanvasRenderControllerOptions
-): CanvasRenderController {
+export function createCanvasRenderController(options: CanvasRenderControllerOptions): CanvasRenderController {
   const nodeDebounceMs = options.nodeDebounceMs ?? 300
   const variableDebounceMs = options.variableDebounceMs ?? 150
   const layoutDebounceMs = options.layoutDebounceMs ?? 50
@@ -593,9 +574,7 @@ export interface AsyncSrcHistoryTracker<TNode extends AsyncSrcNodeLike> {
  * updates so the history effect skips pushing a new undo entry only when no
  * user edit was batched in the same commit.
  */
-export function createAsyncSrcHistoryTracker<TNode extends AsyncSrcNodeLike>(
-  initialNodes: TNode[]
-): AsyncSrcHistoryTracker<TNode> {
+export function createAsyncSrcHistoryTracker<TNode extends AsyncSrcNodeLike>(initialNodes: TNode[]): AsyncSrcHistoryTracker<TNode> {
   let committedNodes: readonly TNode[] = initialNodes
   const asyncArrays = new Set<readonly TNode[]>()
 

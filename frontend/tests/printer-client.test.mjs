@@ -2,10 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import * as realRenderer from '../src/lib/label-renderer.ts'
 import { importWithOverrides } from './helpers/module-overrides.mjs'
-import {
-  encodedCanvases as __encodedCanvases,
-  encoderOverride as __encoderOverride,
-} from './helpers/niimbluelib-stub.mjs'
+import { encodedCanvases as __encodedCanvases, encoderOverride as __encoderOverride } from './helpers/niimbluelib-stub.mjs'
 import { prepareCalls as __prepareCalls } from './helpers/label-renderer-canvas-stub.mjs'
 
 const niimbluelibStubUrl = new URL('./helpers/niimbluelib-stub.mjs', import.meta.url).href
@@ -17,7 +14,7 @@ const { PrinterClient, PrinterClientError } = await importWithOverrides(
     '@mmote/niimbluelib': niimbluelibStubUrl,
     './label-renderer': labelRendererStubUrl,
   },
-  import.meta.url,
+  import.meta.url
 )
 
 class MockTransportClient {
@@ -38,7 +35,10 @@ class MockTransportClient {
 
   off(event, listener) {
     const list = this.listeners.get(event) ?? []
-    this.listeners.set(event, list.filter((fn) => fn !== listener))
+    this.listeners.set(
+      event,
+      list.filter((fn) => fn !== listener)
+    )
   }
 
   emit(event, payload) {
@@ -395,9 +395,15 @@ test('PrinterClient.print sends exact B1 packet sequence, computes heartbeat-imm
   const baselineDisconnectListeners = transport.listenerCount('disconnect')
   const eventsRun1 = []
   // 2x2 bitmap => 2 image rows => pagePackets = [pageStart, setPageSize6b, row0, row1, pageEnd] (5 packets)
-  await client.print(new Uint8Array(4).fill(255), 2, 2, { density: 3, quantity: 2 }, {
-    onProgress: (progress) => eventsRun1.push(progress),
-  })
+  await client.print(
+    new Uint8Array(4).fill(255),
+    2,
+    2,
+    { density: 3, quantity: 2 },
+    {
+      onProgress: (progress) => eventsRun1.push(progress),
+    }
+  )
 
   assert.equal(printEndCalls, 1)
 
@@ -414,7 +420,7 @@ test('PrinterClient.print sends exact B1 packet sequence, computes heartbeat-imm
       { kind: 'imageRow', forceTimeout: 10_000 },
       { kind: 'imageRow', forceTimeout: 10_000 },
       { kind: 'pageEnd', forceTimeout: 10_000 },
-    ],
+    ]
   )
   assert.equal(sentOps[0].packet.density, 3)
   assert.equal(sentOps[1].packet.labelType, 1) // LabelType.WithGaps
@@ -447,9 +453,15 @@ test('PrinterClient.print sends exact B1 packet sequence, computes heartbeat-imm
   // Second run must emit identical progress without duplicate events
   pollCalls = 0
   const eventsRun2 = []
-  await client.print(new Uint8Array(4).fill(255), 2, 2, { density: 3, quantity: 2 }, {
-    onProgress: (progress) => eventsRun2.push(progress),
-  })
+  await client.print(
+    new Uint8Array(4).fill(255),
+    2,
+    2,
+    { density: 3, quantity: 2 },
+    {
+      onProgress: (progress) => eventsRun2.push(progress),
+    }
+  )
   assert.deepEqual(eventsRun2, eventsRun1)
   assert.equal(transport.listenerCount('disconnect'), baselineDisconnectListeners)
 })
@@ -464,7 +476,9 @@ test('PrinterClient.print sending progress ignores periodic heartbeat packetsent
       if (packet.kind === 'imageRow') {
         imageRowCount += 1
         if (imageRowCount === 2) {
-          await new Promise((resolve) => { releaseSecondRow = resolve })
+          await new Promise((resolve) => {
+            releaseSecondRow = resolve
+          })
         }
       }
       return {}
@@ -483,9 +497,15 @@ test('PrinterClient.print sending progress ignores periodic heartbeat packetsent
 
   const events = []
   // 2x4 bitmap => 4 image rows => 7 page packets (pageStart, setPageSize6b, 4 rows, pageEnd)
-  const printPromise = client.print(new Uint8Array(8).fill(255), 2, 4, { density: 3, quantity: 1 }, {
-    onProgress: (progress) => events.push(progress),
-  })
+  const printPromise = client.print(
+    new Uint8Array(8).fill(255),
+    2,
+    4,
+    { density: 3, quantity: 1 },
+    {
+      onProgress: (progress) => events.push(progress),
+    }
+  )
 
   await new Promise((r) => setTimeout(r, 15))
   const sendingBeforeHeartbeats = events.filter((e) => e.phase === 'sending').map((e) => e.percent)
@@ -517,7 +537,9 @@ test('PrinterClient cancels mid-transfer after in-flight packet settles, sends z
       sendCount += 1
       timeline.push(`send:${packet.kind}${packet.row !== undefined ? `:${packet.row}` : ''}`)
       if (packet.kind === 'imageRow' && packet.row === 1) {
-        await new Promise((resolve) => { releaseInFlightPacket = resolve })
+        await new Promise((resolve) => {
+          releaseInFlightPacket = resolve
+        })
         timeline.push('settled:imageRow:1')
       }
       return {}
@@ -557,9 +579,15 @@ test('PrinterClient cancels mid-transfer after in-flight packet settles, sends z
 
   // 2. Abort while imageRow:1 is in-flight
   const controller = new AbortController()
-  const activePrint = client.print(new Uint8Array(16).fill(255), 2, 8, { density: 3, quantity: 2 }, {
-    signal: controller.signal,
-  })
+  const activePrint = client.print(
+    new Uint8Array(16).fill(255),
+    2,
+    8,
+    { density: 3, quantity: 2 },
+    {
+      signal: controller.signal,
+    }
+  )
 
   await new Promise((r) => setTimeout(r, 15))
   assert.equal(typeof releaseInFlightPacket, 'function')
@@ -626,10 +654,14 @@ test('PrinterClient cancels mid-polling via AbortSignal and cancelPrint(), clear
   const activeIntervals = new Set()
 
   globalThis.setTimeout = (fn, delay, ...args) => {
-    const id = realSetTimeout((...cbArgs) => {
-      activeTimeouts.delete(id)
-      fn(...cbArgs)
-    }, delay, ...args)
+    const id = realSetTimeout(
+      (...cbArgs) => {
+        activeTimeouts.delete(id)
+        fn(...cbArgs)
+      },
+      delay,
+      ...args
+    )
     activeTimeouts.add(id)
     return id
   }
@@ -650,9 +682,15 @@ test('PrinterClient cancels mid-polling via AbortSignal and cancelPrint(), clear
   try {
     // 1. Mid-polling AbortSignal cancel
     const controller = new AbortController()
-    const activePrint = client.print(new Uint8Array(4).fill(255), 2, 2, { density: 3, quantity: 5 }, {
-      signal: controller.signal,
-    })
+    const activePrint = client.print(
+      new Uint8Array(4).fill(255),
+      2,
+      2,
+      { density: 3, quantity: 5 },
+      {
+        signal: controller.signal,
+      }
+    )
 
     // Wait for first poll to complete and second poll timer to arm
     await new Promise((r) => realSetTimeout(r, 45))
@@ -679,7 +717,10 @@ test('PrinterClient cancels mid-polling via AbortSignal and cancelPrint(), clear
     assert.equal(activeIntervals.size, 0)
 
     // 2. Direct cancelPrint() during polling
-    const activePrint2 = client.print(new Uint8Array(4).fill(255), 2, 2, { density: 3, quantity: 5 })
+    const activePrint2 = client.print(new Uint8Array(4).fill(255), 2, 2, {
+      density: 3,
+      quantity: 5,
+    })
     await new Promise((r) => realSetTimeout(r, 45))
     assert.equal(activeTimeouts.size, 1)
 
@@ -718,7 +759,9 @@ test('PrinterClient serializes back-to-back print jobs after cancellation with z
     send: async (packet) => {
       timeline.push(`job${currentJob}:send:${packet.kind}${packet.row !== undefined ? `:${packet.row}` : ''}`)
       if (currentJob === 1 && packet.kind === 'imageRow' && packet.row === 0) {
-        await new Promise((resolve) => { releaseJob1Row = resolve })
+        await new Promise((resolve) => {
+          releaseJob1Row = resolve
+        })
       }
       return {}
     },
@@ -737,7 +780,9 @@ test('PrinterClient serializes back-to-back print jobs after cancellation with z
       const jobAtStart = currentJob
       timeline.push(`job${jobAtStart}:printEnd:start`)
       if (jobAtStart === 1) {
-        await new Promise((resolve) => { releaseJob1PrintEnd = resolve })
+        await new Promise((resolve) => {
+          releaseJob1PrintEnd = resolve
+        })
       }
       timeline.push(`job${jobAtStart}:printEnd:done`)
       return true
@@ -754,18 +799,30 @@ test('PrinterClient serializes back-to-back print jobs after cancellation with z
   const job2Progress = []
   const controller1 = new AbortController()
 
-  const job1Promise = client.print(new Uint8Array(8).fill(255), 2, 4, { density: 2, quantity: 3 }, {
-    signal: controller1.signal,
-    onProgress: (p) => job1Progress.push(p),
-  })
+  const job1Promise = client.print(
+    new Uint8Array(8).fill(255),
+    2,
+    4,
+    { density: 2, quantity: 3 },
+    {
+      signal: controller1.signal,
+      onProgress: (p) => job1Progress.push(p),
+    }
+  )
 
   await new Promise((r) => setTimeout(r, 15))
   controller1.abort()
 
   // Start job 2 immediately after requesting cancel on job 1, even before job 1 finishes teardown
-  const job2Promise = client.print(new Uint8Array(4).fill(255), 2, 2, { density: 4, quantity: 1 }, {
-    onProgress: (p) => job2Progress.push(p),
-  })
+  const job2Promise = client.print(
+    new Uint8Array(4).fill(255),
+    2,
+    2,
+    { density: 4, quantity: 1 },
+    {
+      onProgress: (p) => job2Progress.push(p),
+    }
+  )
 
   // Let job 1's in-flight row settle so it enters printEnd()
   releaseJob1Row()
@@ -795,7 +852,7 @@ test('PrinterClient serializes back-to-back print jobs after cancellation with z
   assert.ok(job2Progress.every((p) => p.totalPages === 1))
   assert.deepEqual(
     job2Progress.filter((p) => p.phase === 'sending').map((p) => p.percent),
-    [0, 20, 40, 60, 80, 100],
+    [0, 20, 40, 60, 80, 100]
   )
   assert.equal(job2Progress.at(-1)?.phase, 'printing')
   assert.equal(job2Progress.at(-1)?.percent, 100)
@@ -821,9 +878,15 @@ test('PrinterClient preserves PRINT_CANCELLED when printEnd fails during cancell
 
   // 1. Cancellation preserves PRINT_CANCELLED even when printEnd() rejects
   const controller = new AbortController()
-  const printPromise = client.print(new Uint8Array(4).fill(255), 2, 2, { density: 3, quantity: 3 }, {
-    signal: controller.signal,
-  })
+  const printPromise = client.print(
+    new Uint8Array(4).fill(255),
+    2,
+    2,
+    { density: 3, quantity: 3 },
+    {
+      signal: controller.signal,
+    }
+  )
   await new Promise((r) => setTimeout(r, 5))
   controller.abort()
   await assert.rejects(
@@ -939,9 +1002,15 @@ test('PrinterClient.print deduplicates sending progress on a 640-row bitmap to a
 
   const bitmap640 = new Uint8Array(2 * 640).fill(255)
   const eventsJob1 = []
-  await client.print(bitmap640, 2, 640, { density: 3, quantity: 1 }, {
-    onProgress: (progress) => eventsJob1.push(progress),
-  })
+  await client.print(
+    bitmap640,
+    2,
+    640,
+    { density: 3, quantity: 1 },
+    {
+      onProgress: (progress) => eventsJob1.push(progress),
+    }
+  )
 
   // 640 raster rows + pageStart + setPageSize6b + pageEnd = 643 page packets (644 emissions without dedup)
   assert.equal(pagePacketsSent, 643)
@@ -953,7 +1022,7 @@ test('PrinterClient.print deduplicates sending progress on a 640-row bitmap to a
   for (let i = 1; i < sendingPercents.length; i += 1) {
     assert.ok(
       sendingPercents[i] > sendingPercents[i - 1],
-      `Expected strictly increasing sending percentages at index ${i}: ${sendingPercents[i - 1]} -> ${sendingPercents[i]}`,
+      `Expected strictly increasing sending percentages at index ${i}: ${sendingPercents[i - 1]} -> ${sendingPercents[i]}`
     )
   }
 
@@ -964,9 +1033,15 @@ test('PrinterClient.print deduplicates sending progress on a 640-row bitmap to a
   // Second job must reset deduplication state and emit the exact same sequence
   pollCalls = 0
   const eventsJob2 = []
-  await client.print(bitmap640, 2, 640, { density: 3, quantity: 1 }, {
-    onProgress: (progress) => eventsJob2.push(progress),
-  })
+  await client.print(
+    bitmap640,
+    2,
+    640,
+    { density: 3, quantity: 1 },
+    {
+      onProgress: (progress) => eventsJob2.push(progress),
+    }
+  )
   assert.deepEqual(eventsJob2, eventsJob1)
 })
 
@@ -982,9 +1057,17 @@ test('PrinterClient detaches all transport listeners on unexpected disconnect an
 
   await client.connectBluetooth()
   transport.emit('printerinfofetched', {
-    info: { hardwareVersion: '1.0', softwareVersion: '2.0', serial: 'SN-123', modelId: 512, batteryPercents: 80 },
+    info: {
+      hardwareVersion: '1.0',
+      softwareVersion: '2.0',
+      serial: 'SN-123',
+      modelId: 512,
+      batteryPercents: 80,
+    },
   })
-  transport.emit('heartbeat', { data: { batteryPercents: 75, paperInserted: true, lidClosed: true } })
+  transport.emit('heartbeat', {
+    data: { batteryPercents: 75, paperInserted: true, lidClosed: true },
+  })
   assert.equal(client.getTelemetry().batteryPercent, 75)
   assert.equal(client.getTelemetry().serialNumber, 'SN-123')
 
@@ -1007,9 +1090,17 @@ test('PrinterClient detaches all transport listeners on unexpected disconnect an
   })
 
   // Late telemetry events from the dropped transport must not mutate disconnected state
-  transport.emit('heartbeat', { data: { batteryPercents: 50, paperInserted: false, lidClosed: false } })
+  transport.emit('heartbeat', {
+    data: { batteryPercents: 50, paperInserted: false, lidClosed: false },
+  })
   transport.emit('printerinfofetched', {
-    info: { hardwareVersion: '9.9', softwareVersion: '9.9', serial: 'LATE-SN', modelId: 999, batteryPercents: 10 },
+    info: {
+      hardwareVersion: '9.9',
+      softwareVersion: '9.9',
+      serial: 'LATE-SN',
+      modelId: 999,
+      batteryPercents: 10,
+    },
   })
   transport.emit('heartbeatfailed', { failedAttempts: 4 })
   transport.emit('rfidinfofetched', {
@@ -1077,7 +1168,7 @@ test('PrinterClient.disconnect() during an in-flight handshake clears the pendin
   resolveBleConnect()
   await assert.rejects(
     () => bleConnectPromise,
-    (err) => err instanceof PrinterClientError && err.code === 'BLUETOOTH_CONNECTION_SUPERSEDED',
+    (err) => err instanceof PrinterClientError && err.code === 'BLUETOOTH_CONNECTION_SUPERSEDED'
   )
   assert.deepEqual(client.getStatus(), { connected: false, deviceName: null, type: null })
   assert.equal(pendingBle.isConnected(), false)
@@ -1092,7 +1183,7 @@ test('PrinterClient.disconnect() during an in-flight handshake clears the pendin
   resolveSerialConnect()
   await assert.rejects(
     () => serialConnectPromise,
-    (err) => err instanceof PrinterClientError && err.code === 'SERIAL_CONNECTION_SUPERSEDED',
+    (err) => err instanceof PrinterClientError && err.code === 'SERIAL_CONNECTION_SUPERSEDED'
   )
   assert.deepEqual(client.getStatus(), { connected: false, deviceName: null, type: null })
   assert.equal(pendingSerial.isConnected(), false)
@@ -1130,7 +1221,7 @@ test('PrinterClient overlapping same-transport and cross-transport connects leav
   resolveSlowBle()
   await assert.rejects(
     () => bleAttempt,
-    (err) => err instanceof PrinterClientError && err.code === 'BLUETOOTH_CONNECTION_SUPERSEDED',
+    (err) => err instanceof PrinterClientError && err.code === 'BLUETOOTH_CONNECTION_SUPERSEDED'
   )
   assert.equal(slowBle.isConnected(), false)
   assert.ok(slowBle.disconnectCalls >= 1)
@@ -1175,7 +1266,7 @@ test('PrinterClient overlapping same-transport and cross-transport connects leav
   resolveSlowDisconnect()
   await assert.rejects(
     () => staleBleReconnect,
-    (err) => err instanceof PrinterClientError && err.code === 'BLUETOOTH_CONNECTION_SUPERSEDED',
+    (err) => err instanceof PrinterClientError && err.code === 'BLUETOOTH_CONNECTION_SUPERSEDED'
   )
   assert.equal(bleFactoryCalls, 1)
   assert.equal(serial1.disconnectCalls, 0)
@@ -1208,10 +1299,7 @@ test('PrinterClient executePrintJob preserves original errors on printEnd failur
     statusPollIntervalMs: 5,
   })
   await failClient.connectBluetooth()
-  await assert.rejects(
-    () => failClient.print(new Uint8Array(4).fill(255), 2, 2, { density: 3, quantity: 1 }),
-    /Packet write failed/,
-  )
+  await assert.rejects(() => failClient.print(new Uint8Array(4).fill(255), 2, 2, { density: 3, quantity: 1 }), /Packet write failed/)
 
   // 2. Successful print still throws printEnd() error
   const successEndFailTransport = new MockTransportClient('BLE-SuccessEndFail')
@@ -1231,7 +1319,7 @@ test('PrinterClient executePrintJob preserves original errors on printEnd failur
   await successEndFailClient.connectBluetooth()
   await assert.rejects(
     () => successEndFailClient.print(new Uint8Array(4).fill(255), 2, 2, { density: 3, quantity: 1 }),
-    /printEnd ACK failed/,
+    /printEnd ACK failed/
   )
 
   // 3. Disconnecting while protocol.printEnd() hangs during cancellation settles promptly with PRINT_CANCELLED
@@ -1256,7 +1344,10 @@ test('PrinterClient executePrintJob preserves original errors on printEnd failur
   })
   await hangCancelClient.connectBluetooth()
 
-  const cancelJob = hangCancelClient.print(new Uint8Array(4).fill(255), 2, 2, { density: 3, quantity: 2 })
+  const cancelJob = hangCancelClient.print(new Uint8Array(4).fill(255), 2, 2, {
+    density: 3,
+    quantity: 2,
+  })
   await new Promise((r) => setTimeout(r, 10))
   const cancelTeardown = hangCancelClient.cancelPrint()
   await enteredCancelPrintEnd
@@ -1267,7 +1358,7 @@ test('PrinterClient executePrintJob preserves original errors on printEnd failur
   await cancelTeardown
   await assert.rejects(
     () => cancelJob,
-    (err) => err instanceof PrinterClientError && err.code === 'PRINT_CANCELLED',
+    (err) => err instanceof PrinterClientError && err.code === 'PRINT_CANCELLED'
   )
   assert.equal(hangCancelTransport.listenerCount('disconnect'), 0)
 
@@ -1293,7 +1384,10 @@ test('PrinterClient executePrintJob preserves original errors on printEnd failur
   })
   await hangSuccessClient.connectBluetooth()
 
-  const successJob = hangSuccessClient.print(new Uint8Array(4).fill(255), 2, 2, { density: 3, quantity: 1 })
+  const successJob = hangSuccessClient.print(new Uint8Array(4).fill(255), 2, 2, {
+    density: 3,
+    quantity: 1,
+  })
   await enteredSuccessPrintEnd
 
   hangSuccessTransport.connected = false
@@ -1301,8 +1395,7 @@ test('PrinterClient executePrintJob preserves original errors on printEnd failur
 
   await assert.rejects(
     () => successJob,
-    (err) => err instanceof PrinterClientError && err.code === 'PRINTER_NOT_CONNECTED',
+    (err) => err instanceof PrinterClientError && err.code === 'PRINTER_NOT_CONNECTED'
   )
   assert.equal(hangSuccessTransport.listenerCount('disconnect'), 0)
 })
-

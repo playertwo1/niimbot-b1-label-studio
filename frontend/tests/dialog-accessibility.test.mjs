@@ -1,17 +1,9 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
-import {
-  pushActiveDialog,
-  removeActiveDialog,
-  isTopmostDialog,
-  handleDialogKeyDown,
-} from '../src/components/ui/useDialogAccessibility.ts'
+import { pushActiveDialog, removeActiveDialog, isTopmostDialog, handleDialogKeyDown } from '../src/components/ui/useDialogAccessibility.ts'
 
-const hookSource = await readFile(
-  new URL('../src/components/ui/useDialogAccessibility.ts', import.meta.url),
-  'utf8'
-)
+const hookSource = await readFile(new URL('../src/components/ui/useDialogAccessibility.ts', import.meta.url), 'utf8')
 
 function makeFakeElement(name) {
   let focused = false
@@ -138,7 +130,9 @@ test('useDialogAccessibility: Escape respeita canClose e prioriza o diálogo mai
         container: null,
         activeElement: null,
         canClose: true,
-        onClose: () => { parentClosed += 1 },
+        onClose: () => {
+          parentClosed += 1
+        },
       }),
       false
     )
@@ -152,7 +146,9 @@ test('useDialogAccessibility: Escape respeita canClose e prioriza o diálogo mai
         container: null,
         activeElement: null,
         canClose: true,
-        onClose: () => { childClosed += 1 },
+        onClose: () => {
+          childClosed += 1
+        },
       }),
       true
     )
@@ -169,7 +165,9 @@ test('useDialogAccessibility: Escape respeita canClose e prioriza o diálogo mai
         container: null,
         activeElement: null,
         canClose: false,
-        onClose: () => { parentClosed += 1 },
+        onClose: () => {
+          parentClosed += 1
+        },
       }),
       true
     )
@@ -183,7 +181,9 @@ test('useDialogAccessibility: Escape respeita canClose e prioriza o diálogo mai
         container: null,
         activeElement: null,
         canClose: true,
-        onClose: () => { parentClosed += 1 },
+        onClose: () => {
+          parentClosed += 1
+        },
       }),
       true
     )
@@ -263,7 +263,11 @@ test('todos os diálogos usam o hook compartilhado e o gatilho é capturado ante
   const printerPanelSrc = await readFile(new URL('../src/components/printer/PrinterPanel.tsx', import.meta.url), 'utf8')
   assert.match(printerPanelSrc, /tabIndex=\{-1\}/, 'PrinterPanel popover deve definir tabIndex={-1}')
   assert.doesNotMatch(printerPanelSrc, /event\.key\s*===\s*'Escape'/, 'PrinterPanel não deve duplicar listener de Escape')
-  assert.match(printerPanelSrc, /focus-visible:ring-2 focus-visible:ring-blue-400/, 'Botões do popover de PrinterPanel devem exibir anel de foco')
+  assert.match(
+    printerPanelSrc,
+    /focus-visible:ring-2 focus-visible:ring-blue-400/,
+    'Botões do popover de PrinterPanel devem exibir anel de foco'
+  )
 
   const bitmapPreviewSrc = await readFile(new URL('../src/components/designer/BitmapPreview.tsx', import.meta.url), 'utf8')
   assert.match(bitmapPreviewSrc, /aria-labelledby=\{titleId\}/, 'ZoomDialog deve referenciar titleId em aria-labelledby')
@@ -272,11 +276,7 @@ test('todos os diálogos usam o hook compartilhado e o gatilho é capturado ante
   assert.match(bitmapPreviewSrc, /focus-visible:ring-2/, 'Botão fechar do ZoomDialog deve exibir anel de foco')
   assert.match(bitmapPreviewSrc, /e\.stopPropagation\(\)/, 'ZoomDialog interno deve impedir propagação de clique para o backdrop')
 
-  const sharedModalFiles = [
-    'designer/DateFieldsModal',
-    'designer/SequenceModal',
-    'designer/QrWizard',
-  ]
+  const sharedModalFiles = ['designer/DateFieldsModal', 'designer/SequenceModal', 'designer/QrWizard']
 
   for (const name of sharedModalFiles) {
     const src = await readFile(new URL(`../src/components/${name}.tsx`, import.meta.url), 'utf8')
@@ -302,7 +302,11 @@ test('IconModal segue padrão WAI-ARIA de tablist, tabpanels, toggles e botões 
   for (const tab of ['curated', 'library', 'chatgpt', 'mine']) {
     assert.match(src, new RegExp(`id="icon-tab-${tab}"`), `Aba ${tab} deve definir id estável`)
     assert.match(src, new RegExp(`tabIndex=\\{activeTab === '${tab}' \\? 0 : -1\\}`), `Aba ${tab} deve usar roving tabIndex`)
-    assert.match(src, new RegExp(`onKeyDown=\\{\\(e\\) => handleTabKeyDown\\(e, '${tab}'\\)\\}`), `Aba ${tab} deve tratar navegação por teclado`)
+    assert.match(
+      src,
+      new RegExp(`onKeyDown=\\{\\(e\\) => handleTabKeyDown\\(e, '${tab}'\\)\\}`),
+      `Aba ${tab} deve tratar navegação por teclado`
+    )
   }
   assert.match(src, /event\.key === 'ArrowRight'/)
   assert.match(src, /event\.key === 'ArrowLeft'/)
@@ -310,10 +314,10 @@ test('IconModal segue padrão WAI-ARIA de tablist, tabpanels, toggles e botões 
   assert.match(src, /event\.key === 'End'/)
 
   // All 4 tabpanels reference their tab ID via aria-labelledby
-  assert.match(src, /id="icon-curated-panel" role="tabpanel" aria-labelledby="icon-tab-curated"/)
-  assert.match(src, /id="icon-library-panel" role="tabpanel" aria-labelledby="icon-tab-library"/)
-  assert.match(src, /id="icon-chatgpt-panel" role="tabpanel" aria-labelledby="icon-tab-chatgpt"/)
-  assert.match(src, /id="my-icons-panel" role="tabpanel" aria-labelledby="icon-tab-mine"/)
+  assert.match(src, /id="icon-curated-panel"\s+role="tabpanel"\s+aria-labelledby="icon-tab-curated"/)
+  assert.match(src, /id="icon-library-panel"\s+role="tabpanel"\s+aria-labelledby="icon-tab-library"/)
+  assert.match(src, /id="icon-chatgpt-panel"\s+role="tabpanel"\s+aria-labelledby="icon-tab-chatgpt"/)
+  assert.match(src, /id="my-icons-panel"\s+role="tabpanel"\s+aria-labelledby="icon-tab-mine"/)
 
   // Shared IconBrowserToolbar exposes aria-pressed and aria-label and is rendered in both curated and library tabs
   assert.equal(src.match(/<IconBrowserToolbar\b/g)?.length, 2)
@@ -336,4 +340,3 @@ test('IconModal segue padrão WAI-ARIA de tablist, tabpanels, toggles e botões 
     /<button\s+type="button"\s+aria-current=\{isActive \? 'true' : undefined\}\s+onClick=\{\(\) => scrollToCategory\(cat\)\}/
   )
 })
-

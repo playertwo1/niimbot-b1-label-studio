@@ -27,11 +27,15 @@ export function handleMenuKeyDown(
   }
   if (!arrows || !list.length) return false
   const next =
-    e.key === 'ArrowDown' ? (index + 1) % list.length
-    : e.key === 'ArrowUp' ? (index - 1 + list.length) % list.length
-    : e.key === 'Home' ? 0
-    : e.key === 'End' ? list.length - 1
-    : null
+    e.key === 'ArrowDown'
+      ? (index + 1) % list.length
+      : e.key === 'ArrowUp'
+        ? (index - 1 + list.length) % list.length
+        : e.key === 'Home'
+          ? 0
+          : e.key === 'End'
+            ? list.length - 1
+            : null
   if (next === null) return false
   e.preventDefault()
   e.stopPropagation()
@@ -63,10 +67,7 @@ export function useMenuFocus(
     if (!open || !menu) return
     pushActiveOverlay(overlayId)
 
-    const items = () =>
-      Array.from(
-        menu.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]):not([type="file"])')
-      )
+    const items = () => Array.from(menu.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]):not([type="file"])'))
     items()[0]?.focus()
 
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -83,7 +84,7 @@ export function useMenuFocus(
       menu.removeEventListener('keydown', handleKeyDown)
       removeActiveOverlay(overlayId)
     }
-  }, [open, overlayId])
+  }, [open, overlayId, menuRef, triggerRef])
 
   return overlayId
 }

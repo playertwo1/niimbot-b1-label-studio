@@ -3,23 +3,10 @@ import type { PersonalIcon } from '../types/icon'
 import type { PreparedRestoreData } from '../types/restore'
 import type { TemplateVersion } from '../types/template-version'
 import type { MaterialConfig } from '../types/material'
-import {
-  CUSTOM_PROFILES_SETTING_KEY,
-  CUSTOM_PROFILES_STORAGE_KEY,
-  parseCustomProfilesJson,
-  type LabelProfile,
-} from '../types/label'
+import { CUSTOM_PROFILES_SETTING_KEY, CUSTOM_PROFILES_STORAGE_KEY, parseCustomProfilesJson, type LabelProfile } from '../types/label'
 import { DEFAULT_MATERIAL_CONFIGS } from '../types/material'
-import {
-  createVersionSnapshot,
-  isSameVersionContent,
-  reconstructTemplateFromVersion,
-} from '../types/template-version'
-import {
-  DEFAULT_PRINT_HISTORY_LIMIT,
-  executeRestore,
-  trimPrintHistoryStore,
-} from './restore'
+import { createVersionSnapshot, isSameVersionContent, reconstructTemplateFromVersion } from '../types/template-version'
+import { DEFAULT_PRINT_HISTORY_LIMIT, executeRestore, trimPrintHistoryStore } from './restore'
 
 export { DEFAULT_PRINT_HISTORY_LIMIT }
 
@@ -60,10 +47,14 @@ function genId(): string {
 
 function mapLabelSizeToProfileId(labelSize: string | undefined): string {
   switch (labelSize) {
-    case '50x30': return 'simple-50x30'
-    case '30x50': return 'simple-50x30'
-    case '30x30': return 'double-30x15'
-    default:      return 'simple-50x30'
+    case '50x30':
+      return 'simple-50x30'
+    case '30x50':
+      return 'simple-50x30'
+    case '30x30':
+      return 'double-30x15'
+    default:
+      return 'simple-50x30'
   }
 }
 
@@ -73,7 +64,7 @@ function stripCornerSuffix(presetId: string): string {
 
 export function migrateTemplateRecord(
   record: Record<string, unknown>,
-  oldVersion: number,
+  oldVersion: number
 ): { record: Record<string, unknown>; dirty: boolean } {
   const next: Record<string, unknown> = { ...record }
   let dirty = false
@@ -149,7 +140,11 @@ function openDb(): Promise<IDBDatabase> {
         if (settled) return
         settled = true
         if (dbPromise === opening) dbPromise = null
-        reject(new Error('A atualização do armazenamento está bloqueada por outra aba. Feche ou recarregue as outras abas do NIIMBOT e tente novamente.'))
+        reject(
+          new Error(
+            'A atualização do armazenamento está bloqueada por outra aba. Feche ou recarregue as outras abas do NIIMBOT e tente novamente.'
+          )
+        )
       }
       req.onsuccess = () => {
         const db = req.result
@@ -190,7 +185,9 @@ function openDb(): Promise<IDBDatabase> {
           const vs = db.createObjectStore('template_versions', { keyPath: 'id' })
           vs.createIndex('template_id', 'template_id', { unique: false })
           vs.createIndex('created_at', 'created_at', { unique: false })
-          vs.createIndex('template_id_version_number', ['template_id', 'version_number'], { unique: false })
+          vs.createIndex('template_id_version_number', ['template_id', 'version_number'], {
+            unique: false,
+          })
         }
         // v8 → v9: add material configs store with indices for profile_id and updated_at
         if (!db.objectStoreNames.contains('material_configs')) {
@@ -209,10 +206,7 @@ function openDb(): Promise<IDBDatabase> {
           cursorReq.onsuccess = (ce) => {
             const cursor = (ce.target as IDBRequest<IDBCursorWithValue | null>).result
             if (!cursor) return
-            const { record, dirty } = migrateTemplateRecord(
-              cursor.value as Record<string, unknown>,
-              oldVersion,
-            )
+            const { record, dirty } = migrateTemplateRecord(cursor.value as Record<string, unknown>, oldVersion)
             if (dirty) cursor.update(record)
             cursor.continue()
           }
@@ -258,11 +252,7 @@ function openDb(): Promise<IDBDatabase> {
         if (oldVersion < 12) {
           const versionStore = tx.objectStore('template_versions')
           if (!versionStore.indexNames.contains('template_id_version_number')) {
-            versionStore.createIndex(
-              'template_id_version_number',
-              ['template_id', 'version_number'],
-              { unique: false },
-            )
+            versionStore.createIndex('template_id_version_number', ['template_id', 'version_number'], { unique: false })
           }
         }
       }
@@ -272,11 +262,7 @@ function openDb(): Promise<IDBDatabase> {
   return dbPromise
 }
 
-function tx<T>(
-  storeName: string,
-  mode: IDBTransactionMode,
-  fn: (store: IDBObjectStore) => IDBRequest<T>
-): Promise<T> {
+function tx<T>(storeName: string, mode: IDBTransactionMode, fn: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   return openDb().then(
     (db) =>
       new Promise((resolve, reject) => {
@@ -299,9 +285,7 @@ export async function getTemplate(id: string): Promise<Template | null> {
   return result ?? null
 }
 
-export async function createTemplate(
-  data: Omit<Template, 'id' | 'created_at' | 'updated_at'>
-): Promise<Template> {
+export async function createTemplate(data: Omit<Template, 'id' | 'created_at' | 'updated_at'>): Promise<Template> {
   const now = new Date().toISOString()
   const template: Template = {
     ...data,
@@ -326,10 +310,8 @@ export async function updateTemplate(id: string, data: Partial<Template>): Promi
       if (updated) resolve(updated)
       else reject(transaction.error ?? new Error(`Template ${id} not found`))
     }
-    transaction.onerror = () =>
-      reject(writeError ?? transaction.error ?? new Error(`Failed to update template ${id}`))
-    transaction.onabort = () =>
-      reject(writeError ?? transaction.error ?? new Error(`Failed to update template ${id}`))
+    transaction.onerror = () => reject(writeError ?? transaction.error ?? new Error(`Failed to update template ${id}`))
+    transaction.onabort = () => reject(writeError ?? transaction.error ?? new Error(`Failed to update template ${id}`))
 
     const store = transaction.objectStore('templates')
     const getReq = store.get(id)
@@ -378,39 +360,46 @@ export async function deleteTemplate(id: string): Promise<void> {
   })
 }
 
-function personalIconWrite<T>(start: (
-  store: IDBObjectStore,
-  setResult: (result: T) => void,
-  fail: (error: Error) => void,
-) => void): Promise<T> {
-  return openDb().then((db) => new Promise<T>((resolve, reject) => {
-    const transaction = db.transaction('personal_icons', 'readwrite')
-    let result: T
-    let hasResult = false
-    let writeError: Error | null = null
-    transaction.oncomplete = () => {
-      if (hasResult) resolve(result)
-      else reject(transaction.error ?? new Error('Não foi possível concluir a gravação do ícone.'))
-    }
-    transaction.onabort = () => reject(writeError ?? transaction.error ?? new Error('A gravação do ícone foi cancelada.'))
-    transaction.onerror = () => reject(writeError ?? transaction.error ?? new Error('Não foi possível gravar o ícone.'))
-    start(transaction.objectStore('personal_icons'), (value) => {
-      result = value
-      hasResult = true
-    }, (error) => {
-      writeError = error
-      try { transaction.abort() } catch { reject(error) }
-    })
-  }))
+function personalIconWrite<T>(
+  start: (store: IDBObjectStore, setResult: (result: T) => void, fail: (error: Error) => void) => void
+): Promise<T> {
+  return openDb().then(
+    (db) =>
+      new Promise<T>((resolve, reject) => {
+        const transaction = db.transaction('personal_icons', 'readwrite')
+        let result: T
+        let hasResult = false
+        let writeError: Error | null = null
+        transaction.oncomplete = () => {
+          if (hasResult) resolve(result)
+          else reject(transaction.error ?? new Error('Não foi possível concluir a gravação do ícone.'))
+        }
+        transaction.onabort = () => reject(writeError ?? transaction.error ?? new Error('A gravação do ícone foi cancelada.'))
+        transaction.onerror = () => reject(writeError ?? transaction.error ?? new Error('Não foi possível gravar o ícone.'))
+        start(
+          transaction.objectStore('personal_icons'),
+          (value) => {
+            result = value
+            hasResult = true
+          },
+          (error) => {
+            writeError = error
+            try {
+              transaction.abort()
+            } catch {
+              reject(error)
+            }
+          }
+        )
+      })
+  )
 }
 
 export async function listPersonalIcons(): Promise<PersonalIcon[]> {
   return tx<PersonalIcon[]>('personal_icons', 'readonly', (store) => store.getAll())
 }
 
-export async function createPersonalIcon(
-  data: Omit<PersonalIcon, 'id' | 'createdAt' | 'updatedAt'>,
-): Promise<PersonalIcon> {
+export async function createPersonalIcon(data: Omit<PersonalIcon, 'id' | 'createdAt' | 'updatedAt'>): Promise<PersonalIcon> {
   const now = new Date().toISOString()
   const icon: PersonalIcon = { ...data, id: genId(), createdAt: now, updatedAt: now }
   return personalIconWrite((store, setResult) => {
@@ -421,7 +410,7 @@ export async function createPersonalIcon(
 
 export async function updatePersonalIcon(
   id: string,
-  patch: Partial<Pick<PersonalIcon, 'name' | 'categories' | 'favorite' | 'generation' | 'processingParameters'>>,
+  patch: Partial<Pick<PersonalIcon, 'name' | 'categories' | 'favorite' | 'generation' | 'processingParameters'>>
 ): Promise<PersonalIcon> {
   return personalIconWrite((store, setResult, fail) => {
     const request = store.get(id)
@@ -431,7 +420,12 @@ export async function updatePersonalIcon(
         fail(new Error(`Ícone pessoal ${id} não encontrado.`))
         return
       }
-      const updated: PersonalIcon = { ...existing, ...patch, id, updatedAt: new Date().toISOString() }
+      const updated: PersonalIcon = {
+        ...existing,
+        ...patch,
+        id,
+        updatedAt: new Date().toISOString(),
+      }
       const updateRequest = store.put(updated)
       updateRequest.onsuccess = () => setResult(updated)
     }
@@ -480,11 +474,7 @@ export async function deleteDraft(id: string): Promise<void> {
 
 // Settings
 export async function getSetting(key: string): Promise<string | null> {
-  const result = await tx<{ key: string; value: string } | undefined>(
-    'settings',
-    'readonly',
-    (store) => store.get(key)
-  )
+  const result = await tx<{ key: string; value: string } | undefined>('settings', 'readonly', (store) => store.get(key))
   return result?.value ?? null
 }
 
@@ -495,7 +485,7 @@ export async function setSetting(key: string, value: string): Promise<void> {
 // Print history
 export async function savePrintJob(
   data: Omit<PrintJobRecord, 'id'>,
-  maxRecords: number = DEFAULT_PRINT_HISTORY_LIMIT,
+  maxRecords: number = DEFAULT_PRINT_HISTORY_LIMIT
 ): Promise<PrintJobRecord> {
   const job: PrintJobRecord = { ...data, id: genId() }
   const db = await openDb()
@@ -503,10 +493,8 @@ export async function savePrintJob(
     const transaction = db.transaction('print_history', 'readwrite')
     const store = transaction.objectStore('print_history')
     transaction.oncomplete = () => resolve(job)
-    transaction.onerror = () =>
-      reject(transaction.error ?? new Error('Falha ao salvar o histórico de impressão.'))
-    transaction.onabort = () =>
-      reject(transaction.error ?? new Error('A gravação do histórico de impressão foi abortada.'))
+    transaction.onerror = () => reject(transaction.error ?? new Error('Falha ao salvar o histórico de impressão.'))
+    transaction.onabort = () => reject(transaction.error ?? new Error('A gravação do histórico de impressão foi abortada.'))
     store.put(job)
     trimPrintHistoryStore(store, maxRecords)
   })
@@ -514,7 +502,7 @@ export async function savePrintJob(
 
 export async function savePrintJobs(
   records: Array<Omit<PrintJobRecord, 'id'>>,
-  maxRecords: number = DEFAULT_PRINT_HISTORY_LIMIT,
+  maxRecords: number = DEFAULT_PRINT_HISTORY_LIMIT
 ): Promise<PrintJobRecord[]> {
   if (records.length === 0) return []
   const jobs: PrintJobRecord[] = records.map((data) => ({ ...data, id: genId() }))
@@ -523,10 +511,8 @@ export async function savePrintJobs(
     const transaction = db.transaction('print_history', 'readwrite')
     const store = transaction.objectStore('print_history')
     transaction.oncomplete = () => resolve(jobs)
-    transaction.onerror = () =>
-      reject(transaction.error ?? new Error('Falha ao salvar o histórico de impressão.'))
-    transaction.onabort = () =>
-      reject(transaction.error ?? new Error('A gravação do histórico de impressão foi abortada.'))
+    transaction.onerror = () => reject(transaction.error ?? new Error('Falha ao salvar o histórico de impressão.'))
+    transaction.onabort = () => reject(transaction.error ?? new Error('A gravação do histórico de impressão foi abortada.'))
     for (const job of jobs) {
       store.put(job)
     }
@@ -565,8 +551,15 @@ export async function getPrintHistory(page = 1, perPage = 20): Promise<PrintHist
     let skipped = 0
     request.onsuccess = (e) => {
       const cursor = (e.target as IDBRequest).result as IDBCursorWithValue | null
-      if (!cursor || results.length >= limit) { resolve(results); return }
-      if (skipped < offset) { skipped++; cursor.continue(); return }
+      if (!cursor || results.length >= limit) {
+        resolve(results)
+        return
+      }
+      if (skipped < offset) {
+        skipped++
+        cursor.continue()
+        return
+      }
       results.push(cursor.value as PrintJobRecord)
       cursor.continue()
     }
@@ -597,9 +590,7 @@ export interface BackupSnapshotOptions {
   includePrintHistory?: boolean
 }
 
-export async function getBackupSnapshot(
-  options: BackupSnapshotOptions = {},
-): Promise<RawDbSnapshot> {
+export async function getBackupSnapshot(options: BackupSnapshotOptions = {}): Promise<RawDbSnapshot> {
   const includePrintHistory = options.includePrintHistory ?? false
   const db = await openDb()
   return new Promise((resolve, reject) => {
@@ -627,18 +618,14 @@ export async function getBackupSnapshot(
       const storedSetting = settings.find((s) => s.key === CUSTOM_PROFILES_SETTING_KEY)
       const parsedStored = parseCustomProfilesJson(storedSetting?.value)
       if (parsedStored) {
-        customLabelProfiles = parsedStored.filter(
-          (item): item is LabelProfile => Boolean(item) && typeof item === 'object',
-        )
+        customLabelProfiles = parsedStored.filter((item): item is LabelProfile => Boolean(item) && typeof item === 'object')
         hasIndexedDbProfiles = true
       }
       if (!hasIndexedDbProfiles && typeof localStorage !== 'undefined') {
         try {
           const parsedLocal = parseCustomProfilesJson(localStorage.getItem(CUSTOM_PROFILES_STORAGE_KEY))
           if (parsedLocal) {
-            customLabelProfiles = parsedLocal.filter(
-              (item): item is LabelProfile => Boolean(item) && typeof item === 'object',
-            )
+            customLabelProfiles = parsedLocal.filter((item): item is LabelProfile => Boolean(item) && typeof item === 'object')
           }
         } catch {
           // ignore malformed localStorage entry
@@ -682,13 +669,10 @@ function getLatestTemplateVersion(
   store: IDBObjectStore,
   templateId: string,
   onSuccess: (latest: TemplateVersion | undefined) => void,
-  onError: (error: DOMException | null) => void,
+  onError: (error: DOMException | null) => void
 ): void {
   const index = store.index('template_id_version_number')
-  const range = IDBKeyRange.bound(
-    [templateId, Number.NEGATIVE_INFINITY],
-    [templateId, Number.POSITIVE_INFINITY],
-  )
+  const range = IDBKeyRange.bound([templateId, Number.NEGATIVE_INFINITY], [templateId, Number.POSITIVE_INFINITY])
   const req = index.openCursor(range, 'prev')
   req.onsuccess = () => {
     const cursor = req.result
@@ -699,7 +683,7 @@ function getLatestTemplateVersion(
 
 export async function createTemplateVersion(
   template: Template,
-  reason: 'save' | 'restore' | 'manual' = 'save',
+  reason: 'save' | 'restore' | 'manual' = 'save'
 ): Promise<TemplateVersion | null> {
   const db = await openDb()
   return new Promise((resolve, reject) => {
@@ -721,7 +705,7 @@ export async function createTemplateVersion(
         putReq.onsuccess = () => resolve(version)
         putReq.onerror = () => reject(putReq.error)
       },
-      (err) => reject(err),
+      (err) => reject(err)
     )
   })
 }
@@ -732,7 +716,7 @@ export async function deleteTemplateVersion(id: string): Promise<void> {
 
 export async function restoreTemplateVersion(
   templateId: string,
-  versionId: string,
+  versionId: string
 ): Promise<{ restored: Template; newVersion: TemplateVersion }> {
   const db = await openDb()
   return new Promise((resolve, reject) => {
@@ -760,7 +744,11 @@ export async function restoreTemplateVersion(
     vsReq.onsuccess = () => {
       const targetVersion = vsReq.result
       if (!targetVersion) {
-        try { transaction.abort() } catch { /* ignore */ }
+        try {
+          transaction.abort()
+        } catch {
+          /* ignore */
+        }
         reject(new Error(`Versão ${versionId} não encontrada.`))
         return
       }
@@ -772,9 +760,7 @@ export async function restoreTemplateVersion(
           vsStore,
           templateId,
           (latest) => {
-            const needsRecovery = Boolean(
-              currentTemplate && (!latest || !isSameVersionContent(currentTemplate, latest)),
-            )
+            const needsRecovery = Boolean(currentTemplate && (!latest || !isSameVersionContent(currentTemplate, latest)))
             const maxNum = Math.max(0, latest?.version_number ?? 0)
 
             // Preserva versão de recuperação do estado anterior se alterado
@@ -799,9 +785,13 @@ export async function restoreTemplateVersion(
             newVersionResult = newVersion
           },
           (err) => {
-            try { transaction.abort() } catch { /* ignore */ }
+            try {
+              transaction.abort()
+            } catch {
+              /* ignore */
+            }
             reject(err ?? new Error('Falha ao restaurar versão do modelo.'))
-          },
+          }
         )
       }
     }

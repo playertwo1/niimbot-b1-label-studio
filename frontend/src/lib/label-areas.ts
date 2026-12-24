@@ -9,10 +9,7 @@ export interface LabelArea {
 }
 
 /** Áreas da etiqueta onde cabe conteúdo (sem a haste do cabo). */
-export function getLabelAreas(
-  profile: LabelProfile,
-  orientation: LabelDisplayOrientation,
-): LabelArea[] {
+export function getLabelAreas(profile: LabelProfile, orientation: LabelDisplayOrientation): LabelArea[] {
   const { w, h } = getCanvasDims(profile, orientation)
 
   if (profile.type === 'double') {

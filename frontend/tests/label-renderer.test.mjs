@@ -139,7 +139,11 @@ test('400x240 fixtures crop to the centered 384x240 area and encode at no more t
       const values = [...new Set(prepared.bitmap)]
       assert.equal(values.length, 2)
       assert.ok(values.includes(0) && values.includes(255))
-      const encoded = ImageEncoder.encodeCanvas(canvasFromBitmap(prepared.bitmap, prepared.width, prepared.height), PageColorType.SingleColor, 'top')
+      const encoded = ImageEncoder.encodeCanvas(
+        canvasFromBitmap(prepared.bitmap, prepared.width, prepared.height),
+        PageColorType.SingleColor,
+        'top'
+      )
       assert.equal(encoded.cols, 384)
       assert.ok(encoded.cols <= renderer.B1_MAX_PRINT_WIDTH)
     })
@@ -190,17 +194,17 @@ test('portrait orientation crops the transverse height before the encoder rotate
   const prepared = renderer.prepareBitmapForB1(fixture, width, height, 'left')
   assert.equal(prepared.width, 240)
   assert.equal(prepared.height, 384)
-  const encoded = ImageEncoder.encodeCanvas(canvasFromBitmap(prepared.bitmap, prepared.width, prepared.height), PageColorType.SingleColor, 'left')
+  const encoded = ImageEncoder.encodeCanvas(
+    canvasFromBitmap(prepared.bitmap, prepared.width, prepared.height),
+    PageColorType.SingleColor,
+    'left'
+  )
   assert.equal(encoded.cols, 384)
   assert.equal(encoded.rows, 240)
 })
 
 test('transparent source pixels composite to white before 1-bit thresholding', () => {
-  const rgba = new Uint8ClampedArray([
-    0, 0, 0, 0,
-    0, 0, 0, 255,
-    255, 255, 255, 128,
-  ])
+  const rgba = new Uint8ClampedArray([0, 0, 0, 0, 0, 0, 0, 255, 255, 255, 255, 128])
   const previousDocument = globalThis.document
   globalThis.document = {
     createElement: () => ({
@@ -227,12 +231,7 @@ test('canvasTo1BitBitmap reads matching-size canvas directly with willReadFreque
   // 1: 50% opaque black (alpha=128) -> 0*(128/255) + 255*(127/255) = 127 < 128 -> 0 (black)
   // 2: ~49% opaque black (alpha=127) -> 255*(128/255) = 128 >= 128 -> 255 (white)
   // 3: opaque dark gray (100,100,100,255) -> 100 < 128 -> 0 (black)
-  const rgba = new Uint8ClampedArray([
-    0, 0, 0, 0,
-    0, 0, 0, 128,
-    0, 0, 0, 127,
-    100, 100, 100, 255,
-  ])
+  const rgba = new Uint8ClampedArray([0, 0, 0, 0, 0, 0, 0, 128, 0, 0, 0, 127, 100, 100, 100, 255])
   let contextArgs = null
   let getImageDataArgs = null
   const mockCanvas = {
@@ -310,12 +309,7 @@ test('canvasTo1BitBitmap reuses scratch canvas with willReadFrequently and clear
     const second = renderer.canvasTo1BitBitmap(src2, 2, 1)
     assert.deepEqual([...second.bitmap], [255, 0])
 
-    nextRgba = new Uint8ClampedArray([
-      0, 0, 0, 255,
-      255, 255, 255, 255,
-      0, 0, 0, 255,
-      255, 255, 255, 255,
-    ])
+    nextRgba = new Uint8ClampedArray([0, 0, 0, 255, 255, 255, 255, 255, 0, 0, 0, 255, 255, 255, 255, 255])
     const src3 = { id: 'src3', width: 8, height: 4 }
     const third = renderer.canvasTo1BitBitmap(src3, 2, 2)
     assert.deepEqual([...third.bitmap], [0, 255, 0, 255])
@@ -401,22 +395,38 @@ const halfFixture = Uint8Array.from({ length: 16 }, (_, index) => index)
 test('top direction selects each half by rows from the prepared bitmap', async (t) => {
   await t.test('top rows', () => {
     const selected = renderer.selectBitmapHalfForB1(halfFixture, 4, 4, 'top', 'top')
-    assert.deepEqual(selected, { bitmap: Uint8Array.from([0, 1, 2, 3, 4, 5, 6, 7]), width: 4, height: 2 })
+    assert.deepEqual(selected, {
+      bitmap: Uint8Array.from([0, 1, 2, 3, 4, 5, 6, 7]),
+      width: 4,
+      height: 2,
+    })
   })
   await t.test('bottom rows', () => {
     const selected = renderer.selectBitmapHalfForB1(halfFixture, 4, 4, 'top', 'bottom')
-    assert.deepEqual(selected, { bitmap: Uint8Array.from([8, 9, 10, 11, 12, 13, 14, 15]), width: 4, height: 2 })
+    assert.deepEqual(selected, {
+      bitmap: Uint8Array.from([8, 9, 10, 11, 12, 13, 14, 15]),
+      width: 4,
+      height: 2,
+    })
   })
 })
 
 test('left direction selects each half by columns from the prepared bitmap', async (t) => {
   await t.test('top columns', () => {
     const selected = renderer.selectBitmapHalfForB1(halfFixture, 4, 4, 'left', 'top')
-    assert.deepEqual(selected, { bitmap: Uint8Array.from([0, 1, 4, 5, 8, 9, 12, 13]), width: 2, height: 4 })
+    assert.deepEqual(selected, {
+      bitmap: Uint8Array.from([0, 1, 4, 5, 8, 9, 12, 13]),
+      width: 2,
+      height: 4,
+    })
   })
   await t.test('bottom columns', () => {
     const selected = renderer.selectBitmapHalfForB1(halfFixture, 4, 4, 'left', 'bottom')
-    assert.deepEqual(selected, { bitmap: Uint8Array.from([2, 3, 6, 7, 10, 11, 14, 15]), width: 2, height: 4 })
+    assert.deepEqual(selected, {
+      bitmap: Uint8Array.from([2, 3, 6, 7, 10, 11, 14, 15]),
+      width: 2,
+      height: 4,
+    })
   })
 })
 
@@ -437,10 +447,16 @@ test('getB1PrepareOptionsFromMaterial maps material offsets and defaults missing
     offsetTransverseDots: 3,
     offsetFeedDots: -1,
   })
-  assert.deepEqual(renderer.getB1PrepareOptionsFromMaterial({ offset_x_dots: Number.NaN, offset_y_dots: Number.POSITIVE_INFINITY }), {
-    offsetTransverseDots: 0,
-    offsetFeedDots: 0,
-  })
+  assert.deepEqual(
+    renderer.getB1PrepareOptionsFromMaterial({
+      offset_x_dots: Number.NaN,
+      offset_y_dots: Number.POSITIVE_INFINITY,
+    }),
+    {
+      offsetTransverseDots: 0,
+      offsetFeedDots: 0,
+    }
+  )
 })
 
 test('prepareBitmapForB1 sanitizes fractional and non-finite offsets to finite integer dots', () => {

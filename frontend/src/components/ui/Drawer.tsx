@@ -12,14 +12,7 @@ export interface DrawerProps {
   panelClassName?: string
 }
 
-export function Drawer({
-  id,
-  title,
-  onClose,
-  children,
-  canClose = true,
-  panelClassName = '',
-}: DrawerProps) {
+export function Drawer({ id, title, onClose, children, canClose = true, panelClassName = '' }: DrawerProps) {
   const { dialogRef, titleId } = useDialogAccessibility<HTMLDivElement>({
     onClose,
     canClose,

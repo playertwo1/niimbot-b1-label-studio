@@ -1,7 +1,6 @@
 import { type ButtonHTMLAttributes, type ReactNode } from 'react'
 
-export interface ToggleButtonProps
-  extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'type' | 'aria-pressed'> {
+export interface ToggleButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'type' | 'aria-pressed'> {
   pressed: boolean
   activeClassName?: string
   inactiveClassName?: string
@@ -64,11 +63,7 @@ export function ToggleButtonGroup<T extends string>({
   renderOption,
 }: ToggleButtonGroupProps<T>) {
   return (
-    <div
-      role={ariaLabel ? 'group' : undefined}
-      aria-label={ariaLabel}
-      className={className}
-    >
+    <div role={ariaLabel ? 'group' : undefined} aria-label={ariaLabel} className={className}>
       {options.map((option) => {
         const isPressed = value === option.value
         return (

@@ -1,0 +1,60 @@
+# Hooks locais opcionais (pre-commit) para manter higiene de texto, lint e formatação alinhados ao CI.
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: check-merge-conflict
+      - id: check-yaml
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+
+  - repo: local
+    hooks:
+      - id: backend-ruff-check
+        name: Backend lint (ruff check)
+        entry: uv run --directory backend ruff check .
+        language: system
+        files: ^backend/.*\.py$
+        pass_filenames: false
+
+      - id: backend-ruff-format
+        name: Backend format check (ruff format)
+        entry: uv run --directory backend ruff format --check .
+        language: system
+        files: ^backend/.*\.py$
+        pass_filenames: false
+
+      - id: backend-mypy
+        name: Backend typecheck (mypy)
+        entry: uv run --directory backend mypy app tests daemon.py
+        language: system
+        files: ^backend/.*\.py$
+        pass_filenames: false
+
+      - id: frontend-eslint
+        name: Frontend lint (ESLint)
+        entry: npm --prefix frontend run lint
+        language: system
+        files: ^frontend/(src|tests)/.*\.(ts|tsx|mjs)$
+        pass_filenames: false
+
+      - id: frontend-prettier
+        name: Frontend format check (Prettier)
+        entry: npm --prefix frontend run format:check
+        language: system
+        files: ^frontend/(src|tests)/.*\.(ts|tsx|mjs)$
+        pass_filenames: false
+
+      - id: launcher-dotnet-format
+        name: Launcher format check (dotnet format)
+        entry: dotnet format launcher/NiimbotLabelStudio.csproj --verify-no-changes
+        language: system
+        files: ^launcher/.*\.cs$
+        pass_filenames: false
+
+      - id: launcher-tests-dotnet-format
+        name: Launcher tests format check (dotnet format)
+        entry: dotnet format launcher.Tests/NiimbotLabelStudio.Tests.csproj --verify-no-changes
+        language: system
+        files: ^launcher(\.Tests)?/.*\.cs$
+        pass_filenames: false

@@ -87,15 +87,12 @@ test('db.savePrintJobs writes all entries in one transaction and trims once, and
   assert.match(dbSrc, /const transaction = db\.transaction\('print_history', 'readwrite'\)/)
   assert.match(dbSrc, /trimPrintHistoryStore\(store, maxRecords\)/)
 
-  const batchPrintMatch = appSrc.match(/const handleBatchPrint = useCallback\([\s\S]*?\n  \}, \[/)
+  const batchPrintMatch = appSrc.match(/const handleBatchPrint = useCallback\([\s\S]*?\n {2}\}, \[/)
   assert.ok(batchPrintMatch, 'expected handleBatchPrint in App.tsx')
   const batchPrint = batchPrintMatch[0]
 
   // Must not encode PNGs or write to IndexedDB inside the per-row dispatch callback
-  const dispatchSection = batchPrint.slice(
-    batchPrint.indexOf('await dispatchReviewedBatch('),
-    batchPrint.indexOf('} finally {'),
-  )
+  const dispatchSection = batchPrint.slice(batchPrint.indexOf('await dispatchReviewedBatch('), batchPrint.indexOf('} finally {'))
   assert.doesNotMatch(dispatchSection, /bitmapToPngBase64\(/)
   assert.doesNotMatch(dispatchSection, /db\.savePrintJob\(/)
   assert.match(dispatchSection, /pendingHistoryEntries\.push\(/)

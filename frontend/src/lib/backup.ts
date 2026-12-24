@@ -1,10 +1,5 @@
 import type { RawDbSnapshot } from './db'
-import type {
-  BackupExportOptions,
-  BackupPackage,
-  BackupSettings,
-  BackupSummary,
-} from '../types/backup'
+import type { BackupExportOptions, BackupPackage, BackupSettings, BackupSummary } from '../types/backup'
 import type { Template } from '../types/project'
 import type { PersonalIcon } from '../types/icon'
 import type { MaterialConfig } from '../types/material'
@@ -54,7 +49,7 @@ function extractCustomLabelProfiles(raw: RawDbSnapshot): LabelProfile[] {
 
 function isValidBackupMaterial(
   mat: Partial<MaterialConfig>,
-  allowedProfileIds: ReadonlySet<string> = new Set(SUPPORTED_BACKUP_PROFILES),
+  allowedProfileIds: ReadonlySet<string> = new Set(SUPPORTED_BACKUP_PROFILES)
 ): boolean {
   if (!mat || typeof mat !== 'object') return false
   if (typeof mat.name !== 'string' || !mat.name.trim() || mat.name.length > 80) return false
@@ -85,10 +80,7 @@ export function getBackupFilename(date: Date = new Date()): string {
   return `niimbot-backup-${y}${m}${d}-${hh}${mm}${ss}.json`
 }
 
-export function createBackupPackage(
-  raw: RawDbSnapshot,
-  options: BackupExportOptions = {},
-): BackupPackage {
+export function createBackupPackage(raw: RawDbSnapshot, options: BackupExportOptions = {}): BackupPackage {
   const settingsList = raw.settings ?? []
   const settingsObj: BackupSettings = {}
 
@@ -141,15 +133,10 @@ export function createBackupPackage(
   return pkg
 }
 
-export function calculateBackupSummary(
-  raw: RawDbSnapshot,
-  options: BackupExportOptions = {},
-): BackupSummary {
+export function calculateBackupSummary(raw: RawDbSnapshot, options: BackupExportOptions = {}): BackupSummary {
   const pkg = createBackupPackage(raw, options)
   const json = JSON.stringify(pkg)
-  const bytes = typeof TextEncoder !== 'undefined'
-    ? new TextEncoder().encode(json).length
-    : Buffer.byteLength(json, 'utf8')
+  const bytes = typeof TextEncoder !== 'undefined' ? new TextEncoder().encode(json).length : Buffer.byteLength(json, 'utf8')
 
   const backendUrlSetting = (raw.settings ?? []).find((s) => s.key === 'backendUrl')
   const relayUrl = backendUrlSetting?.value?.trim() || undefined
@@ -163,17 +150,12 @@ export function calculateBackupSummary(
     customLabelProfilesCount: (pkg.customLabelProfiles ?? []).length,
     hasRelayUrl: Boolean(relayUrl),
     relayUrl,
-    printHistoryCount:
-      typeof raw.printHistoryCount === 'number'
-        ? raw.printHistoryCount
-        : (raw.printHistory ?? []).length,
+    printHistoryCount: typeof raw.printHistoryCount === 'number' ? raw.printHistoryCount : (raw.printHistory ?? []).length,
     estimatedBytes: bytes,
   }
 }
 
-export function validateBackupPackage(
-  pkg: unknown,
-): { valid: true; data: BackupPackage } | { valid: false; error: string } {
+export function validateBackupPackage(pkg: unknown): { valid: true; data: BackupPackage } | { valid: false; error: string } {
   if (!pkg || typeof pkg !== 'object' || Array.isArray(pkg)) {
     return { valid: false, error: 'O arquivo de backup deve ser um objeto JSON válido.' }
   }
@@ -247,7 +229,10 @@ export function validateBackupPackage(
   }
 
   if (!Array.isArray(record.personalIcons)) {
-    return { valid: false, error: 'A coleção de ícones pessoais ("personalIcons") deve ser uma lista.' }
+    return {
+      valid: false,
+      error: 'A coleção de ícones pessoais ("personalIcons") deve ser uma lista.',
+    }
   }
 
   for (let i = 0; i < record.personalIcons.length; i++) {
@@ -282,12 +267,18 @@ export function validateBackupPackage(
   }
 
   if (record.templateVersions !== undefined && !Array.isArray(record.templateVersions)) {
-    return { valid: false, error: 'A coleção de versões ("templateVersions") deve ser uma lista quando presente.' }
+    return {
+      valid: false,
+      error: 'A coleção de versões ("templateVersions") deve ser uma lista quando presente.',
+    }
   }
 
   if (record.materialConfigs !== undefined) {
     if (!Array.isArray(record.materialConfigs)) {
-      return { valid: false, error: 'A coleção de configurações de material ("materialConfigs") deve ser uma lista quando presente.' }
+      return {
+        valid: false,
+        error: 'A coleção de configurações de material ("materialConfigs") deve ser uma lista quando presente.',
+      }
     }
     for (let i = 0; i < record.materialConfigs.length; i++) {
       const mat = record.materialConfigs[i] as Partial<MaterialConfig>
@@ -298,14 +289,20 @@ export function validateBackupPackage(
   }
 
   if (record.printHistory !== undefined && !Array.isArray(record.printHistory)) {
-    return { valid: false, error: 'A coleção de histórico ("printHistory") deve ser uma lista quando presente.' }
+    return {
+      valid: false,
+      error: 'A coleção de histórico ("printHistory") deve ser uma lista quando presente.',
+    }
   }
 
   if (
     record.settings !== undefined &&
     (typeof record.settings !== 'object' || record.settings === null || Array.isArray(record.settings))
   ) {
-    return { valid: false, error: 'A seção de configurações ("settings") deve ser um objeto quando presente.' }
+    return {
+      valid: false,
+      error: 'A seção de configurações ("settings") deve ser um objeto quando presente.',
+    }
   }
 
   return { valid: true, data: record as unknown as BackupPackage }
@@ -313,7 +310,7 @@ export function validateBackupPackage(
 
 export async function downloadBackupPackage(
   pkg: BackupPackage,
-  filename: string = getBackupFilename(),
+  filename: string = getBackupFilename()
 ): Promise<{ filename: string; bytes: number }> {
   try {
     const result = await saveJsonFile(pkg, {

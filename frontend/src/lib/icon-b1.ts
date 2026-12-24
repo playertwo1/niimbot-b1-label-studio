@@ -116,26 +116,39 @@ export interface RasterizedIconB1 {
   height: number
 }
 
-function validateSourceDimensions(
-  src: Uint8Array | Uint8ClampedArray,
-  srcW: number,
-  srcH: number,
-): void {
-  if (!Number.isSafeInteger(srcW) || !Number.isSafeInteger(srcH) || srcW < 1 || srcH < 1 ||
-    !Number.isSafeInteger(srcW * srcH * 4) || src.length < srcW * srcH * 4) {
+function validateSourceDimensions(src: Uint8Array | Uint8ClampedArray, srcW: number, srcH: number): void {
+  if (
+    !Number.isSafeInteger(srcW) ||
+    !Number.isSafeInteger(srcH) ||
+    srcW < 1 ||
+    srcH < 1 ||
+    !Number.isSafeInteger(srcW * srcH * 4) ||
+    src.length < srcW * srcH * 4
+  ) {
     throw new RangeError('O PNG original precisa ter dimensões RGBA válidas.')
   }
 }
 
 function validateSamplingOptions(options: IconB1SamplingOptions): void {
   const { crop, objectWidth, objectHeight } = options
-  if (![crop.x, crop.y, crop.width, crop.height].every(Number.isFinite) ||
-    crop.x < 0 || crop.y < 0 || crop.width <= 0 || crop.height <= 0 ||
-    crop.x + crop.width > 1 || crop.y + crop.height > 1) {
+  if (
+    ![crop.x, crop.y, crop.width, crop.height].every(Number.isFinite) ||
+    crop.x < 0 ||
+    crop.y < 0 ||
+    crop.width <= 0 ||
+    crop.height <= 0 ||
+    crop.x + crop.width > 1 ||
+    crop.y + crop.height > 1
+  ) {
     throw new RangeError('O recorte precisa estar normalizado entre 0 e 1 e dentro do PNG.')
   }
-  if (!Number.isSafeInteger(objectWidth) || !Number.isSafeInteger(objectHeight) || objectWidth < 1 || objectHeight < 1 ||
-    !Number.isSafeInteger(objectWidth * objectHeight * 4)) {
+  if (
+    !Number.isSafeInteger(objectWidth) ||
+    !Number.isSafeInteger(objectHeight) ||
+    objectWidth < 1 ||
+    objectHeight < 1 ||
+    !Number.isSafeInteger(objectWidth * objectHeight * 4)
+  ) {
     throw new RangeError('O tamanho final do ícone precisa usar pixels inteiros positivos.')
   }
 }
@@ -150,23 +163,14 @@ function validateFinalizeOptions(options: IconB1FinalizeOptions): void {
   }
 }
 
-function validateProcessingInput(
-  src: Uint8Array | Uint8ClampedArray,
-  srcW: number,
-  srcH: number,
-  options: IconB1ProcessingOptions,
-): void {
+function validateProcessingInput(src: Uint8Array | Uint8ClampedArray, srcW: number, srcH: number, options: IconB1ProcessingOptions): void {
   validateSourceDimensions(src, srcW, srcH)
   validateSamplingOptions(options)
   validateFinalizeOptions(options)
 }
 
 /** Detect once whether an RGBA source image contains any non-opaque pixel (alpha < 255). */
-export function detectSourceHasAlpha(
-  src: Uint8Array | Uint8ClampedArray,
-  srcW: number,
-  srcH: number,
-): boolean {
+export function detectSourceHasAlpha(src: Uint8Array | Uint8ClampedArray, srcW: number, srcH: number): boolean {
   validateSourceDimensions(src, srcW, srcH)
   const totalBytes = srcW * srcH * 4
   for (let i = 3; i < totalBytes; i += 4) {
@@ -189,7 +193,7 @@ function thickenIcon(
   width: number,
   height: number,
   radius: number,
-  precomputedBitmap?: Uint8Array,
+  precomputedBitmap?: Uint8Array
 ): Uint8ClampedArray {
   if (radius === 0) return rgba
   const result = rgba.slice()
@@ -283,7 +287,7 @@ export function sampleIconForB1(
   src: Uint8Array | Uint8ClampedArray,
   srcW: number,
   srcH: number,
-  options: IconB1SamplingOptions,
+  options: IconB1SamplingOptions
 ): SampledIconB1 {
   validateSourceDimensions(src, srcW, srcH)
   validateSamplingOptions(options)
@@ -394,10 +398,7 @@ function thresholdSampledIconForB1(sampled: SampledIconB1, threshold: number): U
 }
 
 /** Rasterize a pre-sampled icon by applying threshold and thickening without computing diagnostics. */
-export function rasterizeSampledIconForB1(
-  sampled: SampledIconB1,
-  options: IconB1FinalizeOptions,
-): RasterizedIconB1 {
+export function rasterizeSampledIconForB1(sampled: SampledIconB1, options: IconB1FinalizeOptions): RasterizedIconB1 {
   validateFinalizeOptions(options)
   const base = thresholdSampledIconForB1(sampled, options.threshold)
   const rgba = thickenIcon(base, sampled.width, sampled.height, options.thickening)
@@ -405,10 +406,7 @@ export function rasterizeSampledIconForB1(
 }
 
 /** Apply threshold, thickening, and void/edge diagnostics to a pre-sampled icon. */
-export function processSampledIconForB1(
-  sampled: SampledIconB1,
-  options: IconB1FinalizeOptions,
-): ProcessedIconB1Raster {
+export function processSampledIconForB1(sampled: SampledIconB1, options: IconB1FinalizeOptions): ProcessedIconB1Raster {
   validateFinalizeOptions(options)
   const { width, height, drawX, drawY, drawW, drawH } = sampled
   const base = thresholdSampledIconForB1(sampled, options.threshold)
@@ -425,9 +423,7 @@ export function processSampledIconForB1(
     }
   }
 
-  const rgba = options.thickening === 0
-    ? base
-    : thickenIcon(base, width, height, options.thickening, beforeBitmap)
+  const rgba = options.thickening === 0 ? base : thickenIcon(base, width, height, options.thickening, beforeBitmap)
   const bitmap = options.thickening === 0 ? beforeBitmap : bitmapFromRgba(rgba)
   const afterVoids = options.thickening === 0 ? beforeVoids : measureEnclosedWhite(bitmap, width, height)
   return {
@@ -454,7 +450,7 @@ export function rasterizeIconForB1(
   src: Uint8Array | Uint8ClampedArray,
   srcW: number,
   srcH: number,
-  options: IconB1ProcessingOptions,
+  options: IconB1ProcessingOptions
 ): RasterizedIconB1 {
   validateProcessingInput(src, srcW, srcH, options)
   const sampled = sampleIconForB1(src, srcW, srcH, options)
@@ -466,7 +462,7 @@ export function processIconForB1(
   src: Uint8Array | Uint8ClampedArray,
   srcW: number,
   srcH: number,
-  options: IconB1ProcessingOptions,
+  options: IconB1ProcessingOptions
 ): ProcessedIconB1Raster {
   validateProcessingInput(src, srcW, srcH, options)
   const sampled = sampleIconForB1(src, srcW, srcH, options)

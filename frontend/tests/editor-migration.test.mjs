@@ -72,10 +72,7 @@ test('CSV parsing, quoting, serialization, and TSV migration round-trip cleanly'
     descricao: 'Torra "Media"',
   })
   assert.equal(parsed.printRows.length, 2)
-  assert.equal(
-    serialize(parsed.variables, parsed.printRows),
-    'nome,descricao\n"Cafe, Especial","Torra ""Media"""\nCha,Verde'
-  )
+  assert.equal(serialize(parsed.variables, parsed.printRows), 'nome,descricao\n"Cafe, Especial","Torra ""Media"""\nCha,Verde')
 })
 
 test('parseFields handles trailing quoted fields without phantom columns while preserving trailing commas', () => {
@@ -99,10 +96,7 @@ test('quoteField and serializeRowsToCsv quote carriage returns and round-trip mu
     { nome: 'Cha', endereco: 'Av. Central\rBloco B' },
   ]
   const csv = serializeRowsToCsv(varNames, rows)
-  assert.equal(
-    csv,
-    'nome,endereco\n"Cafe ""A""","Rua 1, 100\nSala 2"\nCha,"Av. Central\rBloco B"'
-  )
+  assert.equal(csv, 'nome,endereco\n"Cafe ""A""","Rua 1, 100\nSala 2"\nCha,"Av. Central\rBloco B"')
 
   const parsed = parseCSV(csv)
   assert.deepEqual(parsed.printRows, rows)
@@ -130,14 +124,7 @@ test('parseCSV handles Windows CRLF pastes, empty CRLF lines, and unclosed trail
 })
 
 test('getActivePrintRowFromSelection and getCsvRowLineBounds track multiline quoted rows and blank lines', () => {
-  const csv = [
-    'nome,endereco',
-    '"Cafe","Rua 1',
-    'Sala 2',
-    'Bloco A"',
-    '',
-    'Cha,Centro',
-  ].join('\n')
+  const csv = ['nome,endereco', '"Cafe","Rua 1', 'Sala 2', 'Bloco A"', '', 'Cha,Centro'].join('\n')
 
   // Header -> clamped to row 0
   assert.equal(getActivePrintRowFromSelection(csv, 0), 0)
@@ -179,11 +166,7 @@ test('App.tsx lazy-loads HtmlEditor inside Suspense and guards .cm-editor shortc
     /const\s+HtmlEditor\s*=\s*lazy\(\(\)\s*=>\s*import\(['"]\.\/components\/designer\/HtmlEditor['"]\)/,
     'HtmlEditor must be lazily imported in App.tsx'
   )
-  assert.match(
-    appSource,
-    /<Suspense[\s\S]*?<HtmlEditor/,
-    'HtmlEditor must be wrapped in a Suspense boundary'
-  )
+  assert.match(appSource, /<Suspense[\s\S]*?<HtmlEditor/, 'HtmlEditor must be wrapped in a Suspense boundary')
   assert.match(appSource, /shouldIgnoreGlobalShortcut\(e\)/)
   assert.doesNotMatch(appSource, /\.monaco-editor/)
   assert.match(dialogA11ySource, /\.closest\('\.cm-editor'\)/)
@@ -218,17 +201,9 @@ test('parseCsvWithIndex, getActivePrintRowFromIndex, and getCsvRowLineBoundsFrom
     'nome,descricao\r\n\r\nCafe,"Torra, ""Media"""\r\n\r\nCha,Verde\r\n',
     'nome,nota\nCafe,"Linha 1\nLinha 2',
     'nome,obs\n"A"stray,"B""C"tail\nD,E',
-    [
-      'nome,endereco',
-      '"Cafe","Rua 1',
-      'Sala 2',
-      'Bloco A"',
-      '',
-      '',
-      'Cha,"Av. Central\rBloco B"',
-      '',
-      'Bolo,"Sem, aspas ""extra"""',
-    ].join('\n'),
+    ['nome,endereco', '"Cafe","Rua 1', 'Sala 2', 'Bloco A"', '', '', 'Cha,"Av. Central\rBloco B"', '', 'Bolo,"Sem, aspas ""extra"""'].join(
+      '\n'
+    ),
   ]
 
   for (const csv of cases) {
@@ -316,10 +291,7 @@ test('getActivePrintRowFromIndex binary search matches every boundary across a m
 })
 
 test('VariableList memoizes the parsed CSV index with useMemo instead of reparsing in render', async () => {
-  const variableListSource = await readFile(
-    new URL('../src/components/designer/VariableList.tsx', import.meta.url),
-    'utf8'
-  )
+  const variableListSource = await readFile(new URL('../src/components/designer/VariableList.tsx', import.meta.url), 'utf8')
 
   assert.match(variableListSource, /useMemo\(\(\)\s*=>\s*getOrParseIndex\(text\),\s*\[text\]\)/)
   assert.match(variableListSource, /parseCsvWithIndex\(/)

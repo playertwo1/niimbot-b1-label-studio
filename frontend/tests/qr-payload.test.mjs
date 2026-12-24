@@ -9,8 +9,6 @@ import {
   buildQrPayload,
   buildUrlPayload,
   buildWifiPayload,
-  escapeMecard,
-  escapeWifi,
   parseContactPayload,
   parseQrPayload,
   parseWifiPayload,
@@ -40,7 +38,7 @@ test('formata e valida payload de URL para esquemas http e https', () => {
   const badState = { ...validState, url: { url: 'ftp://ftp.exemplo.com' } }
   const vBad = validateQrState(badState)
   assert.equal(vBad.valid, false)
-  assert.ok(vBad.errors.some(e => e.includes('http://')))
+  assert.ok(vBad.errors.some((e) => e.includes('http://')))
 })
 
 test('formata payload Wi-Fi com escape de caracteres especiais e senha protegida', () => {
@@ -70,7 +68,7 @@ test('validação Wi-Fi bloqueia senha WPA com menos de 8 caracteres', () => {
   }
   const v = validateQrState(shortPassState)
   assert.equal(v.valid, false)
-  assert.ok(v.errors.some(e => e.includes('8 caracteres')))
+  assert.ok(v.errors.some((e) => e.includes('8 caracteres')))
 })
 
 test('formata contato em formato MECARD compacto com delimitadores escapados', () => {
@@ -84,10 +82,7 @@ test('formata contato em formato MECARD compacto com delimitadores escapados', (
   }
 
   const payload = buildContactPayload(contact)
-  assert.equal(
-    payload,
-    'MECARD:N:Silva\\, João;TEL:+55 11 99999-8888;EMAIL:joao@empresa.com.br;ORG:ACME\\; Ltda;NOTE:Suporte Técnico;;',
-  )
+  assert.equal(payload, 'MECARD:N:Silva\\, João;TEL:+55 11 99999-8888;EMAIL:joao@empresa.com.br;ORG:ACME\\; Ltda;NOTE:Suporte Técnico;;')
 })
 
 test('formata contato em formato vCard 3.0', () => {
@@ -119,11 +114,12 @@ test('análise de viabilidade conforme §3.4: calcula módulos, quiet zone e dot
 
 test('análise detecta QR inviável quando a densidade fica abaixo de 2.5 dots/módulo', () => {
   // Payload longo (gera versão com muitos módulos) em tamanho de canvas minúsculo (48px)
-  const longPayload = 'https://exemplo.com.br/caminho/muito/longo/com/muitos/parametros/de/rastreamento/1234567890/abcdefghijklmnopqrstuvwxyz'
+  const longPayload =
+    'https://exemplo.com.br/caminho/muito/longo/com/muitos/parametros/de/rastreamento/1234567890/abcdefghijklmnopqrstuvwxyz'
   const analysis = analyzeQrViability(longPayload, 60, 'M', 240)
 
   assert.equal(analysis.isViable, false)
-  assert.ok(analysis.warnings.some(w => w.includes('Densidade insuficiente')))
+  assert.ok(analysis.warnings.some((w) => w.includes('Densidade insuficiente')))
 })
 
 test('parseWifiPayload e parseQrPayload fazem round-trip completo de Wi-Fi com caracteres escapados', () => {
@@ -140,14 +136,17 @@ test('parseWifiPayload e parseQrPayload fazem round-trip completo de Wi-Fi com c
   const parsedQr = parseQrPayload(payload)
   assert.equal(parsedQr.mode, 'wifi')
   assert.deepEqual(parsedQr.wifi, original)
-  assert.equal(buildQrPayload({
-    mode: parsedQr.mode,
-    url: parsedQr.url,
-    wifi: parsedQr.wifi,
-    contact: parsedQr.contact,
-    errorCorrection: 'L',
-    targetSizeDots: 120,
-  }), payload)
+  assert.equal(
+    buildQrPayload({
+      mode: parsedQr.mode,
+      url: parsedQr.url,
+      wifi: parsedQr.wifi,
+      contact: parsedQr.contact,
+      errorCorrection: 'L',
+      targetSizeDots: 120,
+    }),
+    payload
+  )
 
   // Rede aberta nopass e ordem alternativa de campos (T antes de S)
   const openPayload = buildWifiPayload({ ssid: 'Visitantes', authType: 'nopass' })
@@ -242,14 +241,8 @@ test('parseQrPayload trata URL, vazio e entradas malformadas com fallback seguro
 })
 
 test('QrWizard e PropertiesPanel sincronizam errorCorrectionLevel, tamanho e não exibem referência interna §3.4', async () => {
-  const wizardSrc = await readFile(
-    new URL('../src/components/designer/QrWizard.tsx', import.meta.url),
-    'utf8',
-  )
-  const panelSrc = await readFile(
-    new URL('../src/components/designer/PropertiesPanel.tsx', import.meta.url),
-    'utf8',
-  )
+  const wizardSrc = await readFile(new URL('../src/components/designer/QrWizard.tsx', import.meta.url), 'utf8')
+  const panelSrc = await readFile(new URL('../src/components/designer/PropertiesPanel.tsx', import.meta.url), 'utf8')
 
   assert.doesNotMatch(wizardSrc, /§3\.4/, 'QrWizard não deve expor referência interna §3.4')
   assert.equal(ptBR.qrWizard.readabilityAnalysisHeading, 'Análise de Leitura:')

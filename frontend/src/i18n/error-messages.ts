@@ -25,10 +25,7 @@ function isCodedPrinterError(error: unknown): error is CodedPrinterError {
   return typeof code === 'string' && KNOWN_PRINTER_CODES.has(code as PrinterClientErrorCode)
 }
 
-function mapPrinterErrorCode(
-  code: PrinterClientErrorCode,
-  details?: PrinterClientErrorDetails,
-): string {
+function mapPrinterErrorCode(code: PrinterClientErrorCode, details?: PrinterClientErrorDetails): string {
   switch (code) {
     case 'BLUETOOTH_CONNECTION_SUPERSEDED':
       return ptBR.errors.printer.bluetoothConnectionSuperseded
@@ -37,10 +34,7 @@ function mapPrinterErrorCode(
     case 'PRINTER_NOT_CONNECTED':
       return ptBR.errors.printer.notConnected
     case 'PRINT_WIDTH_EXCEEDED':
-      if (
-        typeof details?.widthDots === 'number' &&
-        typeof details?.maxWidthDots === 'number'
-      ) {
+      if (typeof details?.widthDots === 'number' && typeof details?.maxWidthDots === 'number') {
         return ptBR.errors.printer.printWidthExceeded(details.widthDots, details.maxWidthDots)
       }
       return ptBR.errors.printer.printWidthExceededGeneric
@@ -91,10 +85,7 @@ function mapKnownRawMessage(raw: string): string | null {
     return ptBR.errors.printer.printWidthExceeded(Number(widthMatch[1]), Number(widthMatch[2]))
   }
 
-  if (
-    /user cancelled the requestDevice\(\) chooser/i.test(trimmed) ||
-    /no port selected by the user/i.test(trimmed)
-  ) {
+  if (/user cancelled the requestDevice\(\) chooser/i.test(trimmed) || /no port selected by the user/i.test(trimmed)) {
     return ptBR.errors.printer.deviceSelectionCancelled
   }
 
@@ -137,10 +128,7 @@ function mapKnownRawMessage(raw: string): string | null {
   return null
 }
 
-export function formatErrorMessage(
-  message: string | null | undefined,
-  fallbackMessage: string = ptBR.errors.unexpected,
-): string {
+export function formatErrorMessage(message: string | null | undefined, fallbackMessage: string = ptBR.errors.unexpected): string {
   if (typeof message !== 'string') {
     return fallbackMessage
   }
@@ -151,19 +139,14 @@ export function formatErrorMessage(
   return mapKnownRawMessage(trimmed) ?? trimmed
 }
 
-export function formatUiError(
-  error: unknown,
-  fallbackMessage: string = ptBR.errors.unexpected,
-): string {
+export function formatUiError(error: unknown, fallbackMessage: string = ptBR.errors.unexpected): string {
   if (isCodedPrinterError(error)) {
     return mapPrinterErrorCode(error.code, error.details)
   }
 
   if (typeof error === 'object' && error !== null && 'name' in error) {
     const rawMessage =
-      'message' in error && typeof (error as { message?: unknown }).message === 'string'
-        ? (error as { message: string }).message
-        : ''
+      'message' in error && typeof (error as { message?: unknown }).message === 'string' ? (error as { message: string }).message : ''
     const mappedRaw = rawMessage ? mapKnownRawMessage(rawMessage) : null
     if (mappedRaw) {
       return mappedRaw

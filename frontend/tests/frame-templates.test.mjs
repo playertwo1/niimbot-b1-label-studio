@@ -1,10 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { FRAME_TEMPLATES, svgToDataUrl, uid } from '../src/data/frame-templates.ts'
-import {
-  svgToDataUrl as svgToDataUrlDirect,
-  uid as uidDirect,
-} from '../src/data/frame-svg.ts'
+import { svgToDataUrl as svgToDataUrlDirect, uid as uidDirect } from '../src/data/frame-svg.ts'
 
 const SIZES = [
   [400, 240],
@@ -33,10 +30,7 @@ function stripIds(nodes) {
 
 test('FRAME_TEMPLATES: possui pelo menos 30 molduras, IDs únicos e metadados válidos', () => {
   assert.ok(Array.isArray(FRAME_TEMPLATES))
-  assert.ok(
-    FRAME_TEMPLATES.length >= 30,
-    `Esperava pelo menos 30 molduras, obteve ${FRAME_TEMPLATES.length}`,
-  )
+  assert.ok(FRAME_TEMPLATES.length >= 30, `Esperava pelo menos 30 molduras, obteve ${FRAME_TEMPLATES.length}`)
 
   const ids = new Set()
   for (const frame of FRAME_TEMPLATES) {
@@ -45,14 +39,8 @@ test('FRAME_TEMPLATES: possui pelo menos 30 molduras, IDs únicos e metadados v�
     ids.add(frame.id)
 
     assert.ok(typeof frame.name === 'string' && frame.name.trim().length > 0, `Nome vazio em ${frame.id}`)
-    assert.ok(
-      VALID_CATEGORIES.has(frame.category),
-      `Categoria inválida "${frame.category}" em ${frame.id}`,
-    )
-    assert.ok(
-      typeof frame.description === 'string' && frame.description.trim().length > 0,
-      `Descrição vazia em ${frame.id}`,
-    )
+    assert.ok(VALID_CATEGORIES.has(frame.category), `Categoria inválida "${frame.category}" em ${frame.id}`)
+    assert.ok(typeof frame.description === 'string' && frame.description.trim().length > 0, `Descrição vazia em ${frame.id}`)
     assert.equal(typeof frame.createNodes, 'function', `createNodes ausente em ${frame.id}`)
   }
 })
@@ -97,10 +85,7 @@ test('FRAME_TEMPLATES: frame-svg helpers e regras específicas de proporção e 
   assert.equal(three400[1].y, 64)
   assert.equal(three400[2].y, 240 - 64)
   const three240x120 = three.createNodes(240, 120)
-  assert.ok(
-    three240x120[1].y + 12 < three240x120[2].y,
-    'linhas da moldura tríplice não podem se encostar nem cruzar em 240x120',
-  )
+  assert.ok(three240x120[1].y + 12 < three240x120[2].y, 'linhas da moldura tríplice não podem se encostar nem cruzar em 240x120')
 })
 
 test('FRAME_TEMPLATES: geometria, limites, SVG 1-bit e centro livre nos 6 tamanhos', () => {
@@ -111,11 +96,7 @@ test('FRAME_TEMPLATES: geometria, limites, SVG 1-bit e centro livre nos 6 tamanh
 
       // Determinismo (exceto id)
       const nodesAgain = frame.createNodes(w, h)
-      assert.deepEqual(
-        stripIds(nodes),
-        stripIds(nodesAgain),
-        `${frame.id} não é determinístico em ${w}x${h}`,
-      )
+      assert.deepEqual(stripIds(nodes), stripIds(nodesAgain), `${frame.id} não é determinístico em ${w}x${h}`)
 
       const cx = w / 2
       const cy = h / 2
@@ -127,40 +108,29 @@ test('FRAME_TEMPLATES: geometria, limites, SVG 1-bit e centro livre nos 6 tamanh
         if (node.type === 'rect' || node.type === 'image') {
           assert.ok(
             Number.isFinite(node.width) && Number.isFinite(node.height) && node.width > 0 && node.height > 0,
-            `Dimensões inválidas em ${frame.id} (${w}x${h})`,
+            `Dimensões inválidas em ${frame.id} (${w}x${h})`
           )
           assert.ok(node.x >= 0 && node.y >= 0, `${frame.id} fora da origem em ${w}x${h}`)
-          assert.ok(
-            node.x + node.width <= w && node.y + node.height <= h,
-            `${frame.id} ultrapassa o canvas ${w}x${h}`,
-          )
+          assert.ok(node.x + node.width <= w && node.y + node.height <= h, `${frame.id} ultrapassa o canvas ${w}x${h}`)
         }
 
         if (node.type === 'text') {
           assert.ok(
             Number.isFinite(node.width) && node.width > 0 && (node.height ?? 1) > 0,
-            `Dimensões de texto inválidas em ${frame.id} (${w}x${h})`,
+            `Dimensões de texto inválidas em ${frame.id} (${w}x${h})`
           )
           assert.ok(node.x >= 0 && node.y >= 0, `${frame.id} text fora da origem em ${w}x${h}`)
-          assert.ok(
-            node.x + node.width <= w && node.y + (node.height ?? 0) <= h,
-            `${frame.id} text ultrapassa o canvas ${w}x${h}`,
-          )
+          assert.ok(node.x + node.width <= w && node.y + (node.height ?? 0) <= h, `${frame.id} text ultrapassa o canvas ${w}x${h}`)
         }
 
         if (node.type === 'rect') {
           const isBackgroundSized = node.width >= w * 0.5 && node.height >= h * 0.5
-          const coversCenter =
-            isBackgroundSized &&
-            node.x <= cx &&
-            node.x + node.width >= cx &&
-            node.y <= cy &&
-            node.y + node.height >= cy
+          const coversCenter = isBackgroundSized && node.x <= cx && node.x + node.width >= cx && node.y <= cy && node.y + node.height >= cy
           if (coversCenter) {
             const fill = (node.fill || '').toLowerCase()
             assert.ok(
               fill === 'transparent' || fill === 'none' || fill === '',
-              `${frame.id} possui rect com fill "${node.fill}" cobrindo o centro em ${w}x${h}`,
+              `${frame.id} possui rect com fill "${node.fill}" cobrindo o centro em ${w}x${h}`
             )
           }
         }
@@ -184,7 +154,7 @@ test('FRAME_TEMPLATES: geometria, limites, SVG 1-bit e centro livre nos 6 tamanh
         if (node.type === 'image') {
           assert.ok(
             node.x >= 12 && node.y >= 8 && node.x + node.width <= w - 12 && node.y + node.height <= h - 8,
-            `${frame.id} image fora da margem 12/8 em ${w}x${h}`,
+            `${frame.id} image fora da margem 12/8 em ${w}x${h}`
           )
           assert.ok(node.src.startsWith(SVG_PREFIX), `${frame.id} src não usa prefixo SVG UTF-8`)
           const svg = decodeURIComponent(node.src.slice(SVG_PREFIX.length))
@@ -199,10 +169,7 @@ test('FRAME_TEMPLATES: geometria, limites, SVG 1-bit e centro livre nos 6 tamanh
           // Apenas #000000, #ffffff ou none em fill/stroke
           const colorMatches = [...svg.matchAll(/\b(?:fill|stroke)="([^"]+)"/gi)]
           for (const [, val] of colorMatches) {
-            assert.ok(
-              val === '#000000' || val === '#ffffff' || val === 'none',
-              `${frame.id} usa cor não-1bit "${val}" em ${w}x${h}`,
-            )
+            assert.ok(val === '#000000' || val === '#ffffff' || val === 'none', `${frame.id} usa cor não-1bit "${val}" em ${w}x${h}`)
           }
 
           // Traço mínimo >= 2px
@@ -224,8 +191,7 @@ test('FRAME_TEMPLATES: geometria, limites, SVG 1-bit e centro livre nos 6 tamanh
               const ry = Number(attrs.match(/\by="([^"]+)"/i)?.[1] ?? 0)
               const rw = Number(attrs.match(/\bwidth="([^"]+)"/i)?.[1] ?? 0)
               const rh = Number(attrs.match(/\bheight="([^"]+)"/i)?.[1] ?? 0)
-              const covers =
-                rx <= svgW / 2 && rx + rw >= svgW / 2 && ry <= svgH / 2 && ry + rh >= svgH / 2
+              const covers = rx <= svgW / 2 && rx + rw >= svgW / 2 && ry <= svgH / 2 && ry + rh >= svgH / 2
               assert.ok(!covers, `${frame.id} tem <rect fill="${fill}"> cobrindo o centro em ${w}x${h}`)
             }
           }

@@ -14,9 +14,13 @@ const SRC_DIR = fileURLToPath(new URL('../src', import.meta.url))
 
 function hexToRgb(hex) {
   const clean = hex.replace(/^#/, '')
-  const full = clean.length === 3
-    ? clean.split('').map((c) => c + c).join('')
-    : clean
+  const full =
+    clean.length === 3
+      ? clean
+          .split('')
+          .map((c) => c + c)
+          .join('')
+      : clean
   const num = Number.parseInt(full, 16)
   return [(num >> 16) & 255, (num >> 8) & 255, num & 255]
 }

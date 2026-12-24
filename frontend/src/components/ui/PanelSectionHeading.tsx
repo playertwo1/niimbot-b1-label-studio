@@ -22,18 +22,10 @@ const VARIANT_COLOR_CLASSES: Record<PanelSectionHeadingVariant, string> = {
 const TEXT_COLOR_CLASS_RE =
   /(?:^|\s)(?:[a-z-]+:)*text-(?:ink-|gray-|white|black|slate-|zinc-|neutral-|stone-|red-|orange-|amber-|yellow-|lime-|green-|emerald-|teal-|cyan-|sky-|blue-|indigo-|violet-|purple-|fuchsia-|pink-|rose-|\[)/
 
-export function PanelSectionHeading({
-  as = 'h2',
-  variant = 'panel',
-  className = '',
-  children,
-  ...rest
-}: PanelSectionHeadingProps) {
+export function PanelSectionHeading({ as = 'h2', variant = 'panel', className = '', children, ...rest }: PanelSectionHeadingProps) {
   const Tag = as
   const colorClass = TEXT_COLOR_CLASS_RE.test(className) ? '' : VARIANT_COLOR_CLASSES[variant]
-  const combinedClassName = `${VARIANT_BASE_CLASSES[variant]} ${colorClass} ${className}`
-    .replace(/\s+/g, ' ')
-    .trim()
+  const combinedClassName = `${VARIANT_BASE_CLASSES[variant]} ${colorClass} ${className}`.replace(/\s+/g, ' ').trim()
 
   return (
     <Tag className={combinedClassName} {...rest}>
