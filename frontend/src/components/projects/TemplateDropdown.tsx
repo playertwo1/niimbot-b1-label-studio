@@ -1,4 +1,4 @@
-import { useState, useRef, useId } from 'react'
+import { useState, useRef, useId, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import type { Template } from '../../types/project'
 import { DEFAULT_PROFILE_ID, findProfileById, getProfileDimensionsMm } from '../../types/label'
@@ -74,6 +74,7 @@ export function TemplateDropdown({
   const [renameValue, setRenameValue] = useState('')
   const [renaming, setRenaming] = useState(false)
   const [renameError, setRenameError] = useState<string | null>(null)
+  const [searchQuery, setSearchQuery] = useState('')
 
   const formId = useId()
   const profileSelectId = `${formId}-profile`
@@ -82,6 +83,14 @@ export function TemplateDropdown({
   const { announce } = useLiveAnnouncer()
 
   const selectedTemplate = templates.find((t) => t.id === selectedTemplateId)
+  const filteredTemplates = useMemo(() => {
+    const normalized = searchQuery.trim().toLocaleLowerCase('pt-BR')
+    if (!normalized) return templates
+    return templates.filter((template) => {
+      const category = template.category?.trim() || 'Outros'
+      return `${template.name} ${category}`.toLocaleLowerCase('pt-BR').includes(normalized)
+    })
+  }, [templates, searchQuery])
 
   // A menu item that opens a dialog is unmounted with the menu: hand focus to the
   // trigger first, so the dialog has an opener to return it to.
@@ -243,28 +252,6 @@ export function TemplateDropdown({
             }
             className="w-[min(360px,calc(100vw-16px))] max-w-[calc(100vw-16px)] bg-[#2a2a2a] border border-white/15 rounded-lg shadow-2xl overflow-hidden text-white"
           >
-            {selectedTemplate && (
-              <div className="flex items-center justify-between gap-2 px-3 py-2 bg-[#232323] border-b border-white/10">
-                <span className="text-[11px] text-gray-400 shrink-0">
-                  {ptBR.templateDropdown.templateIdLabel}
-                </span>
-                <button
-                  type="button"
-                  className={"text-xs font-mono transition-colors select-all truncate " + (copied ? 'text-green-400' : 'text-gray-300 hover:text-white')}
-                  title={ptBR.templateDropdown.clickToCopy}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    navigator.clipboard.writeText(selectedTemplate.id).then(() => {
-                      setCopied(true)
-                      announce(ptBR.templateDropdown.copied, 'polite')
-                      setTimeout(() => setCopied(false), 1500)
-                    }).catch(() => {})
-                  }}
-                >
-                  {copied ? ptBR.templateDropdown.copied : selectedTemplate.id}
-                </button>
-              </div>
-            )}
             <StatusText
               as="div"
               text={loading ? ptBR.templateDropdown.loading : ''}
@@ -282,21 +269,40 @@ export function TemplateDropdown({
                 >
                   <span className="flex items-center gap-1.5">
                     <span className="text-sm">📂</span>
-                    <span>Galeria de Modelos Prontos</span>
+                    <span>{ptBR.templateDropdown.openGallery}</span>
                   </span>
                   <span className="text-[10px] bg-blue-500/40 text-blue-100 px-1.5 py-0.5 rounded border border-blue-400/30">
-                    {STARTER_TEMPLATES_COUNT} modelos
+                    {ptBR.templateDropdown.galleryCount(templates.length + STARTER_TEMPLATES_COUNT)}
                   </span>
                 </button>
+                {templates.length > 0 && (
+                  <div className="px-2.5 py-2 border-b border-white/10 bg-[#232323]">
+                    <input
+                      type="search"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      aria-label={ptBR.templateDropdown.searchPlaceholder}
+                      placeholder={ptBR.templateDropdown.searchPlaceholder}
+                      data-testid="template-dropdown-search"
+                      className="w-full rounded border border-white/15 bg-[#1b1b1b] px-2.5 py-1.5 text-xs text-white placeholder:text-gray-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                    />
+                  </div>
+                )}
                 <div className="max-h-72 overflow-y-auto">
                   {templates.length === 0 ? (
                     <div className="px-4 py-4 text-xs text-ink-muted text-center">
                       {ptBR.templateDropdown.noTemplates}
                     </div>
+                  ) : filteredTemplates.length === 0 ? (
+                    <div className="px-4 py-4 text-xs text-ink-muted text-center" data-testid="template-dropdown-no-results">
+                      {ptBR.templateDropdown.noSearchResults}
+                    </div>
                   ) : (
                     <ul>
-                      {templates.map((template) => {
+                      {filteredTemplates.map((template) => {
                         const isSelected = template.id === selectedTemplateId
+                        const categoryLabel = template.category?.trim() || 'Outros'
+                        const profileLabel = profileById(template.label_profile)?.name ?? template.label_profile
                         return (
                           <li
                             key={template.id}
@@ -321,11 +327,10 @@ export function TemplateDropdown({
                                 <span className={`shrink-0 text-xs px-1.5 py-0.5 rounded ${MODE_COLORS[template.mode]}`}>
                                   {MODE_LABELS[template.mode]}
                                 </span>
-                                <span className="shrink-0 text-xs text-ink-muted">
-                                  {profileById(template.label_profile)?.name ?? template.label_profile}
-                                </span>
                               </span>
-                              <span className="text-xs font-mono text-ink-muted truncate">{template.id}</span>
+                              <span className="text-xs text-ink-muted truncate">
+                                {categoryLabel} · {profileLabel}
+                              </span>
                             </button>
                             <div className="opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 flex items-center gap-1 ml-2 shrink-0 transition-opacity">
                               <button
@@ -392,6 +397,26 @@ export function TemplateDropdown({
                   >
                     {ptBR.templateDropdown.importTemplate}
                   </button>
+                  {selectedTemplate && (
+                    <button
+                      type="button"
+                      data-testid="template-dropdown-copy-id-btn"
+                      title={ptBR.templateDropdown.clickToCopy}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        navigator.clipboard.writeText(selectedTemplate.id).then(() => {
+                          setCopied(true)
+                          announce(ptBR.templateDropdown.copied, 'polite')
+                          setTimeout(() => setCopied(false), 1500)
+                        }).catch(() => {})
+                      }}
+                      className={`w-full text-left px-3 py-2 text-xs transition-colors border-t border-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400 ${
+                        copied ? 'text-green-400' : 'text-gray-400 hover:text-white hover:bg-white/5'
+                      }`}
+                    >
+                      {copied ? ptBR.templateDropdown.copied : ptBR.templateDropdown.copyTemplateId}
+                    </button>
+                  )}
                 </div>
               </>
             )}

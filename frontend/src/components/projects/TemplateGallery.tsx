@@ -10,14 +10,19 @@ import {
 import { sanitizeHtmlDocument } from '../../lib/html-sanitizer'
 import { starterTemplates, type StarterTemplateDefinition } from '../../data/starter-templates'
 import { EXTRA_STARTER_TEMPLATES } from '../../data/starter-templates-extra'
+import { formatUiError } from '../../i18n/error-messages'
+import { ptBR } from '../../i18n/pt-BR'
+import { downloadJsonFile } from '../../lib/json-file-save'
 import { getCanvasDims, getProfileById } from '../../types/label'
 import { NodeThumbnail } from '../designer/NodeThumbnail'
+import { Button } from '../ui/Button'
 import { IconButton } from '../ui/IconButton'
 import { Input } from '../ui/Input'
-import { Select } from '../ui/Select'
+import { Modal } from '../ui/Modal'
 import { useDialogAccessibility } from '../ui/useDialogAccessibility'
 
 type TemplateData = Omit<Template, 'id' | 'created_at' | 'updated_at'>
+type GallerySourceFilter = 'all' | 'saved' | 'starters'
 
 interface TemplateGalleryProps {
   templates: Template[]
@@ -26,6 +31,8 @@ interface TemplateGalleryProps {
   onOpenTemplate: (id: string) => void
   onCreateCopy: (data: TemplateData) => Promise<void>
   onToggleTemplateFavorite?: (id: string, favorite: boolean) => void
+  onRenameTemplate?: (id: string, name: string) => Promise<void>
+  onDeleteTemplate?: (id: string) => Promise<void>
   onClose: () => void
 }
 
@@ -184,9 +191,12 @@ export function TemplateGallery({
   onOpenTemplate,
   onCreateCopy,
   onToggleTemplateFavorite,
+  onRenameTemplate,
+  onDeleteTemplate,
   onClose,
 }: TemplateGalleryProps) {
   const [search, setSearch] = useState('')
+  const [sourceFilter, setSourceFilter] = useState<GallerySourceFilter>('all')
   const [category, setCategory] = useState('Todas')
   const [favoritesOnly, setFavoritesOnly] = useState(false)
   const [newOnly, setNewOnly] = useState(false)
@@ -196,9 +206,16 @@ export function TemplateGallery({
   const [favoriteLoadAttempt, setFavoriteLoadAttempt] = useState(0)
   const [busyKey, setBusyKey] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [renamingId, setRenamingId] = useState<string | null>(null)
+  const [renameValue, setRenameValue] = useState('')
+  const [renaming, setRenaming] = useState(false)
+  const [renameError, setRenameError] = useState<string | null>(null)
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
   const { dialogRef, titleId } = useDialogAccessibility<HTMLElement>({
     onClose,
-    canClose: !busyKey,
+    canClose: !busyKey && !renamingId && !confirmDeleteId,
   })
 
   useEffect(() => {
@@ -230,27 +247,90 @@ export function TemplateGallery({
     return () => { active = false }
   }, [favoriteLoadAttempt])
 
+  const savedTemplateById = useMemo(
+    () => new Map(templates.map((template) => [template.id, template])),
+    [templates],
+  )
   const entries = useMemo(() => {
     const saved = templates.map((template) => savedEntry(template, savedFavorites[template.id] ?? template.favorite ?? false))
     const builtIn = starterTemplates.map((starter) => starterEntry(starter, starterFavorites))
-    return [...builtIn, ...saved]
+    return [...saved, ...builtIn]
   }, [templates, starterFavorites, savedFavorites])
-  const categories = useMemo(() => ['Todas', ...Array.from(new Set(entries.map((entry) => entry.category))).sort((a, b) => a.localeCompare(b, 'pt-BR'))], [entries])
+  const sourceCounts = useMemo(() => ({
+    all: entries.length,
+    saved: templates.length,
+    starters: starterTemplates.length,
+  }), [entries.length, templates.length])
+  const sourceEntries = useMemo(() => {
+    if (sourceFilter === 'saved') return entries.filter((entry) => !entry.isStarter)
+    if (sourceFilter === 'starters') return entries.filter((entry) => entry.isStarter)
+    return entries
+  }, [entries, sourceFilter])
+  const categories = useMemo(
+    () => ['Todas', ...Array.from(new Set(sourceEntries.map((entry) => entry.category))).sort((a, b) => a.localeCompare(b, 'pt-BR'))],
+    [sourceEntries],
+  )
   const categoryCounts = useMemo(() => {
-    const counts = new Map<string, number>([['Todas', entries.length]])
-    for (const entry of entries) {
+    const counts = new Map<string, number>([['Todas', sourceEntries.length]])
+    for (const entry of sourceEntries) {
       counts.set(entry.category, (counts.get(entry.category) ?? 0) + 1)
     }
     return counts
-  }, [entries])
+  }, [sourceEntries])
   const filteredEntries = useMemo(() => {
     const query = search.trim().toLocaleLowerCase('pt-BR')
-    return entries.filter((entry) => {
+    return sourceEntries.filter((entry) => {
       if (newOnly && !entry.isNew) return false
       const matchesQuery = !query || `${entry.name} ${entry.category} ${entry.description}`.toLocaleLowerCase('pt-BR').includes(query)
       return matchesQuery && (category === 'Todas' || entry.category === category) && (!favoritesOnly || entry.favorite)
     })
-  }, [entries, search, category, favoritesOnly, newOnly])
+  }, [sourceEntries, search, category, favoritesOnly, newOnly])
+
+  const renameTarget = renamingId ? savedTemplateById.get(renamingId) ?? null : null
+  const deleteTarget = confirmDeleteId ? savedTemplateById.get(confirmDeleteId) ?? null : null
+
+  const handleSourceFilterChange = (nextSource: GallerySourceFilter) => {
+    setSourceFilter(nextSource)
+    setCategory('Todas')
+    if (nextSource === 'saved') {
+      setNewOnly(false)
+    }
+  }
+
+  const handleRenameSubmit = async () => {
+    if (!onRenameTemplate || !renamingId || renaming || !renameValue.trim()) return
+    setRenaming(true)
+    setRenameError(null)
+    try {
+      await onRenameTemplate(renamingId, renameValue.trim())
+      setRenamingId(null)
+      setRenameValue('')
+    } catch (cause) {
+      setRenameError(formatUiError(cause, ptBR.messages.renameFailed))
+    } finally {
+      setRenaming(false)
+    }
+  }
+
+  const handleDeleteConfirm = async () => {
+    if (!onDeleteTemplate || !confirmDeleteId || deleting) return
+    setDeleting(true)
+    setDeleteError(null)
+    try {
+      await onDeleteTemplate(confirmDeleteId)
+      setConfirmDeleteId(null)
+    } catch (cause) {
+      setDeleteError(formatUiError(cause, ptBR.templateDropdown.deleteFailed))
+    } finally {
+      setDeleting(false)
+    }
+  }
+
+  const handleExportSaved = (templateId: string) => {
+    const target = savedTemplateById.get(templateId)
+    if (!target) return
+    downloadJsonFile(target, `${target.name}.json`)
+  }
 
   const toggleFavorite = async (entry: GalleryEntry) => {
     const nextFavorite = !entry.favorite
@@ -317,15 +397,41 @@ export function TemplateGallery({
               Buscar por nome, categoria ou conteúdo
               <Input value={search} onChange={(event) => setSearch(event.target.value)} className="py-2" placeholder="Ex.: apothecary, vela, cupom, cabo, cozinha, café" autoFocus />
             </label>
-            <label className="flex flex-col gap-1 text-xs text-gray-300">
-              Categoria
-              <Select value={category} onChange={(event) => setCategory(event.target.value)} className="min-w-36 py-2">
-                {categories.map((value) => {
-                  const count = categoryCounts.get(value) ?? 0
-                  return <option key={value} value={value}>{value} ({count})</option>
-                })}
-              </Select>
-            </label>
+            <div
+              role="group"
+              aria-label={ptBR.templateGallery.sourceFilterLabel}
+              data-testid="gallery-source-filter"
+              className="inline-flex rounded border border-control bg-[#202020] p-0.5"
+            >
+              {(
+                [
+                  { id: 'all', label: ptBR.templateGallery.sourceAll, count: sourceCounts.all },
+                  { id: 'saved', label: ptBR.templateGallery.sourceSaved, count: sourceCounts.saved },
+                  { id: 'starters', label: ptBR.templateGallery.sourceStarters, count: sourceCounts.starters },
+                ] as const
+              ).map((option) => {
+                const active = sourceFilter === option.id
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    aria-pressed={active}
+                    data-testid={`gallery-source-${option.id}`}
+                    onClick={() => handleSourceFilterChange(option.id)}
+                    className={`min-h-6 min-w-6 rounded px-2.5 py-1.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
+                      active
+                        ? 'bg-accent font-medium text-white shadow-sm'
+                        : 'text-gray-300 hover:bg-white/5 hover:text-white'
+                    }`}
+                  >
+                    {option.label}{' '}
+                    <span className={`text-[10px] ${active ? 'text-white/90' : 'text-ink-muted'}`}>
+                      ({option.count})
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
             <button
               type="button"
               aria-pressed={newOnly}
@@ -335,6 +441,7 @@ export function TemplateGallery({
                   if (next) {
                     setFavoritesOnly(false)
                     setCategory('Todas')
+                    if (sourceFilter === 'saved') setSourceFilter('all')
                   }
                   return next
                 })
@@ -387,15 +494,15 @@ export function TemplateGallery({
         <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-gray-400">
             <span>
-              Exibindo <strong className="text-white">{filteredEntries.length}</strong> de <strong className="text-white">{entries.length}</strong> modelos
-              {newOnly && <span> (<strong className="text-emerald-400">✨ 4 Novos Modelos</strong>)</span>}
+              Exibindo <strong className="text-white">{filteredEntries.length}</strong> de <strong className="text-white">{sourceEntries.length}</strong> modelos
+              {newOnly && <span> (<strong className="text-emerald-400">{ptBR.templateGallery.newModelsSummary(NEW_TEMPLATE_IDS.size)}</strong>)</span>}
               {category !== 'Todas' && <span> na categoria <strong className="text-accent-fg">{category}</strong></span>}
               {favoritesOnly && <span> (somente favoritos)</span>}
             </span>
-            {(search || category !== 'Todas' || favoritesOnly || newOnly) && (
+            {(search || sourceFilter !== 'all' || category !== 'Todas' || favoritesOnly || newOnly) && (
               <button
                 type="button"
-                onClick={() => { setSearch(''); setCategory('Todas'); setFavoritesOnly(false); setNewOnly(false) }}
+                onClick={() => { setSearch(''); setSourceFilter('all'); setCategory('Todas'); setFavoritesOnly(false); setNewOnly(false) }}
                 className="text-xs text-accent-fg hover:underline"
               >
                 Limpar filtros
@@ -412,7 +519,7 @@ export function TemplateGallery({
           ) : filteredEntries.length === 0 ? (
             <div className="rounded border border-dashed border-white/15 py-12 text-center">
               <p className="text-sm text-gray-300">Nenhum modelo corresponde a esses filtros.</p>
-              <button type="button" onClick={() => { setSearch(''); setCategory('Todas'); setFavoritesOnly(false); setNewOnly(false) }} className="mt-3 text-xs text-accent-fg hover:underline">Limpar filtros</button>
+              <button type="button" onClick={() => { setSearch(''); setSourceFilter('all'); setCategory('Todas'); setFavoritesOnly(false); setNewOnly(false) }} className="mt-3 text-xs text-accent-fg hover:underline">Limpar filtros</button>
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -445,15 +552,60 @@ export function TemplateGallery({
                         </button>
                       </div>
                       <p className="mt-2 min-h-9 text-xs leading-4 text-gray-400">{entry.description}</p>
-                      <div className="mt-3 flex gap-2">
+                      <div className="mt-3 flex flex-wrap items-center gap-1.5">
                         {!entry.isStarter && (
-                          <button type="button" disabled={busy} onClick={() => { onOpenTemplate(entry.id); onClose() }} className="flex-1 rounded border border-control px-2 py-1.5 text-xs text-gray-200 hover:bg-white/5 disabled:opacity-50">
+                          <button type="button" disabled={busy} onClick={() => { onOpenTemplate(entry.id); onClose() }} className="flex-1 min-h-6 min-w-6 rounded border border-control px-2 py-1.5 text-xs text-gray-200 hover:bg-white/5 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">
                             {isSelected ? 'Aberto' : 'Abrir'}
                           </button>
                         )}
-                        <button type="button" disabled={busy} onClick={() => void createCopy(entry)} className="flex-1 rounded bg-accent px-2 py-1.5 text-xs font-medium text-white hover:bg-accent-hover disabled:opacity-50">
+                        <button type="button" disabled={busy} onClick={() => void createCopy(entry)} className="flex-1 min-h-6 min-w-6 rounded bg-accent px-2 py-1.5 text-xs font-medium text-white hover:bg-accent-hover disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">
                           {busyKey === `copy:${entry.key}` ? 'Criando…' : entry.isStarter ? 'Usar exemplo' : 'Duplicar'}
                         </button>
+                        {!entry.isStarter && (
+                          <div className="flex items-center gap-1 shrink-0" data-testid={`gallery-saved-actions-${entry.id}`}>
+                            {onRenameTemplate && (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => {
+                                  setRenamingId(entry.id)
+                                  setRenameValue(entry.name)
+                                  setRenameError(null)
+                                }}
+                                aria-label={`${ptBR.templateDropdown.rename}: ${entry.name}`}
+                                title={ptBR.templateDropdown.rename}
+                                className="inline-flex h-7 w-7 min-h-6 min-w-6 items-center justify-center rounded border border-control text-xs text-gray-300 hover:bg-white/10 hover:text-blue-300 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                              >
+                                ✎
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => handleExportSaved(entry.id)}
+                              aria-label={`${ptBR.templateDropdown.export}: ${entry.name}`}
+                              title={ptBR.templateDropdown.export}
+                              className="inline-flex h-7 w-7 min-h-6 min-w-6 items-center justify-center rounded border border-control text-xs text-gray-300 hover:bg-white/10 hover:text-green-300 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                            >
+                              ↓
+                            </button>
+                            {onDeleteTemplate && (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => {
+                                  setConfirmDeleteId(entry.id)
+                                  setDeleteError(null)
+                                }}
+                                aria-label={`${ptBR.templateDropdown.delete}: ${entry.name}`}
+                                title={ptBR.templateDropdown.delete}
+                                className="inline-flex h-7 w-7 min-h-6 min-w-6 items-center justify-center rounded border border-control text-sm leading-none text-gray-300 hover:bg-white/10 hover:text-red-300 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
+                              >
+                                ×
+                              </button>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </div>
                   </article>
@@ -463,6 +615,103 @@ export function TemplateGallery({
           )}
         </div>
       </section>
+
+      {renameTarget && (
+        <Modal
+          title={ptBR.templateDropdown.modalRenameTitle}
+          canClose={!renaming}
+          onClose={() => {
+            if (renaming) return
+            setRenamingId(null)
+            setRenameValue('')
+            setRenameError(null)
+          }}
+        >
+          <div className="flex flex-col gap-4">
+            <Input
+              id="gallery-rename-template-name"
+              label={ptBR.templateDropdown.nameLabel}
+              value={renameValue}
+              onChange={(event) => {
+                setRenameValue(event.target.value)
+                if (renameError) setRenameError(null)
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && renameValue.trim()) {
+                  void handleRenameSubmit()
+                }
+              }}
+              autoFocus
+            />
+            {renameError && (
+              <div role="alert" className="rounded border border-red-400/30 bg-red-950/40 px-3 py-2 text-xs text-red-200">
+                {renameError}
+              </div>
+            )}
+            <div className="flex justify-end gap-2">
+              <Button
+                variant="ghost"
+                disabled={renaming}
+                onClick={() => {
+                  setRenamingId(null)
+                  setRenameValue('')
+                  setRenameError(null)
+                }}
+              >
+                {ptBR.common.cancel}
+              </Button>
+              <Button
+                disabled={renaming || !renameValue.trim()}
+                onClick={() => void handleRenameSubmit()}
+              >
+                {renaming ? ptBR.common.saving : ptBR.common.save}
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {deleteTarget && (
+        <Modal
+          title={ptBR.templateDropdown.modalDeleteTitle}
+          canClose={!deleting}
+          onClose={() => {
+            if (deleting) return
+            setConfirmDeleteId(null)
+            setDeleteError(null)
+          }}
+        >
+          <div className="flex flex-col gap-4">
+            <p className="text-sm text-gray-300">
+              {ptBR.templateGallery.deleteConfirmMessage(deleteTarget.name)}
+            </p>
+            {deleteError && (
+              <div role="alert" className="rounded border border-red-400/30 bg-red-950/40 px-3 py-2 text-xs text-red-200">
+                {deleteError}
+              </div>
+            )}
+            <div className="flex justify-end gap-2">
+              <Button
+                variant="ghost"
+                disabled={deleting}
+                onClick={() => {
+                  setConfirmDeleteId(null)
+                  setDeleteError(null)
+                }}
+              >
+                {ptBR.common.cancel}
+              </Button>
+              <Button
+                variant="danger"
+                disabled={deleting}
+                onClick={() => void handleDeleteConfirm()}
+              >
+                {deleting ? ptBR.templateDropdown.deleting : ptBR.common.delete}
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   )
 

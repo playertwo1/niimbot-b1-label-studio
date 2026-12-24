@@ -94,19 +94,26 @@ test('TemplateGallery memoizes TemplateThumbnail and HtmlTemplateThumbnail with 
   )
 })
 
-test('TemplateGallery memoizes categoryCounts in a single pass and reuses it in select options and category pills', async () => {
+test('TemplateGallery memoizes categoryCounts in a single pass over sourceEntries and renders category pills without duplicate Select', async () => {
   const gallerySrc = await readSrc('components/projects/TemplateGallery.tsx')
 
   assert.match(
     gallerySrc,
-    /const categoryCounts = useMemo\(\(\) => \{[\s\S]*?for \(const entry of entries\)[\s\S]*?\}, \[entries\]\)/,
-    'TemplateGallery must compute categoryCounts in a single useMemo pass over entries',
+    /const categoryCounts = useMemo\(\(\) => \{[\s\S]*?for \(const entry of sourceEntries\)[\s\S]*?\}, \[sourceEntries\]\)/,
+    'TemplateGallery must compute categoryCounts in a single useMemo pass over sourceEntries',
   )
 
   const countLookups = gallerySrc.match(/categoryCounts\.get\(/g) ?? []
-  assert.ok(
-    countLookups.length >= 2,
-    `Expected categoryCounts.get(...) to be reused in both select options and category pills, found ${countLookups.length}`,
+  assert.equal(
+    countLookups.length,
+    1,
+    `Expected categoryCounts.get(...) to be used once in category pills (no duplicate Select), found ${countLookups.length}`,
+  )
+
+  assert.doesNotMatch(
+    gallerySrc,
+    /<Select\b/,
+    'TemplateGallery must not render a duplicate Categoria <Select> control',
   )
 
   assert.doesNotMatch(

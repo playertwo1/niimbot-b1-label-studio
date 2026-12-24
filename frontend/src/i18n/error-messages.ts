@@ -12,6 +12,9 @@ const KNOWN_PRINTER_CODES: ReadonlySet<PrinterClientErrorCode> = new Set([
   'PRINTER_NOT_CONNECTED',
   'PRINT_WIDTH_EXCEEDED',
   'PRINT_CANCELLED',
+  'INSECURE_CONTEXT',
+  'BLUETOOTH_UNSUPPORTED',
+  'SERIAL_UNSUPPORTED',
 ])
 
 function isCodedPrinterError(error: unknown): error is CodedPrinterError {
@@ -43,6 +46,27 @@ function mapPrinterErrorCode(
       return ptBR.errors.printer.printWidthExceededGeneric
     case 'PRINT_CANCELLED':
       return ptBR.errors.printer.printCancelled
+    case 'INSECURE_CONTEXT':
+      return ptBR.errors.printer.insecureContext
+    case 'BLUETOOTH_UNSUPPORTED':
+      return ptBR.errors.printer.bluetoothUnsupported
+    case 'SERIAL_UNSUPPORTED':
+      return ptBR.errors.printer.serialUnsupported
+  }
+}
+
+function mapDomExceptionName(name: string): string | null {
+  switch (name) {
+    case 'SecurityError':
+      return ptBR.errors.printer.securityError
+    case 'NotAllowedError':
+      return ptBR.errors.printer.permissionDenied
+    case 'NotFoundError':
+      return ptBR.errors.printer.deviceNotFound
+    case 'NetworkError':
+      return ptBR.errors.printer.transportNetworkError
+    default:
+      return null
   }
 }
 
@@ -78,8 +102,36 @@ function mapKnownRawMessage(raw: string): string | null {
     return ptBR.errors.printer.connectionLost
   }
 
-  if (/^failed to fetch$/i.test(trimmed) || /^networkerror/i.test(trimmed)) {
+  if (/secure.*context|https.*required|only available in secure contexts/i.test(trimmed)) {
+    return ptBR.errors.printer.insecureContext
+  }
+
+  if (/web bluetooth.*not supported|navigator\.bluetooth.*undefined|bluetooth.*not available/i.test(trimmed)) {
+    return ptBR.errors.printer.bluetoothUnsupported
+  }
+
+  if (/web serial.*not supported|navigator\.serial.*undefined|serial.*not available/i.test(trimmed)) {
+    return ptBR.errors.printer.serialUnsupported
+  }
+
+  if (/^securityerror\b/i.test(trimmed)) {
+    return ptBR.errors.printer.securityError
+  }
+
+  if (/^notallowederror\b/i.test(trimmed)) {
+    return ptBR.errors.printer.permissionDenied
+  }
+
+  if (/^notfounderror\b/i.test(trimmed)) {
+    return ptBR.errors.printer.deviceNotFound
+  }
+
+  if (/^failed to fetch$/i.test(trimmed)) {
     return ptBR.errors.networkFailed
+  }
+
+  if (/^networkerror\b/i.test(trimmed)) {
+    return ptBR.errors.printer.transportNetworkError
   }
 
   return null
@@ -105,6 +157,24 @@ export function formatUiError(
 ): string {
   if (isCodedPrinterError(error)) {
     return mapPrinterErrorCode(error.code, error.details)
+  }
+
+  if (typeof error === 'object' && error !== null && 'name' in error) {
+    const rawMessage =
+      'message' in error && typeof (error as { message?: unknown }).message === 'string'
+        ? (error as { message: string }).message
+        : ''
+    const mappedRaw = rawMessage ? mapKnownRawMessage(rawMessage) : null
+    if (mappedRaw) {
+      return mappedRaw
+    }
+    const name = (error as { name?: unknown }).name
+    if (typeof name === 'string') {
+      const mappedDom = mapDomExceptionName(name)
+      if (mappedDom) {
+        return mappedDom
+      }
+    }
   }
 
   if (error instanceof Error) {

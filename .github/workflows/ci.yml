@@ -13,13 +13,14 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   frontend:
     name: Frontend checks
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: frontend
@@ -53,6 +54,7 @@ jobs:
   backend:
     name: Backend checks
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: backend
@@ -90,6 +92,7 @@ jobs:
   launcher:
     name: Launcher checks
     runs-on: windows-latest
+    timeout-minutes: 20
 
     steps:
       - name: Checkout
@@ -100,8 +103,21 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
+
+      - name: Restore dependencies
+        run: |
+          dotnet restore launcher.Tests/NiimbotLabelStudio.Tests.csproj
+          dotnet restore launcher/NiimbotLabelStudio.csproj
+
       - name: Test
-        run: dotnet test launcher.Tests/NiimbotLabelStudio.Tests.csproj --configuration Release
+        run: dotnet test launcher.Tests/NiimbotLabelStudio.Tests.csproj --configuration Release --no-restore
 
       - name: Build
-        run: dotnet build launcher/NiimbotLabelStudio.csproj --configuration Release
+        run: dotnet build launcher/NiimbotLabelStudio.csproj --configuration Release --no-restore

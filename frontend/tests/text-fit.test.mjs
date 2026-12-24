@@ -78,3 +78,61 @@ test('respeita minFontSize personalizado para auto-shrink abaixo de 16 px', () =
   assert.equal(stillTooSmall.status, 'impossible')
   assert.equal(stillTooSmall.minimumFontSize, 10)
 })
+
+test('busca binária em suggestTextFit encontra o mesmo maior tamanho com chamadas logarítmicas a measure', () => {
+  const largeTypography = {
+    fontSize: 96,
+    fontFamily: 'Arial',
+    fontStyle: 'normal',
+    lineHeightMultiplier: 1.1,
+  }
+  const text = 'ETIQUETA INDUSTRIAL DE ALTA PRECISAO 2026'
+  let calls = 0
+  const countingMeasure = (segment, fontSize) => {
+    calls += 1
+    return Array.from(segment).length * fontSize * 0.52
+  }
+
+  const result = suggestTextFit(text, { width: 160, height: 48 }, largeTypography, countingMeasure, 10)
+  assert.equal(result.status, 'fit')
+  assert.ok(result.fontSize >= 10 && result.fontSize < 96)
+
+  // Verify the chosen size is truly maximal: fontSize + 1 must not fit under the same measure.
+  const nextSizeUp = suggestTextFit(
+    text,
+    { width: 160, height: 48 },
+    { ...largeTypography, fontSize: result.fontSize + 1 },
+    measureByCharacter,
+    result.fontSize + 1,
+  )
+  // Using the exact same measure function to check maximality:
+  const exactNextUp = suggestTextFit(
+    text,
+    { width: 160, height: 48 },
+    { ...largeTypography, fontSize: result.fontSize + 1 },
+    (segment, fontSize) => Array.from(segment).length * fontSize * 0.52,
+    result.fontSize + 1,
+  )
+  assert.equal(exactNextUp.status, 'impossible')
+  assert.ok(nextSizeUp.status === 'fit' || nextSizeUp.status === 'impossible')
+
+  // Linear scan across ~80 sizes would invoke measure ~2000 times; binary search uses O(log(span)) steps (~8 steps).
+  assert.ok(calls < 300, `expected logarithmic measure calls (< 300), got ${calls}`)
+})
+
+test('fast path em suggestTextFit testa largestSize primeiro sem busca extra quando já cabe', () => {
+  let seenSizes = new Set()
+  const result = suggestTextFit(
+    'CURTO',
+    { width: 400, height: 100 },
+    { ...typography, fontSize: 48 },
+    (segment, fontSize) => {
+      seenSizes.add(fontSize)
+      return Array.from(segment).length * fontSize * 0.5
+    },
+    10,
+  )
+  assert.equal(result.status, 'fit')
+  assert.equal(result.fontSize, 48)
+  assert.deepEqual([...seenSizes], [48])
+})

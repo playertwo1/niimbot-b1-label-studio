@@ -96,7 +96,7 @@ test('PrintDialog renders carouselError in a role="alert" banner with retry and 
 
   // Retry clears carouselError and increments carouselRetryNonce to re-run onRenderRow
   assert.match(source, /const retryCarouselPreview = \(\) => \{\s*setCarouselError\(null\)\s*setCarouselRetryNonce\(/)
-  assert.match(source, /\[carouselIndex, isBatchMode, selectedRowIndices, carouselRetryNonce, renderProfileKey\]/)
+  assert.match(source, /\[carouselIndex, isBatchMode, selectedRowIndices, carouselRetryNonce, renderSignature\]/)
 
   // Monotonic request guard on carousel render
   assert.match(source, /const requestId = \+\+carouselRenderRequestRef\.current/)

@@ -126,3 +126,12 @@ export function forwardRef(render) {
   ForwardRefComponent.displayName = render.displayName || render.name || 'ForwardRef'
   return ForwardRefComponent
 }
+
+export function useImperativeHandle(ref, createHandle, deps) {
+  const handle = useMemo(createHandle, deps)
+  if (typeof ref === 'function') {
+    ref(handle)
+  } else if (ref && typeof ref === 'object') {
+    ref.current = handle
+  }
+}

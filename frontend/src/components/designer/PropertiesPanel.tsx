@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import {
   AUTO_FIT_MIN_FONT_SIZE_FLOOR,
   clampAutoFitMinFontSize,
@@ -17,6 +18,7 @@ import { NumericDraftInput } from '../ui/NumericDraftInput'
 import { PanelSectionHeading } from '../ui/PanelSectionHeading'
 import { Select } from '../ui/Select'
 import { Textarea } from '../ui/Textarea'
+import { usePortaledMenu } from '../ui/usePortaledMenu'
 import {
   BARCODE_FORMATS,
   clampBarcodeFontSize,
@@ -226,69 +228,69 @@ function DateTokenQuickInsert({
 }: {
   onInsert: (token: string) => void
 }) {
-  const [open, setOpen] = useState(false)
-  const containerRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (!open) return
-    const handleClickOutside = (event: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        setOpen(false)
-      }
-    }
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.stopPropagation()
-        setOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside)
-    document.addEventListener('keydown', handleKeyDown)
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside)
-      document.removeEventListener('keydown', handleKeyDown)
-    }
-  }, [open])
+  const {
+    open,
+    setOpen,
+    position,
+    containerRef,
+    buttonRef,
+    menuRef,
+    toggleMenu,
+  } = usePortaledMenu({ align: 'right', defaultWidth: 224, arrows: true })
 
   const now = open ? new Date() : null
+  const menuNode = open && now ? (
+    <div
+      ref={menuRef}
+      role="menu"
+      aria-label={ptBR.properties.text.insertDateTokenAriaLabel}
+      style={
+        position
+          ? {
+              position: 'fixed',
+              top: `${position.top}px`,
+              left: `${position.left}px`,
+              zIndex: 100,
+            }
+          : undefined
+      }
+      className="w-56 max-w-[calc(100vw-16px)] bg-[#1f1f23] border border-white/15 rounded-lg shadow-xl py-1"
+    >
+      {DYNAMIC_DATE_TOKEN_PRESETS.map((preset) => (
+        <button
+          key={preset.id}
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            setOpen(false)
+            onInsert(preset.token)
+          }}
+          className="w-full px-3 py-1.5 flex items-center justify-between gap-2 text-left hover:bg-white/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400 focus-visible:bg-white/10"
+        >
+          <span className="text-xs text-gray-100">{preset.label}</span>
+          <span className="font-mono text-[11px] text-emerald-400 tabular-nums">
+            {resolveDynamicDateTokens(preset.token, now)}
+          </span>
+        </button>
+      ))}
+    </div>
+  ) : null
 
   return (
     <div ref={containerRef} className="relative">
       <button
+        ref={buttonRef}
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={ptBR.properties.text.insertDateTokenAriaLabel}
-        onClick={() => setOpen((prev) => !prev)}
+        onClick={toggleMenu}
         className="px-2 py-0.5 rounded bg-blue-600/20 border border-blue-400/40 text-blue-300 text-[11px] font-medium flex items-center gap-1 hover:bg-blue-600/30 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
       >
         <span>{ptBR.properties.text.insertDateToken}</span>
         <span aria-hidden="true" className="text-[10px] leading-none">{open ? '▴' : '▾'}</span>
       </button>
-      {open && now && (
-        <div
-          role="menu"
-          className="absolute right-0 top-full mt-1 w-56 bg-[#1f1f23] border border-white/15 rounded-lg shadow-xl z-30 py-1"
-        >
-          {DYNAMIC_DATE_TOKEN_PRESETS.map((preset) => (
-            <button
-              key={preset.id}
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                onInsert(preset.token)
-                setOpen(false)
-              }}
-              className="w-full px-3 py-1.5 flex items-center justify-between gap-2 text-left hover:bg-white/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400 focus-visible:bg-white/10"
-            >
-              <span className="text-xs text-gray-100">{preset.label}</span>
-              <span className="font-mono text-[11px] text-emerald-400 tabular-nums">
-                {resolveDynamicDateTokens(preset.token, now)}
-              </span>
-            </button>
-          ))}
-        </div>
-      )}
+      {menuNode && typeof document !== 'undefined' ? createPortal(menuNode, document.body) : null}
     </div>
   )
 }
