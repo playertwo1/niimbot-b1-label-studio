@@ -90,8 +90,9 @@ test('App.tsx renders FeedbackOverlay outside header, groups actions in Mais men
     assert.match(source, new RegExp(`id:\\s*'${id}'`))
   }
 
-  // Secondary toolbar stays single-row below sm and wraps cleanly on sm+
-  assert.match(source, /flex flex-nowrap sm:flex-wrap items-center gap-0\.5 sm:gap-x-2 sm:gap-y-1\.5/)
+  // Secondary toolbar wraps cleanly via flex-wrap on narrow viewports without horizontal overflow clipping
+  assert.match(source, /flex flex-wrap items-center gap-x-1 gap-y-1 sm:gap-x-2 sm:gap-y-1\.5/)
+  assert.doesNotMatch(source, /flex-nowrap|overflow-x-auto|scrollbar-none/)
 })
 
 test('hasTemplateVariablesContent returns false for empty templates and true when variables, rows, or CSV text exist', async () => {

@@ -26,6 +26,15 @@ test('pt-BR centralizes accessible names for search inputs, canvas controls, HTM
     'NIIMBOT B1 - Detalhes da impressora e telemetria'
   )
 
+  assert.equal(
+    ptBR.properties.text.insertDateTokenAriaLabel,
+    '+ Data / Hora - Inserir token dinâmico de data ou hora'
+  )
+  assert.ok(
+    ptBR.properties.text.insertDateTokenAriaLabel.startsWith(ptBR.properties.text.insertDateToken),
+    'Date token insert accessible name must start with visible + Data / Hora label (SC 2.5.3)'
+  )
+
   assert.ok(ptBR.iconModal.curatedSearchLabel.length > 0)
   assert.ok(ptBR.iconModal.librarySearchLabel.length > 0)
   assert.ok(ptBR.frameModal.framesSearchLabel.length > 0)
@@ -85,7 +94,7 @@ test('IconModal and FrameModal use SearchInput for curated, library, and decorat
   assert.doesNotMatch(frameModalSrc, /<input[\s\S]*?name="decoration-search"/)
 })
 
-test('HtmlEditor configures EditorView.contentAttributes with Portuguese aria-label', async () => {
+test('HtmlEditor configures EditorView.contentAttributes with Portuguese aria-label and tabindex="0"', async () => {
   const src = await readFile(
     new URL('../src/components/designer/HtmlEditor.tsx', import.meta.url),
     'utf8'
@@ -93,7 +102,7 @@ test('HtmlEditor configures EditorView.contentAttributes with Portuguese aria-la
 
   assert.match(
     src,
-    /EditorView\.contentAttributes\.of\(\{\s*'aria-label':\s*ptBR\.htmlEditor\.editorLabel\s*\}\)/
+    /EditorView\.contentAttributes\.of\(\{\s*'aria-label':\s*ptBR\.htmlEditor\.editorLabel,\s*tabindex:\s*'0',?\s*\}\)/
   )
 })
 

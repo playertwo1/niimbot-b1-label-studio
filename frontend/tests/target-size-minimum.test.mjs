@@ -41,6 +41,16 @@ test('LayerPanel uses IconButton and >=24x24px targets for selection and move co
   const layerSrc = await readSrc('components/designer/LayerPanel.tsx')
   assert.match(layerSrc, /import \{ IconButton \} from '\.\.\/ui\/IconButton'/)
   assert.doesNotMatch(layerSrc, /\bw-5 h-5\b/, 'LayerPanel must not use undersized w-5 h-5 buttons')
+  const checkboxLabel = layerSrc.match(/<label\b[^>]*>[\s\S]*?<input[\s\S]*?type="checkbox"[\s\S]*?<\/label>/)
+  assert.ok(checkboxLabel, 'Layer selection checkbox must be wrapped in a <label> target')
+  assert.match(checkboxLabel[0], /\bmin-h-6\b/, 'Layer selection checkbox label must enforce min-h-6 (24px)')
+  assert.match(checkboxLabel[0], /\bmin-w-6\b/, 'Layer selection checkbox label must enforce min-w-6 (24px)')
+  assert.match(
+    checkboxLabel[0],
+    /\binline-flex\b[\s\S]*\bitems-center\b[\s\S]*\bjustify-center\b/,
+    'Layer selection checkbox label must center the checkbox visual'
+  )
+  assert.match(checkboxLabel[0], /\bw-3\.5 h-3\.5\b/, 'Layer selection checkbox must preserve compact 14x14px visual')
   assert.match(layerSrc, /aria-pressed=\{isSelected\}[\s\S]*?\bmin-h-6\b/, 'Layer selection button must enforce min-h-6')
   assert.equal((layerSrc.match(/<IconButton\b/g) ?? []).length, 4, 'LayerPanel must use IconButton for move-to-front, move-up, move-down, and move-to-back controls')
 })
@@ -81,7 +91,13 @@ test('PrinterPanel, PrintDialog, QuickLabelModal, TemplateGallery, IconModal, Em
 
   const appSrc = await readSrc('App.tsx')
   assert.match(appSrc, /aria-controls=\{MOBILE_DRAWER_ID\}[\s\S]*?min-w-6/, 'App mobile drawer toggle must enforce min-w-6')
+  assert.match(appSrc, /onClick=\{handleAddToBasket\}[\s\S]*?min-h-\[32px\][\s\S]*?min-w-6/, 'App toolbar basket button must enforce min-h-[32px] and min-w-6')
   assert.match(appSrc, /aria-controls="variables-pane"[\s\S]*?min-h-6/, 'App variable pane toggle must enforce min-h-6')
   assert.match(appSrc, /setShowSequenceModal\(true\)[\s\S]*?min-h-6/, 'App sequence button must enforce min-h-6')
   assert.match(appSrc, /setShowDateFieldsModal\(true\)[\s\S]*?min-h-6/, 'App dates button must enforce min-h-6')
+
+  const propertiesSrc = await readSrc('components/designer/PropertiesPanel.tsx')
+  const dateTokenBtn = propertiesSrc.match(/<button[\s\S]*?aria-label=\{ptBR\.properties\.text\.insertDateTokenAriaLabel\}[\s\S]*?<\/button>/)
+  assert.ok(dateTokenBtn, 'PropertiesPanel must render DateTokenQuickInsert trigger button')
+  assert.match(dateTokenBtn[0], /\bmin-h-6\b/, 'DateTokenQuickInsert trigger button must enforce min-h-6')
 })

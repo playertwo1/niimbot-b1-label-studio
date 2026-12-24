@@ -422,19 +422,51 @@ export function extractTemplatePlaceholders(options: {
 }
 
 export function appendMissingCsvHeaders(text: string, missingHeaders: readonly string[]): string {
-  const cleaned = missingHeaders.map((h) => h.trim()).filter(Boolean)
+  const cleaned: string[] = []
+  const seen = new Set<string>()
+  for (const raw of missingHeaders) {
+    const name = raw.trim()
+    if (!name || seen.has(name)) continue
+    seen.add(name)
+    cleaned.push(name)
+  }
   if (cleaned.length === 0) return text
 
   if (text.trim().length === 0) {
     return cleaned.map(quoteField).join(',')
   }
 
-  const newlineIdx = text.search(/\r\n|\r|\n/)
-  const quotedSuffix = cleaned.map(quoteField).join(',')
-  if (newlineIdx === -1) {
-    return `${text},${quotedSuffix}`
+  const records = scanCsvRecords(text)
+  if (records.length === 0) {
+    return cleaned.map(quoteField).join(',')
   }
-  return `${text.slice(0, newlineIdx)},${quotedSuffix}${text.slice(newlineIdx)}`
+
+  const headerRecord = records[0]
+  const existingHeaders = new Set(headerRecord.fields.map((s) => s.trim()).filter(Boolean))
+  const headersToAdd = cleaned.filter((h) => !existingHeaders.has(h))
+  if (headersToAdd.length === 0) return text
+
+  const quotedSuffix = headersToAdd.map(quoteField).join(',')
+  const headerInsertion = headerRecord.isEmpty ? quotedSuffix : `,${quotedSuffix}`
+  const rowPadding = ','.repeat(headersToAdd.length)
+
+  let result = ''
+  let cursor = 0
+
+  result += text.slice(cursor, headerRecord.endOffset) + headerInsertion
+  cursor = headerRecord.endOffset
+
+  for (let r = 1; r < records.length; r++) {
+    const record = records[r]
+    if (record.isEmpty) {
+      continue
+    }
+    result += text.slice(cursor, record.endOffset) + rowPadding
+    cursor = record.endOffset
+  }
+
+  result += text.slice(cursor)
+  return result
 }
 
 /**

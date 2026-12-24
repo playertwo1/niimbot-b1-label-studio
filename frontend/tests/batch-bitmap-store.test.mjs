@@ -279,11 +279,11 @@ test('PrintDialog.tsx uses ref-backed batch bitmap store, single completion comm
   )
   assert.match(
     source,
-    /const batchPreflightWarnings = useMemo\([\s\S]*?batchReviewBitmapsRef\.current\.get\(index\)[\s\S]*?\[isBatchMode, selectedRows, batchCommitVersion, preflightContext\]\)/,
+    /const batchPreflightWarnings = useMemo\([\s\S]*?batchReviewBitmapsRef\.current\.get\(index\)[\s\S]*?\[isBatchMode, batchCacheMatchesProfile, selectedRows, batchCommitVersion, preflightContext\]\)/,
   )
   assert.match(
     source,
-    /const batchRowsReady = useMemo\(\s*\(\) => selectedRows\.length > 0 && selectedRows\.every\(\(\{ index \}\) => batchReviewBitmapsRef\.current\.has\(index\)\),\s*\[selectedRows, batchCommitVersion\],?\s*\)/,
+    /const batchRowsReady = useMemo\(\s*\(\) =>\s*batchCacheMatchesProfile &&\s*selectedRows\.length > 0 &&\s*selectedRows\.every\(\(\{ index \}\) => batchReviewBitmapsRef\.current\.has\(index\)\),\s*\[batchCacheMatchesProfile, selectedRows, batchCommitVersion\],?\s*\)/,
   )
 
   // Requirement 3: carouselIndexRef gates active preview updates in onRowRendered; activeCarouselEntry reads ref first
@@ -294,7 +294,7 @@ test('PrintDialog.tsx uses ref-backed batch bitmap store, single completion comm
   )
   assert.match(
     source,
-    /const activeCarouselEntry = isBatchMode\s*\?\s*\(batchReviewBitmapsRef\.current\.get\(carouselIndex\) \?\? carouselBitmaps\.get\(carouselIndex\)\)\s*:\s*undefined/,
+    /const activeCarouselEntry = isBatchMode && batchCacheMatchesProfile\s*\?\s*\(batchReviewBitmapsRef\.current\.get\(carouselIndex\) \?\? carouselBitmaps\.get\(carouselIndex\)\)\s*:\s*undefined/,
   )
 
   // Requirement 4: batchReviewBitmaps removed from carousel useEffect dependency array

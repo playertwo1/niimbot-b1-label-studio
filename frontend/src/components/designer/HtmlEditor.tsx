@@ -158,7 +158,10 @@ export function HtmlEditor({
         Prec.high(editorLayoutTheme),
         Prec.high(syntaxHighlighting(editorContrastHighlightStyle)),
         EditorView.lineWrapping,
-        EditorView.contentAttributes.of({ 'aria-label': ptBR.htmlEditor.editorLabel }),
+        EditorView.contentAttributes.of({
+          'aria-label': ptBR.htmlEditor.editorLabel,
+          tabindex: '0',
+        }),
         updateListener,
       ],
     })

@@ -15,7 +15,6 @@ import {
   getCustomProfiles,
   getProfileById,
   normalizeB1LabelType,
-  parseInlineCustomProfileId,
   replaceCustomProfiles,
 } from './types/label'
 import type { LabelProfile } from './types/label'
@@ -32,6 +31,7 @@ import { bitmapToPngBase64, pngBase64To1BitBitmap } from './lib/bitmap-utils'
 import { DEFAULT_PRINT_HISTORY_LIMIT } from './lib/restore'
 import { buildFallbackTemplateForPrintJob } from './lib/print-history'
 import { saveJsonFile } from './lib/json-file-save'
+import { bitmapToPngBlob, buildLabelPngFilename, savePngFile } from './lib/png-file-save'
 import {
   dispatchReviewedBatch,
   dispatchReviewedPrint,
@@ -77,6 +77,12 @@ const FrameModal = retryableLazy(() =>
     default: module.FrameModal,
   }))
 )
+const PdfImportModal = retryableLazy(() =>
+  import('./components/designer/PdfImportModal').then((module) => ({
+    default: module.PdfImportModal,
+  }))
+)
+import type { PdfRasterizedResult } from './lib/pdf-import'
 import type { FrameDefinition } from './data/frame-templates'
 import { createBackgroundNode, type BackgroundDefinition } from './data/background-node'
 import { STARTER_TEMPLATES_COUNT } from './data/starter-templates-meta'
@@ -152,7 +158,12 @@ import { StatusText } from './components/ui/StatusText'
 import { HeaderOverflowMenu } from './components/ui/HeaderOverflowMenu'
 import type { HeaderOverflowMenuItem } from './components/ui/HeaderOverflowMenu'
 import type { BasketItem } from './types/print-basket'
-import { validateBasketCompatibility, prepareBasketItem, getBasketSummary } from './lib/print-basket'
+import {
+  validateBasketCompatibility,
+  prepareBasketItem,
+  getBasketSummary,
+  type BasketCompatibilityResult,
+} from './lib/print-basket'
 import { getPrintPreflightWarnings } from './lib/print-preflight'
 import { getEffectivePrintDirection } from './types/label'
 import type { SequenceApplyMode } from './types/sequence'
@@ -294,6 +305,8 @@ export function App() {
   const [materialConfigs, setMaterialConfigs] = useState<MaterialConfig[]>([])
   const [showIconModal, setShowIconModal] = useState(false)
   const [showFrameModal, setShowFrameModal] = useState(false)
+  const [showPdfModal, setShowPdfModal] = useState(false)
+  const [pendingPdfFile, setPendingPdfFile] = useState<File | null>(null)
   const [showLabelComposeModal, setShowLabelComposeModal] = useState(false)
   const [showQuickLabelModal, setShowQuickLabelModal] = useState(false)
   const [showGallery, setShowGallery] = useState(false)
@@ -1186,6 +1199,55 @@ export function App() {
     }
   }, [selectedTemplate, showToast])
 
+  const handleExportLabelPng = useCallback(async () => {
+    if (!selectedTemplate || !bitmap || !labelProfile) return
+    const sourceWidth = bitmapDims.w || dims.w
+    const sourceHeight = bitmapDims.h || dims.h
+    if (sourceWidth <= 0 || sourceHeight <= 0) return
+
+    const prepared = prepareB1PrintBitmap({
+      bitmap,
+      width: sourceWidth,
+      height: sourceHeight,
+      printDirection: getEffectivePrintDirection(labelProfile, selectedTemplate.display_orientation),
+      printHalf: 'both',
+      calibration: resolveB1CalibrationOffsets(activeMaterialPrepareOptions),
+    })
+
+    const filename = buildLabelPngFilename(selectedTemplate.name, {
+      printCount: printRows.length > 0 ? printRows.length : 1,
+      activePrintRow,
+    })
+
+    try {
+      const blob = await bitmapToPngBlob(prepared.bitmap, prepared.width, prepared.height)
+      const { method } = await savePngFile(blob, {
+        filename,
+        description: ptBR.messages.pngFileDescription,
+      })
+      showToast(
+        method === 'picker'
+          ? ptBR.messages.labelPngSaved
+          : ptBR.messages.labelPngDownloadStarted
+      )
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') return
+      setError(formatUiError(e, ptBR.messages.exportLabelPngFailed))
+    }
+  }, [
+    selectedTemplate,
+    bitmap,
+    labelProfile,
+    bitmapDims.w,
+    bitmapDims.h,
+    dims.w,
+    dims.h,
+    activeMaterialPrepareOptions,
+    printRows.length,
+    activePrintRow,
+    showToast,
+  ])
+
   const syncEditorToTemplate = useCallback((template: Template, dirty = false) => {
     void draftQueue.discard(template.id)
     // The canvas/HTML editors remount below and re-emit the same content; that is not a user edit.
@@ -1618,41 +1680,27 @@ export function App() {
     const initialBasketQuantity = Math.max(1, parseRowTimesValue(activeRowTimesRaw).copies)
     const effectiveLabelType = normalizeB1LabelType(activeMaterialConfig?.label_type ?? profileSnapshot.labelType)
 
-    const formatIncompatibilityToast = (existingItems: BasketItem[], fallbackError?: string): string => {
-      const base = existingItems[0]
-      const baseInlineProfile = base ? parseInlineCustomProfileId(base.labelProfile) : null
-      const nextInlineProfile = parseInlineCustomProfileId(templateSnapshot.label_profile)
-      const sameInlineGeometry =
-        baseInlineProfile !== null &&
-        nextInlineProfile !== null &&
-        baseInlineProfile.widthMm === nextInlineProfile.widthMm &&
-        baseInlineProfile.heightMm === nextInlineProfile.heightMm &&
-        baseInlineProfile.printDirection === nextInlineProfile.printDirection
-      if (base && sameInlineGeometry && effectiveLabelType !== normalizeB1LabelType(base.labelType)) {
-        return ptBR.messages.incompatibleMediaType(
-          formatB1LabelType(base.labelType),
-          formatB1LabelType(effectiveLabelType),
-        )
+    const formatIncompatibilityToast = (compatResult: BasketCompatibilityResult): string => {
+      if (compatResult.compatible) {
+        return ptBR.messages.incompatibleBasketFallback
       }
-      if (base && templateSnapshot.label_profile !== base.labelProfile) {
-        return ptBR.messages.incompatibleMaterial(
-          formatLabelProfileName(base.labelProfile),
-          formatLabelProfileName(templateSnapshot.label_profile),
-        )
+      switch (compatResult.reason) {
+        case 'material':
+          return ptBR.messages.incompatibleMaterial(
+            formatLabelProfileName(compatResult.expected),
+            formatLabelProfileName(compatResult.actual),
+          )
+        case 'orientation':
+          return ptBR.messages.incompatibleOrientation(
+            formatDisplayOrientation(compatResult.expected),
+            formatDisplayOrientation(compatResult.actual),
+          )
+        case 'media_type':
+          return ptBR.messages.incompatibleMediaType(
+            formatB1LabelType(compatResult.expected),
+            formatB1LabelType(compatResult.actual),
+          )
       }
-      if (base && templateSnapshot.display_orientation !== base.displayOrientation) {
-        return ptBR.messages.incompatibleOrientation(
-          formatDisplayOrientation(base.displayOrientation),
-          formatDisplayOrientation(templateSnapshot.display_orientation),
-        )
-      }
-      if (base && effectiveLabelType !== normalizeB1LabelType(base.labelType)) {
-        return ptBR.messages.incompatibleMediaType(
-          formatB1LabelType(base.labelType),
-          formatB1LabelType(effectiveLabelType),
-        )
-      }
-      return fallbackError ?? ptBR.messages.incompatibleBasketFallback
     }
 
     const compatTarget = {
@@ -1662,7 +1710,7 @@ export function App() {
     }
     const compat = validateBasketCompatibility(basketItemsRef.current, compatTarget)
     if (!compat.compatible) {
-      showToast(formatIncompatibilityToast(basketItemsRef.current, compat.error))
+      showToast(formatIncompatibilityToast(compat))
       return
     }
 
@@ -1691,7 +1739,7 @@ export function App() {
 
       const latestCompat = validateBasketCompatibility(basketItemsRef.current, compatTarget)
       if (!latestCompat.compatible) {
-        showToast(formatIncompatibilityToast(basketItemsRef.current, latestCompat.error))
+        showToast(formatIncompatibilityToast(latestCompat))
         return
       }
 
@@ -1735,7 +1783,7 @@ export function App() {
     }, control)
   }, [handlePrint])
 
-  // Intercept 'icon' tool: open modal and revert tool to 'select'
+  // Intercept 'icon', 'frame', and 'pdf' tools: open modal
   useEffect(() => {
     if (activeTool === 'icon') {
       setShowIconModal(true)
@@ -1743,6 +1791,8 @@ export function App() {
     } else if (activeTool === 'frame') {
       setShowFrameModal(true)
       setActiveTool('select')
+    } else if (activeTool === 'pdf') {
+      setShowPdfModal(true)
     }
   }, [activeTool])
 
@@ -1829,6 +1879,30 @@ export function App() {
   const handleIconPngImport = useCallback((iconGeneration?: IconGenerationMetadata) => {
     canvasRef.current?.triggerImageUpload({ source: 'chatgpt-manual', iconGeneration })
     setShowIconModal(false)
+  }, [])
+
+  const handleClosePdfModal = useCallback(() => {
+    setShowPdfModal(false)
+    setPendingPdfFile(null)
+    setActiveTool('select')
+  }, [])
+
+  const handlePdfFileSelected = useCallback((file: File) => {
+    setPendingPdfFile(file)
+    setActiveTool('pdf')
+    setShowPdfModal(true)
+  }, [])
+
+  const handlePdfInsert = useCallback((result: PdfRasterizedResult) => {
+    canvasRef.current?.addFullSizeImage(result.dataUrl, {
+      width: result.width,
+      height: result.height,
+      ditherAlgorithm: result.ditherAlgorithm,
+      ditherThreshold: result.ditherThreshold,
+    })
+    setShowPdfModal(false)
+    setPendingPdfFile(null)
+    setActiveTool('select')
   }, [])
 
   const handleLabelCompositionInsert = useCallback(async (
@@ -2022,6 +2096,13 @@ export function App() {
         onSelect: handleSaveTemplateFile,
       },
       {
+        id: 'export-png',
+        label: ptBR.header.exportPng,
+        title: ptBR.header.exportPngTitle,
+        disabled: !selectedTemplate || !bitmap || !labelProfile,
+        onSelect: handleExportLabelPng,
+      },
+      {
         id: 'versions',
         label: ptBR.header.versions,
         title: ptBR.header.versionsTitle,
@@ -2062,8 +2143,11 @@ export function App() {
     handleConnectSerial,
     handleDisconnect,
     selectedTemplate,
+    bitmap,
+    labelProfile,
     isDirty,
     handleSaveTemplateFile,
+    handleExportLabelPng,
     transportSupport,
     templates.length,
   ])
@@ -2080,6 +2164,7 @@ export function App() {
         printCount={printRows.length > 0 ? printRows.length : 1}
         activePrintRow={activePrintRow}
         prepareOptions={activeMaterialPrepareOptions}
+        onExportPng={handleExportLabelPng}
       />
       {editorMode === 'canvas' && (
         <div className="flex-1 overflow-y-auto">
@@ -2281,11 +2366,11 @@ export function App() {
               <main
                 id="main-content"
                 tabIndex={-1}
-                className="flex flex-col flex-1 overflow-hidden focus:outline-none"
+                className="flex flex-col flex-1 min-w-0 overflow-hidden focus:outline-none"
               >
                 {/* Mode toggle + print toolbar */}
-                <div className="flex flex-nowrap sm:flex-wrap items-center gap-0.5 sm:gap-x-2 sm:gap-y-1.5 px-1 sm:px-3 py-1 sm:py-1.5 border-b border-white/10 bg-[#252525] shrink-0 overflow-x-auto scrollbar-none sm:overflow-visible">
-                  <div className="flex items-center gap-0.5 sm:gap-2 shrink-0">
+                <div className="flex flex-wrap items-center gap-x-1 gap-y-1 sm:gap-x-2 sm:gap-y-1.5 px-1 sm:px-3 py-1 sm:py-1.5 border-b border-white/10 bg-[#252525] shrink-0">
+                  <div className="flex flex-wrap items-center gap-0.5 sm:gap-2 min-w-0">
                     <div className="flex items-center gap-0.5 sm:gap-2">
                       <span className="hidden sm:inline text-xs text-ink-muted">{ptBR.header.mode}</span>
                       <button
@@ -2353,7 +2438,7 @@ export function App() {
                     <StatusText
                       as="span"
                       text={modeSwitchNotice}
-                      className="text-xs text-yellow-400/80 whitespace-nowrap"
+                      className="text-xs text-yellow-400/80 whitespace-normal sm:whitespace-nowrap"
                     />
                   </div>
                   <div className="flex items-center gap-0.5 sm:gap-2 ml-auto shrink-0">
@@ -2378,7 +2463,7 @@ export function App() {
                       onClick={handleAddToBasket}
                       disabled={!bitmap || addingToBasket}
                       aria-busy={addingToBasket || undefined}
-                      className="text-[11px] sm:text-xs px-1.5 sm:px-2.5 py-1 min-h-[32px] sm:min-h-0 bg-[#333] hover:bg-[#444] text-blue-200 hover:text-white disabled:opacity-40 rounded border border-control transition-colors flex items-center gap-1 font-medium touch-manipulation"
+                      className="text-[11px] sm:text-xs px-1.5 sm:px-2.5 py-1 min-h-[32px] min-w-6 sm:min-h-0 bg-[#333] hover:bg-[#444] text-blue-200 hover:text-white disabled:opacity-40 rounded border border-control transition-colors flex items-center justify-center gap-1 font-medium touch-manipulation"
                       title={ptBR.header.addToBasketTitle}
                       aria-label="Adicionar à cesta"
                     >
@@ -2418,6 +2503,7 @@ export function App() {
                     onNodesChange={setCanvasNodes}
                     onToolUsed={() => setActiveTool('select')}
                     onImageImportError={setError}
+                    onPdfFileSelected={!isPreview && !isPrint ? handlePdfFileSelected : undefined}
                     onHistoryStateChange={setCanvasHistory}
                   />
                 ) : (
@@ -2710,6 +2796,22 @@ export function App() {
               setShowFrameModal(false)
               setActiveTool('select')
             }}
+          />
+        </LazyModalBoundary>
+      )}
+
+      {showPdfModal && selectedTemplate && labelProfile && (
+        <LazyModalBoundary
+          loadingLabel={ptBR.pdfImport.loadingModal}
+          onRetry={PdfImportModal.reset}
+          onClose={handleClosePdfModal}
+        >
+          <PdfImportModal
+            initialFile={pendingPdfFile}
+            targetWidth={dims.w}
+            targetHeight={dims.h}
+            onInsert={handlePdfInsert}
+            onClose={handleClosePdfModal}
           />
         </LazyModalBoundary>
       )}

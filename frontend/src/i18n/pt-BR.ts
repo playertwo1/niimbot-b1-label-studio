@@ -29,6 +29,8 @@ export const ptBR = {
     emptyWorkspace: 'Selecione um modelo no menu superior para abrir o editor',
     saveFile: 'Salvar arquivo',
     saveFileTitle: 'Salvar o modelo atual como arquivo JSON',
+    exportPng: 'Exportar PNG',
+    exportPngTitle: 'Exportar a etiqueta atual como imagem PNG (203 DPI)',
     versions: 'Versões',
     versionsTitle: 'Histórico de versões deste modelo',
     mode: 'Modo:',
@@ -61,6 +63,7 @@ export const ptBR = {
     qr: { label: 'QR', title: 'QR Code (Q)' },
     barcode: { label: 'Cód. Barras', title: 'Código de Barras (B)' },
     image: { label: 'Imagem', title: 'Inserir Imagem (I)' },
+    pdf: { label: 'PDF', title: 'Importar PDF' },
     icon: { label: 'Ícones', title: 'Biblioteca de Ícones' },
     delete: { label: 'Excluir', title: 'Excluir selecionado (Del)' },
   },
@@ -132,7 +135,7 @@ export const ptBR = {
       autoFitMinFontSize: 'Tamanho mínimo (px)',
       autoFitVariableHint: 'Este texto contém variáveis. Ative "Ajustar fonte automaticamente" acima para ajustar cada linha do lote.',
       insertDateToken: '+ Data / Hora',
-      insertDateTokenAriaLabel: 'Inserir token dinâmico de data ou hora',
+      insertDateTokenAriaLabel: '+ Data / Hora - Inserir token dinâmico de data ou hora',
     },
     qrBarcode: {
       qrTitle: 'QR Code',
@@ -499,6 +502,12 @@ export const ptBR = {
     importInvalidFile: 'Arquivo de modelo inválido: campos obrigatórios ausentes.',
     importFailed: 'Falha ao importar o modelo. Verifique se o arquivo JSON é válido.',
   },
+  bitmapPreview: {
+    title: 'Prévia do Bitmap',
+    exportPng: 'Exportar PNG',
+    exportPngTitle: 'Baixar a prévia 1-bit da etiqueta em resolução nativa (203 DPI)',
+    exportPngLabel: 'Exportar etiqueta como imagem PNG',
+  },
   templateGallery: {
     sourceFilterLabel: 'Origem dos modelos',
     sourceAll: 'Todos',
@@ -548,6 +557,11 @@ export const ptBR = {
     templateFileDownloadStarted:
       'Download iniciado. A pasta de destino é controlada pelas configurações do navegador.',
     saveTemplateFileFailed: 'Não foi possível salvar o arquivo do modelo.',
+    pngFileDescription: 'Imagem PNG',
+    labelPngSaved: 'Imagem PNG da etiqueta salva.',
+    labelPngDownloadStarted:
+      'Download da imagem PNG iniciado. A pasta de destino é controlada pelas configurações do navegador.',
+    exportLabelPngFailed: 'Não foi possível exportar a imagem PNG da etiqueta.',
     noReviewedContent: 'Nenhum conteúdo de etiqueta revisado está disponível.',
     invalidReviewedBitmap: 'O bitmap revisado não corresponde às suas dimensões.',
     reviewedTemplateUnavailable: 'O modelo revisado não está mais disponível.',
@@ -602,6 +616,54 @@ export const ptBR = {
     errorTitle: 'Erro ao carregar recurso',
     errorMessage: 'Não foi possível carregar esta janela. Verifique sua conexão e tente novamente.',
     retry: 'Tentar novamente',
+  },
+  pdfImport: {
+    title: 'Importar PDF',
+    loadingModal: 'Carregando importador de PDF…',
+    loadingDocument: 'Carregando PDF…',
+    renderingPage: 'Renderizando página…',
+    selectFile: 'Selecionar arquivo PDF',
+    changeFile: 'Trocar arquivo',
+    dropHint: 'Arraste um arquivo .pdf aqui ou clique para selecionar',
+    dropSubHint: 'Processamento local no navegador · Nenhum arquivo é enviado ao servidor',
+    previousPage: 'Anterior',
+    nextPage: 'Próxima',
+    pageOf: (current: number, total: number) => `Página ${current} de ${total}`,
+    fitLabel: 'Ajuste',
+    fitOptions: {
+      fit: 'Ajustar à etiqueta',
+      fill: 'Preencher',
+      freeCrop: 'Recorte livre',
+    },
+    orientationLabel: 'Orientação',
+    rotate90: 'Girar 90°',
+    contrastLabel: 'Contraste térmico',
+    contrastOptions: {
+      textBarcode: 'Texto e código de barras',
+      photoHalftone: 'Foto / meio-tom',
+    },
+    cropReset: 'Redefinir recorte',
+    cropHint: 'Arraste a moldura azul para escolher a área de recorte',
+    cropRegionLabel: 'Área de recorte do PDF',
+    outputSummary: (w: number, h: number) => `Saída: ${w}×${h}px · 203 DPI`,
+    insertButton: 'Inserir na etiqueta',
+    insertingButton: 'Inserindo…',
+    previewLabel: (page: number) => `Prévia da página ${page} do PDF`,
+    errors: {
+      notPdf: 'Selecione um arquivo PDF válido (.pdf).',
+      fileTooLarge: (maxMb: number) =>
+        `O arquivo PDF excede o limite de ${maxMb} MB. Reduza o tamanho do arquivo ou divida em páginas menores.`,
+      emptyFile: 'O arquivo PDF está vazio. Selecione outro arquivo.',
+      passwordProtected:
+        'Este PDF está protegido por senha. Remova a proteção do arquivo e tente importar novamente.',
+      invalidPdf:
+        'Não foi possível abrir o PDF. O arquivo pode estar corrompido ou em um formato inválido.',
+      noPages: 'O documento PDF não possui páginas válidas para importação.',
+      renderFailed:
+        'Não foi possível renderizar esta página do PDF. Tente outra página ou outro arquivo.',
+      unknown:
+        'Não foi possível importar o arquivo PDF. Verifique o arquivo e tente novamente.',
+    },
   },
   confirmDialogs: {
     revertTemplate: {
