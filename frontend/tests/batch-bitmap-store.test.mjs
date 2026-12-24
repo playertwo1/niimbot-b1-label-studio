@@ -298,7 +298,7 @@ test('PrintDialog.tsx uses ref-backed batch bitmap store, single completion comm
   )
 
   // Requirement 4: batchReviewBitmaps removed from carousel useEffect dependency array
-  assert.match(source, /\[carouselIndex, isBatchMode, selectedRowIndices, carouselRetryNonce\]/)
+  assert.match(source, /\[carouselIndex, isBatchMode, selectedRowIndices, carouselRetryNonce, renderSignature\]/)
   assert.doesNotMatch(source, /batchReviewBitmaps,/)
 
   // Requirement 5: rowSummaries memoized on [printRows] + React.memo BatchRowSelectionList + useCallback handlers

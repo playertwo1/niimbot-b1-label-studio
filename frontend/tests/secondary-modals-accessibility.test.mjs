@@ -121,7 +121,7 @@ test('QrWizard: migrates to portaled Modal, TabList, ToggleButton, 11 bound labe
     'utf8'
   )
 
-  assert.match(src, /import \{ Modal \} from '\.\.\/ui\/Modal'/)
+  assert.match(src, /import \{ Modal, ModalActionFooter \} from '\.\.\/ui\/Modal'/)
   assert.match(src, /import \{ TabList \} from '\.\.\/ui\/TabList'/)
   assert.match(src, /import \{ ToggleButton \} from '\.\.\/ui\/ToggleButtonGroup'/)
   assert.match(src, /<Modal[\s\S]*?\bportal\b/)
@@ -152,7 +152,7 @@ test('SequenceModal: migrates to Modal, binds all 7 form labels, and marks valid
     'utf8'
   )
 
-  assert.match(src, /import \{ Modal \} from '\.\.\/ui\/Modal'/)
+  assert.match(src, /import \{ Modal, ModalActionFooter \} from '\.\.\/ui\/Modal'/)
   assert.match(src, /<Modal\b/)
   assert.doesNotMatch(src, /aria-labelledby="seq-modal-title"/)
   assert.match(src, /role="alert"/)
@@ -171,7 +171,7 @@ test('DateFieldsModal: migrates to Modal, binds all 6 form labels, and marks val
     'utf8'
   )
 
-  assert.match(src, /import \{ Modal \} from '\.\.\/ui\/Modal'/)
+  assert.match(src, /import \{ Modal, ModalActionFooter \} from '\.\.\/ui\/Modal'/)
   assert.match(src, /<Modal\b/)
   assert.doesNotMatch(src, /aria-labelledby="dates-modal-title"/)
   assert.match(src, /role="alert"/)
@@ -181,6 +181,27 @@ test('DateFieldsModal: migrates to Modal, binds all 6 form labels, and marks val
   assert.equal(htmlForMatches.length, 6, 'DateFieldsModal must bind all 6 form labels with htmlFor')
   for (const idExpr of htmlForMatches) {
     assert.ok(idMatches.includes(idExpr), `DateFieldsModal control with id={${idExpr}} must match label htmlFor`)
+  }
+})
+
+test('ModalActionFooter: preserves focus-visible:ring-2 and deduplicates cancel/confirm footers across designer modals', async () => {
+  const modalSrc = await readFile(new URL('../src/components/ui/Modal.tsx', import.meta.url), 'utf8')
+  const footerBlock = modalSrc.match(/export function ModalActionFooter[\s\S]*$/)?.[0] ?? ''
+  assert.ok(footerBlock.length > 0, 'Modal.tsx must export ModalActionFooter')
+  assert.match(footerBlock, /cancelLabel = ptBR\.common\.cancel/)
+  assert.equal(
+    (footerBlock.match(/focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/g) ?? []).length,
+    2,
+    'ModalActionFooter must keep focus-visible:ring-2 on both cancel and confirm buttons'
+  )
+
+  for (const relPath of [
+    '../src/components/designer/DateFieldsModal.tsx',
+    '../src/components/designer/SequenceModal.tsx',
+    '../src/components/designer/QrWizard.tsx',
+  ]) {
+    const src = await readFile(new URL(relPath, import.meta.url), 'utf8')
+    assert.match(src, /<ModalActionFooter\b/, `${relPath} must use ModalActionFooter`)
   }
 })
 

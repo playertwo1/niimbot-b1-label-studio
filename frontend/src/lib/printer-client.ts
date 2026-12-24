@@ -21,6 +21,75 @@ const B1_STATUS_POLL_INTERVAL_MS = 300
 
 export type ConnectionType = 'bluetooth' | 'serial'
 
+export type TransportUnavailableReason = 'insecure-context' | 'unsupported-api'
+
+export interface TransportCapability {
+  supported: boolean
+  reason: TransportUnavailableReason | null
+}
+
+export interface PrinterTransportSupport {
+  isSecureContext: boolean
+  bluetooth: TransportCapability
+  serial: TransportCapability
+  anySupported: boolean
+}
+
+export interface TransportSupportEnv {
+  isSecureContext?: boolean
+  hasBluetooth?: boolean
+  hasSerial?: boolean
+}
+
+export function getPrinterTransportSupport(env?: TransportSupportEnv): PrinterTransportSupport {
+  const win = typeof window !== 'undefined' ? window : undefined
+  const nav =
+    typeof navigator !== 'undefined'
+      ? (navigator as Navigator & { bluetooth?: unknown; serial?: unknown })
+      : undefined
+  const globalSecure =
+    typeof globalThis !== 'undefined' &&
+    typeof (globalThis as { isSecureContext?: unknown }).isSecureContext === 'boolean'
+      ? Boolean((globalThis as { isSecureContext?: unknown }).isSecureContext)
+      : true
+
+  const isSecureContext =
+    typeof env?.isSecureContext === 'boolean'
+      ? env.isSecureContext
+      : typeof win?.isSecureContext === 'boolean'
+        ? win.isSecureContext
+        : globalSecure
+
+  const hasBluetooth =
+    typeof env?.hasBluetooth === 'boolean'
+      ? env.hasBluetooth
+      : Boolean(nav && 'bluetooth' in nav && nav.bluetooth)
+
+  const hasSerial =
+    typeof env?.hasSerial === 'boolean'
+      ? env.hasSerial
+      : Boolean(nav && 'serial' in nav && nav.serial)
+
+  const bluetooth: TransportCapability = !isSecureContext
+    ? { supported: false, reason: 'insecure-context' }
+    : hasBluetooth
+      ? { supported: true, reason: null }
+      : { supported: false, reason: 'unsupported-api' }
+
+  const serial: TransportCapability = !isSecureContext
+    ? { supported: false, reason: 'insecure-context' }
+    : hasSerial
+      ? { supported: true, reason: null }
+      : { supported: false, reason: 'unsupported-api' }
+
+  return {
+    isSecureContext,
+    bluetooth,
+    serial,
+    anySupported: bluetooth.supported || serial.supported,
+  }
+}
+
 export interface PrinterRfidSummary {
   tagPresent: boolean
   uuid?: string
@@ -252,6 +321,9 @@ export type PrinterClientErrorCode =
   | 'PRINTER_NOT_CONNECTED'
   | 'PRINT_WIDTH_EXCEEDED'
   | 'PRINT_CANCELLED'
+  | 'INSECURE_CONTEXT'
+  | 'BLUETOOTH_UNSUPPORTED'
+  | 'SERIAL_UNSUPPORTED'
 
 export interface PrinterClientErrorDetails {
   widthDots?: number
@@ -355,6 +427,7 @@ export interface PrinterTransportFactories {
   createBluetoothClient?: () => NiimbotBluetoothClient
   createSerialClient?: () => NiimbotSerialClient
   statusPollIntervalMs?: number
+  getTransportSupport?: () => PrinterTransportSupport
 }
 
 type TransportClient = NiimbotBluetoothClient | NiimbotSerialClient
@@ -401,6 +474,8 @@ export class PrinterClient {
   private activePrintCancel: (() => Promise<void>) | null = null
   private printQueue: Promise<void> = Promise.resolve()
   private readonly createTransportClient: Record<ConnectionType, () => TransportClient>
+  private readonly hasCustomFactory: Record<ConnectionType, boolean>
+  private readonly getTransportSupportFn?: () => PrinterTransportSupport
   private readonly statusPollIntervalMs: number
 
   constructor(factories: PrinterTransportFactories = {}) {
@@ -408,6 +483,11 @@ export class PrinterClient {
       bluetooth: factories.createBluetoothClient ?? (() => new NiimbotBluetoothClient()),
       serial: factories.createSerialClient ?? (() => new NiimbotSerialClient()),
     }
+    this.hasCustomFactory = {
+      bluetooth: Boolean(factories.createBluetoothClient),
+      serial: Boolean(factories.createSerialClient),
+    }
+    this.getTransportSupportFn = factories.getTransportSupport
     this.statusPollIntervalMs = factories.statusPollIntervalMs ?? B1_STATUS_POLL_INTERVAL_MS
   }
 
@@ -681,6 +761,25 @@ export class PrinterClient {
   }
 
   private async connectTransport(type: ConnectionType): Promise<string> {
+    if (this.getTransportSupportFn || !this.hasCustomFactory[type]) {
+      const support = (this.getTransportSupportFn ?? getPrinterTransportSupport)()
+      const capability = support[type]
+      if (!capability.supported) {
+        if (capability.reason === 'insecure-context') {
+          throw new PrinterClientError(
+            'INSECURE_CONTEXT',
+            'Printer connection requires a secure HTTPS or localhost context',
+          )
+        }
+        throw new PrinterClientError(
+          type === 'bluetooth' ? 'BLUETOOTH_UNSUPPORTED' : 'SERIAL_UNSUPPORTED',
+          type === 'bluetooth'
+            ? 'Web Bluetooth API is not supported in this browser'
+            : 'Web Serial API is not supported in this browser',
+        )
+      }
+    }
+
     const config = TRANSPORT_CONFIG[type]
     const generation = ++this.connectionGeneration
 

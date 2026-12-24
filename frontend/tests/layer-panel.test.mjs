@@ -82,3 +82,34 @@ test('LayerPanel wires onMoveToFront/onMoveToBack, disables boundary buttons, an
   assert.match(src, /disabled:opacity-40 disabled:cursor-not-allowed/)
   assert.match(src, /focus-visible:ring-2 focus-visible:ring-blue-400/)
 })
+
+test('LabelCanvas emits onNodesChange synchronously on node updates and App wires setCanvasNodes directly', async () => {
+  const canvasSrc = await readFile(new URL('../src/components/designer/LabelCanvas.tsx', import.meta.url), 'utf8')
+  const appSrc = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8')
+
+  assert.match(canvasSrc, /onNodesChange\?:\s*\(nodes:\s*NodeConfig\[\]\)\s*=>\s*void/)
+  assert.match(canvasSrc, /const onNodesChangeRef = useRef\(onNodesChange\)/)
+  assert.match(canvasSrc, /useEffect\(\(\) => \{\s*onNodesChangeRef\.current\?\.\(nodes\)\s*\}, \[nodes\]\)/)
+
+  assert.match(appSrc, /onNodesChange=\{setCanvasNodes\}/)
+  const handleCanvasChangeBlock = appSrc.match(/const handleCanvasChange = useCallback\([\s\S]*?\n  \}, \[/)
+  assert.ok(handleCanvasChangeBlock, 'expected handleCanvasChange callback in App.tsx')
+  assert.doesNotMatch(handleCanvasChangeBlock[0], /setCanvasNodes\(/)
+})
+
+test('consecutive layer reorders operate on the updated node order without stale indices', () => {
+  // nodes: [A, B, C, D] -> displayed: [D(0), C(1), B(2), A(3)]
+  let nodes = ['A', 'B', 'C', 'D']
+
+  // First drag: D(0) to bottom of C(1) -> displayed: [C, D, B, A] -> nodes: [A, B, D, C]
+  const firstMove = computeLayerDropReorder(nodes.length, 0, 1, 'bottom')
+  assert.deepEqual(firstMove, { fromIndex: 3, toIndex: 2 })
+  nodes = applyReorder(nodes, firstMove)
+  assert.deepEqual(nodes, ['A', 'B', 'D', 'C'])
+
+  // Immediate second drag on updated order: D(1) to bottom of A(3) -> displayed: [C, B, A, D] -> nodes: [D, A, B, C]
+  const secondMove = computeLayerDropReorder(nodes.length, 1, 3, 'bottom')
+  assert.deepEqual(secondMove, { fromIndex: 2, toIndex: 0 })
+  nodes = applyReorder(nodes, secondMove)
+  assert.deepEqual(nodes, ['D', 'A', 'B', 'C'])
+})

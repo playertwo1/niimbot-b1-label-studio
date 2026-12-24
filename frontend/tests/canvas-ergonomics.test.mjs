@@ -61,7 +61,8 @@ test('pt-BR: contém rótulos e dicas em português para controles do canvas e m
   assert.equal(ptBR.canvasControls.undo, 'Desfazer')
   assert.equal(ptBR.canvasControls.redo, 'Refazer')
   assert.equal(ptBR.canvasControls.zoomOut, 'Diminuir zoom')
-  assert.equal(ptBR.canvasControls.resetZoom, 'Redefinir zoom para 100%')
+  assert.equal(ptBR.canvasControls.resetZoomLabel(100), '100% - Redefinir zoom para 100%')
+  assert.equal(ptBR.canvasControls.resetZoomTitle, 'Redefinir zoom para 100%')
   assert.equal(ptBR.canvasControls.zoomIn, 'Aumentar zoom')
 
   assert.equal(ptBR.codePlacement.qrTitle, 'Inserir QR Code')

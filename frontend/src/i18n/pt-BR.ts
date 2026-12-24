@@ -37,7 +37,10 @@ export const ptBR = {
     composeGpt: 'Compor etiqueta com ChatGPT',
     composeGptShort: 'IA',
     composeGptMobileLabel: 'IA: Compor etiqueta com ChatGPT',
-    galleryMenuItem: (count: number) => `📂 Modelos Prontos (${count})`,
+    galleryButton: 'Galeria de Modelos',
+    galleryButtonTitle: (savedCount: number, starterCount: number) =>
+      `Abrir Galeria (${savedCount} salvos · ${starterCount} exemplos prontos)`,
+    galleryMenuItem: (count: number) => `📂 Galeria de Modelos (${count})`,
     connectPrinterBle: 'Conectar impressora (BLE)',
     connectPrinterUsb: 'Conectar impressora (USB)',
     disconnectPrinter: 'Desconectar impressora',
@@ -83,7 +86,6 @@ export const ptBR = {
     fitToViewTitle: 'Ajustar etiqueta à tela',
     zoomOut: 'Diminuir zoom',
     zoomOutTitle: 'Diminuir zoom',
-    resetZoom: 'Redefinir zoom para 100%',
     resetZoomLabel: (percent: number) => `${percent}% - Redefinir zoom para 100%`,
     resetZoomTitle: 'Redefinir zoom para 100%',
     zoomIn: 'Aumentar zoom',
@@ -165,7 +167,6 @@ export const ptBR = {
       thickness: 'Espessura',
     },
     image: {
-      adjustB1: 'Ajustar preparação B1',
       ditherTitle: 'Meio-tom (Dithering)',
       algorithm: 'Algoritmo',
       threshold: 'Limiar de corte',
@@ -173,8 +174,6 @@ export const ptBR = {
   },
   variables: {
     title: 'Variáveis',
-    btnSequence: '+ Sequência',
-    btnDates: '+ Datas',
     btnImportCsv: 'Importar CSV',
     btnImportCsvShort: 'CSV',
     btnImportCsvTitle: 'Importar arquivo .csv ou .tsv (UTF-8 / Windows-1252)',
@@ -212,23 +211,27 @@ export const ptBR = {
     connected: 'Conectada',
     disconnected: 'Desconectada',
     connecting: 'Conectando…',
+    reconnect: 'Reconectar',
     disconnect: 'Desconectar',
-    notConnectedWarning: 'Impressora desconectada. Conecte via Bluetooth ou WebUSB para imprimir.',
     disconnectedTitle: 'Impressora desconectada',
     connectedPrefix: 'Conectada:',
     connectInlineHint: 'Conecte para liberar o envio (não imprime automaticamente).',
     connectBleTitle: 'Conectar via Bluetooth Low Energy (BLE)',
     connectUsbTitle: 'Conectar via WebUSB / Serial',
+    bleUnavailableInsecure: 'Bluetooth indisponível fora de HTTPS ou localhost. Abra em Chrome ou Edge com HTTPS/localhost.',
+    usbUnavailableInsecure: 'USB/Serial indisponível fora de HTTPS ou localhost. Abra em Chrome ou Edge com HTTPS/localhost.',
+    bleUnavailableBrowser: 'Bluetooth (Web Bluetooth) não é suportado neste navegador. Use Google Chrome ou Microsoft Edge.',
+    usbUnavailableBrowser: 'USB/Serial (Web Serial) não é suportado neste navegador. Use Google Chrome ou Microsoft Edge no desktop.',
+    noTransportInsecureNotice: 'Conexão direta com a impressora requer HTTPS ou localhost em Google Chrome ou Microsoft Edge.',
+    noTransportBrowserNotice: 'Este navegador não suporta Web Bluetooth nem Web Serial. Use Google Chrome ou Microsoft Edge para conectar a NIIMBOT B1.',
     bleConnectionFailed: 'Falha na conexão Bluetooth (BLE).',
     serialConnectionFailed: 'Falha na conexão USB / Serial.',
     unknownDevice: 'Impressora desconhecida',
-    detailsButtonLabel: 'Detalhes da impressora e telemetria',
     detailsButtonAccessibleName: (deviceName: string, batteryPercent: number | null) =>
       batteryPercent !== null
         ? `${deviceName} ${batteryPercent}% - Detalhes da impressora e telemetria`
         : `${deviceName} - Detalhes da impressora e telemetria`,
     detailsTitle: 'Status da Impressora',
-    connectionHealth: 'Conexão',
     healthOk: 'Sinal estável',
     heartbeatWarning: 'Sem resposta do heartbeat',
     heartbeatWarningDetail: (attempts: number) =>
@@ -248,7 +251,6 @@ export const ptBR = {
     rfidConsumablesLabel: 'Tipo de mídia',
     rfidDetectedSizeLabel: 'Tamanho detectado',
     rfidApplySize: (widthMm: number, heightMm: number) => `Aplicar ${widthMm}×${heightMm} mm`,
-    rfidApplySizeShort: 'Aplicar ao canvas',
     rfidNoTag: 'Nenhuma etiqueta RFID detectada. Dimensões manuais e impressão continuam disponíveis.',
     rfidReadFailed: 'Não foi possível ler os dados RFID agora. Você ainda pode ajustar manualmente e imprimir.',
     rfidAppliedToast: (name: string) => `Tamanho do rolo aplicado: ${name}.`,
@@ -348,9 +350,6 @@ export const ptBR = {
         : 'Impressão da cesta cancelada pelo usuário. Os itens pendentes podem ser retomados.',
   },
   printDialog: {
-    halfBoth: 'Etiqueta Completa',
-    confirmPrint: 'Confirmar e Imprimir',
-    cancel: 'Cancelar Revisão',
     previewNotReady: 'Aguarde a prévia exata da etiqueta antes de confirmar o envio',
     printFailed: 'Falha na impressão',
     previewRenderFailed: 'Não foi possível renderizar esta prévia.',
@@ -387,7 +386,6 @@ export const ptBR = {
       completed > 0
         ? `Impressão em lote cancelada após ${completed} de ${total} etiqueta(s).`
         : 'Impressão em lote cancelada pelo usuário.',
-    labelTypeLabel: 'Tipo de papel',
     labelTypeRfidBadge: 'RFID',
     rfidSizeMismatchWarning: (
       templateWidthMm: number,
@@ -480,6 +478,11 @@ export const ptBR = {
     clickToCopy: 'Clique para copiar o ID',
     copied: 'copiado!',
     templateIdLabel: 'ID do modelo',
+    copyTemplateId: 'Copiar ID do modelo',
+    openGallery: 'Galeria de Modelos',
+    galleryCount: (count: number) => `${count} modelos`,
+    searchPlaceholder: 'Filtrar modelos por nome ou categoria…',
+    noSearchResults: 'Nenhum modelo encontrado para esta busca.',
     noTemplates: 'Nenhum modelo salvo.',
     export: 'Exportar modelo',
     rename: 'Renomear modelo',
@@ -504,6 +507,15 @@ export const ptBR = {
     exportPngTitle: 'Baixar a prévia 1-bit da etiqueta em resolução nativa (203 DPI)',
     exportPngLabel: 'Exportar etiqueta como imagem PNG',
   },
+  templateGallery: {
+    sourceFilterLabel: 'Origem dos modelos',
+    sourceAll: 'Todos',
+    sourceSaved: 'Meus modelos',
+    sourceStarters: 'Exemplos prontos',
+    newModelsSummary: (count: number) => `✨ ${count} Novos Modelos`,
+    deleteConfirmMessage: (name: string) =>
+      `Deseja excluir permanentemente o modelo "${name}"? Esta ação não pode ser desfeita.`,
+  },
   emptyWorkspace: {
     loading: 'Carregando modelos…',
     title: 'Comece sua primeira etiqueta',
@@ -527,7 +539,6 @@ export const ptBR = {
       completed > 0
         ? `Lote cancelado após ${completed} de ${total} etiqueta(s).`
         : 'Impressão em lote cancelada.',
-    addedToBasket: (name: string) => `"${name}" adicionado à cesta de impressão.`,
     incompatibleMaterial: (currentProfile: string, newProfile: string) =>
       `Material incompatível: a cesta contém itens para perfil "${currentProfile}", mas o modelo usa "${newProfile}".`,
     incompatibleOrientation: (currentOrientation: string, newOrientation: string) =>
@@ -550,7 +561,6 @@ export const ptBR = {
     labelPngDownloadStarted:
       'Download da imagem PNG iniciado. A pasta de destino é controlada pelas configurações do navegador.',
     exportLabelPngFailed: 'Não foi possível exportar a imagem PNG da etiqueta.',
-    confirmRevertChanges: 'Descartar alterações não salvas e reverter para a última versão salva?',
     noReviewedContent: 'Nenhum conteúdo de etiqueta revisado está disponível.',
     invalidReviewedBitmap: 'O bitmap revisado não corresponde às suas dimensões.',
     reviewedTemplateUnavailable: 'O modelo revisado não está mais disponível.',
@@ -585,6 +595,20 @@ export const ptBR = {
       deviceSelectionCancelled: 'Seleção de dispositivo cancelada.',
       connectionLost: 'Conexão com a impressora perdida. Reconecte e tente novamente.',
       printCancelled: 'Impressão cancelada pelo usuário.',
+      insecureContext:
+        'A conexão com a impressora exige um endereço seguro (HTTPS ou localhost). Abra o app no Google Chrome ou Microsoft Edge via HTTPS ou localhost.',
+      bluetoothUnsupported:
+        'Web Bluetooth não é suportado neste navegador. Use Google Chrome ou Microsoft Edge em HTTPS ou localhost.',
+      serialUnsupported:
+        'Web Serial (USB) não é suportado neste navegador. Use Google Chrome ou Microsoft Edge no desktop em HTTPS ou localhost.',
+      securityError:
+        'Acesso bloqueado por segurança do navegador. Verifique se o site está em HTTPS ou localhost no Google Chrome ou Microsoft Edge e tente novamente.',
+      permissionDenied:
+        'Permissão de acesso à impressora negada ou cancelada pelo navegador. Autorize o dispositivo e tente novamente.',
+      deviceNotFound:
+        'Nenhuma impressora NIIMBOT B1 foi selecionada ou encontrada. Ligue a impressora, aproxime-a e tente novamente.',
+      transportNetworkError:
+        'Falha de comunicação com a impressora. Verifique se a NIIMBOT B1 está ligada, próxima ou com o cabo USB conectado e tente reconectar.',
     },
   },
   lazyModal: {
@@ -629,10 +653,7 @@ export const ptBR = {
     },
   },
   documentTitle: {
-    appName: 'Editor de Etiquetas Niimbot',
     home: 'Editor de Etiquetas Niimbot',
-    previewLabel: 'Prévia',
-    printLabel: 'Imprimir',
     editor: (templateName: string) => `${templateName} — Editor de Etiquetas Niimbot`,
     preview: (templateName?: string) =>
       templateName

@@ -13,7 +13,7 @@ import {
   validateQrState,
 } from '../../lib/qr-payload'
 import { Input } from '../ui/Input'
-import { Modal } from '../ui/Modal'
+import { Modal, ModalActionFooter } from '../ui/Modal'
 import { Select } from '../ui/Select'
 import { TabList } from '../ui/TabList'
 import { ToggleButton } from '../ui/ToggleButtonGroup'
@@ -130,23 +130,12 @@ export function QrWizard({
   }
 
   const modalFooter = (
-    <div className="flex items-center justify-between text-xs">
-      <button
-        type="button"
-        onClick={onClose}
-        className="px-3 py-1.5 rounded bg-transparent hover:bg-white/5 text-gray-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-      >
-        Cancelar
-      </button>
-      <button
-        type="button"
-        disabled={!validation.valid || !viability.isViable}
-        onClick={handleApply}
-        className="px-4 py-1.5 rounded bg-accent hover:bg-accent-hover disabled:opacity-40 disabled:hover:bg-accent text-white font-medium transition-colors shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-      >
-        Inserir QR Code
-      </button>
-    </div>
+    <ModalActionFooter
+      onCancel={onClose}
+      onConfirm={handleApply}
+      confirmDisabled={!validation.valid || !viability.isViable}
+      confirmLabel="Inserir QR Code"
+    />
   )
 
   return (

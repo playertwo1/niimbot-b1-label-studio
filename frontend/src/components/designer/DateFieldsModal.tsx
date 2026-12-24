@@ -1,4 +1,4 @@
-import { useId, useState, useMemo } from 'react'
+import { useId, useRef, useState, useMemo } from 'react'
 import type { Variable } from '../../types/project'
 import type { CalendarDate, DateFieldsOptions } from '../../types/label-dates'
 import {
@@ -12,7 +12,8 @@ import {
   validateDateFieldsOptions,
 } from '../../lib/label-dates'
 import { Input } from '../ui/Input'
-import { Modal } from '../ui/Modal'
+import { Modal, ModalActionFooter } from '../ui/Modal'
+import { NumericDraftInput, type NumericDraftInputHandle } from '../ui/NumericDraftInput'
 
 interface DateFieldsModalProps {
   existingVariables: Variable[]
@@ -42,10 +43,12 @@ export function DateFieldsModal({
   const [includeExpiry, setIncludeExpiry] = useState(true)
   const [expiryDays, setExpiryDays] = useState(30)
   const [targetExpiryVar, setTargetExpiryVar] = useState('validade')
+  const expiryDaysInputRef = useRef<NumericDraftInputHandle>(null)
 
   const [includeReview, setIncludeReview] = useState(false)
   const [reviewDays, setReviewDays] = useState(180)
   const [targetReviewVar, setTargetReviewVar] = useState('revisao')
+  const reviewDaysInputRef = useRef<NumericDraftInputHandle>(null)
 
   const [applyToAllRows, setApplyToAllRows] = useState(true)
 
@@ -84,41 +87,47 @@ export function DateFieldsModal({
   }, [includeTime, includeExpiry, expiryDays, includeReview, reviewDays, previewNow])
 
   const handleApply = () => {
-    if (!validation.valid || !result) return
-    const entries: Record<string, string> =
-      dateMode === 'dynamic'
-        ? {
-            [targetBaseVar.trim()]: dynamicTokens.baseToken,
-            ...(includeExpiry && dynamicTokens.expiryToken ? { [targetExpiryVar.trim()]: dynamicTokens.expiryToken } : {}),
-            ...(includeReview && dynamicTokens.reviewToken ? { [targetReviewVar.trim()]: dynamicTokens.reviewToken } : {}),
-          }
-        : {
-            [targetBaseVar.trim()]: result.baseDateFormatted,
-            ...(includeExpiry && result.expiryDateFormatted ? { [targetExpiryVar.trim()]: result.expiryDateFormatted } : {}),
-            ...(includeReview && result.reviewDateFormatted ? { [targetReviewVar.trim()]: result.reviewDateFormatted } : {}),
-          }
+    const committedExpiryDays = expiryDaysInputRef.current ? expiryDaysInputRef.current.commit() : expiryDays
+    const committedReviewDays = reviewDaysInputRef.current ? reviewDaysInputRef.current.commit() : reviewDays
+    const committedOpts: DateFieldsOptions = {
+      ...currentOpts,
+      expiryDays: committedExpiryDays,
+      reviewDays: committedReviewDays,
+    }
+    const committedValidation = validateDateFieldsOptions(committedOpts)
+    if (!committedValidation.valid) return
+
+    if (dateMode === 'dynamic') {
+      const baseToken = buildDynamicDateToken(0, includeTime)
+      const expiryToken = includeExpiry ? buildDynamicDateToken(committedExpiryDays, includeTime) : undefined
+      const reviewToken = includeReview ? buildDynamicDateToken(committedReviewDays, includeTime) : undefined
+      const entries: Record<string, string> = {
+        [targetBaseVar.trim()]: baseToken,
+        ...(includeExpiry && expiryToken ? { [targetExpiryVar.trim()]: expiryToken } : {}),
+        ...(includeReview && reviewToken ? { [targetReviewVar.trim()]: reviewToken } : {}),
+      }
+      onApply(entries, applyToAllRows)
+      onClose()
+      return
+    }
+
+    const committedResult = calculateDateFields(committedOpts)
+    const entries: Record<string, string> = {
+      [targetBaseVar.trim()]: committedResult.baseDateFormatted,
+      ...(includeExpiry && committedResult.expiryDateFormatted ? { [targetExpiryVar.trim()]: committedResult.expiryDateFormatted } : {}),
+      ...(includeReview && committedResult.reviewDateFormatted ? { [targetReviewVar.trim()]: committedResult.reviewDateFormatted } : {}),
+    }
     onApply(entries, applyToAllRows)
     onClose()
   }
 
   const modalFooter = (
-    <div className="flex items-center justify-between text-xs">
-      <button
-        type="button"
-        onClick={onClose}
-        className="px-3 py-1.5 rounded bg-transparent hover:bg-white/5 text-gray-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-      >
-        Cancelar
-      </button>
-      <button
-        type="button"
-        disabled={!validation.valid}
-        onClick={handleApply}
-        className="px-4 py-1.5 rounded bg-accent hover:bg-accent-hover disabled:opacity-40 disabled:hover:bg-accent text-white font-medium transition-colors shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-      >
-        Aplicar datas
-      </button>
-    </div>
+    <ModalActionFooter
+      onCancel={onClose}
+      onConfirm={handleApply}
+      confirmDisabled={!validation.valid}
+      confirmLabel="Aplicar datas"
+    />
   )
 
   return (
@@ -245,13 +254,16 @@ export function DateFieldsModal({
             <div className="grid grid-cols-2 gap-3 pt-2">
               <div>
                 <label htmlFor={expiryDaysId} className="block text-gray-400 mb-1">Prazo (dias corridos):</label>
-                <Input
+                <NumericDraftInput
+                  ref={expiryDaysInputRef}
                   size="sm"
                   id={expiryDaysId}
-                  type="number"
-                  min="0"
+                  min={0}
+                  max={36500}
+                  allowNegative={false}
+                  normalize={Math.floor}
                   value={expiryDays}
-                  onChange={(e) => setExpiryDays(parseInt(e.target.value, 10) || 0)}
+                  onCommit={setExpiryDays}
                   className="w-full bg-[#141414] px-2.5 py-1.5 font-mono"
                 />
               </div>
@@ -286,13 +298,16 @@ export function DateFieldsModal({
             <div className="grid grid-cols-2 gap-3 pt-2">
               <div>
                 <label htmlFor={reviewDaysId} className="block text-gray-400 mb-1">Prazo (dias corridos):</label>
-                <Input
+                <NumericDraftInput
+                  ref={reviewDaysInputRef}
                   size="sm"
                   id={reviewDaysId}
-                  type="number"
-                  min="0"
+                  min={0}
+                  max={36500}
+                  allowNegative={false}
+                  normalize={Math.floor}
                   value={reviewDays}
-                  onChange={(e) => setReviewDays(parseInt(e.target.value, 10) || 0)}
+                  onCommit={setReviewDays}
                   className="w-full bg-[#141414] px-2.5 py-1.5 font-mono"
                 />
               </div>

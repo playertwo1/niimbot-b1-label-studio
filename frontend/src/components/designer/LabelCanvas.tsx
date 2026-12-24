@@ -58,12 +58,15 @@ import {
 import { canvasTo1BitBitmap } from '../../lib/label-renderer'
 import type { DitherAlgorithm, ImageDitherRegion } from '../../lib/label-renderer'
 import { rasterizeIconForB1 } from '../../lib/icon-b1'
+import {
+  createDynamicCodeImageCache,
+  type DynamicCodeImageCache,
+} from '../../lib/dynamic-code-image-cache'
 import { hasPngSignature, type LabelCanvasNodeDraft } from '../../lib/label-compose'
 import { shouldIgnoreGlobalShortcut } from '../ui/useDialogAccessibility'
 import { attachIconGenerationMetadata } from '../../lib/icon-prompt'
 import type { IconGenerationMetadata } from '../../lib/icon-prompt'
 import {
-  applyDynamicImageSwap,
   cloneNodesForHistory,
   createAsyncSrcHistoryTracker,
   createCanvasRenderController,
@@ -307,6 +310,7 @@ interface LabelCanvasProps {
     renderContext: { templateId: string; variableValues: Record<string, string> }
   ) => void
   onSelectionChange: (objs: NodeConfig[]) => void
+  onNodesChange?: (nodes: NodeConfig[]) => void
   onToolUsed: () => void
   onImageImportError: (message: string) => void
   onHistoryStateChange?: (state: { canUndo: boolean; canRedo: boolean }) => void
@@ -541,6 +545,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
       onCanvasChange,
       onBitmapUpdate,
       onSelectionChange,
+      onNodesChange,
       onToolUsed,
       onImageImportError,
       onHistoryStateChange,
@@ -605,6 +610,12 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
     if (!b1PreparedImageCacheRef.current) {
       b1PreparedImageCacheRef.current = createLabelB1PreparedImageCache()
     }
+    const dynamicCodeImageCacheRef = useRef<DynamicCodeImageCache<HTMLImageElement> | null>(null)
+    if (!dynamicCodeImageCacheRef.current) {
+      dynamicCodeImageCacheRef.current = createDynamicCodeImageCache<HTMLImageElement>()
+    }
+    const textMeasureCanvasRef = useRef<HTMLCanvasElement | null>(null)
+    const textMeasureCtxRef = useRef<CanvasRenderingContext2D | null>(null)
     const copiedNodesRef = useRef<NodeConfig[]>([])
     const activeDragIdRef = useRef<string | null>(null)
 
@@ -654,6 +665,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
     const onCanvasChangeRef = useRef(onCanvasChange)
     const onBitmapUpdateRef = useRef(onBitmapUpdate)
     const onSelectionChangeRef = useRef(onSelectionChange)
+    const onNodesChangeRef = useRef(onNodesChange)
     const onToolUsedRef = useRef(onToolUsed)
     const onImageImportErrorRef = useRef(onImageImportError)
     const onHistoryStateChangeRef = useRef(onHistoryStateChange)
@@ -788,6 +800,9 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
       onSelectionChangeRef.current = onSelectionChange
     }, [onSelectionChange])
     useEffect(() => {
+      onNodesChangeRef.current = onNodesChange
+    }, [onNodesChange])
+    useEffect(() => {
       onToolUsedRef.current = onToolUsed
     }, [onToolUsed])
     useEffect(() => {
@@ -832,6 +847,11 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
       onSelectionChangeRef.current(selected)
     }, [selectedIds, nodes])
 
+    // Notify node list changes immediately without waiting for debounced JSON serialization
+    useEffect(() => {
+      onNodesChangeRef.current?.(nodes)
+    }, [nodes])
+
     // Attach transformer to all selected nodes
     useEffect(() => {
       const transformer = transformerRef.current
@@ -861,7 +881,192 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
         const w = dims.w
         const h = dims.h
 
-        // Temporarily hide transformer and guides for clean render
+        // Index text NodeConfigs by id for O(1) lookups during variable substitution and auto-fit
+        const textConfigById = new Map<string, Extract<NodeConfig, { type: 'text' }>>()
+        for (const node of nodesRef.current) {
+          if (node.type === 'text') {
+            textConfigById.set(node.id, node)
+          }
+        }
+
+        // Prepare text substitutions, auto-fit sizes, and dynamic images BEFORE mutating Konva nodes or layers
+        const textPlans: Array<{
+          node: Konva.Text
+          original: string
+          substituted: string
+          originalFill: string
+          actualFill: string
+          originalFontSize: number
+          nextFontSize: number
+          autoFitConfig?: Extract<NodeConfig, { type: 'text' }>
+        }> = []
+        let hasAutoFitCandidates = false
+
+        stage.find('Text').forEach((k) => {
+          const t = k as Konva.Text
+          const original = t.text() ?? ''
+          const substituted = applyVariables(original, vars, referenceDate)
+          const originalFill = t.fill() as string
+          const originalFontSize = t.fontSize()
+          const nodeConfig = textConfigById.get(t.id())
+          const actualFill = nodeConfig?.fill ?? originalFill
+          const shouldAutoFit = Boolean(nodeConfig?.autoFit && substituted.length > 0)
+          if (shouldAutoFit) hasAutoFitCandidates = true
+          textPlans.push({
+            node: t,
+            original,
+            substituted,
+            originalFill,
+            actualFill,
+            originalFontSize,
+            nextFontSize: originalFontSize,
+            autoFitConfig: shouldAutoFit ? nodeConfig : undefined,
+          })
+        })
+
+        if (hasAutoFitCandidates) {
+          if (typeof document !== 'undefined' && document.fonts?.ready) {
+            try {
+              await document.fonts.ready
+            } catch {
+              // proceed with available font metrics if font readiness rejects
+            }
+          }
+          if (!mountedRef.current) return null
+          if (!textMeasureCtxRef.current && typeof document !== 'undefined') {
+            textMeasureCanvasRef.current = document.createElement('canvas')
+            textMeasureCtxRef.current = textMeasureCanvasRef.current.getContext('2d')
+          }
+          const measureCtx = textMeasureCtxRef.current
+          if (measureCtx) {
+            for (const plan of textPlans) {
+              const nodeConfig = plan.autoFitConfig
+              if (!nodeConfig) continue
+              const boxWidth = nodeConfig.width
+              const boxHeight =
+                nodeConfig.heightMode === 'manual' && nodeConfig.height
+                  ? nodeConfig.height
+                  : Math.max(0, h - Math.max(0, nodeConfig.y))
+              if (boxWidth <= 0 || boxHeight <= 0) continue
+              const minFontSize = clampAutoFitMinFontSize(nodeConfig.minFontSize, nodeConfig.fontSize)
+              const fitResult = suggestTextFit(
+                plan.substituted,
+                { width: boxWidth, height: boxHeight },
+                {
+                  fontSize: nodeConfig.fontSize,
+                  fontFamily: nodeConfig.fontFamily || 'Arial',
+                  fontStyle: nodeConfig.fontStyle || 'normal',
+                  lineHeightMultiplier: 1,
+                },
+                (value, fontSize, current) => {
+                  measureCtx.font = `${current.fontStyle} ${fontSize}px ${current.fontFamily}`
+                  return measureCtx.measureText(value).width
+                },
+                minFontSize,
+              )
+              if (fitResult.status === 'fit') {
+                plan.nextFontSize = fitResult.fontSize
+              } else if (fitResult.status === 'impossible') {
+                plan.nextFontSize = fitResult.minimumFontSize
+              }
+            }
+          }
+        }
+
+        const pendingImageSwaps: Array<{ node: Konva.Image; nextImage: CanvasImageSource }> = []
+
+        const qrBarcodeSwaps = nodesRef.current
+          .filter((n): n is Extract<NodeConfig, { type: 'qr' }> | Extract<NodeConfig, { type: 'barcode' }> =>
+            n.type === 'qr' || n.type === 'barcode'
+          )
+          .map(async (n) => {
+            const resolved = applyVariables(n.content ?? '', vars, referenceDate)
+            if (n.type === 'barcode' && strictBarcodes) {
+              if (hasTemplatePlaceholder(resolved)) {
+                throw new Error(`Código de barras contém variável não preenchida: ${resolved}`)
+              }
+              const validation = validateBarcodeContent(resolved, normalizeBarcodeFormat(n.format))
+              if (!validation.valid) {
+                throw new Error(validation.message)
+              }
+            }
+            if (resolved === (n.content ?? '')) return
+            const konvaNode = nodeRefs.current.get(n.id)
+            if (!(konvaNode instanceof Konva.Image)) return
+            const fallbackErrorMessage =
+              n.type === 'qr'
+                ? 'Não foi possível atualizar o QR code para a prévia.'
+                : 'Não foi possível atualizar o código de barras para a prévia.'
+            const barcodeFormat = n.type === 'barcode' ? normalizeBarcodeFormat(n.format) : undefined
+            const barcodeDisplayValue =
+              n.type === 'barcode' ? (n.displayValue ?? DEFAULT_BARCODE_DISPLAY_VALUE) : undefined
+            const barcodeFontSize = n.type === 'barcode' ? clampBarcodeFontSize(n.fontSize) : undefined
+            try {
+              const img = await dynamicCodeImageCacheRef.current!.getOrCreate(
+                {
+                  type: n.type,
+                  content: resolved,
+                  width: n.width,
+                  height: n.height,
+                  errorCorrectionLevel: n.type === 'qr' ? n.errorCorrectionLevel : undefined,
+                  format: barcodeFormat,
+                  displayValue: barcodeDisplayValue,
+                  fontSize: barcodeFontSize,
+                },
+                async () => {
+                  const dataUrl =
+                    n.type === 'qr'
+                      ? await generateQRDataURL(resolved, n.width, n.errorCorrectionLevel)
+                      : await generateBarcodeDataURLAsync(resolved, n.width, n.height, {
+                          format: barcodeFormat!,
+                          displayValue: barcodeDisplayValue!,
+                          fontSize: barcodeFontSize!,
+                        })
+                  return loadImageElement(dataUrl, undefined, fallbackErrorMessage)
+                },
+              )
+              if (!mountedRef.current) return
+              pendingImageSwaps.push({ node: konvaNode, nextImage: img })
+            } catch (error) {
+              const message = error instanceof Error && error.message ? error.message : fallbackErrorMessage
+              if (mountedRef.current) {
+                onImageImportErrorRef.current(message)
+              }
+              if (n.type === 'barcode' && strictBarcodes) {
+                throw error instanceof Error ? error : new Error(message)
+              }
+            }
+          })
+
+        const preparedImageSwaps = nodesRef.current
+          .filter(
+            (n): n is Extract<NodeConfig, { type: 'image' }> & { b1Preparation: ImageB1Preparation } =>
+              n.type === 'image' && !!n.b1Preparation
+          )
+          .map(async (n) => {
+            const konvaNode = nodeRefs.current.get(n.id)
+            if (!(konvaNode instanceof Konva.Image)) return
+            try {
+              const processed = await b1PreparedImageCacheRef.current!.getOrCreate(n)
+              if (!mountedRef.current) return
+              pendingImageSwaps.push({ node: konvaNode, nextImage: processed })
+            } catch (error) {
+              if (mountedRef.current) {
+                onImageImportErrorRef.current(error instanceof Error ? error.message : 'Não foi possível preparar a imagem para a prévia B1.')
+              }
+            }
+          })
+
+        const swapResults = await Promise.allSettled([...qrBarcodeSwaps, ...preparedImageSwaps])
+        const firstRejection = swapResults.find(
+          (result): result is PromiseRejectedResult => result.status === 'rejected'
+        )
+        if (firstRejection) {
+          throw firstRejection.reason
+        }
+        if (!mountedRef.current) return null
+
+        // Temporarily hide transformer and guides and apply mutations right before export
         const transformer = transformerRef.current
         const transformerWasVisible = transformer?.visible() ?? false
         if (transformer) {
@@ -879,150 +1084,18 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
         const overlayWasVisible = overlayLayer?.visible() ?? true
         if (overlayLayer) overlayLayer.visible(false)
 
-        // Temporarily substitute variables in text nodes and restore actual fill color
-        // (preview overrides fill with a green tint for variable-containing nodes)
-        const restores: Array<{ node: Konva.Text; original: string; fill: string; fontSize: number }> = []
-        const autoFitCandidates: Array<{
-          konvaText: Konva.Text
-          nodeConfig: Extract<NodeConfig, { type: 'text' }>
-          substituted: string
-        }> = []
-
-        stage.find('Text').forEach((k) => {
-          const t = k as Konva.Text
-          const original = t.text() ?? ''
-          const substituted = applyVariables(original, vars, referenceDate)
-          const currentFill = t.fill() as string
-          const currentFontSize = t.fontSize()
-          const nodeConfig = nodesRef.current.find((n) => n.id === t.id() && n.type === 'text') as Extract<NodeConfig, { type: 'text' }> | undefined
-          const actualFill = nodeConfig?.fill ?? currentFill
-          restores.push({ node: t, original, fill: currentFill, fontSize: currentFontSize })
-          if (substituted !== original) t.text(substituted)
-          if (actualFill !== currentFill) t.fill(actualFill)
-          if (nodeConfig?.autoFit && substituted.length > 0) {
-            autoFitCandidates.push({ konvaText: t, nodeConfig, substituted })
-          }
-        })
-
-        // Temporarily substitute variables in QR/barcode nodes (mirror text pattern)
         const imgRestores: Array<{ node: Konva.Image; original: CanvasImageSource | undefined }> = []
-
         try {
-          if (autoFitCandidates.length > 0) {
-            if (typeof document !== 'undefined' && document.fonts?.ready) {
-              try {
-                await document.fonts.ready
-              } catch {
-                // proceed with available font metrics if font readiness rejects
-              }
-            }
-            if (!mountedRef.current) return null
-            const measureCanvas = typeof document !== 'undefined' ? document.createElement('canvas') : null
-            const measureCtx = measureCanvas?.getContext('2d') ?? null
-            if (measureCtx) {
-              for (const { konvaText, nodeConfig, substituted } of autoFitCandidates) {
-                const boxWidth = nodeConfig.width
-                const boxHeight =
-                  nodeConfig.heightMode === 'manual' && nodeConfig.height
-                    ? nodeConfig.height
-                    : Math.max(0, h - Math.max(0, nodeConfig.y))
-                if (boxWidth <= 0 || boxHeight <= 0) continue
-                const minFontSize = clampAutoFitMinFontSize(nodeConfig.minFontSize, nodeConfig.fontSize)
-                const fitResult = suggestTextFit(
-                  substituted,
-                  { width: boxWidth, height: boxHeight },
-                  {
-                    fontSize: nodeConfig.fontSize,
-                    fontFamily: nodeConfig.fontFamily || 'Arial',
-                    fontStyle: nodeConfig.fontStyle || 'normal',
-                    lineHeightMultiplier: 1,
-                  },
-                  (value, fontSize, current) => {
-                    measureCtx.font = `${current.fontStyle} ${fontSize}px ${current.fontFamily}`
-                    return measureCtx.measureText(value).width
-                  },
-                  minFontSize,
-                )
-                if (fitResult.status === 'fit' && fitResult.fontSize !== konvaText.fontSize()) {
-                  konvaText.fontSize(fitResult.fontSize)
-                } else if (fitResult.status === 'impossible' && fitResult.minimumFontSize !== konvaText.fontSize()) {
-                  konvaText.fontSize(fitResult.minimumFontSize)
-                }
-              }
-            }
+          for (const plan of textPlans) {
+            if (plan.substituted !== plan.original) plan.node.text(plan.substituted)
+            if (plan.actualFill !== plan.originalFill) plan.node.fill(plan.actualFill)
+            if (plan.nextFontSize !== plan.originalFontSize) plan.node.fontSize(plan.nextFontSize)
+          }
+          for (const swap of pendingImageSwaps) {
+            imgRestores.push({ node: swap.node, original: swap.node.image() as CanvasImageSource | undefined })
+            swap.node.image(swap.nextImage)
           }
 
-          const qrBarcodeSwaps = nodesRef.current
-            .filter((n): n is Extract<NodeConfig, { type: 'qr' }> | Extract<NodeConfig, { type: 'barcode' }> =>
-              n.type === 'qr' || n.type === 'barcode'
-            )
-            .map(async (n) => {
-              const resolved = applyVariables(n.content ?? '', vars, referenceDate)
-              if (n.type === 'barcode' && strictBarcodes) {
-                if (hasTemplatePlaceholder(resolved)) {
-                  throw new Error(`Código de barras contém variável não preenchida: ${resolved}`)
-                }
-                const validation = validateBarcodeContent(resolved, normalizeBarcodeFormat(n.format))
-                if (!validation.valid) {
-                  throw new Error(validation.message)
-                }
-              }
-              if (resolved === (n.content ?? '')) return
-              const konvaNode = nodeRefs.current.get(n.id)
-              if (!(konvaNode instanceof Konva.Image)) return
-              const fallbackErrorMessage =
-                n.type === 'qr'
-                  ? 'Não foi possível atualizar o QR code para a prévia.'
-                  : 'Não foi possível atualizar o código de barras para a prévia.'
-              await applyDynamicImageSwap({
-                loadDataUrl: () =>
-                  n.type === 'qr'
-                    ? generateQRDataURL(resolved, n.width, n.errorCorrectionLevel)
-                    : generateBarcodeDataURLAsync(resolved, n.width, n.height, {
-                        format: normalizeBarcodeFormat(n.format),
-                        displayValue: n.displayValue ?? DEFAULT_BARCODE_DISPLAY_VALUE,
-                        fontSize: clampBarcodeFontSize(n.fontSize),
-                      }),
-                loadImage: (dataUrl) => loadImageElement(dataUrl, undefined, fallbackErrorMessage),
-                applyImage: (img) => {
-                  imgRestores.push({ node: konvaNode, original: konvaNode.image() as CanvasImageSource | undefined })
-                  konvaNode.image(img)
-                },
-                isMounted: () => mountedRef.current,
-                onError: (message) => onImageImportErrorRef.current(message),
-                fallbackErrorMessage,
-                throwOnError: n.type === 'barcode' && strictBarcodes,
-              })
-            })
-          const preparedImageSwaps = nodesRef.current
-            .filter(
-              (n): n is Extract<NodeConfig, { type: 'image' }> & { b1Preparation: ImageB1Preparation } =>
-                n.type === 'image' && !!n.b1Preparation
-            )
-            .map(async (n) => {
-              const konvaNode = nodeRefs.current.get(n.id)
-              if (!(konvaNode instanceof Konva.Image)) return
-              try {
-                const processed = await b1PreparedImageCacheRef.current!.getOrCreate(n)
-                if (!mountedRef.current) return
-                imgRestores.push({ node: konvaNode, original: konvaNode.image() as CanvasImageSource | undefined })
-                konvaNode.image(processed)
-              } catch (error) {
-                if (mountedRef.current) {
-                  onImageImportErrorRef.current(error instanceof Error ? error.message : 'Não foi possível preparar a imagem para a prévia B1.')
-                }
-              }
-            })
-
-          const swapResults = await Promise.allSettled([...qrBarcodeSwaps, ...preparedImageSwaps])
-          const firstRejection = swapResults.find(
-            (result): result is PromiseRejectedResult => result.status === 'rejected'
-          )
-          if (firstRejection) {
-            throw firstRejection.reason
-          }
-          if (!mountedRef.current) return null
-          stage.batchDraw()
           const srcCanvas = await konvaStageToCanvas(stage, w, h, 0, 0)
           if (!mountedRef.current) return null
 
@@ -1042,13 +1115,15 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
           if (!mountedRef.current) return null
           return { bitmap, w, h }
         } finally {
-          // Restore
-          restores.forEach(({ node, original, fill, fontSize }) => {
-            node.text(original)
-            node.fill(fill)
-            node.fontSize(fontSize)
-          })
-          imgRestores.forEach(({ node, original }) => { node.image(original) })
+          // Restore without painting temporary batch state to the live editor
+          for (const plan of textPlans) {
+            plan.node.text(plan.original)
+            plan.node.fill(plan.originalFill)
+            plan.node.fontSize(plan.originalFontSize)
+          }
+          for (const { node, original } of imgRestores) {
+            node.image(original)
+          }
           if (transformer && transformerWasVisible) {
             transformer.visible(true)
           }
@@ -1057,9 +1132,6 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
           }
           if (overlayLayer) overlayLayer.visible(overlayWasVisible)
           if (bgLayer) bgLayer.visible(bgWasVisible)
-          if (mountedRef.current) {
-            stage.batchDraw()
-          }
         }
       },
       [dims, labelProfile.id, displayOrientation]
@@ -1163,6 +1235,9 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, LabelCanvasProps>(
         regenController.dispose()
         cameraSchedulerRef.current?.cancel()
         b1PreparedImageCacheRef.current?.clear()
+        dynamicCodeImageCacheRef.current?.clear()
+        textMeasureCanvasRef.current = null
+        textMeasureCtxRef.current = null
         nodeRefRegistryRef.current?.clear()
       }
     }, [])
