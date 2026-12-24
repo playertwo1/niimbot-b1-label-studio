@@ -60,6 +60,26 @@ export class PdfImportError extends Error {
   }
 }
 
+export class PdfImportAbortError extends Error {
+  constructor(message = 'PDF import operation aborted') {
+    super(message)
+    this.name = 'AbortError'
+  }
+}
+
+export function isPdfImportAbortError(error: unknown): boolean {
+  if (error instanceof PdfImportAbortError) {
+    return true
+  }
+  if (error && typeof error === 'object' && 'name' in error) {
+    const name = (error as { name?: unknown }).name
+    if (name === 'AbortError' || name === 'RenderingCancelledException') {
+      return true
+    }
+  }
+  return false
+}
+
 export const MAX_PDF_FILE_MB = 25
 export const MAX_PDF_FILE_BYTES = MAX_PDF_FILE_MB * 1024 * 1024
 export const MAX_PDF_RENDER_DIMENSION = 2048
@@ -342,49 +362,159 @@ export interface LoadedPdfDocument {
   destroy: () => Promise<void>
 }
 
+export interface PdfJsLoadingTask {
+  promise: Promise<{
+    numPages: number
+    getPage: (pageNumber: number) => Promise<unknown>
+  }>
+  destroy: () => Promise<void>
+}
+
+export interface PdfJsLoaderModule {
+  getDocument: (params: { data: Uint8Array; useSystemFonts: boolean }) => PdfJsLoadingTask
+}
+
+export interface LoadPdfDocumentOptions {
+  signal?: AbortSignal
+  loadPdfJs?: () => Promise<PdfJsLoaderModule>
+}
+
+export interface RenderPdfPageOptions {
+  signal?: AbortSignal
+  createCanvas?: () => HTMLCanvasElement
+}
+
+function isAbortSignalLike(value: unknown): value is AbortSignal {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'aborted' in value &&
+    typeof (value as AbortSignal).addEventListener === 'function' &&
+    typeof (value as AbortSignal).removeEventListener === 'function'
+  )
+}
+
+function invokeSafeAsyncCleanup(cleanupFn: () => Promise<void> | void): Promise<void> {
+  try {
+    return Promise.resolve(cleanupFn()).catch(() => {})
+  } catch {
+    return Promise.resolve()
+  }
+}
+
 let workerConfigured = false
 
-async function loadPdfJs() {
+async function loadPdfJs(): Promise<PdfJsLoaderModule> {
   const pdfjs = await import('pdfjs-dist')
   if (!workerConfigured) {
     const workerModule = await import('pdfjs-dist/build/pdf.worker.min.mjs?url')
     pdfjs.GlobalWorkerOptions.workerSrc = workerModule.default
     workerConfigured = true
   }
-  return pdfjs
+  return pdfjs as unknown as PdfJsLoaderModule
 }
 
 /**
  * Lazily loads pdfjs-dist and parses the provided PDF ArrayBuffer entirely in the browser.
+ * Supports AbortSignal cancellation and always destroys failed, empty, or aborted loading tasks.
  */
-export async function loadPdfDocumentFromBytes(bytes: ArrayBuffer): Promise<LoadedPdfDocument> {
+export async function loadPdfDocumentFromBytes(
+  bytes: ArrayBuffer,
+  signalOrOptions?: AbortSignal | LoadPdfDocumentOptions,
+): Promise<LoadedPdfDocument> {
+  const options: LoadPdfDocumentOptions = isAbortSignalLike(signalOrOptions)
+    ? { signal: signalOrOptions }
+    : (signalOrOptions ?? {})
+  const signal = options.signal
+  const pdfJsLoader = options.loadPdfJs ?? loadPdfJs
+
+  if (signal?.aborted) {
+    throw new PdfImportAbortError()
+  }
+
   if (!bytes || bytes.byteLength === 0) {
     throw new PdfImportError('EMPTY_FILE', ptBR.pdfImport.errors.emptyFile)
   }
 
+  let loadingTask: PdfJsLoadingTask | null = null
+  let destroyPromise: Promise<void> | null = null
+  let onAbort: (() => void) | null = null
+
+  const safeDestroyLoadingTask = (): Promise<void> => {
+    if (!loadingTask) return Promise.resolve()
+    if (!destroyPromise) {
+      const task = loadingTask
+      destroyPromise = invokeSafeAsyncCleanup(() => task.destroy())
+    }
+    return destroyPromise
+  }
+
   try {
-    const pdfjs = await loadPdfJs()
-    const loadingTask = pdfjs.getDocument({
+    const pdfjs = await pdfJsLoader()
+    if (signal?.aborted) {
+      throw new PdfImportAbortError()
+    }
+
+    loadingTask = pdfjs.getDocument({
       data: new Uint8Array(bytes),
       useSystemFonts: true,
     })
-    const doc = await loadingTask.promise
+
+    if (signal?.aborted) {
+      await safeDestroyLoadingTask()
+      throw new PdfImportAbortError()
+    }
+
+    let doc: { numPages: number; getPage: (pageNumber: number) => Promise<unknown> }
+    if (signal) {
+      let rejectOnAbort: ((reason: unknown) => void) | null = null
+      const abortPromise = new Promise<never>((_, reject) => {
+        rejectOnAbort = reject
+      })
+      onAbort = () => {
+        void safeDestroyLoadingTask()
+        rejectOnAbort?.(new PdfImportAbortError())
+      }
+      signal.addEventListener('abort', onAbort, { once: true })
+
+      // Prevent unhandled rejection if abort wins the race before loadingTask.promise rejects.
+      void loadingTask.promise.catch(() => {})
+      doc = await Promise.race([loadingTask.promise, abortPromise])
+    } else {
+      doc = await loadingTask.promise
+    }
+
+    if (signal?.aborted) {
+      await safeDestroyLoadingTask()
+      throw new PdfImportAbortError()
+    }
+
     if (!doc || doc.numPages < 1) {
-      await loadingTask.destroy()
+      await safeDestroyLoadingTask()
       throw new PdfImportError('NO_PAGES', ptBR.pdfImport.errors.noPages)
     }
+
     return {
       numPages: doc.numPages,
       getPage: (pageNumber: number) => doc.getPage(pageNumber) as unknown as Promise<LoadedPdfPage>,
-      destroy: () => loadingTask.destroy(),
+      destroy: () => safeDestroyLoadingTask(),
     }
   } catch (error) {
+    await safeDestroyLoadingTask()
+    if (signal?.aborted || isPdfImportAbortError(error)) {
+      throw error instanceof PdfImportAbortError ? error : new PdfImportAbortError()
+    }
     throw classifyPdfImportError(error)
+  } finally {
+    if (signal && onAbort) {
+      signal.removeEventListener('abort', onAbort)
+    }
   }
 }
 
 /**
  * Renders a PDF page to an offscreen canvas with the requested rotation and safe scale cap.
+ * Supports AbortSignal cancellation and invokes renderTask.cancel() + page.cleanup?.() on abort.
  */
 export async function renderPdfPageToCanvas(
   doc: LoadedPdfDocument,
@@ -392,10 +522,75 @@ export async function renderPdfPageToCanvas(
   rotation: PdfRotation,
   targetWidth: number,
   targetHeight: number,
+  signalOrOptions?: AbortSignal | RenderPdfPageOptions,
 ): Promise<HTMLCanvasElement> {
+  const options: RenderPdfPageOptions = isAbortSignalLike(signalOrOptions)
+    ? { signal: signalOrOptions }
+    : (signalOrOptions ?? {})
+  const signal = options.signal
+  const createCanvas = options.createCanvas ?? (() => document.createElement('canvas'))
+
+  if (signal?.aborted) {
+    throw new PdfImportAbortError()
+  }
+
   const safePageNumber = Math.min(doc.numPages, Math.max(1, Math.round(pageNumber)))
+  let page: LoadedPdfPage | null = null
+  let renderTask: { promise: Promise<void>; cancel: () => void } | null = null
+  let cleanedUp = false
+  let cancelled = false
+  let onAbort: (() => void) | null = null
+
+  const safeCleanupPage = () => {
+    if (!page || cleanedUp) return
+    cleanedUp = true
+    try {
+      page.cleanup?.()
+    } catch {
+      // Never allow page cleanup errors to propagate
+    }
+  }
+
+  const safeCancelRenderTask = () => {
+    if (!renderTask || cancelled) return
+    cancelled = true
+    try {
+      renderTask.cancel()
+    } catch {
+      // Never allow renderTask.cancel() errors to mask abort or propagate
+    }
+  }
+
   try {
-    const page = await doc.getPage(safePageNumber)
+    let rejectOnAbort: ((reason: unknown) => void) | null = null
+    const abortPromise = signal
+      ? new Promise<never>((_, reject) => {
+          rejectOnAbort = reject
+        })
+      : null
+
+    if (signal) {
+      onAbort = () => {
+        safeCancelRenderTask()
+        safeCleanupPage()
+        rejectOnAbort?.(new PdfImportAbortError())
+      }
+      signal.addEventListener('abort', onAbort, { once: true })
+    }
+
+    const pagePromise = doc.getPage(safePageNumber)
+    if (abortPromise) {
+      void pagePromise.catch(() => {})
+      page = await Promise.race([pagePromise, abortPromise])
+    } else {
+      page = await pagePromise
+    }
+
+    if (signal?.aborted) {
+      safeCleanupPage()
+      throw new PdfImportAbortError()
+    }
+
     const baseViewport = page.getViewport({ scale: 1, rotation })
     const scale = computeSafePdfRenderScale(
       baseViewport.width,
@@ -404,31 +599,59 @@ export async function renderPdfPageToCanvas(
       targetHeight,
     )
     const viewport = page.getViewport({ scale, rotation })
-    const canvas = document.createElement('canvas')
+    const canvas = createCanvas()
     canvas.width = Math.max(1, Math.min(MAX_PDF_RENDER_DIMENSION, Math.round(viewport.width)))
     canvas.height = Math.max(1, Math.min(MAX_PDF_RENDER_DIMENSION, Math.round(viewport.height)))
 
     const ctx = canvas.getContext('2d', { willReadFrequently: true })
     if (!ctx) {
+      safeCleanupPage()
       throw new PdfImportError('RENDER_FAILED', ptBR.pdfImport.errors.renderFailed)
     }
 
     ctx.fillStyle = '#ffffff'
     ctx.fillRect(0, 0, canvas.width, canvas.height)
 
-    const renderTask = page.render({
+    renderTask = page.render({
       canvas,
       canvasContext: ctx,
       viewport,
     })
-    await renderTask.promise
-    page.cleanup?.()
+
+    if (signal?.aborted) {
+      safeCancelRenderTask()
+      safeCleanupPage()
+      throw new PdfImportAbortError()
+    }
+
+    if (abortPromise) {
+      void renderTask.promise.catch(() => {})
+      await Promise.race([renderTask.promise, abortPromise])
+    } else {
+      await renderTask.promise
+    }
+
+    if (signal?.aborted) {
+      safeCleanupPage()
+      throw new PdfImportAbortError()
+    }
+
+    safeCleanupPage()
     return canvas
   } catch (error) {
+    safeCleanupPage()
+    if (signal?.aborted || isPdfImportAbortError(error)) {
+      safeCancelRenderTask()
+      throw error instanceof PdfImportAbortError ? error : new PdfImportAbortError()
+    }
     if (error instanceof PdfImportError) {
       throw error
     }
     throw new PdfImportError('RENDER_FAILED', ptBR.pdfImport.errors.renderFailed)
+  } finally {
+    if (signal && onAbort) {
+      signal.removeEventListener('abort', onAbort)
+    }
   }
 }
 

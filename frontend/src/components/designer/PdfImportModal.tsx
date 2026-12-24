@@ -16,20 +16,20 @@ import { Button } from '../ui/Button'
 import {
   clampNormalizedCropRect,
   DEFAULT_CROP_RECT,
-  loadPdfDocumentFromBytes,
   MIN_CROP_FRACTION,
   nextPdfRotation,
   PdfImportError,
   rasterizeRenderedPdfCanvasForLabel,
-  renderPdfPageToCanvas,
-  validatePdfFile,
-  type LoadedPdfDocument,
   type NormalizedCropRect,
   type PdfFitMode,
   type PdfRasterizedResult,
   type PdfRotation,
   type PdfThermalContrastMode,
 } from '../../lib/pdf-import'
+import {
+  createPdfImportSessionController,
+  type PdfImportSessionController,
+} from '../../lib/pdf-import-session'
 
 export interface PdfImportModalProps {
   initialFile?: File | null
@@ -61,7 +61,7 @@ export function PdfImportModal({
   const previewCanvasRef = useRef<HTMLCanvasElement>(null)
   const cropContainerRef = useRef<HTMLDivElement>(null)
   const cropDragRef = useRef<CropDragState | null>(null)
-  const pdfDocRef = useRef<LoadedPdfDocument | null>(null)
+  const sessionRef = useRef<PdfImportSessionController<HTMLCanvasElement> | null>(null)
 
   const [selectedFileName, setSelectedFileName] = useState<string>(initialFile?.name ?? '')
   const [numPages, setNumPages] = useState<number>(0)
@@ -78,97 +78,95 @@ export function PdfImportModal({
   const [docVersion, setDocVersion] = useState<number>(0)
   const [renderedPageCanvas, setRenderedPageCanvas] = useState<HTMLCanvasElement | null>(null)
 
-  const loadFile = useCallback(async (file: File) => {
-    setErrorMessage('')
-    setSelectedFileName(file.name)
-    setRenderedPageCanvas(null)
-    setNumPages(0)
-    setCurrentPage(1)
-    setRotation(0)
-    setCropRect(DEFAULT_CROP_RECT)
+  const createSession = useCallback(
+    () =>
+      createPdfImportSessionController<HTMLCanvasElement>({
+        callbacks: {
+          onLoadStart: (fileName) => {
+            setErrorMessage('')
+            setSelectedFileName(fileName)
+            setRenderedPageCanvas(null)
+            setNumPages(0)
+            setCurrentPage(1)
+            setRotation(0)
+            setCropRect(DEFAULT_CROP_RECT)
+            setIsRenderingPage(false)
+            setIsLoadingDoc(true)
+          },
+          onLoadSuccess: ({ numPages: nextNumPages, docVersion: nextDocVersion }) => {
+            setNumPages(nextNumPages)
+            setCurrentPage(1)
+            setDocVersion(nextDocVersion)
+          },
+          onLoadError: (message) => {
+            setErrorMessage(message)
+          },
+          onLoadSettled: () => {
+            setIsLoadingDoc(false)
+          },
+          onRenderStart: () => {
+            setIsRenderingPage(true)
+            setErrorMessage('')
+          },
+          onRenderSuccess: (canvas) => {
+            setRenderedPageCanvas(canvas)
+          },
+          onRenderError: (message) => {
+            setRenderedPageCanvas(null)
+            setErrorMessage(message)
+          },
+          onRenderSettled: () => {
+            setIsRenderingPage(false)
+          },
+        },
+      }),
+    [],
+  )
 
-    try {
-      validatePdfFile(file)
-    } catch (error) {
-      setErrorMessage(
-        error instanceof PdfImportError ? error.message : ptBR.pdfImport.errors.unknown,
-      )
-      return
+  const getActiveSession = useCallback(() => {
+    if (!sessionRef.current || sessionRef.current.isDisposed()) {
+      sessionRef.current = createSession()
     }
+    return sessionRef.current
+  }, [createSession])
 
-    setIsLoadingDoc(true)
-    const previousDoc = pdfDocRef.current
-    pdfDocRef.current = null
-    if (previousDoc) {
-      void previousDoc.destroy().catch(() => {})
-    }
+  const loadFile = useCallback(
+    (file: File) => {
+      void getActiveSession().loadFile(file)
+    },
+    [getActiveSession],
+  )
 
-    try {
-      const bytes = await file.arrayBuffer()
-      const loadedDoc = await loadPdfDocumentFromBytes(bytes)
-      pdfDocRef.current = loadedDoc
-      setNumPages(loadedDoc.numPages)
-      setCurrentPage(1)
-      setDocVersion((v) => v + 1)
-    } catch (error) {
-      setErrorMessage(
-        error instanceof PdfImportError ? error.message : ptBR.pdfImport.errors.unknown,
-      )
-    } finally {
-      setIsLoadingDoc(false)
+  useEffect(() => {
+    const session = getActiveSession()
+    return () => {
+      session.dispose()
     }
-  }, [])
+  }, [getActiveSession])
 
   useEffect(() => {
     if (initialFile) {
-      void loadFile(initialFile)
+      loadFile(initialFile)
     }
   }, [initialFile, loadFile])
 
-  useEffect(() => {
-    return () => {
-      const doc = pdfDocRef.current
-      pdfDocRef.current = null
-      if (doc) {
-        void doc.destroy().catch(() => {})
-      }
-    }
-  }, [])
-
   // Render the active page whenever document, page number, rotation, or target dims change
   useEffect(() => {
-    const doc = pdfDocRef.current
-    if (!doc || numPages < 1) {
+    const session = sessionRef.current
+    if (!session || !session.hasDocument() || numPages < 1) {
       setRenderedPageCanvas(null)
       return
     }
 
-    let cancelled = false
-    setIsRenderingPage(true)
-    setErrorMessage('')
-
-    void renderPdfPageToCanvas(doc, currentPage, rotation, targetWidth, targetHeight)
-      .then((canvas) => {
-        if (!cancelled) {
-          setRenderedPageCanvas(canvas)
-        }
-      })
-      .catch((error: unknown) => {
-        if (!cancelled) {
-          setRenderedPageCanvas(null)
-          setErrorMessage(
-            error instanceof PdfImportError ? error.message : ptBR.pdfImport.errors.renderFailed,
-          )
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setIsRenderingPage(false)
-        }
-      })
+    void session.renderPage({
+      pageNumber: currentPage,
+      rotation,
+      targetWidth,
+      targetHeight,
+    })
 
     return () => {
-      cancelled = true
+      session.cancelRender()
     }
   }, [docVersion, numPages, currentPage, rotation, targetWidth, targetHeight])
 
@@ -300,7 +298,7 @@ export function PdfImportModal({
     }
   }
 
-  const hasLoadedDoc = numPages > 0 && pdfDocRef.current !== null
+  const hasLoadedDoc = numPages > 0 && docVersion > 0
   const canInsert = hasLoadedDoc && renderedPageCanvas !== null && !isLoadingDoc && !isRenderingPage && !isInserting
 
   const fitOptions: ReadonlyArray<{ value: PdfFitMode; label: string }> = [
