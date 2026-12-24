@@ -95,4 +95,9 @@ test('PrinterPanel, PrintDialog, QuickLabelModal, TemplateGallery, IconModal, Em
   assert.match(appSrc, /aria-controls="variables-pane"[\s\S]*?min-h-6/, 'App variable pane toggle must enforce min-h-6')
   assert.match(appSrc, /setShowSequenceModal\(true\)[\s\S]*?min-h-6/, 'App sequence button must enforce min-h-6')
   assert.match(appSrc, /setShowDateFieldsModal\(true\)[\s\S]*?min-h-6/, 'App dates button must enforce min-h-6')
+
+  const propertiesSrc = await readSrc('components/designer/PropertiesPanel.tsx')
+  const dateTokenBtn = propertiesSrc.match(/<button[\s\S]*?aria-label=\{ptBR\.properties\.text\.insertDateTokenAriaLabel\}[\s\S]*?<\/button>/)
+  assert.ok(dateTokenBtn, 'PropertiesPanel must render DateTokenQuickInsert trigger button')
+  assert.match(dateTokenBtn[0], /\bmin-h-6\b/, 'DateTokenQuickInsert trigger button must enforce min-h-6')
 })

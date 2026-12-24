@@ -285,7 +285,7 @@ function DateTokenQuickInsert({
         aria-expanded={open}
         aria-label={ptBR.properties.text.insertDateTokenAriaLabel}
         onClick={toggleMenu}
-        className="px-2 py-0.5 rounded bg-blue-600/20 border border-blue-400/40 text-blue-300 text-[11px] font-medium flex items-center gap-1 hover:bg-blue-600/30 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+        className="min-h-6 px-2 py-0.5 rounded bg-blue-600/20 border border-blue-400/40 text-blue-300 text-[11px] font-medium flex items-center gap-1 hover:bg-blue-600/30 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
       >
         <span>{ptBR.properties.text.insertDateToken}</span>
         <span aria-hidden="true" className="text-[10px] leading-none">{open ? '▴' : '▾'}</span>

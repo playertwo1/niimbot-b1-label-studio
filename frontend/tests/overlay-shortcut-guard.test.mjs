@@ -332,3 +332,33 @@ test('TemplateGallery e QuickLabelModal usam useDialogAccessibility sem listener
   assert.match(quickSrc, /id=\{titleId\}/)
   assert.doesNotMatch(quickSrc, /addEventListener\('keydown'/)
 })
+
+test('DateTokenQuickInsert reuses usePortaledMenu (useMenuFocus + isTopmostOverlay) and labels role="menu"', async () => {
+  const propertiesSrc = await readFile(
+    new URL('../src/components/designer/PropertiesPanel.tsx', import.meta.url),
+    'utf8'
+  )
+  const portaledMenuSrc = await readFile(
+    new URL('../src/components/ui/usePortaledMenu.ts', import.meta.url),
+    'utf8'
+  )
+
+  assert.match(propertiesSrc, /import\s*\{\s*usePortaledMenu\s*\}\s*from\s*'\.\.\/ui\/usePortaledMenu'/)
+
+  const dateTokenBlock =
+    propertiesSrc.match(/function DateTokenQuickInsert[\s\S]*?(?=export function PropertiesPanel)/)?.[0] ?? ''
+  assert.ok(dateTokenBlock.length > 0, 'PropertiesPanel must define DateTokenQuickInsert')
+  assert.match(
+    dateTokenBlock,
+    /usePortaledMenu\(\{\s*align:\s*'right',\s*defaultWidth:\s*224,\s*arrows:\s*true\s*\}\)/
+  )
+  assert.match(dateTokenBlock, /<button[\s\S]*?ref=\{buttonRef\}/)
+  assert.match(
+    dateTokenBlock,
+    /<div[\s\S]*?ref=\{menuRef\}[\s\S]*?role="menu"[\s\S]*?aria-label=\{ptBR\.properties\.text\.insertDateTokenAriaLabel\}/
+  )
+  assert.match(
+    portaledMenuSrc,
+    /if \(e\.key === 'Escape' && isTopmostOverlay\(menuOverlayId\)\)[\s\S]*?e\.preventDefault\(\)[\s\S]*?e\.stopPropagation\(\)[\s\S]*?setOpen\(false\)[\s\S]*?buttonRef\.current\?\.focus\(\)/
+  )
+})

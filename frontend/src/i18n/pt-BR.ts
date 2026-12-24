@@ -132,7 +132,7 @@ export const ptBR = {
       autoFitMinFontSize: 'Tamanho mínimo (px)',
       autoFitVariableHint: 'Este texto contém variáveis. Ative "Ajustar fonte automaticamente" acima para ajustar cada linha do lote.',
       insertDateToken: '+ Data / Hora',
-      insertDateTokenAriaLabel: 'Inserir token dinâmico de data ou hora',
+      insertDateTokenAriaLabel: '+ Data / Hora - Inserir token dinâmico de data ou hora',
     },
     qrBarcode: {
       qrTitle: 'QR Code',

@@ -26,6 +26,15 @@ test('pt-BR centralizes accessible names for search inputs, canvas controls, HTM
     'NIIMBOT B1 - Detalhes da impressora e telemetria'
   )
 
+  assert.equal(
+    ptBR.properties.text.insertDateTokenAriaLabel,
+    '+ Data / Hora - Inserir token dinâmico de data ou hora'
+  )
+  assert.ok(
+    ptBR.properties.text.insertDateTokenAriaLabel.startsWith(ptBR.properties.text.insertDateToken),
+    'Date token insert accessible name must start with visible + Data / Hora label (SC 2.5.3)'
+  )
+
   assert.ok(ptBR.iconModal.curatedSearchLabel.length > 0)
   assert.ok(ptBR.iconModal.librarySearchLabel.length > 0)
   assert.ok(ptBR.frameModal.framesSearchLabel.length > 0)
