@@ -21,6 +21,13 @@ test('TemplateGallery orders saved templates before starters, provides 3-option 
   assert.equal(ptBR.templateGallery.sourceSaved, 'Meus modelos')
   assert.equal(ptBR.templateGallery.sourceStarters, 'Exemplos prontos')
 
+  // Active source filter count uses solid white text on bg-accent for WCAG AA contrast (>= 4.5:1)
+  assert.doesNotMatch(gallerySrc, /text-white\/90/)
+  assert.match(
+    gallerySrc,
+    /data-testid="gallery-source-filter"[\s\S]*?<span className=\{`text-\[10px\] \$\{active \? 'text-white' : 'text-ink-muted'\}`\}>\s*\(\{option\.count\}\)\s*<\/span>/,
+  )
+
   // Dynamic NEW_TEMPLATE_IDS.size in active filter summary (no hardcoded 4)
   assert.doesNotMatch(gallerySrc, /✨ 4 Novos Modelos/)
   assert.match(gallerySrc, /ptBR\.templateGallery\.newModelsSummary\(NEW_TEMPLATE_IDS\.size\)/)
