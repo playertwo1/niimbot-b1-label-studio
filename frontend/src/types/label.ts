@@ -38,8 +38,8 @@ export interface LabelProfile {
   id: string
   name: string
   type: LabelType
-  canvasSize: { w: number; h: number }  // canonical pixel dims (landscape)
-  labelType: number  // printer media type number
+  canvasSize: { w: number; h: number } // canonical pixel dims (landscape)
+  labelType: number // printer media type number
   printDirection: LabelPrintDirection
   calibration?: LabelProfileCalibration
   custom?: boolean
@@ -49,7 +49,12 @@ export interface LabelProfile {
 
 export const LABEL_PROFILES: LabelProfile[] = [
   {
-    id: 'simple-50x30', name: '50×30mm', type: 'simple', canvasSize: { w: 400, h: 240 }, labelType: 1, printDirection: 'top',
+    id: 'simple-50x30',
+    name: '50×30mm',
+    type: 'simple',
+    canvasSize: { w: 400, h: 240 },
+    labelType: 1,
+    printDirection: 'top',
     calibration: {
       labelSizeMm: { width: 50, height: 30 },
       marginsMm: { left: 1, right: 1, top: 0, bottom: 0 },
@@ -57,8 +62,22 @@ export const LABEL_PROFILES: LabelProfile[] = [
       additionalOffsetMm: { x: 0, y: 0 },
     },
   },
-  { id: 'double-30x15', name: '2× 30×15mm',    type: 'double', canvasSize: { w: 240, h: 240 }, labelType: 1, printDirection: 'top'  },
-  { id: 'cable-40x30',  name: 'Cable 40×30mm', type: 'cable',  canvasSize: { w: 640, h: 240 }, labelType: 1, printDirection: 'left' },
+  {
+    id: 'double-30x15',
+    name: '2× 30×15mm',
+    type: 'double',
+    canvasSize: { w: 240, h: 240 },
+    labelType: 1,
+    printDirection: 'top',
+  },
+  {
+    id: 'cable-40x30',
+    name: 'Cable 40×30mm',
+    type: 'cable',
+    canvasSize: { w: 640, h: 240 },
+    labelType: 1,
+    printDirection: 'left',
+  },
 ]
 
 export const DEFAULT_PROFILE_ID = 'simple-50x30'
@@ -86,7 +105,10 @@ export function dotsToMm(dots: number): number {
   return Math.round((dots / DOTS_PER_MM) * 10) / 10
 }
 
-export function getProfileDimensionsMm(profile: LabelProfile): { widthMm: number; heightMm: number } {
+export function getProfileDimensionsMm(profile: LabelProfile): {
+  widthMm: number
+  heightMm: number
+} {
   const widthMm =
     typeof profile.widthMm === 'number' && Number.isFinite(profile.widthMm) && profile.widthMm > 0
       ? profile.widthMm
@@ -98,27 +120,15 @@ export function getProfileDimensionsMm(profile: LabelProfile): { widthMm: number
   return { widthMm, heightMm }
 }
 
-export function getTransverseDots(
-  widthPx: number,
-  heightPx: number,
-  printDirection: LabelPrintDirection,
-): number {
+export function getTransverseDots(widthPx: number, heightPx: number, printDirection: LabelPrintDirection): number {
   return printDirection === 'top' ? widthPx : heightPx
 }
 
-export function getTransverseMm(
-  widthMm: number,
-  heightMm: number,
-  printDirection: LabelPrintDirection,
-): number {
+export function getTransverseMm(widthMm: number, heightMm: number, printDirection: LabelPrintDirection): number {
   return printDirection === 'top' ? widthMm : heightMm
 }
 
-export function exceedsB1PrintheadWidth(
-  widthPx: number,
-  heightPx: number,
-  printDirection: LabelPrintDirection,
-): boolean {
+export function exceedsB1PrintheadWidth(widthPx: number, heightPx: number, printDirection: LabelPrintDirection): boolean {
   return getTransverseDots(widthPx, heightPx, printDirection) > B1_MAX_PRINT_WIDTH_DOTS
 }
 
@@ -131,7 +141,7 @@ export function formatInlineCustomProfileId(
   widthMm: number,
   heightMm: number,
   printDirection: LabelPrintDirection,
-  labelType?: number,
+  labelType?: number
 ): string {
   const normalizedLabelType = normalizeB1LabelType(labelType)
   const base = `custom-${formatMmToken(widthMm)}x${formatMmToken(heightMm)}-${printDirection}`
@@ -219,8 +229,7 @@ export function normalizeCustomProfile(raw: unknown): LabelProfile | null {
 
   const w = rawW !== null && rawW >= minDots && rawW <= maxDots ? rawW : mmToDots(widthMm)
   const h = rawH !== null && rawH >= minDots && rawH <= maxDots ? rawH : mmToDots(heightMm)
-  const type: LabelType =
-    record.type === 'double' || record.type === 'cable' ? record.type : 'simple'
+  const type: LabelType = record.type === 'double' || record.type === 'cable' ? record.type : 'simple'
   const labelType = normalizeB1LabelType(record.labelType)
 
   return {
@@ -419,9 +428,7 @@ export function saveCustomProfile(input: {
 
   const existing = getCustomProfiles()
   const idx = existing.findIndex((p) => p.id === id)
-  const next = idx >= 0
-    ? existing.map((p, i) => (i === idx ? profile : p))
-    : [...existing, profile]
+  const next = idx >= 0 ? existing.map((p, i) => (i === idx ? profile : p)) : [...existing, profile]
 
   writeCustomProfilesToStorage(next)
   return profile
@@ -449,10 +456,7 @@ export function getProfileById(id: string): LabelProfile {
   return findProfileById(id) ?? LABEL_PROFILES[0]
 }
 
-export function getCanvasDims(
-  preset: LabelProfile,
-  displayOrientation: LabelDisplayOrientation
-): { w: number; h: number } {
+export function getCanvasDims(preset: LabelProfile, displayOrientation: LabelDisplayOrientation): { w: number; h: number } {
   const { w, h } = preset.canvasSize
   if (displayOrientation === 'portrait' && w !== h) {
     return { w: h, h: w }
@@ -460,10 +464,7 @@ export function getCanvasDims(
   return { w, h }
 }
 
-export function getEffectivePrintDirection(
-  preset: LabelProfile,
-  displayOrientation: LabelDisplayOrientation
-): LabelPrintDirection {
+export function getEffectivePrintDirection(preset: LabelProfile, displayOrientation: LabelDisplayOrientation): LabelPrintDirection {
   if (displayOrientation === 'portrait') {
     return preset.printDirection === 'top' ? 'left' : 'top'
   }

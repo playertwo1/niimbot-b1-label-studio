@@ -83,8 +83,7 @@ export function sanitizeSvgIcon(svgContent: string): SvgSanitizeResult {
 
   // 1. Rejeição de URLs externas e protocolos perigosos
   // Permite namespaces padrão da especificação SVG/W3C
-  const contentWithoutNamespaces = svgContent
-    .replace(/xmlns(:[a-zA-Z0-9_-]+)?\s*=\s*["']https?:\/\/www\.w3\.org\/[^"']+["']/gi, '')
+  const contentWithoutNamespaces = svgContent.replace(/xmlns(:[a-zA-Z0-9_-]+)?\s*=\s*["']https?:\/\/www\.w3\.org\/[^"']+["']/gi, '')
 
   const dangerousPatterns = [
     /https?:\/\//i,
@@ -201,9 +200,7 @@ export function sanitizeSvgIcon(svgContent: string): SvgSanitizeResult {
   }
 
   // Limpeza de comentários XML e espaços desnecessários
-  const cleanedSvg = svgContent
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .trim()
+  const cleanedSvg = svgContent.replace(/<!--[\s\S]*?-->/g, '').trim()
 
   return {
     valid: true,

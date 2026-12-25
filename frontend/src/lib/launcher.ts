@@ -37,10 +37,7 @@ function sleepWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
  * bundled print daemon. Anywhere else (Vite dev server, Docker, a static host) the path falls back
  * to index.html or 404, so anything that is not a JSON object is treated as `unavailable`.
  */
-export async function fetchLauncherStatus(
-  fetchImpl: typeof fetch = fetch,
-  signal?: AbortSignal,
-): Promise<LauncherDiscoveryResult> {
+export async function fetchLauncherStatus(fetchImpl: typeof fetch = fetch, signal?: AbortSignal): Promise<LauncherDiscoveryResult> {
   if (signal?.aborted) {
     return { status: 'unavailable', backendUrl: '' }
   }
@@ -79,9 +76,7 @@ export async function fetchLauncherStatus(
 /**
  * Single-shot helper returning the launcher's bundled daemon URL if immediately ready, or `''`.
  */
-export async function fetchLauncherBackendUrl(
-  fetchImpl: typeof fetch = fetch,
-): Promise<string> {
+export async function fetchLauncherBackendUrl(fetchImpl: typeof fetch = fetch): Promise<string> {
   const result = await fetchLauncherStatus(fetchImpl)
   return result.status === 'ready' ? result.backendUrl : ''
 }
@@ -91,9 +86,7 @@ export async function fetchLauncherBackendUrl(
  * Stops immediately on `ready`, `unavailable`, non-JSON/error responses, retry budget exhaustion,
  * or `AbortSignal` cancellation.
  */
-export async function discoverLauncherBackendUrl(
-  options: DiscoverLauncherOptions = {},
-): Promise<string> {
+export async function discoverLauncherBackendUrl(options: DiscoverLauncherOptions = {}): Promise<string> {
   const {
     fetchImpl = fetch,
     signal,

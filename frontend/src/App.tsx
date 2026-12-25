@@ -43,11 +43,7 @@ import type { ReviewedLabelBitmap } from './lib/print-confirmation'
 import { getB1PrepareOptionsFromMaterial, prepareB1PrintBitmap, resolveB1CalibrationOffsets } from './lib/label-renderer'
 import { TemplateDropdown } from './components/projects/TemplateDropdown'
 import { EmptyWorkspace } from './components/projects/EmptyWorkspace'
-import {
-  resolveNextSelectedTemplateId,
-  runStartupTemplateLoad,
-  syncRestoredBackendUrl,
-} from './lib/workspace-state'
+import { resolveNextSelectedTemplateId, runStartupTemplateLoad, syncRestoredBackendUrl } from './lib/workspace-state'
 import { retryableLazy } from './lib/retryable-lazy'
 const TemplateGallery = retryableLazy(() =>
   import('./components/projects/TemplateGallery').then((module) => ({
@@ -90,11 +86,7 @@ import { getLabelAreas } from './lib/label-areas'
 import { placeInAreas } from './lib/decoration-layers'
 import { LabelComposeModal } from './components/designer/LabelComposeModal'
 import type { IconGenerationMetadata } from './lib/icon-prompt'
-import {
-  hasPngSignature,
-  parseLabelComposition,
-  toLabelCanvasNodeDrafts,
-} from './lib/label-compose'
+import { hasPngSignature, parseLabelComposition, toLabelCanvasNodeDrafts } from './lib/label-compose'
 import type { LabelCanvasNodeDraft } from './lib/label-compose'
 import { QUICK_LABEL_PROFILE_ID } from './lib/quick-label'
 import { AlignPanel } from './components/designer/AlignPanel'
@@ -158,12 +150,7 @@ import { StatusText } from './components/ui/StatusText'
 import { HeaderOverflowMenu } from './components/ui/HeaderOverflowMenu'
 import type { HeaderOverflowMenuItem } from './components/ui/HeaderOverflowMenu'
 import type { BasketItem } from './types/print-basket'
-import {
-  validateBasketCompatibility,
-  prepareBasketItem,
-  getBasketSummary,
-  type BasketCompatibilityResult,
-} from './lib/print-basket'
+import { validateBasketCompatibility, prepareBasketItem, getBasketSummary, type BasketCompatibilityResult } from './lib/print-basket'
 import { getPrintPreflightWarnings } from './lib/print-preflight'
 import { getEffectivePrintDirection } from './types/label'
 import type { SequenceApplyMode } from './types/sequence'
@@ -222,9 +209,7 @@ type RemotePrintReview =
 function sameVariableValues(left: Record<string, string>, right: Record<string, string>): boolean {
   const leftKeys = Object.keys(left).sort()
   const rightKeys = Object.keys(right).sort()
-  return leftKeys.length === rightKeys.length && leftKeys.every((key, index) =>
-    key === rightKeys[index] && left[key] === right[key]
-  )
+  return leftKeys.length === rightKeys.length && leftKeys.every((key, index) => key === rightKeys[index] && left[key] === right[key])
 }
 
 export function App() {
@@ -238,7 +223,9 @@ export function App() {
 
   const urlVars = useMemo(() => {
     const vars: Record<string, string> = {}
-    searchParams.forEach((value, key) => { vars[key] = value })
+    searchParams.forEach((value, key) => {
+      vars[key] = value
+    })
     return vars
   }, [searchParams])
 
@@ -264,24 +251,30 @@ export function App() {
   useLabelProfiles()
 
   useEffect(() => {
-    void db.listMaterialConfigs().then(setMaterialConfigs).catch(() => {})
-    void db.getSetting(CUSTOM_PROFILES_SETTING_KEY).then((raw) => {
-      if (raw) {
-        try {
-          const parsed: unknown = JSON.parse(raw)
-          if (Array.isArray(parsed) && parsed.length > 0 && getCustomProfiles().length === 0) {
-            replaceCustomProfiles(parsed)
+    void db
+      .listMaterialConfigs()
+      .then(setMaterialConfigs)
+      .catch(() => {})
+    void db
+      .getSetting(CUSTOM_PROFILES_SETTING_KEY)
+      .then((raw) => {
+        if (raw) {
+          try {
+            const parsed: unknown = JSON.parse(raw)
+            if (Array.isArray(parsed) && parsed.length > 0 && getCustomProfiles().length === 0) {
+              replaceCustomProfiles(parsed)
+            }
+          } catch {
+            // ignore malformed setting
           }
-        } catch {
-          // ignore malformed setting
+        } else {
+          const localProfiles = getCustomProfiles()
+          if (localProfiles.length > 0) {
+            void db.setSetting(CUSTOM_PROFILES_SETTING_KEY, JSON.stringify(localProfiles)).catch(() => {})
+          }
         }
-      } else {
-        const localProfiles = getCustomProfiles()
-        if (localProfiles.length > 0) {
-          void db.setSetting(CUSTOM_PROFILES_SETTING_KEY, JSON.stringify(localProfiles)).catch(() => {})
-        }
-      }
-    }).catch(() => {})
+      })
+      .catch(() => {})
   }, [])
 
   // Printer state
@@ -335,14 +328,10 @@ export function App() {
   const [canvasSyncNonce, setCanvasSyncNonce] = useState(0)
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false)
   const [isDesktopViewport, setIsDesktopViewport] = useState(() =>
-    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-      ? window.matchMedia('(min-width: 1024px)').matches
-      : true
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia('(min-width: 1024px)').matches : true
   )
   const [isNarrowViewport, setIsNarrowViewport] = useState(() =>
-    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-      ? window.matchMedia('(max-width: 639px)').matches
-      : false
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia('(max-width: 639px)').matches : false
   )
 
   useEffect(() => {
@@ -430,6 +419,7 @@ export function App() {
     }, 4000)
   }, [])
 
+  /* eslint-disable react-hooks/exhaustive-deps -- flush latest canvas handle on unmount */
   useEffect(() => {
     return () => {
       canvasRef.current?.flushCanvasChange()
@@ -438,8 +428,8 @@ export function App() {
       if (printSuccessTimeoutRef.current) clearTimeout(printSuccessTimeoutRef.current)
       if (modeSwitchNoticeTimeoutRef.current) clearTimeout(modeSwitchNoticeTimeoutRef.current)
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [draftQueue])
+  /* eslint-enable react-hooks/exhaustive-deps */
 
   // Wire up disconnect callback
   useEffect(() => {
@@ -458,7 +448,6 @@ export function App() {
     if (!selectedTemplateId || isPreview || isPrint) return
     navigate(`/edit/${selectedTemplateId}`, { replace: true })
   }, [selectedTemplateId, isPreview, isPrint, navigate])
-
 
   // Init: load templates + settings, connect WS if URL configured
   useEffect(() => {
@@ -507,7 +496,7 @@ export function App() {
       }
       wsClient.disconnect()
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   function connectWs(url: string) {
@@ -537,28 +526,31 @@ export function App() {
           setPrintError(null)
           setShowPrintDialog(false)
           setRemotePrintReview(review)
-          void db.getTemplate(event.template_id).then(async (remoteTemplate) => {
-            if (remoteReviewIdRef.current !== review.id) return
-            if (!remoteTemplate) {
+          void db
+            .getTemplate(event.template_id)
+            .then(async (remoteTemplate) => {
+              if (remoteReviewIdRef.current !== review.id) return
+              if (!remoteTemplate) {
+                remoteReviewReturnContextRef.current = null
+                setRemotePrintReview(null)
+                setPrintError(ptBR.messages.remotePrintUnknownTemplate(event.template_id))
+                return
+              }
+              if (event.template_id !== selectedTemplateIdRef.current) {
+                await persistCurrentDraftRef.current()
+                if (remoteReviewIdRef.current !== review.id) return
+                setTemplateLoading(true)
+                setSelectedTemplateId(event.template_id)
+                showToast(ptBR.messages.remotePrintTemplateSwitched)
+              }
+              setRemotePrintReview((current) => (current?.id === review.id ? { ...current, ready: true } : current))
+            })
+            .catch((e: unknown) => {
+              if (remoteReviewIdRef.current !== review.id) return
               remoteReviewReturnContextRef.current = null
               setRemotePrintReview(null)
-              setPrintError(ptBR.messages.remotePrintUnknownTemplate(event.template_id))
-              return
-            }
-            if (event.template_id !== selectedTemplateIdRef.current) {
-              await persistCurrentDraftRef.current()
-              if (remoteReviewIdRef.current !== review.id) return
-              setTemplateLoading(true)
-              setSelectedTemplateId(event.template_id)
-              showToast(ptBR.messages.remotePrintTemplateSwitched)
-            }
-            setRemotePrintReview((current) => current?.id === review.id ? { ...current, ready: true } : current)
-          }).catch((e: unknown) => {
-            if (remoteReviewIdRef.current !== review.id) return
-            remoteReviewReturnContextRef.current = null
-            setRemotePrintReview(null)
-            setPrintError(formatUiError(e, ptBR.messages.remotePrintPrepareFailed))
-          })
+              setPrintError(formatUiError(e, ptBR.messages.remotePrintPrepareFailed))
+            })
         } else if (event.type === 'queue:bitmap') {
           let binary: string
           try {
@@ -612,7 +604,7 @@ export function App() {
       wsClient.disconnect()
     }
     setShowSettings(false)
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   // Reset designer state when template changes (applies draft overlay first)
@@ -627,58 +619,36 @@ export function App() {
     const id = selectedTemplateId
     hydration.begin()
     setTemplateLoading(true)
-    draftQueue.flush(id).then(() => db.getDraft(id)).then(async (draft) => {
-      const committed = await db.getTemplate(id)
-      if (templateLoadRequestRef.current !== loadRequestId) return
-      if (!committed) {
-        const pendingRestore = pendingRemoteReviewRestoreRef.current?.templateId === id
-          ? pendingRemoteReviewRestoreRef.current
-          : null
-        if (pendingRestore) {
-          pendingRemoteReviewRestoreRef.current = null
-          setSelectedTemplateId(null)
-          setPrintRows([])
-          setActivePrintRow(0)
-          setVariableValues({ ...pendingRestore.variableValues })
+    draftQueue
+      .flush(id)
+      .then(() => db.getDraft(id))
+      .then(async (draft) => {
+        const committed = await db.getTemplate(id)
+        if (templateLoadRequestRef.current !== loadRequestId) return
+        if (!committed) {
+          const pendingRestore = pendingRemoteReviewRestoreRef.current?.templateId === id ? pendingRemoteReviewRestoreRef.current : null
+          if (pendingRestore) {
+            pendingRemoteReviewRestoreRef.current = null
+            setSelectedTemplateId(null)
+            setPrintRows([])
+            setActivePrintRow(0)
+            setVariableValues({ ...pendingRestore.variableValues })
+          }
+          setTemplateLoading(false)
+          setIsDirty(false)
+          hydration.release()
+          return
         }
-        setTemplateLoading(false)
-        setIsDirty(false)
-        hydration.release()
-        return
-      }
-      const effective = draft ? { ...committed, ...draft.data } : committed
-      setTemplates((prev) => prev.map((t) => t.id === id ? effective : t))
-      const rows = effective.print_rows ?? []
-      const pendingRestore = pendingRemoteReviewRestoreRef.current?.templateId === id
-        ? pendingRemoteReviewRestoreRef.current
-        : null
-      setBitmap(null)
-      setSelectedObject(null)
-      setActiveTool('select')
-      setModeSwitchNotice(null)
-      setCanvasNodes([])
-      setCanvasSelectedIds([])
-      setPrintRows(rows)
-      setActivePrintRow(pendingRestore?.activePrintRow ?? 0)
-      if (pendingRestore) {
-        setVariableValues(stripCsvControlColumns(pendingRestore.variableValues))
-      } else if (!isPreview && !isPrint) {
-        setVariableValues(stripCsvControlColumns(rows[0]))
-      }
-      setEditorMode(effective.mode ?? 'canvas')
-      setVarPaneOpen(hasTemplateVariablesContent(effective))
-      setIsDirty(draft !== null)
-      setTemplateLoading(false)
-      hydration.release()
-    }).catch(() => {
-      if (templateLoadRequestRef.current !== loadRequestId) return
-      // fallback: reset without draft
-      const base = templates.find((t) => t.id === id)
-      if (base) {
-        const rows = base.print_rows ?? []
-        const pendingRestore = pendingRemoteReviewRestoreRef.current?.templateId === id
-          ? pendingRemoteReviewRestoreRef.current
-          : null
+        const effective = draft ? { ...committed, ...draft.data } : committed
+        setTemplates((prev) => prev.map((t) => (t.id === id ? effective : t)))
+        const rows = effective.print_rows ?? []
+        const pendingRestore = pendingRemoteReviewRestoreRef.current?.templateId === id ? pendingRemoteReviewRestoreRef.current : null
+        setBitmap(null)
+        setSelectedObject(null)
+        setActiveTool('select')
+        setModeSwitchNotice(null)
+        setCanvasNodes([])
+        setCanvasSelectedIds([])
         setPrintRows(rows)
         setActivePrintRow(pendingRestore?.activePrintRow ?? 0)
         if (pendingRestore) {
@@ -686,25 +656,45 @@ export function App() {
         } else if (!isPreview && !isPrint) {
           setVariableValues(stripCsvControlColumns(rows[0]))
         }
-        setEditorMode(base.mode ?? 'canvas')
-        setVarPaneOpen(hasTemplateVariablesContent(base))
-      } else {
-        setVarPaneOpen(false)
-      }
-      setBitmap(null)
-      setSelectedObject(null)
-      setActiveTool('select')
-      setModeSwitchNotice(null)
-      setCanvasNodes([])
-      setCanvasSelectedIds([])
-      setIsDirty(false)
-      setTemplateLoading(false)
-      hydration.release()
-    })
+        setEditorMode(effective.mode ?? 'canvas')
+        setVarPaneOpen(hasTemplateVariablesContent(effective))
+        setIsDirty(draft !== null)
+        setTemplateLoading(false)
+        hydration.release()
+      })
+      .catch(() => {
+        if (templateLoadRequestRef.current !== loadRequestId) return
+        // fallback: reset without draft
+        const base = templates.find((t) => t.id === id)
+        if (base) {
+          const rows = base.print_rows ?? []
+          const pendingRestore = pendingRemoteReviewRestoreRef.current?.templateId === id ? pendingRemoteReviewRestoreRef.current : null
+          setPrintRows(rows)
+          setActivePrintRow(pendingRestore?.activePrintRow ?? 0)
+          if (pendingRestore) {
+            setVariableValues(stripCsvControlColumns(pendingRestore.variableValues))
+          } else if (!isPreview && !isPrint) {
+            setVariableValues(stripCsvControlColumns(rows[0]))
+          }
+          setEditorMode(base.mode ?? 'canvas')
+          setVarPaneOpen(hasTemplateVariablesContent(base))
+        } else {
+          setVarPaneOpen(false)
+        }
+        setBitmap(null)
+        setSelectedObject(null)
+        setActiveTool('select')
+        setModeSwitchNotice(null)
+        setCanvasNodes([])
+        setCanvasSelectedIds([])
+        setIsDirty(false)
+        setTemplateLoading(false)
+        hydration.release()
+      })
     return () => {
       void draftQueue.flush(id)
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedTemplateId])
 
   // Sync variableValues from active print row
@@ -718,115 +708,112 @@ export function App() {
     if (isPreview || isPrint) return
     const row = printRows[activePrintRow] ?? printRows[0] ?? {}
     setVariableValues(stripCsvControlColumns(row))
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activePrintRow, printRows, isPreview, isPrint])
 
-  const handleSelectTemplate = useCallback((id: string | null) => {
-    const currentId = selectedTemplateIdRef.current
-    if (id !== currentId) {
-      canvasRef.current?.flushCanvasChange()
-      if (currentId) {
-        void draftQueue.flush(currentId)
+  const handleSelectTemplate = useCallback(
+    (id: string | null) => {
+      const currentId = selectedTemplateIdRef.current
+      if (id !== currentId) {
+        canvasRef.current?.flushCanvasChange()
+        if (currentId) {
+          void draftQueue.flush(currentId)
+        }
       }
-    }
-    setSelectedTemplateId(id)
-  }, [draftQueue])
+      setSelectedTemplateId(id)
+    },
+    [draftQueue]
+  )
 
   const handleOpenPrintDialog = useCallback(() => {
     canvasRef.current?.flushCanvasChange()
     setShowPrintDialog(true)
   }, [])
 
-  const handleCreateTemplate = useCallback(async (
-    name: string,
-    presetId: string,
-    mode: 'canvas' | 'html'
-  ) => {
-    const initialHtml = mode === 'html' ? defaultHtmlForProfile(presetId) : null
-    const template = await db.createTemplate({
-      name,
-      label_profile: presetId,
-      display_orientation: 'landscape',
-      density: 3,
-      corner_style: 'rect',
-      mode,
-      html: initialHtml,
-      variables: [],
-      canvas_json: null,
-      print_rows: [],
-      variable_text: null,
-    })
-    setTemplates((prev) => [...prev, template])
-    handleSelectTemplate(template.id)
-  }, [handleSelectTemplate])
+  const handleCreateTemplate = useCallback(
+    async (name: string, presetId: string, mode: 'canvas' | 'html') => {
+      const initialHtml = mode === 'html' ? defaultHtmlForProfile(presetId) : null
+      const template = await db.createTemplate({
+        name,
+        label_profile: presetId,
+        display_orientation: 'landscape',
+        density: 3,
+        corner_style: 'rect',
+        mode,
+        html: initialHtml,
+        variables: [],
+        canvas_json: null,
+        print_rows: [],
+        variable_text: null,
+      })
+      setTemplates((prev) => [...prev, template])
+      handleSelectTemplate(template.id)
+    },
+    [handleSelectTemplate]
+  )
 
-  const handleDeleteTemplate = useCallback(async (id: string) => {
-    await draftQueue.discard(id)
-    await db.deleteTemplate(id)
-    const nextSelectedId = resolveNextSelectedTemplateId(
-      templatesRef.current,
-      id,
-      selectedTemplateIdRef.current
-    )
-    setTemplates((prev) => prev.filter((t) => t.id !== id))
-    if (selectedTemplateIdRef.current === id) {
-      setSelectedTemplateId(nextSelectedId)
-    }
-  }, [draftQueue])
+  const handleDeleteTemplate = useCallback(
+    async (id: string) => {
+      await draftQueue.discard(id)
+      await db.deleteTemplate(id)
+      const nextSelectedId = resolveNextSelectedTemplateId(templatesRef.current, id, selectedTemplateIdRef.current)
+      setTemplates((prev) => prev.filter((t) => t.id !== id))
+      if (selectedTemplateIdRef.current === id) {
+        setSelectedTemplateId(nextSelectedId)
+      }
+    },
+    [draftQueue]
+  )
 
   const handleRenameTemplate = useCallback(async (id: string, name: string) => {
     await db.updateTemplate(id, { name })
-    setTemplates((prev) => prev.map((t) => t.id === id ? { ...t, name } : t))
+    setTemplates((prev) => prev.map((t) => (t.id === id ? { ...t, name } : t)))
   }, [])
 
-  const handleImportTemplate = useCallback(async (data: Omit<Template, 'id' | 'created_at' | 'updated_at'>) => {
-    const template = await db.createTemplate(data)
-    setTemplates((prev) => [...prev, template])
-    handleSelectTemplate(template.id)
-  }, [handleSelectTemplate])
+  const handleImportTemplate = useCallback(
+    async (data: Omit<Template, 'id' | 'created_at' | 'updated_at'>) => {
+      const template = await db.createTemplate(data)
+      setTemplates((prev) => [...prev, template])
+      handleSelectTemplate(template.id)
+    },
+    [handleSelectTemplate]
+  )
 
   const handleToggleTemplateFavorite = useCallback((id: string, favorite: boolean) => {
-    setTemplates((prev) => prev.map((t) => t.id === id ? { ...t, favorite } : t))
+    setTemplates((prev) => prev.map((t) => (t.id === id ? { ...t, favorite } : t)))
   }, [])
 
-  const handleCanvasChange = useCallback((json: string) => {
-    if (!selectedTemplateId) return
-    setTemplates((prev) =>
-      prev.map((t) => t.id === selectedTemplateId ? { ...t, canvas_json: json } : t)
-    )
-    const ids = canvasRef.current?.getSelectedIds() ?? []
-    setCanvasSelectedIds(ids)
-    if (hydration.isActive()) return
-    setIsDirty(true)
-    draftQueue.schedule(selectedTemplateId, { canvas_json: json })
-  }, [selectedTemplateId])
+  const handleCanvasChange = useCallback(
+    (json: string) => {
+      if (!selectedTemplateId) return
+      setTemplates((prev) => prev.map((t) => (t.id === selectedTemplateId ? { ...t, canvas_json: json } : t)))
+      const ids = canvasRef.current?.getSelectedIds() ?? []
+      setCanvasSelectedIds(ids)
+      if (hydration.isActive()) return
+      setIsDirty(true)
+      draftQueue.schedule(selectedTemplateId, { canvas_json: json })
+    },
+    [draftQueue, hydration, selectedTemplateId]
+  )
 
-  const handleHtmlChange = useCallback((html: string) => {
-    if (!selectedTemplateId) return
-    setTemplates((prev) =>
-      prev.map((t) => t.id === selectedTemplateId ? { ...t, html } : t)
-    )
-    if (hydration.isActive()) return
-    setIsDirty(true)
-    draftQueue.schedule(selectedTemplateId, { html })
-  }, [selectedTemplateId])
+  const handleHtmlChange = useCallback(
+    (html: string) => {
+      if (!selectedTemplateId) return
+      setTemplates((prev) => prev.map((t) => (t.id === selectedTemplateId ? { ...t, html } : t)))
+      if (hydration.isActive()) return
+      setIsDirty(true)
+      draftQueue.schedule(selectedTemplateId, { html })
+    },
+    [draftQueue, hydration, selectedTemplateId]
+  )
 
-  const handleBitmapUpdate = useCallback((
-    bmp: Uint8Array,
-    w: number,
-    h: number,
-    renderContext?: BitmapRenderContext
-  ) => {
+  const handleBitmapUpdate = useCallback((bmp: Uint8Array, w: number, h: number, renderContext?: BitmapRenderContext) => {
     if (renderContext && renderContext.templateId !== selectedTemplateIdRef.current) return
     if (renderContext && !sameVariableValues(renderContext.variableValues, variableValuesRef.current)) return
     setBitmap(bmp)
     setBitmapDims({ w, h })
   }, [])
 
-  const handleHtmlRenderError = useCallback((
-    renderError: string | null,
-    renderContext?: { templateId: string }
-  ) => {
+  const handleHtmlRenderError = useCallback((renderError: string | null, renderContext?: { templateId: string }) => {
     if (renderContext && renderContext.templateId !== selectedTemplateIdRef.current) return
     if (renderError) {
       setBitmap(null)
@@ -848,43 +835,42 @@ export function App() {
     bitmapRenderEpochRef.current += 1
   }
 
-  const handleVariablesChange = useCallback((vars: Variable[]) => {
-    if (!selectedTemplateId) return
-    setTemplates((prev) =>
-      prev.map((t) => t.id === selectedTemplateId ? { ...t, variables: vars } : t)
-    )
-    if (hydration.isActive()) return
-    setIsDirty(true)
-    draftQueue.schedule(selectedTemplateId, { variables: vars })
-  }, [selectedTemplateId])
+  const handleVariablesChange = useCallback(
+    (vars: Variable[]) => {
+      if (!selectedTemplateId) return
+      setTemplates((prev) => prev.map((t) => (t.id === selectedTemplateId ? { ...t, variables: vars } : t)))
+      if (hydration.isActive()) return
+      setIsDirty(true)
+      draftQueue.schedule(selectedTemplateId, { variables: vars })
+    },
+    [draftQueue, hydration, selectedTemplateId]
+  )
 
-  const handleVariableTextChange = useCallback((text: string) => {
-    if (!selectedTemplateId) return
-    setTemplates((prev) =>
-      prev.map((t) => t.id === selectedTemplateId ? { ...t, variable_text: text } : t)
-    )
-    if (hydration.isActive()) return
-    setIsDirty(true)
-    draftQueue.schedule(selectedTemplateId, { variable_text: text })
-  }, [selectedTemplateId])
+  const handleVariableTextChange = useCallback(
+    (text: string) => {
+      if (!selectedTemplateId) return
+      setTemplates((prev) => prev.map((t) => (t.id === selectedTemplateId ? { ...t, variable_text: text } : t)))
+      if (hydration.isActive()) return
+      setIsDirty(true)
+      draftQueue.schedule(selectedTemplateId, { variable_text: text })
+    },
+    [draftQueue, hydration, selectedTemplateId]
+  )
 
-  const handlePrintRowsChange = useCallback((rows: Record<string, string>[]) => {
-    if (!selectedTemplateId) return
-    setPrintRows(rows)
-    setTemplates((prev) =>
-      prev.map((t) => t.id === selectedTemplateId ? { ...t, print_rows: rows } : t)
-    )
-    if (hydration.isActive()) return
-    setIsDirty(true)
-    draftQueue.schedule(selectedTemplateId, { print_rows: rows })
-  }, [selectedTemplateId])
+  const handlePrintRowsChange = useCallback(
+    (rows: Record<string, string>[]) => {
+      if (!selectedTemplateId) return
+      setPrintRows(rows)
+      setTemplates((prev) => prev.map((t) => (t.id === selectedTemplateId ? { ...t, print_rows: rows } : t)))
+      if (hydration.isActive()) return
+      setIsDirty(true)
+      draftQueue.schedule(selectedTemplateId, { print_rows: rows })
+    },
+    [draftQueue, hydration, selectedTemplateId]
+  )
 
   const handleApplySequence = useCallback(
-    (
-      sequenceValues: string[],
-      targetVariable: string,
-      mode: SequenceApplyMode,
-    ) => {
+    (sequenceValues: string[], targetVariable: string, mode: SequenceApplyMode) => {
       if (!selectedTemplateId) return
       const current = templates.find((t) => t.id === selectedTemplateId)
       if (!current) return
@@ -899,16 +885,8 @@ export function App() {
       }
 
       const existingRows = current.print_rows ?? []
-      const defaultOthers = Object.fromEntries(
-        updatedVariables.map((v) => [v.name, v.default]),
-      )
-      const updatedRows = applySequenceToRows(
-        existingRows,
-        sequenceValues,
-        targetVariable,
-        mode,
-        defaultOthers,
-      )
+      const defaultOthers = Object.fromEntries(updatedVariables.map((v) => [v.name, v.default]))
+      const updatedRows = applySequenceToRows(existingRows, sequenceValues, targetVariable, mode, defaultOthers)
 
       const updatedCsv = serialize(updatedVariables, updatedRows)
 
@@ -920,14 +898,7 @@ export function App() {
       setVarSyncNonce((n) => n + 1)
       showToast(`Sequência de ${sequenceValues.length} etiquetas gerada para "${targetVariable}".`)
     },
-    [
-      selectedTemplateId,
-      templates,
-      handleVariablesChange,
-      handlePrintRowsChange,
-      handleVariableTextChange,
-      showToast,
-    ],
+    [selectedTemplateId, templates, handleVariablesChange, handlePrintRowsChange, handleVariableTextChange, showToast]
   )
 
   const handleApplyDateFields = useCallback(
@@ -962,15 +933,7 @@ export function App() {
       setVarSyncNonce((n) => n + 1)
       showToast('Datas aplicadas com sucesso nas variáveis do lote.')
     },
-    [
-      selectedTemplateId,
-      templates,
-      activePrintRow,
-      handleVariablesChange,
-      handlePrintRowsChange,
-      handleVariableTextChange,
-      showToast,
-    ],
+    [selectedTemplateId, templates, activePrintRow, handleVariablesChange, handlePrintRowsChange, handleVariableTextChange, showToast]
   )
 
   const handleImportCsvFile = useCallback(
@@ -993,32 +956,19 @@ export function App() {
         if (parsed.printRows.length > 0) {
           setVariableValues(stripCsvControlColumns(parsed.printRows[0]))
         } else {
-          setVariableValues(
-            Object.fromEntries(parsed.variables.map((v) => [v.name, v.default]))
-          )
+          setVariableValues(Object.fromEntries(parsed.variables.map((v) => [v.name, v.default])))
         }
         setActivePrintRow(0)
         setIsDirty(true)
         setVarSyncNonce((n) => n + 1)
         setVarPaneOpen(true)
-        const delimiterLabel =
-          normalized.delimiter === '\t'
-            ? 'TSV'
-            : normalized.delimiter === ';'
-              ? 'ponto e vírgula'
-              : undefined
+        const delimiterLabel = normalized.delimiter === '\t' ? 'TSV' : normalized.delimiter === ';' ? 'ponto e vírgula' : undefined
         showToast(ptBR.variables.importSuccess(parsed.printRows.length, delimiterLabel))
       } catch (err) {
         setError(formatUiError(err, ptBR.variables.importFailed))
       }
     },
-    [
-      selectedTemplateId,
-      handleVariablesChange,
-      handlePrintRowsChange,
-      handleVariableTextChange,
-      showToast,
-    ],
+    [selectedTemplateId, handleVariablesChange, handlePrintRowsChange, handleVariableTextChange, showToast]
   )
 
   persistCurrentDraftRef.current = async () => {
@@ -1041,14 +991,12 @@ export function App() {
     if (!selectedTemplate?.material_config_id) return null
     return materialConfigs.find((m) => m.id === selectedTemplate.material_config_id) ?? null
   }, [materialConfigs, selectedTemplate?.material_config_id])
-  const activeMaterialPrepareOptions = useMemo(
-    () => getB1PrepareOptionsFromMaterial(activeMaterialConfig),
-    [activeMaterialConfig]
-  )
+  const activeMaterialPrepareOptions = useMemo(() => getB1PrepareOptionsFromMaterial(activeMaterialConfig), [activeMaterialConfig])
   const labelProfile: LabelProfile | null = selectedTemplate ? getProfileById(selectedTemplate.label_profile) : null
-  const dims = labelProfile && selectedTemplate
-    ? getCanvasDims(labelProfile, selectedTemplate.display_orientation)
-    : { w: 0, h: 0 }
+  const dims = useMemo(
+    () => (labelProfile && selectedTemplate ? getCanvasDims(labelProfile, selectedTemplate.display_orientation) : { w: 0, h: 0 }),
+    [labelProfile, selectedTemplate]
+  )
   const templatePlaceholders = useMemo(
     () =>
       extractTemplatePlaceholders({
@@ -1069,11 +1017,12 @@ export function App() {
     if (!selectedTemplate || templateLoading || routeInitDoneRef.current) return
     if (!isPreview && !isPrint) return
     routeInitDoneRef.current = true
-    const initialValues = Object.keys(urlVars).length > 0
-      ? urlVars
-      : selectedTemplate.print_rows?.[0]
-        ? stripCsvControlColumns(selectedTemplate.print_rows[0])
-        : Object.fromEntries(selectedTemplate.variables.map((variable) => [variable.name, variable.default]))
+    const initialValues =
+      Object.keys(urlVars).length > 0
+        ? urlVars
+        : selectedTemplate.print_rows?.[0]
+          ? stripCsvControlColumns(selectedTemplate.print_rows[0])
+          : Object.fromEntries(selectedTemplate.variables.map((variable) => [variable.name, variable.default]))
     setBitmap(null)
     setVariableValues(initialValues)
     setShowPrintDialog(true)
@@ -1094,53 +1043,52 @@ export function App() {
     setShowPrintDialog(true)
   }, [remotePrintReview, selectedTemplate, templateLoading])
 
-  const handleProfileChange = useCallback(async (presetId: string) => {
-    if (!selectedTemplateId) return
-    cancelBitmapRendersRef.current()
-    setBitmap(null)
-    setTemplates((prev) =>
-      prev.map((t) => t.id === selectedTemplateId ? { ...t, label_profile: presetId } : t)
-    )
-    setIsDirty(true)
-    draftQueue.schedule(selectedTemplateId, { label_profile: presetId })
-    await draftQueue.flush(selectedTemplateId)
-  }, [selectedTemplateId])
+  const handleProfileChange = useCallback(
+    async (presetId: string) => {
+      if (!selectedTemplateId) return
+      cancelBitmapRendersRef.current()
+      setBitmap(null)
+      setTemplates((prev) => prev.map((t) => (t.id === selectedTemplateId ? { ...t, label_profile: presetId } : t)))
+      setIsDirty(true)
+      draftQueue.schedule(selectedTemplateId, { label_profile: presetId })
+      await draftQueue.flush(selectedTemplateId)
+    },
+    [draftQueue, selectedTemplateId]
+  )
 
-  const handleProjectSettingsChange = useCallback(async (
-    patch: Partial<Pick<Template, 'display_orientation' | 'density' | 'corner_style' | 'material_config_id'>>
-  ) => {
-    if (!selectedTemplateId) return
-    setTemplates((prev) =>
-      prev.map((t) => t.id === selectedTemplateId ? { ...t, ...patch } : t)
-    )
-    setIsDirty(true)
-    draftQueue.schedule(selectedTemplateId, patch)
-    await draftQueue.flush(selectedTemplateId)
-  }, [selectedTemplateId])
+  const handleProjectSettingsChange = useCallback(
+    async (patch: Partial<Pick<Template, 'display_orientation' | 'density' | 'corner_style' | 'material_config_id'>>) => {
+      if (!selectedTemplateId) return
+      setTemplates((prev) => prev.map((t) => (t.id === selectedTemplateId ? { ...t, ...patch } : t)))
+      setIsDirty(true)
+      draftQueue.schedule(selectedTemplateId, patch)
+      await draftQueue.flush(selectedTemplateId)
+    },
+    [draftQueue, selectedTemplateId]
+  )
 
-  const handleSwitchMode = useCallback((targetMode: 'canvas' | 'html') => {
-    if (!selectedTemplateId || !selectedTemplate || targetMode === editorMode) return
-    canvasRef.current?.flushCanvasChange()
-    const notice = targetMode === 'html'
-      ? ptBR.messages.modeSwitchToHtml
-      : ptBR.messages.modeSwitchToCanvas
-    if (modeSwitchNoticeTimeoutRef.current) {
-      clearTimeout(modeSwitchNoticeTimeoutRef.current)
-    }
-    setModeSwitchNotice(notice)
-    setEditorMode(targetMode)
-    setTemplates((prev) =>
-      prev.map((t) => t.id === selectedTemplateId ? { ...t, mode: targetMode } : t)
-    )
-    setBitmap(null)
-    setIsDirty(true)
-    draftQueue.schedule(selectedTemplateId, { mode: targetMode })
-    void draftQueue.flush(selectedTemplateId)
-    modeSwitchNoticeTimeoutRef.current = setTimeout(() => {
-      setModeSwitchNotice(null)
-      modeSwitchNoticeTimeoutRef.current = null
-    }, 4000)
-  }, [editorMode, selectedTemplateId, selectedTemplate])
+  const handleSwitchMode = useCallback(
+    (targetMode: 'canvas' | 'html') => {
+      if (!selectedTemplateId || !selectedTemplate || targetMode === editorMode) return
+      canvasRef.current?.flushCanvasChange()
+      const notice = targetMode === 'html' ? ptBR.messages.modeSwitchToHtml : ptBR.messages.modeSwitchToCanvas
+      if (modeSwitchNoticeTimeoutRef.current) {
+        clearTimeout(modeSwitchNoticeTimeoutRef.current)
+      }
+      setModeSwitchNotice(notice)
+      setEditorMode(targetMode)
+      setTemplates((prev) => prev.map((t) => (t.id === selectedTemplateId ? { ...t, mode: targetMode } : t)))
+      setBitmap(null)
+      setIsDirty(true)
+      draftQueue.schedule(selectedTemplateId, { mode: targetMode })
+      void draftQueue.flush(selectedTemplateId)
+      modeSwitchNoticeTimeoutRef.current = setTimeout(() => {
+        setModeSwitchNotice(null)
+        modeSwitchNoticeTimeoutRef.current = null
+      }, 4000)
+    },
+    [draftQueue, editorMode, selectedTemplateId, selectedTemplate]
+  )
 
   const handleSaveTemplate = useCallback(async () => {
     if (!selectedTemplateId || !selectedTemplate) return
@@ -1159,26 +1107,25 @@ export function App() {
       material_config_id: selectedTemplate.material_config_id ?? null,
       mode: selectedTemplate.mode,
     }
-    const saved = await db.updateTemplate(selectedTemplateId, patch)
-      .catch((e: unknown) => {
-        setError(formatUiError(e, ptBR.messages.saveFailed))
-        return null
-      })
+    const saved = await db.updateTemplate(selectedTemplateId, patch).catch((e: unknown) => {
+      setError(formatUiError(e, ptBR.messages.saveFailed))
+      return null
+    })
     if (!saved) return
-    await db.createTemplateVersion(saved, 'save')
-      .catch(() => { /* non-fatal version snapshot failure */ })
-    await db.deleteDraft(selectedTemplateId)
-      .catch(() => { /* non-fatal */ })
+    await db.createTemplateVersion(saved, 'save').catch(() => {
+      /* non-fatal version snapshot failure */
+    })
+    await db.deleteDraft(selectedTemplateId).catch(() => {
+      /* non-fatal */
+    })
     setIsDirty(false)
     showToast(ptBR.common.saved)
-  }, [selectedTemplateId, selectedTemplate, showToast])
+  }, [draftQueue, selectedTemplateId, selectedTemplate, showToast])
 
   const handleSaveTemplateFile = useCallback(async () => {
     if (!selectedTemplate) return
     const flushedCanvasJson = canvasRef.current?.flushCanvasChange() ?? null
-    const templateToSave = flushedCanvasJson !== null
-      ? { ...selectedTemplate, canvas_json: flushedCanvasJson }
-      : selectedTemplate
+    const templateToSave = flushedCanvasJson !== null ? { ...selectedTemplate, canvas_json: flushedCanvasJson } : selectedTemplate
 
     const safeName = templateToSave.name.replace(/[\\/:*?"<>|]/g, '_').trim() || 'template'
     const filename = `${safeName}.json`
@@ -1188,11 +1135,7 @@ export function App() {
         filename,
         description: ptBR.messages.jsonFileDescription,
       })
-      showToast(
-        method === 'picker'
-          ? ptBR.messages.templateFileSaved
-          : ptBR.messages.templateFileDownloadStarted
-      )
+      showToast(method === 'picker' ? ptBR.messages.templateFileSaved : ptBR.messages.templateFileDownloadStarted)
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') return
       setError(formatUiError(e, ptBR.messages.saveTemplateFileFailed))
@@ -1225,11 +1168,7 @@ export function App() {
         filename,
         description: ptBR.messages.pngFileDescription,
       })
-      showToast(
-        method === 'picker'
-          ? ptBR.messages.labelPngSaved
-          : ptBR.messages.labelPngDownloadStarted
-      )
+      showToast(method === 'picker' ? ptBR.messages.labelPngSaved : ptBR.messages.labelPngDownloadStarted)
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') return
       setError(formatUiError(e, ptBR.messages.exportLabelPngFailed))
@@ -1248,43 +1187,47 @@ export function App() {
     showToast,
   ])
 
-  const syncEditorToTemplate = useCallback((template: Template, dirty = false) => {
-    void draftQueue.discard(template.id)
-    // The canvas/HTML editors remount below and re-emit the same content; that is not a user edit.
-    hydration.begin()
-    hydration.release()
-    const rows = template.print_rows ?? []
-    setBitmap(null)
-    setSelectedObject(null)
-    setActiveTool('select')
-    setModeSwitchNotice(null)
-    setCanvasNodes([])
-    setCanvasSelectedIds([])
-    setPrintRows(rows)
-    setActivePrintRow(0)
-    setVariableValues(stripCsvControlColumns(rows[0]))
-    setEditorMode(template.mode ?? 'canvas')
-    setIsDirty(dirty)
-    setVarSyncNonce((n) => n + 1)
-    setCanvasSyncNonce((n) => n + 1)
-  }, [])
+  const syncEditorToTemplate = useCallback(
+    (template: Template, dirty = false) => {
+      void draftQueue.discard(template.id)
+      // The canvas/HTML editors remount below and re-emit the same content; that is not a user edit.
+      hydration.begin()
+      hydration.release()
+      const rows = template.print_rows ?? []
+      setBitmap(null)
+      setSelectedObject(null)
+      setActiveTool('select')
+      setModeSwitchNotice(null)
+      setCanvasNodes([])
+      setCanvasSelectedIds([])
+      setPrintRows(rows)
+      setActivePrintRow(0)
+      setVariableValues(stripCsvControlColumns(rows[0]))
+      setEditorMode(template.mode ?? 'canvas')
+      setIsDirty(dirty)
+      setVarSyncNonce((n) => n + 1)
+      setCanvasSyncNonce((n) => n + 1)
+    },
+    [draftQueue, hydration]
+  )
 
   const handleRevertTemplate = useCallback(async () => {
     if (!selectedTemplateId) return
     setIsReverting(true)
     try {
       await draftQueue.discard(selectedTemplateId)
-      await db.deleteDraft(selectedTemplateId)
-        .catch(() => { /* non-fatal */ })
+      await db.deleteDraft(selectedTemplateId).catch(() => {
+        /* non-fatal */
+      })
       const committed = await db.getTemplate(selectedTemplateId)
       if (!committed) return
-      setTemplates((prev) => prev.map((t) => t.id === selectedTemplateId ? committed : t))
+      setTemplates((prev) => prev.map((t) => (t.id === selectedTemplateId ? committed : t)))
       syncEditorToTemplate(committed, false)
     } finally {
       setIsReverting(false)
       setShowRevertConfirm(false)
     }
-  }, [selectedTemplateId, syncEditorToTemplate])
+  }, [draftQueue, selectedTemplateId, syncEditorToTemplate])
 
   const handleRestoreSuccess = useCallback(async () => {
     await draftQueue.discard()
@@ -1329,7 +1272,7 @@ export function App() {
       setSelectedTemplateId(loadedTemplates[0].id)
     }
     showToast('Restauração concluída. Modelos e biblioteca atualizados.')
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedTemplateId, syncEditorToTemplate, showToast])
 
   // Printer handlers
@@ -1381,262 +1324,272 @@ export function App() {
     await printerClient.refreshRfidInfo()
   }, [])
 
-  const handleApplyRfidDimensions = useCallback((widthMm: number, heightMm: number, consumablesType?: number) => {
-    const activeTemplate = selectedTemplateRef.current
-    if (!activeTemplate) return
-    const currentProfile = getProfileById(activeTemplate.label_profile)
-    const resolution = resolveRfidProfileMatch(
-      widthMm,
-      heightMm,
-      getCustomProfiles(),
-      currentProfile.printDirection,
-      consumablesType,
-    )
-    void handleProfileChange(resolution.profileId)
-    if (resolution.exceedsPrinthead) {
-      showToast(ptBR.printer.rfidAppliedGuardrailToast(resolution.widthMm, resolution.heightMm))
-      setShowLabelSettings(true)
-    } else {
-      showToast(ptBR.printer.rfidAppliedToast(resolution.matchedName))
-    }
-  }, [handleProfileChange, showToast])
-
-  const handlePrint = useCallback(async (
-    printVariables: Record<string, string>,
-    options: PrintOptions,
-    reviewedContent?: ReviewedBitmap,
-    control?: ReviewedPrintExecutionControl
-  ) => {
-    const templateId = reviewedContent?.templateId ?? selectedTemplate?.id
-    const activeReview = remotePrintReviewRef.current
-    const fallbackTemplate =
-      activeReview?.kind === 'bitmap' && activeReview.fallbackTemplate?.id === templateId
-        ? activeReview.fallbackTemplate
-        : undefined
-    const template = templates.find((candidate) => candidate.id === templateId) ?? fallbackTemplate
-    const sourceBitmap = reviewedContent?.bitmap ?? bitmap
-    if (!sourceBitmap || !template) throw new Error(ptBR.messages.noReviewedContent)
-
-    const reviewedBitmap = new Uint8Array(sourceBitmap)
-    const w = reviewedContent?.width ?? (bitmapDims.w || dims.w)
-    const h = reviewedContent?.height ?? (bitmapDims.h || dims.h)
-    if (w <= 0 || h <= 0 || reviewedBitmap.length !== w * h) {
-      throw new Error(ptBR.messages.invalidReviewedBitmap)
-    }
-    const printerName = printerStatus.deviceName ?? ptBR.printer.unknownDevice
-    const frozenOptions = { ...options }
-
-    let printError: string | undefined
-    let printCancelled = false
-    let sentToPrinter = false
-    try {
-      await dispatchReviewedPrint({
-        templateId: template.id,
-        variables: { ...printVariables },
-        bitmap: reviewedBitmap,
-        width: w,
-        height: h,
-      }, frozenOptions, (reviewed, sendOptions, sendControl) => {
-        sentToPrinter = true
-        return printerClient.print(reviewed.bitmap, reviewed.width, reviewed.height, sendOptions, sendControl)
-      }, control)
-    } catch (e) {
-      if (isPrintCancelledError(e)) {
-        printCancelled = true
-        printError = ptBR.printDialog.printCancelled
-        showToast(ptBR.messages.printCancelled)
+  const handleApplyRfidDimensions = useCallback(
+    (widthMm: number, heightMm: number, consumablesType?: number) => {
+      const activeTemplate = selectedTemplateRef.current
+      if (!activeTemplate) return
+      const currentProfile = getProfileById(activeTemplate.label_profile)
+      const resolution = resolveRfidProfileMatch(widthMm, heightMm, getCustomProfiles(), currentProfile.printDirection, consumablesType)
+      void handleProfileChange(resolution.profileId)
+      if (resolution.exceedsPrinthead) {
+        showToast(ptBR.printer.rfidAppliedGuardrailToast(resolution.widthMm, resolution.heightMm))
+        setShowLabelSettings(true)
       } else {
-        printError = formatUiError(e, ptBR.printDialog.printFailed)
+        showToast(ptBR.printer.rfidAppliedToast(resolution.matchedName))
       }
-      throw e
-    } finally {
-      if (sentToPrinter || !printCancelled) {
-        try {
-          const historyBitmap = prepareBitmapForPrintHistory(reviewedBitmap, w, h, frozenOptions)
-          const pngB64 = await bitmapToPngBase64(historyBitmap.bitmap, historyBitmap.width, historyBitmap.height)
-          await db.savePrintJob({
-            template_id: template.id,
-            template_name: template.name,
-            label_profile: template.label_profile,
-            bitmap_width: historyBitmap.width,
-            bitmap_height: historyBitmap.height,
-            variables_used: stripCsvControlColumns(printVariables),
-            bitmap_png_b64: pngB64,
-            printer_name: printerName,
-            printed_at: new Date().toISOString(),
-            success: printError === undefined,
-            error: printError ?? null,
-          })
-        } catch {
-          // history save failure is non-fatal
+    },
+    [handleProfileChange, showToast]
+  )
+
+  const handlePrint = useCallback(
+    async (
+      printVariables: Record<string, string>,
+      options: PrintOptions,
+      reviewedContent?: ReviewedBitmap,
+      control?: ReviewedPrintExecutionControl
+    ) => {
+      const templateId = reviewedContent?.templateId ?? selectedTemplate?.id
+      const activeReview = remotePrintReviewRef.current
+      const fallbackTemplate =
+        activeReview?.kind === 'bitmap' && activeReview.fallbackTemplate?.id === templateId ? activeReview.fallbackTemplate : undefined
+      const template = templates.find((candidate) => candidate.id === templateId) ?? fallbackTemplate
+      const sourceBitmap = reviewedContent?.bitmap ?? bitmap
+      if (!sourceBitmap || !template) throw new Error(ptBR.messages.noReviewedContent)
+
+      const reviewedBitmap = new Uint8Array(sourceBitmap)
+      const w = reviewedContent?.width ?? (bitmapDims.w || dims.w)
+      const h = reviewedContent?.height ?? (bitmapDims.h || dims.h)
+      if (w <= 0 || h <= 0 || reviewedBitmap.length !== w * h) {
+        throw new Error(ptBR.messages.invalidReviewedBitmap)
+      }
+      const printerName = printerStatus.deviceName ?? ptBR.printer.unknownDevice
+      const frozenOptions = { ...options }
+
+      let printError: string | undefined
+      let printCancelled = false
+      let sentToPrinter = false
+      try {
+        await dispatchReviewedPrint(
+          {
+            templateId: template.id,
+            variables: { ...printVariables },
+            bitmap: reviewedBitmap,
+            width: w,
+            height: h,
+          },
+          frozenOptions,
+          (reviewed, sendOptions, sendControl) => {
+            sentToPrinter = true
+            return printerClient.print(reviewed.bitmap, reviewed.width, reviewed.height, sendOptions, sendControl)
+          },
+          control
+        )
+      } catch (e) {
+        if (isPrintCancelledError(e)) {
+          printCancelled = true
+          printError = ptBR.printDialog.printCancelled
+          showToast(ptBR.messages.printCancelled)
+        } else {
+          printError = formatUiError(e, ptBR.printDialog.printFailed)
         }
-      }
-    }
-
-    showPrintSuccess(ptBR.messages.printSuccess(frozenOptions.quantity, printerName))
-  }, [bitmap, bitmapDims, selectedTemplate, templates, printerStatus, dims, showPrintSuccess, showToast])
-
-  const handleBatchPrint = useCallback(async (
-    rows: ReviewedBatchRow[],
-    options: PrintOptions,
-    templateId: string,
-    control?: ReviewedBatchExecutionControl
-  ) => {
-    const template = templates.find((candidate) => candidate.id === templateId)
-    if (!template) throw new Error(ptBR.messages.reviewedTemplateUnavailable)
-    if (rows.length === 0) throw new Error(ptBR.messages.selectAtLeastOneRow)
-    const frozenRows = rows.map((row) => {
-      const rowBitmap = new Uint8Array(row.bitmap)
-      if (row.templateId !== templateId || row.width <= 0 || row.height <= 0 || rowBitmap.length !== row.width * row.height) {
-        throw new Error(ptBR.messages.invalidBatchBitmap)
-      }
-      return { ...row, variables: { ...row.variables }, bitmap: rowBitmap }
-    })
-    const printerName = printerStatus.deviceName ?? ptBR.printer.unknownDevice
-    const frozenOptions = { ...options }
-    const totalLabels = frozenRows.reduce(
-      (sum, row) => sum + resolveBatchRowQuantity(row.quantity, frozenOptions.quantity),
-      0,
-    )
-    let completedLabels = 0
-    const pendingHistoryEntries: Array<{
-      row: { bitmap: Uint8Array; width: number; height: number; variables?: Record<string, string> }
-      rowOptions: PrintOptions
-      printed_at: string
-      success: boolean
-      error: string | null
-    }> = []
-
-    try {
-      await dispatchReviewedBatch(frozenRows, frozenOptions, async (row, rowOptions, rowControl) => {
-        try {
-          await printerClient.print(row.bitmap, row.width, row.height, rowOptions, rowControl)
-          completedLabels += rowOptions.quantity
-          pendingHistoryEntries.push({
-            row,
-            rowOptions,
-            printed_at: new Date().toISOString(),
-            success: true,
-            error: null,
-          })
-        } catch (e) {
-          const cancelled = isPrintCancelledError(e)
-          pendingHistoryEntries.push({
-            row,
-            rowOptions,
-            printed_at: new Date().toISOString(),
-            success: false,
-            error: cancelled ? ptBR.printDialog.printCancelled : formatUiError(e, ptBR.printDialog.printFailed),
-          })
-          throw e
-        }
-      }, control)
-    } catch (e) {
-      if (isPrintCancelledError(e)) {
-        showToast(ptBR.messages.batchPrintCancelled(completedLabels, totalLabels))
-      }
-      throw e
-    } finally {
-      if (pendingHistoryEntries.length > 0) {
-        try {
-          const entriesToPersist = pendingHistoryEntries.slice(-DEFAULT_PRINT_HISTORY_LIMIT)
-          const historyRecords: Array<Omit<db.PrintJobRecord, 'id'>> = []
-          for (const entry of entriesToPersist) {
-            const historyBitmap = prepareBitmapForPrintHistory(
-              entry.row.bitmap,
-              entry.row.width,
-              entry.row.height,
-              entry.rowOptions,
-            )
-            historyRecords.push({
+        throw e
+      } finally {
+        if (sentToPrinter || !printCancelled) {
+          try {
+            const historyBitmap = prepareBitmapForPrintHistory(reviewedBitmap, w, h, frozenOptions)
+            const pngB64 = await bitmapToPngBase64(historyBitmap.bitmap, historyBitmap.width, historyBitmap.height)
+            await db.savePrintJob({
               template_id: template.id,
               template_name: template.name,
               label_profile: template.label_profile,
               bitmap_width: historyBitmap.width,
               bitmap_height: historyBitmap.height,
-              variables_used: stripCsvControlColumns(entry.row.variables ?? {}),
-              bitmap_png_b64: await bitmapToPngBase64(historyBitmap.bitmap, historyBitmap.width, historyBitmap.height),
+              variables_used: stripCsvControlColumns(printVariables),
+              bitmap_png_b64: pngB64,
               printer_name: printerName,
-              printed_at: entry.printed_at,
-              success: entry.success,
-              error: entry.error,
+              printed_at: new Date().toISOString(),
+              success: printError === undefined,
+              error: printError ?? null,
             })
+          } catch {
+            // history save failure is non-fatal
           }
-          await db.savePrintJobs(historyRecords)
-        } catch { /* non-fatal */ }
-      }
-    }
-
-    showPrintSuccess(ptBR.messages.batchPrintSuccess(totalLabels, printerName))
-  }, [templates, printerStatus, showPrintSuccess, showToast])
-
-  const handleReprintHistoryJob = useCallback(async (job: db.PrintJobRecord) => {
-    const liveTemplate =
-      templates.find((candidate) => candidate.id === job.template_id) ??
-      (await db.getTemplate(job.template_id).catch(() => null))
-
-    if (liveTemplate) {
-      const mergedVariables: Record<string, string> = {
-        ...Object.fromEntries(liveTemplate.variables.map((variable) => [variable.name, variable.default])),
-        ...stripCsvControlColumns(job.variables_used),
-      }
-      const review: RemotePrintReview = {
-        id: ++remoteReviewIdRef.current,
-        kind: 'variables',
-        templateId: liveTemplate.id,
-        rows: [mergedVariables],
-        ready: false,
-        singleMode: true,
-        source: ptBR.history.reprintSource,
-      }
-      remoteReviewReturnContextRef.current = pendingRemoteReviewRestoreRef.current ??
-        remoteReviewReturnContextRef.current ?? {
-          templateId: selectedTemplateIdRef.current,
-          variableValues: { ...variableValuesRef.current },
-          activePrintRow: activePrintRowRef.current,
         }
-      cancelBitmapRendersRef.current()
-      setPrintError(null)
-      setShowPrintDialog(false)
-      setShowHistory(false)
-      setRemotePrintReview(review)
-
-      if (liveTemplate.id !== selectedTemplateIdRef.current) {
-        await persistCurrentDraftRef.current()
-        if (remoteReviewIdRef.current !== review.id) return
-        setTemplateLoading(true)
-        setSelectedTemplateId(liveTemplate.id)
       }
-      setRemotePrintReview((current) => (current?.id === review.id ? { ...current, ready: true } : current))
-      return
-    }
 
-    if (job.bitmap_png_b64) {
-      const decoded = await pngBase64To1BitBitmap(job.bitmap_png_b64)
-      const { template: fallbackTemplate, labelProfile: fallbackLabelProfile } =
-        buildFallbackTemplateForPrintJob(job, decoded.width, decoded.height)
-      const review: RemotePrintReview = {
-        id: ++remoteReviewIdRef.current,
-        kind: 'bitmap',
-        templateId: fallbackTemplate.id,
-        bitmap: decoded.bitmap,
-        width: decoded.width,
-        height: decoded.height,
-        ready: true,
-        source: ptBR.history.reprintSource,
-        fallbackTemplate,
-        fallbackLabelProfile,
+      showPrintSuccess(ptBR.messages.printSuccess(frozenOptions.quantity, printerName))
+    },
+    [bitmap, bitmapDims, selectedTemplate, templates, printerStatus, dims, showPrintSuccess, showToast]
+  )
+
+  const handleBatchPrint = useCallback(
+    async (rows: ReviewedBatchRow[], options: PrintOptions, templateId: string, control?: ReviewedBatchExecutionControl) => {
+      const template = templates.find((candidate) => candidate.id === templateId)
+      if (!template) throw new Error(ptBR.messages.reviewedTemplateUnavailable)
+      if (rows.length === 0) throw new Error(ptBR.messages.selectAtLeastOneRow)
+      const frozenRows = rows.map((row) => {
+        const rowBitmap = new Uint8Array(row.bitmap)
+        if (row.templateId !== templateId || row.width <= 0 || row.height <= 0 || rowBitmap.length !== row.width * row.height) {
+          throw new Error(ptBR.messages.invalidBatchBitmap)
+        }
+        return { ...row, variables: { ...row.variables }, bitmap: rowBitmap }
+      })
+      const printerName = printerStatus.deviceName ?? ptBR.printer.unknownDevice
+      const frozenOptions = { ...options }
+      const totalLabels = frozenRows.reduce((sum, row) => sum + resolveBatchRowQuantity(row.quantity, frozenOptions.quantity), 0)
+      let completedLabels = 0
+      const pendingHistoryEntries: Array<{
+        row: {
+          bitmap: Uint8Array
+          width: number
+          height: number
+          variables?: Record<string, string>
+        }
+        rowOptions: PrintOptions
+        printed_at: string
+        success: boolean
+        error: string | null
+      }> = []
+
+      try {
+        await dispatchReviewedBatch(
+          frozenRows,
+          frozenOptions,
+          async (row, rowOptions, rowControl) => {
+            try {
+              await printerClient.print(row.bitmap, row.width, row.height, rowOptions, rowControl)
+              completedLabels += rowOptions.quantity
+              pendingHistoryEntries.push({
+                row,
+                rowOptions,
+                printed_at: new Date().toISOString(),
+                success: true,
+                error: null,
+              })
+            } catch (e) {
+              const cancelled = isPrintCancelledError(e)
+              pendingHistoryEntries.push({
+                row,
+                rowOptions,
+                printed_at: new Date().toISOString(),
+                success: false,
+                error: cancelled ? ptBR.printDialog.printCancelled : formatUiError(e, ptBR.printDialog.printFailed),
+              })
+              throw e
+            }
+          },
+          control
+        )
+      } catch (e) {
+        if (isPrintCancelledError(e)) {
+          showToast(ptBR.messages.batchPrintCancelled(completedLabels, totalLabels))
+        }
+        throw e
+      } finally {
+        if (pendingHistoryEntries.length > 0) {
+          try {
+            const entriesToPersist = pendingHistoryEntries.slice(-DEFAULT_PRINT_HISTORY_LIMIT)
+            const historyRecords: Array<Omit<db.PrintJobRecord, 'id'>> = []
+            for (const entry of entriesToPersist) {
+              const historyBitmap = prepareBitmapForPrintHistory(entry.row.bitmap, entry.row.width, entry.row.height, entry.rowOptions)
+              historyRecords.push({
+                template_id: template.id,
+                template_name: template.name,
+                label_profile: template.label_profile,
+                bitmap_width: historyBitmap.width,
+                bitmap_height: historyBitmap.height,
+                variables_used: stripCsvControlColumns(entry.row.variables ?? {}),
+                bitmap_png_b64: await bitmapToPngBase64(historyBitmap.bitmap, historyBitmap.width, historyBitmap.height),
+                printer_name: printerName,
+                printed_at: entry.printed_at,
+                success: entry.success,
+                error: entry.error,
+              })
+            }
+            await db.savePrintJobs(historyRecords)
+          } catch {
+            /* non-fatal */
+          }
+        }
       }
-      cancelBitmapRendersRef.current()
-      setPrintError(null)
-      setShowPrintDialog(false)
-      setShowHistory(false)
-      setRemotePrintReview(review)
-      return
-    }
 
-    throw new Error(ptBR.history.reprintUnavailable)
-  }, [templates])
+      showPrintSuccess(ptBR.messages.batchPrintSuccess(totalLabels, printerName))
+    },
+    [templates, printerStatus, showPrintSuccess, showToast]
+  )
+
+  const handleReprintHistoryJob = useCallback(
+    async (job: db.PrintJobRecord) => {
+      const liveTemplate =
+        templates.find((candidate) => candidate.id === job.template_id) ?? (await db.getTemplate(job.template_id).catch(() => null))
+
+      if (liveTemplate) {
+        const mergedVariables: Record<string, string> = {
+          ...Object.fromEntries(liveTemplate.variables.map((variable) => [variable.name, variable.default])),
+          ...stripCsvControlColumns(job.variables_used),
+        }
+        const review: RemotePrintReview = {
+          id: ++remoteReviewIdRef.current,
+          kind: 'variables',
+          templateId: liveTemplate.id,
+          rows: [mergedVariables],
+          ready: false,
+          singleMode: true,
+          source: ptBR.history.reprintSource,
+        }
+        remoteReviewReturnContextRef.current = pendingRemoteReviewRestoreRef.current ??
+          remoteReviewReturnContextRef.current ?? {
+            templateId: selectedTemplateIdRef.current,
+            variableValues: { ...variableValuesRef.current },
+            activePrintRow: activePrintRowRef.current,
+          }
+        cancelBitmapRendersRef.current()
+        setPrintError(null)
+        setShowPrintDialog(false)
+        setShowHistory(false)
+        setRemotePrintReview(review)
+
+        if (liveTemplate.id !== selectedTemplateIdRef.current) {
+          await persistCurrentDraftRef.current()
+          if (remoteReviewIdRef.current !== review.id) return
+          setTemplateLoading(true)
+          setSelectedTemplateId(liveTemplate.id)
+        }
+        setRemotePrintReview((current) => (current?.id === review.id ? { ...current, ready: true } : current))
+        return
+      }
+
+      if (job.bitmap_png_b64) {
+        const decoded = await pngBase64To1BitBitmap(job.bitmap_png_b64)
+        const { template: fallbackTemplate, labelProfile: fallbackLabelProfile } = buildFallbackTemplateForPrintJob(
+          job,
+          decoded.width,
+          decoded.height
+        )
+        const review: RemotePrintReview = {
+          id: ++remoteReviewIdRef.current,
+          kind: 'bitmap',
+          templateId: fallbackTemplate.id,
+          bitmap: decoded.bitmap,
+          width: decoded.width,
+          height: decoded.height,
+          ready: true,
+          source: ptBR.history.reprintSource,
+          fallbackTemplate,
+          fallbackLabelProfile,
+        }
+        cancelBitmapRendersRef.current()
+        setPrintError(null)
+        setShowPrintDialog(false)
+        setShowHistory(false)
+        setRemotePrintReview(review)
+        return
+      }
+
+      throw new Error(ptBR.history.reprintUnavailable)
+    },
+    [templates]
+  )
 
   const handleRenderRow = useMemo(
     () =>
@@ -1657,8 +1610,7 @@ export function App() {
           return htmlTo1BitBitmap(html, w, h, vars, referenceDate)
         },
         getDefaultHtml: defaultHtmlForProfile,
-        getCanvasSize: (profileId, displayOrientation) =>
-          getCanvasDims(getProfileById(profileId), displayOrientation),
+        getCanvasSize: (profileId, displayOrientation) => getCanvasDims(getProfileById(profileId), displayOrientation),
       }),
     []
   )
@@ -1670,9 +1622,7 @@ export function App() {
       return
     }
     const flushedCanvasJson = canvasRef.current?.flushCanvasChange() ?? null
-    const templateSnapshot = flushedCanvasJson !== null
-      ? { ...selectedTemplate, canvas_json: flushedCanvasJson }
-      : selectedTemplate
+    const templateSnapshot = flushedCanvasJson !== null ? { ...selectedTemplate, canvas_json: flushedCanvasJson } : selectedTemplate
     const profileSnapshot = labelProfile
     const prepareOptionsSnapshot = activeMaterialPrepareOptions
     const variableSnapshot = stripCsvControlColumns(variableValues)
@@ -1688,18 +1638,15 @@ export function App() {
         case 'material':
           return ptBR.messages.incompatibleMaterial(
             formatLabelProfileName(compatResult.expected),
-            formatLabelProfileName(compatResult.actual),
+            formatLabelProfileName(compatResult.actual)
           )
         case 'orientation':
           return ptBR.messages.incompatibleOrientation(
             formatDisplayOrientation(compatResult.expected),
-            formatDisplayOrientation(compatResult.actual),
+            formatDisplayOrientation(compatResult.actual)
           )
         case 'media_type':
-          return ptBR.messages.incompatibleMediaType(
-            formatB1LabelType(compatResult.expected),
-            formatB1LabelType(compatResult.actual),
-          )
+          return ptBR.messages.incompatibleMediaType(formatB1LabelType(compatResult.expected), formatB1LabelType(compatResult.actual))
       }
     }
 
@@ -1756,32 +1703,48 @@ export function App() {
       addingToBasketRef.current = false
       setAddingToBasket(false)
     }
-  }, [selectedTemplate, bitmap, labelProfile, activeMaterialConfig, variableValues, printRows, activePrintRow, activeMaterialPrepareOptions, handleRenderRow, showToast])
+  }, [
+    selectedTemplate,
+    bitmap,
+    labelProfile,
+    activeMaterialConfig,
+    variableValues,
+    printRows,
+    activePrintRow,
+    activeMaterialPrepareOptions,
+    handleRenderRow,
+    showToast,
+  ])
 
-  const handlePrintBasketItem = useCallback(async (
-    item: BasketItem,
-    control?: ReviewedPrintExecutionControl,
-  ) => {
-    const itemProfile = getProfileById(item.labelProfile)
-    const calibration = resolveB1CalibrationOffsets({
-      offsetTransverseDots: item.offsetTransverseDots,
-      offsetFeedDots: item.offsetFeedDots,
-    })
-    const options: PrintOptions = {
-      density: item.density,
-      quantity: item.quantity,
-      labelType: normalizeB1LabelType(item.labelType ?? itemProfile.labelType),
-      printHalf: 'both',
-      printDirection: getEffectivePrintDirection(itemProfile, item.displayOrientation),
-      ...calibration,
-    }
-    await handlePrint(item.variableValues, options, {
-      templateId: item.templateId,
-      bitmap: item.bitmap,
-      width: item.bitmapWidth,
-      height: item.bitmapHeight,
-    }, control)
-  }, [handlePrint])
+  const handlePrintBasketItem = useCallback(
+    async (item: BasketItem, control?: ReviewedPrintExecutionControl) => {
+      const itemProfile = getProfileById(item.labelProfile)
+      const calibration = resolveB1CalibrationOffsets({
+        offsetTransverseDots: item.offsetTransverseDots,
+        offsetFeedDots: item.offsetFeedDots,
+      })
+      const options: PrintOptions = {
+        density: item.density,
+        quantity: item.quantity,
+        labelType: normalizeB1LabelType(item.labelType ?? itemProfile.labelType),
+        printHalf: 'both',
+        printDirection: getEffectivePrintDirection(itemProfile, item.displayOrientation),
+        ...calibration,
+      }
+      await handlePrint(
+        item.variableValues,
+        options,
+        {
+          templateId: item.templateId,
+          bitmap: item.bitmap,
+          width: item.bitmapWidth,
+          height: item.bitmapHeight,
+        },
+        control
+      )
+    },
+    [handlePrint]
+  )
 
   // Intercept 'icon', 'frame', and 'pdf' tools: open modal
   useEffect(() => {
@@ -1839,24 +1802,30 @@ export function App() {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [editorMode, selectedTemplate])
 
-  const handleFrameSelect = useCallback((frame: FrameDefinition) => {
-    if (!labelProfile || !selectedTemplate) return
-    const areas = getLabelAreas(labelProfile, selectedTemplate.display_orientation)
-    canvasRef.current?.insertDecoration('frame', placeInAreas(areas, frame.createNodes))
-    setShowFrameModal(false)
-    setActiveTool('select')
-  }, [labelProfile, selectedTemplate])
+  const handleFrameSelect = useCallback(
+    (frame: FrameDefinition) => {
+      if (!labelProfile || !selectedTemplate) return
+      const areas = getLabelAreas(labelProfile, selectedTemplate.display_orientation)
+      canvasRef.current?.insertDecoration('frame', placeInAreas(areas, frame.createNodes))
+      setShowFrameModal(false)
+      setActiveTool('select')
+    },
+    [labelProfile, selectedTemplate]
+  )
 
-  const handleBackgroundSelect = useCallback((background: BackgroundDefinition) => {
-    if (!labelProfile || !selectedTemplate) return
-    const areas = getLabelAreas(labelProfile, selectedTemplate.display_orientation)
-    canvasRef.current?.insertDecoration(
-      'background',
-      placeInAreas(areas, (w, h) => [createBackgroundNode(background, w, h)]),
-    )
-    setShowFrameModal(false)
-    setActiveTool('select')
-  }, [labelProfile, selectedTemplate])
+  const handleBackgroundSelect = useCallback(
+    (background: BackgroundDefinition) => {
+      if (!labelProfile || !selectedTemplate) return
+      const areas = getLabelAreas(labelProfile, selectedTemplate.display_orientation)
+      canvasRef.current?.insertDecoration(
+        'background',
+        placeInAreas(areas, (w, h) => [createBackgroundNode(background, w, h)])
+      )
+      setShowFrameModal(false)
+      setActiveTool('select')
+    },
+    [labelProfile, selectedTemplate]
+  )
 
   const handleIconSelect = useCallback((filename: string) => {
     const src = filename.startsWith('data:') || filename.startsWith('/') ? filename : '/icons/' + filename
@@ -1905,101 +1874,117 @@ export function App() {
     setActiveTool('select')
   }, [])
 
-  const handleLabelCompositionInsert = useCallback(async (
-    json: string,
-    iconInputs: Array<File | { dataUrl: string; name: string; b1Preparation?: ImageB1Preparation; iconGeneration?: IconGenerationMetadata }>,
-  ) => {
-    if (!selectedTemplate || !labelProfile || editorMode !== 'canvas') {
-      throw new Error('Abra uma etiqueta no modo Canvas antes de inserir a composição.')
-    }
-
-    const composition = parseLabelComposition(json, { width: dims.w, height: dims.h })
-    const expectedIconCount = composition.objects.filter((object) => object.type === 'icon').length
-    if (iconInputs.length !== expectedIconCount) {
-      throw new Error(`Selecione exatamente ${expectedIconCount} PNG${expectedIconCount === 1 ? '' : 's'}, um para cada ícone.`)
-    }
-
-    const iconDataUrls: string[] = []
-    const iconOptions: Array<{ b1Preparation?: ImageB1Preparation; iconGeneration?: IconGenerationMetadata }> = []
-
-    for (let index = 0; index < iconInputs.length; index++) {
-      const input = iconInputs[index]
-      if (input instanceof File) {
-        if (input.size > 10 * 1024 * 1024) {
-          throw new Error(`O PNG do ícone ${index + 1} excede 10 MB. Exporte uma versão menor.`)
-        }
-        const signature = new Uint8Array(await input.slice(0, 8).arrayBuffer())
-        if (!hasPngSignature(signature)) {
-          throw new Error(`O arquivo do ícone ${index + 1} não é um PNG válido. Selecione um arquivo PNG.`)
-        }
-        const dataUrl = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader()
-          reader.onerror = () => reject(new Error(`Não foi possível ler o PNG do ícone ${index + 1}. Selecione-o novamente.`))
-          reader.onload = () => {
-            if (typeof reader.result === 'string') resolve(reader.result)
-            else reject(new Error(`Não foi possível carregar o PNG do ícone ${index + 1}. Selecione-o novamente.`))
+  const handleLabelCompositionInsert = useCallback(
+    async (
+      json: string,
+      iconInputs: Array<
+        | File
+        | {
+            dataUrl: string
+            name: string
+            b1Preparation?: ImageB1Preparation
+            iconGeneration?: IconGenerationMetadata
           }
-          reader.readAsDataURL(input.slice(0, input.size, 'image/png'))
-        })
-        iconDataUrls.push(dataUrl)
-        iconOptions.push({})
-      } else {
-        iconDataUrls.push(input.dataUrl)
-        iconOptions.push({
-          b1Preparation: input.b1Preparation,
-          iconGeneration: input.iconGeneration,
-        })
+      >
+    ) => {
+      if (!selectedTemplate || !labelProfile || editorMode !== 'canvas') {
+        throw new Error('Abra uma etiqueta no modo Canvas antes de inserir a composição.')
       }
-    }
 
-    const nodeDrafts = toLabelCanvasNodeDrafts(composition, iconDataUrls, iconOptions)
-    const canvas = canvasRef.current
-    if (!canvas) throw new Error('O canvas não está disponível. Reabra o editor e tente novamente.')
-    await canvas.insertComposedNodes(nodeDrafts)
-    setShowLabelComposeModal(false)
-    showToast(`${nodeDrafts.length} objetos inseridos no canvas.`)
-  }, [dims.w, dims.h, editorMode, labelProfile, selectedTemplate, showToast])
+      const composition = parseLabelComposition(json, { width: dims.w, height: dims.h })
+      const expectedIconCount = composition.objects.filter((object) => object.type === 'icon').length
+      if (iconInputs.length !== expectedIconCount) {
+        throw new Error(`Selecione exatamente ${expectedIconCount} PNG${expectedIconCount === 1 ? '' : 's'}, um para cada ícone.`)
+      }
 
-  const handleQuickLabelCreate = useCallback(async (title: string, drafts: LabelCanvasNodeDraft[]) => {
-    await persistCurrentDraftRef.current()
+      const iconDataUrls: string[] = []
+      const iconOptions: Array<{
+        b1Preparation?: ImageB1Preparation
+        iconGeneration?: IconGenerationMetadata
+      }> = []
 
-    const usedIds = new Set<string>()
-    const nodes: NodeConfig[] = drafts.map((draft) => {
-      let id = crypto.randomUUID()
-      while (usedIds.has(id)) id = crypto.randomUUID()
-      usedIds.add(id)
-      return { ...draft, id } as NodeConfig
-    })
-    const template = await db.createTemplate({
-      name: `Etiqueta rápida — ${title}`.slice(0, 100),
-      mode: 'canvas',
-      canvas_json: JSON.stringify({ version: 1, nodes }),
-      html: null,
-      variables: [],
-      label_profile: QUICK_LABEL_PROFILE_ID,
-      display_orientation: 'landscape',
-      corner_style: 'rect',
-      density: 3,
-      print_rows: [],
-      variable_text: null,
-    })
+      for (let index = 0; index < iconInputs.length; index++) {
+        const input = iconInputs[index]
+        if (input instanceof File) {
+          if (input.size > 10 * 1024 * 1024) {
+            throw new Error(`O PNG do ícone ${index + 1} excede 10 MB. Exporte uma versão menor.`)
+          }
+          const signature = new Uint8Array(await input.slice(0, 8).arrayBuffer())
+          if (!hasPngSignature(signature)) {
+            throw new Error(`O arquivo do ícone ${index + 1} não é um PNG válido. Selecione um arquivo PNG.`)
+          }
+          const dataUrl = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader()
+            reader.onerror = () => reject(new Error(`Não foi possível ler o PNG do ícone ${index + 1}. Selecione-o novamente.`))
+            reader.onload = () => {
+              if (typeof reader.result === 'string') resolve(reader.result)
+              else reject(new Error(`Não foi possível carregar o PNG do ícone ${index + 1}. Selecione-o novamente.`))
+            }
+            reader.readAsDataURL(input.slice(0, input.size, 'image/png'))
+          })
+          iconDataUrls.push(dataUrl)
+          iconOptions.push({})
+        } else {
+          iconDataUrls.push(input.dataUrl)
+          iconOptions.push({
+            b1Preparation: input.b1Preparation,
+            iconGeneration: input.iconGeneration,
+          })
+        }
+      }
 
-    setTemplates((previous) => [...previous, template])
-    setBitmap(null)
-    setBitmapDims({ w: 0, h: 0 })
-    setSelectedObject(null)
-    setCanvasNodes([])
-    setCanvasSelectedIds([])
-    setActiveTool('select')
-    setPrintRows([])
-    setActivePrintRow(0)
-    setVariableValues({})
-    setEditorMode('canvas')
-    setIsDirty(false)
-    setSelectedTemplateId(template.id)
-    showToast('Nova etiqueta 50×30 criada como modelo independente.')
-  }, [showToast])
+      const nodeDrafts = toLabelCanvasNodeDrafts(composition, iconDataUrls, iconOptions)
+      const canvas = canvasRef.current
+      if (!canvas) throw new Error('O canvas não está disponível. Reabra o editor e tente novamente.')
+      await canvas.insertComposedNodes(nodeDrafts)
+      setShowLabelComposeModal(false)
+      showToast(`${nodeDrafts.length} objetos inseridos no canvas.`)
+    },
+    [dims.w, dims.h, editorMode, labelProfile, selectedTemplate, showToast]
+  )
 
+  const handleQuickLabelCreate = useCallback(
+    async (title: string, drafts: LabelCanvasNodeDraft[]) => {
+      await persistCurrentDraftRef.current()
+
+      const usedIds = new Set<string>()
+      const nodes: NodeConfig[] = drafts.map((draft) => {
+        let id = crypto.randomUUID()
+        while (usedIds.has(id)) id = crypto.randomUUID()
+        usedIds.add(id)
+        return { ...draft, id } as NodeConfig
+      })
+      const template = await db.createTemplate({
+        name: `Etiqueta rápida — ${title}`.slice(0, 100),
+        mode: 'canvas',
+        canvas_json: JSON.stringify({ version: 1, nodes }),
+        html: null,
+        variables: [],
+        label_profile: QUICK_LABEL_PROFILE_ID,
+        display_orientation: 'landscape',
+        corner_style: 'rect',
+        density: 3,
+        print_rows: [],
+        variable_text: null,
+      })
+
+      setTemplates((previous) => [...previous, template])
+      setBitmap(null)
+      setBitmapDims({ w: 0, h: 0 })
+      setSelectedObject(null)
+      setCanvasNodes([])
+      setCanvasSelectedIds([])
+      setActiveTool('select')
+      setPrintRows([])
+      setActivePrintRow(0)
+      setVariableValues({})
+      setEditorMode('canvas')
+      setIsDirty(false)
+      setSelectedTemplateId(template.id)
+      showToast('Nova etiqueta 50×30 criada como modelo independente.')
+    },
+    [showToast]
+  )
 
   const transportSupport = useMemo(() => getPrinterTransportSupport(), [])
 
@@ -2179,9 +2164,7 @@ export function App() {
             onUpdate={(patch) => canvasRef.current?.updateSelected(patch)}
             canvasHeight={dims.h}
           />
-          {hasSelection && (
-            <DocAlignPanel onAlign={(dir: AlignDocDirection) => canvasRef.current?.alignToDocument(dir)} />
-          )}
+          {hasSelection && <DocAlignPanel onAlign={(dir: AlignDocDirection) => canvasRef.current?.alignToDocument(dir)} />}
           <LayerPanel
             nodes={canvasNodes}
             selectedIds={canvasSelectedIds}
@@ -2233,7 +2216,9 @@ export function App() {
             >
               <span>📂</span>
               <span>{ptBR.header.galleryButton}</span>
-              <span className="rounded-full bg-accent-hover px-1.5 py-0.2 text-[10px] text-white font-mono">{templates.length + STARTER_TEMPLATES_COUNT}</span>
+              <span className="rounded-full bg-accent-hover px-1.5 py-0.2 text-[10px] text-white font-mono">
+                {templates.length + STARTER_TEMPLATES_COUNT}
+              </span>
             </button>
             <button
               type="button"
@@ -2259,9 +2244,9 @@ export function App() {
             </button>
             {isDirty && (
               <button
-                  type="button"
-                  onClick={() => setShowRevertConfirm(true)}
-                  className="hidden sm:inline-block text-xs px-2.5 py-1.5 bg-[#333] hover:bg-[#444] text-ink-muted hover:text-gray-200 rounded border border-control transition-colors"
+                type="button"
+                onClick={() => setShowRevertConfirm(true)}
+                className="hidden sm:inline-block text-xs px-2.5 py-1.5 bg-[#333] hover:bg-[#444] text-ink-muted hover:text-gray-200 rounded border border-control transition-colors"
               >
                 {ptBR.common.revert}
               </button>
@@ -2288,8 +2273,8 @@ export function App() {
             basketSummary.remainingItemCount > 0
               ? 'bg-blue-900/40 hover:bg-blue-800/40 border-blue-500/50 text-blue-200'
               : basketSummary.completedItemCount > 0
-              ? 'bg-green-900/30 hover:bg-green-800/35 border-green-500/40 text-green-200'
-              : 'bg-[#333] hover:bg-[#444] border-control text-gray-200'
+                ? 'bg-green-900/30 hover:bg-green-800/35 border-green-500/40 text-green-200'
+                : 'bg-[#333] hover:bg-[#444] border-control text-gray-200'
           }`}
           title={ptBR.header.basketTitle}
           aria-label={ptBR.header.basket}
@@ -2297,9 +2282,7 @@ export function App() {
           <span aria-hidden="true">🧺</span>
           <span className="hidden sm:inline">{ptBR.header.basket}</span>
           {basketSummary.remainingLabels > 0 ? (
-            <span className="px-1.5 py-0.2 text-[10px] rounded-full bg-accent text-white font-bold">
-              {basketSummary.remainingLabels}
-            </span>
+            <span className="px-1.5 py-0.2 text-[10px] rounded-full bg-accent text-white font-bold">{basketSummary.remainingLabels}</span>
           ) : basketSummary.completedItemCount > 0 ? (
             <span
               className="px-1.5 py-0.2 text-[10px] rounded-full bg-green-700 text-white font-bold"
@@ -2312,26 +2295,13 @@ export function App() {
         <HeaderOverflowMenu items={overflowMenuItems} />
       </header>
 
-      <FeedbackOverlay
-        error={error}
-        onDismissError={() => setError(null)}
-        printSuccess={printSuccess}
-        toast={toast}
-      />
+      <FeedbackOverlay error={error} onDismissError={() => setError(null)} printSuccess={printSuccess} toast={toast} />
 
       <div className="flex flex-1 overflow-hidden">
         <div className="flex-1 flex overflow-hidden">
           {loadingTemplates ? (
-            <main
-              id="main-content"
-              tabIndex={-1}
-              className="flex-1 flex items-center justify-center focus:outline-none"
-            >
-              <div
-                role="status"
-                aria-live="polite"
-                className="text-sm text-ink-muted"
-              >
+            <main id="main-content" tabIndex={-1} className="flex-1 flex items-center justify-center focus:outline-none">
+              <div role="status" aria-live="polite" className="text-sm text-ink-muted">
                 {ptBR.emptyWorkspace.loading}
               </div>
             </main>
@@ -2341,13 +2311,7 @@ export function App() {
               onSelectTemplate={handleSelectTemplate}
               onOpenGallery={() => setShowGallery(true)}
               onOpenQuickLabel={() => setShowQuickLabelModal(true)}
-              onCreateBlankTemplate={() =>
-                handleCreateTemplate(
-                  ptBR.emptyWorkspace.blankTemplateDefaultName,
-                  DEFAULT_PROFILE_ID,
-                  'canvas'
-                )
-              }
+              onCreateBlankTemplate={() => handleCreateTemplate(ptBR.emptyWorkspace.blankTemplateDefaultName, DEFAULT_PROFILE_ID, 'canvas')}
               onOpenBackup={() => setShowBackup(true)}
               readOnly={isPreview || isPrint}
               onError={setError}
@@ -2363,11 +2327,7 @@ export function App() {
                   onImageUpload={() => canvasRef.current?.triggerImageUpload()}
                 />
               )}
-              <main
-                id="main-content"
-                tabIndex={-1}
-                className="flex flex-col flex-1 min-w-0 overflow-hidden focus:outline-none"
-              >
+              <main id="main-content" tabIndex={-1} className="flex flex-col flex-1 min-w-0 overflow-hidden focus:outline-none">
                 {/* Mode toggle + print toolbar */}
                 <div className="flex flex-wrap items-center gap-x-1 gap-y-1 sm:gap-x-2 sm:gap-y-1.5 px-1 sm:px-3 py-1 sm:py-1.5 border-b border-white/10 bg-[#252525] shrink-0">
                   <div className="flex flex-wrap items-center gap-0.5 sm:gap-2 min-w-0">
@@ -2431,7 +2391,9 @@ export function App() {
                         aria-label={isNarrowViewport ? ptBR.header.composeGptMobileLabel : ptBR.header.composeGpt}
                         className="shrink-0 text-center rounded border border-control bg-[#333] px-1.5 sm:px-2.5 py-1 min-h-[32px] sm:min-h-0 text-[11px] sm:text-xs text-gray-100 transition-colors hover:bg-[#444] touch-manipulation"
                       >
-                        <span className="sm:hidden" aria-hidden="true">{ptBR.header.composeGptShort}</span>
+                        <span className="sm:hidden" aria-hidden="true">
+                          {ptBR.header.composeGptShort}
+                        </span>
                         <span className="hidden sm:inline">{ptBR.header.composeGpt}</span>
                       </button>
                     )}
@@ -2448,9 +2410,7 @@ export function App() {
                       aria-expanded={mobilePanelOpen}
                       aria-controls={MOBILE_DRAWER_ID}
                       className={`lg:hidden text-[11px] sm:text-xs px-1.5 sm:px-2.5 py-1 min-h-[32px] min-w-6 sm:min-h-6 rounded border transition-colors flex items-center justify-center gap-1 touch-manipulation ${
-                        mobilePanelOpen
-                          ? 'bg-accent text-white border-focus'
-                          : 'bg-[#333] hover:bg-[#444] text-gray-200 border-control'
+                        mobilePanelOpen ? 'bg-accent text-white border-focus' : 'bg-[#333] hover:bg-[#444] text-gray-200 border-control'
                       }`}
                       title={ptBR.header.mobilePanelToggleTitle}
                       aria-label={ptBR.header.mobilePanelToggleLabel}
@@ -2481,11 +2441,7 @@ export function App() {
                 </div>
 
                 {templateLoading ? (
-                  <div
-                    role="status"
-                    aria-live="polite"
-                    className="flex-1 flex items-center justify-center text-sm text-gray-400"
-                  >
+                  <div role="status" aria-live="polite" className="flex-1 flex items-center justify-center text-sm text-gray-400">
                     {ptBR.common.loading}
                   </div>
                 ) : editorMode === 'canvas' ? (
@@ -2537,7 +2493,9 @@ export function App() {
                       onClick={() => setVarPaneOpen((v) => !v)}
                       className="flex items-center gap-1.5 sm:gap-2 min-h-6 min-w-6 px-1.5 sm:px-2 py-0.5 rounded border border-transparent hover:border-control text-xs font-medium text-ink-secondary hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus transition-colors min-w-0"
                     >
-                      <span aria-hidden="true" className="shrink-0">{varPaneOpen ? '▼' : '▶'}</span>
+                      <span aria-hidden="true" className="shrink-0">
+                        {varPaneOpen ? '▼' : '▶'}
+                      </span>
                       <span className="whitespace-nowrap">{ptBR.variables.title}</span>
                       <span
                         data-testid="variables-count-badge"
@@ -2630,11 +2588,7 @@ export function App() {
                 </aside>
               ) : (
                 mobilePanelOpen && (
-                  <Drawer
-                    id={MOBILE_DRAWER_ID}
-                    title={ptBR.header.mobilePanelTitle}
-                    onClose={() => setMobilePanelOpen(false)}
-                  >
+                  <Drawer id={MOBILE_DRAWER_ID} title={ptBR.header.mobilePanelTitle} onClose={() => setMobilePanelOpen(false)}>
                     {sidebarContent}
                   </Drawer>
                 )
@@ -2646,131 +2600,134 @@ export function App() {
 
       {/* Modals */}
       {(() => {
-        const isFallbackBitmapReview =
-          remotePrintReview?.kind === 'bitmap' && Boolean(remotePrintReview.fallbackTemplate)
+        const isFallbackBitmapReview = remotePrintReview?.kind === 'bitmap' && Boolean(remotePrintReview.fallbackTemplate)
         const printDialogTemplate =
-          remotePrintReview?.kind === 'bitmap' && remotePrintReview.fallbackTemplate
-            ? remotePrintReview.fallbackTemplate
-            : selectedTemplate
+          remotePrintReview?.kind === 'bitmap' && remotePrintReview.fallbackTemplate ? remotePrintReview.fallbackTemplate : selectedTemplate
         const printDialogLabelProfile =
           remotePrintReview?.kind === 'bitmap' && remotePrintReview.fallbackLabelProfile
             ? remotePrintReview.fallbackLabelProfile
             : labelProfile
         if (!showPrintDialog || !printDialogTemplate || !printDialogLabelProfile) return null
         return (
-        <LazyModalBoundary
-          loadingLabel="Carregando impressão…"
-          onRetry={PrintDialog.reset}
-          onClose={() => {
-            setShowPrintDialog(false)
-            setPrintError(null)
-            setRemotePrintReview(null)
-            remoteReviewReturnContextRef.current = null
-          }}
-        >
-          <PrintDialog
-          key={remotePrintReview?.id ?? `editor-${printDialogTemplate.id}`}
-          template={printDialogTemplate}
-          initialDensity={remotePrintReview?.kind === 'bitmap' ? remotePrintReview.density : undefined}
-          currentBitmap={remotePrintReview?.kind === 'bitmap' ? remotePrintReview.bitmap : bitmap}
-          bitmapWidth={remotePrintReview?.kind === 'bitmap' ? remotePrintReview.width : (bitmapDims.w || dims.w)}
-          bitmapHeight={remotePrintReview?.kind === 'bitmap' ? remotePrintReview.height : (bitmapDims.h || dims.h)}
-          printerStatus={printerStatus}
-          connecting={connecting}
-          onConnectBLE={handleConnectBLE}
-          onConnectSerial={handleConnectSerial}
-          onDisconnect={handleDisconnect}
-          onRefreshRfid={handleRefreshRfid}
-          onApplyRfidDimensions={selectedTemplate && remotePrintReview?.kind !== 'bitmap' ? handleApplyRfidDimensions : undefined}
-          printerConnectionError={printerConnectionError}
-          onDismissPrinterConnectionError={() => setPrinterConnectionError(null)}
-          labelProfile={printDialogLabelProfile}
-          activeMaterial={isFallbackBitmapReview ? null : activeMaterialConfig}
-          printRows={remotePrintReview?.kind === 'variables'
-            ? (remotePrintReview.singleMode ? [] : remotePrintReview.rows)
-            : isPreview || isPrint ? [] : printRows}
-          onPrint={handlePrint}
-          onBatchPrint={handleBatchPrint}
-          onRenderRow={remotePrintReview?.kind === 'bitmap' ? undefined : handleRenderRow}
-          batchRenderConcurrency={resolveBatchRenderConcurrency(editorMode)}
-          initialVariableValues={remotePrintReview?.kind === 'variables'
-            ? remotePrintReview.rows[0] ?? {}
-            : isFallbackBitmapReview
-              ? Object.fromEntries(printDialogTemplate.variables.map((v) => [v.name, v.default]))
-              : variableValues}
-          cancelVariableValues={remotePrintReview?.kind === 'variables'
-            ? remoteReviewReturnContextRef.current?.variableValues ?? variableValues
-            : variableValues}
-          bitmapLocked={remotePrintReview?.kind === 'bitmap'}
-          requestSource={remotePrintReview
-            ? (remotePrintReview.source ?? 'Solicitação remota')
-            : isPrint ? 'URL de impressão' : isPreview ? 'URL de prévia' : 'Editor'}
-          printError={printError}
-          onPrintError={setPrintError}
-          onCancelReview={(values) => {
-            cancelBitmapRendersRef.current()
-            const returnContext = remoteReviewReturnContextRef.current
-            remoteReviewReturnContextRef.current = null
-            if (!returnContext) {
-              if (!sameVariableValues(values, variableValuesRef.current)) {
-                setBitmap(null)
-                setVariableValues(values)
+          <LazyModalBoundary
+            loadingLabel="Carregando impressão…"
+            onRetry={PrintDialog.reset}
+            onClose={() => {
+              setShowPrintDialog(false)
+              setPrintError(null)
+              setRemotePrintReview(null)
+              remoteReviewReturnContextRef.current = null
+            }}
+          >
+            <PrintDialog
+              key={remotePrintReview?.id ?? `editor-${printDialogTemplate.id}`}
+              template={printDialogTemplate}
+              initialDensity={remotePrintReview?.kind === 'bitmap' ? remotePrintReview.density : undefined}
+              currentBitmap={remotePrintReview?.kind === 'bitmap' ? remotePrintReview.bitmap : bitmap}
+              bitmapWidth={remotePrintReview?.kind === 'bitmap' ? remotePrintReview.width : bitmapDims.w || dims.w}
+              bitmapHeight={remotePrintReview?.kind === 'bitmap' ? remotePrintReview.height : bitmapDims.h || dims.h}
+              printerStatus={printerStatus}
+              connecting={connecting}
+              onConnectBLE={handleConnectBLE}
+              onConnectSerial={handleConnectSerial}
+              onDisconnect={handleDisconnect}
+              onRefreshRfid={handleRefreshRfid}
+              onApplyRfidDimensions={selectedTemplate && remotePrintReview?.kind !== 'bitmap' ? handleApplyRfidDimensions : undefined}
+              printerConnectionError={printerConnectionError}
+              onDismissPrinterConnectionError={() => setPrinterConnectionError(null)}
+              labelProfile={printDialogLabelProfile}
+              activeMaterial={isFallbackBitmapReview ? null : activeMaterialConfig}
+              printRows={
+                remotePrintReview?.kind === 'variables'
+                  ? remotePrintReview.singleMode
+                    ? []
+                    : remotePrintReview.rows
+                  : isPreview || isPrint
+                    ? []
+                    : printRows
               }
-              return
-            }
+              onPrint={handlePrint}
+              onBatchPrint={handleBatchPrint}
+              onRenderRow={remotePrintReview?.kind === 'bitmap' ? undefined : handleRenderRow}
+              batchRenderConcurrency={resolveBatchRenderConcurrency(editorMode)}
+              initialVariableValues={
+                remotePrintReview?.kind === 'variables'
+                  ? (remotePrintReview.rows[0] ?? {})
+                  : isFallbackBitmapReview
+                    ? Object.fromEntries(printDialogTemplate.variables.map((v) => [v.name, v.default]))
+                    : variableValues
+              }
+              cancelVariableValues={
+                remotePrintReview?.kind === 'variables'
+                  ? (remoteReviewReturnContextRef.current?.variableValues ?? variableValues)
+                  : variableValues
+              }
+              bitmapLocked={remotePrintReview?.kind === 'bitmap'}
+              requestSource={
+                remotePrintReview
+                  ? (remotePrintReview.source ?? 'Solicitação remota')
+                  : isPrint
+                    ? 'URL de impressão'
+                    : isPreview
+                      ? 'URL de prévia'
+                      : 'Editor'
+              }
+              printError={printError}
+              onPrintError={setPrintError}
+              onCancelReview={(values) => {
+                cancelBitmapRendersRef.current()
+                const returnContext = remoteReviewReturnContextRef.current
+                remoteReviewReturnContextRef.current = null
+                if (!returnContext) {
+                  if (!sameVariableValues(values, variableValuesRef.current)) {
+                    setBitmap(null)
+                    setVariableValues(values)
+                  }
+                  return
+                }
 
-            const restoredValues = { ...returnContext.variableValues }
-            if (returnContext.templateId === selectedTemplateIdRef.current) {
-              const needsRowRestore = activePrintRowRef.current !== returnContext.activePrintRow
-              const needsVarRestore = !sameVariableValues(restoredValues, variableValuesRef.current)
-              pendingRemoteReviewRestoreRef.current = needsRowRestore ? returnContext : null
-              if (needsRowRestore) {
-                setActivePrintRow(returnContext.activePrintRow)
-              }
-              if (needsVarRestore) {
-                setBitmap(null)
-                setVariableValues(restoredValues)
-              }
-            } else if (returnContext.templateId) {
-              pendingRemoteReviewRestoreRef.current = returnContext
-              setBitmap(null)
-              setTemplateLoading(true)
-              setSelectedTemplateId(returnContext.templateId)
-            } else {
-              pendingRemoteReviewRestoreRef.current = null
-              setBitmap(null)
-              setSelectedTemplateId(null)
-              setPrintRows([])
-              setActivePrintRow(0)
-              setVariableValues(restoredValues)
-            }
-          }}
-          onClose={() => {
-            setShowPrintDialog(false)
-            setPrintError(null)
-            setPrinterConnectionError(null)
-            setRemotePrintReview(null)
-            remoteReviewReturnContextRef.current = null
-          }}
-        />
-        </LazyModalBoundary>
+                const restoredValues = { ...returnContext.variableValues }
+                if (returnContext.templateId === selectedTemplateIdRef.current) {
+                  const needsRowRestore = activePrintRowRef.current !== returnContext.activePrintRow
+                  const needsVarRestore = !sameVariableValues(restoredValues, variableValuesRef.current)
+                  pendingRemoteReviewRestoreRef.current = needsRowRestore ? returnContext : null
+                  if (needsRowRestore) {
+                    setActivePrintRow(returnContext.activePrintRow)
+                  }
+                  if (needsVarRestore) {
+                    setBitmap(null)
+                    setVariableValues(restoredValues)
+                  }
+                } else if (returnContext.templateId) {
+                  pendingRemoteReviewRestoreRef.current = returnContext
+                  setBitmap(null)
+                  setTemplateLoading(true)
+                  setSelectedTemplateId(returnContext.templateId)
+                } else {
+                  pendingRemoteReviewRestoreRef.current = null
+                  setBitmap(null)
+                  setSelectedTemplateId(null)
+                  setPrintRows([])
+                  setActivePrintRow(0)
+                  setVariableValues(restoredValues)
+                }
+              }}
+              onClose={() => {
+                setShowPrintDialog(false)
+                setPrintError(null)
+                setPrinterConnectionError(null)
+                setRemotePrintReview(null)
+                remoteReviewReturnContextRef.current = null
+              }}
+            />
+          </LazyModalBoundary>
         )
       })()}
 
-      {showHistory && (
-        <PrintHistory
-          templates={templates}
-          onReprint={handleReprintHistoryJob}
-          onClose={() => setShowHistory(false)}
-        />
-      )}
+      {showHistory && <PrintHistory templates={templates} onReprint={handleReprintHistoryJob} onClose={() => setShowHistory(false)} />}
 
       {showIconModal && (
-        <LazyModalBoundary
-          loadingLabel="Carregando ícones…"
-          onRetry={IconModal.reset}
-          onClose={() => setShowIconModal(false)}
-        >
+        <LazyModalBoundary loadingLabel="Carregando ícones…" onRetry={IconModal.reset} onClose={() => setShowIconModal(false)}>
           <IconModal
             onSelect={handleIconSelect}
             onSelectPersonal={handlePersonalIconSelect}
@@ -2801,11 +2758,7 @@ export function App() {
       )}
 
       {showPdfModal && selectedTemplate && labelProfile && (
-        <LazyModalBoundary
-          loadingLabel={ptBR.pdfImport.loadingModal}
-          onRetry={PdfImportModal.reset}
-          onClose={handleClosePdfModal}
-        >
+        <LazyModalBoundary loadingLabel={ptBR.pdfImport.loadingModal} onRetry={PdfImportModal.reset} onClose={handleClosePdfModal}>
           <PdfImportModal
             initialFile={pendingPdfFile}
             targetWidth={dims.w}
@@ -2832,10 +2785,7 @@ export function App() {
           onRetry={QuickLabelModal.reset}
           onClose={() => setShowQuickLabelModal(false)}
         >
-          <QuickLabelModal
-            onCreate={handleQuickLabelCreate}
-            onClose={() => setShowQuickLabelModal(false)}
-          />
+          <QuickLabelModal onCreate={handleQuickLabelCreate} onClose={() => setShowQuickLabelModal(false)} />
         </LazyModalBoundary>
       )}
 
@@ -2872,7 +2822,10 @@ export function App() {
           onRetry={MaterialSettingsModal.reset}
           onClose={() => {
             setShowMaterialModal(false)
-            void db.listMaterialConfigs().then(setMaterialConfigs).catch(() => {})
+            void db
+              .listMaterialConfigs()
+              .then(setMaterialConfigs)
+              .catch(() => {})
           }}
         >
           <MaterialSettingsModal
@@ -2880,11 +2833,17 @@ export function App() {
             selectedMaterialId={selectedTemplate?.material_config_id}
             onSelectMaterial={(mat) => {
               void handleProjectSettingsChange({ material_config_id: mat.id, density: mat.density })
-              void db.listMaterialConfigs().then(setMaterialConfigs).catch(() => {})
+              void db
+                .listMaterialConfigs()
+                .then(setMaterialConfigs)
+                .catch(() => {})
             }}
             onClose={() => {
               setShowMaterialModal(false)
-              void db.listMaterialConfigs().then(setMaterialConfigs).catch(() => {})
+              void db
+                .listMaterialConfigs()
+                .then(setMaterialConfigs)
+                .catch(() => {})
             }}
           />
         </LazyModalBoundary>
@@ -2901,15 +2860,8 @@ export function App() {
       )}
 
       {showBackup && (
-        <LazyModalBoundary
-          loadingLabel="Carregando backup…"
-          onRetry={BackupPanel.reset}
-          onClose={() => setShowBackup(false)}
-        >
-          <BackupPanel
-            onClose={() => setShowBackup(false)}
-            onRestoreSuccess={handleRestoreSuccess}
-          />
+        <LazyModalBoundary loadingLabel="Carregando backup…" onRetry={BackupPanel.reset} onClose={() => setShowBackup(false)}>
+          <BackupPanel onClose={() => setShowBackup(false)} onRestoreSuccess={handleRestoreSuccess} />
         </LazyModalBoundary>
       )}
 

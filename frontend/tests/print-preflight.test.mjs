@@ -39,20 +39,24 @@ test('avisa quando pixels pretos além da janela 384 são cortados na direção 
   const bitmap = whiteBitmap(12, 400)
   bitmap[0] = 0
 
-  const warnings = getPrintPreflightWarnings(options({
-    bitmap,
-    bitmapWidth: 12,
-    bitmapHeight: 400,
-    printDirection: 'left',
-  }))
+  const warnings = getPrintPreflightWarnings(
+    options({
+      bitmap,
+      bitmapWidth: 12,
+      bitmapHeight: 400,
+      printDirection: 'left',
+    })
+  )
   assert.ok(warnings.some((warning) => warning.includes('será cortada')))
 })
 
 test('respeita o limite exclusivo de fonte abaixo de 16 px', () => {
-  const canvasJson = JSON.stringify({ nodes: [
-    { type: 'text', fontSize: 15.99 },
-    { type: 'text', fontSize: 16 },
-  ] })
+  const canvasJson = JSON.stringify({
+    nodes: [
+      { type: 'text', fontSize: 15.99 },
+      { type: 'text', fontSize: 16 },
+    ],
+  })
 
   const warnings = getPrintPreflightWarnings(options({ canvasJson }))
   assert.equal(warnings.filter((warning) => warning.includes('16 px')).length, 1)
@@ -61,26 +65,46 @@ test('respeita o limite exclusivo de fonte abaixo de 16 px', () => {
 test('avisa para traço de um ponto em ícones gerados ou compostos, mas não em imagem comum', () => {
   const width = 80
   const height = 60
-  const canvasJson = JSON.stringify({ nodes: [{
-    type: 'image', x: 10, y: 10, width: 40, height: 40, rotation: 0,
-    iconGeneration: { description: 'ícone manual', prompt: 'ícone B1' },
-  }] })
+  const canvasJson = JSON.stringify({
+    nodes: [
+      {
+        type: 'image',
+        x: 10,
+        y: 10,
+        width: 40,
+        height: 40,
+        rotation: 0,
+        iconGeneration: { description: 'ícone manual', prompt: 'ícone B1' },
+      },
+    ],
+  })
 
   const thinBitmap = whiteBitmap(width, height)
   addHorizontalLine(thinBitmap, width, 20, 32, 30)
   const thinWarnings = getPrintPreflightWarnings(options({ canvasJson, bitmap: thinBitmap, bitmapWidth: width, bitmapHeight: height }))
   assert.ok(thinWarnings.some((warning) => warning.includes('(heurística)')))
 
-  const compositionIconJson = JSON.stringify({ nodes: [{
-    type: 'image', x: 10, y: 10, width: 40, height: 40, rotation: 0,
-    compositionIcon: true,
-  }] })
-  const compositionIconWarnings = getPrintPreflightWarnings(options({
-    canvasJson: compositionIconJson,
-    bitmap: thinBitmap,
-    bitmapWidth: width,
-    bitmapHeight: height,
-  }))
+  const compositionIconJson = JSON.stringify({
+    nodes: [
+      {
+        type: 'image',
+        x: 10,
+        y: 10,
+        width: 40,
+        height: 40,
+        rotation: 0,
+        compositionIcon: true,
+      },
+    ],
+  })
+  const compositionIconWarnings = getPrintPreflightWarnings(
+    options({
+      canvasJson: compositionIconJson,
+      bitmap: thinBitmap,
+      bitmapWidth: width,
+      bitmapHeight: height,
+    })
+  )
   assert.ok(compositionIconWarnings.some((warning) => warning.includes('(heurística)')))
 
   const thickBitmap = whiteBitmap(width, height)
@@ -88,35 +112,59 @@ test('avisa para traço de um ponto em ícones gerados ou compostos, mas não em
   const thickWarnings = getPrintPreflightWarnings(options({ canvasJson, bitmap: thickBitmap, bitmapWidth: width, bitmapHeight: height }))
   assert.ok(!thickWarnings.some((warning) => warning.includes('(heurística)')))
 
-  const ordinaryImageJson = JSON.stringify({ nodes: [{
-    type: 'image', x: 10, y: 10, width: 40, height: 40, rotation: 0,
-  }] })
-  const ordinaryImageWarnings = getPrintPreflightWarnings(options({
-    canvasJson: ordinaryImageJson,
-    bitmap: thinBitmap,
-    bitmapWidth: width,
-    bitmapHeight: height,
-  }))
+  const ordinaryImageJson = JSON.stringify({
+    nodes: [
+      {
+        type: 'image',
+        x: 10,
+        y: 10,
+        width: 40,
+        height: 40,
+        rotation: 0,
+      },
+    ],
+  })
+  const ordinaryImageWarnings = getPrintPreflightWarnings(
+    options({
+      canvasJson: ordinaryImageJson,
+      bitmap: thinBitmap,
+      bitmapWidth: width,
+      bitmapHeight: height,
+    })
+  )
   assert.ok(!ordinaryImageWarnings.some((warning) => warning.includes('(heurística)')))
 
-  const preparedIconJson = JSON.stringify({ nodes: [{
-    type: 'image', x: 10, y: 10, width: 40, height: 40, rotation: 0,
-    b1Preparation: { crop: { x: 0, y: 0, width: 1, height: 1 }, threshold: 128, thickening: 0 },
-  }] })
-  const preparedThinWarnings = getPrintPreflightWarnings(options({
-    canvasJson: preparedIconJson,
-    bitmap: thinBitmap,
-    bitmapWidth: width,
-    bitmapHeight: height,
-  }))
+  const preparedIconJson = JSON.stringify({
+    nodes: [
+      {
+        type: 'image',
+        x: 10,
+        y: 10,
+        width: 40,
+        height: 40,
+        rotation: 0,
+        b1Preparation: { crop: { x: 0, y: 0, width: 1, height: 1 }, threshold: 128, thickening: 0 },
+      },
+    ],
+  })
+  const preparedThinWarnings = getPrintPreflightWarnings(
+    options({
+      canvasJson: preparedIconJson,
+      bitmap: thinBitmap,
+      bitmapWidth: width,
+      bitmapHeight: height,
+    })
+  )
   assert.ok(preparedThinWarnings.some((warning) => warning.includes('(heurística)')))
 
-  const preparedThickWarnings = getPrintPreflightWarnings(options({
-    canvasJson: preparedIconJson,
-    bitmap: thickBitmap,
-    bitmapWidth: width,
-    bitmapHeight: height,
-  }))
+  const preparedThickWarnings = getPrintPreflightWarnings(
+    options({
+      canvasJson: preparedIconJson,
+      bitmap: thickBitmap,
+      bitmapWidth: width,
+      bitmapHeight: height,
+    })
+  )
   assert.ok(!preparedThickWarnings.some((warning) => warning.includes('(heurística)')))
 })
 
@@ -151,66 +199,79 @@ test('avisa corte quando offset transversal ou de avanço empurra pixels pretos 
   bitmapTop[10 * 384 + 2] = 0
   assert.deepEqual(
     getPrintPreflightWarnings(options({ bitmap: bitmapTop, bitmapWidth: 384, bitmapHeight: 240, printDirection: 'top' })),
-    [],
+    []
   )
 
   // Positive transverse offset (+4) shifts window to x in [4, 388), cropping pixel at x=2
-  const transverseCropTop = getPrintPreflightWarnings(options({
-    bitmap: bitmapTop,
-    bitmapWidth: 384,
-    bitmapHeight: 240,
-    printDirection: 'top',
-    offsetTransverseDots: 4,
-  }))
+  const transverseCropTop = getPrintPreflightWarnings(
+    options({
+      bitmap: bitmapTop,
+      bitmapWidth: 384,
+      bitmapHeight: 240,
+      printDirection: 'top',
+      offsetTransverseDots: 4,
+    })
+  )
   assert.ok(transverseCropTop.some((warning) => warning.includes('será cortada')))
 
   // Positive feed offset (+12) shifts window to y in [12, 252), cropping pixel at y=10
-  const feedCropTop = getPrintPreflightWarnings(options({
-    bitmap: bitmapTop,
-    bitmapWidth: 384,
-    bitmapHeight: 240,
-    printDirection: 'top',
-    offsetFeedDots: 12,
-  }))
+  const feedCropTop = getPrintPreflightWarnings(
+    options({
+      bitmap: bitmapTop,
+      bitmapWidth: 384,
+      bitmapHeight: 240,
+      printDirection: 'top',
+      offsetFeedDots: 12,
+    })
+  )
   assert.ok(feedCropTop.some((warning) => warning.includes('será cortada')))
 
   // Negative feed offset (-2) shifts window to y in [-2, 238), keeping pixel at (2, 10) intact
-  const safeShiftTop = getPrintPreflightWarnings(options({
-    bitmap: bitmapTop,
-    bitmapWidth: 384,
-    bitmapHeight: 240,
-    printDirection: 'top',
-    offsetTransverseDots: -2,
-    offsetFeedDots: -2,
-  }))
-  assert.equal(safeShiftTop.some((warning) => warning.includes('será cortada')), false)
+  const safeShiftTop = getPrintPreflightWarnings(
+    options({
+      bitmap: bitmapTop,
+      bitmapWidth: 384,
+      bitmapHeight: 240,
+      printDirection: 'top',
+      offsetTransverseDots: -2,
+      offsetFeedDots: -2,
+    })
+  )
+  assert.equal(
+    safeShiftTop.some((warning) => warning.includes('será cortada')),
+    false
+  )
 
   // 240x384 label in 'left' direction: transverse is Y, feed is X
   const bitmapLeft = whiteBitmap(240, 384)
   bitmapLeft[380 * 240 + 236] = 0
   assert.deepEqual(
     getPrintPreflightWarnings(options({ bitmap: bitmapLeft, bitmapWidth: 240, bitmapHeight: 384, printDirection: 'left' })),
-    [],
+    []
   )
 
   // Negative transverse offset (-6) shifts Y window to [-6, 378), cropping y=380
-  const transverseCropLeft = getPrintPreflightWarnings(options({
-    bitmap: bitmapLeft,
-    bitmapWidth: 240,
-    bitmapHeight: 384,
-    printDirection: 'left',
-    offsetTransverseDots: -6,
-  }))
+  const transverseCropLeft = getPrintPreflightWarnings(
+    options({
+      bitmap: bitmapLeft,
+      bitmapWidth: 240,
+      bitmapHeight: 384,
+      printDirection: 'left',
+      offsetTransverseDots: -6,
+    })
+  )
   assert.ok(transverseCropLeft.some((warning) => warning.includes('será cortada')))
 
   // Negative feed offset (-6) shifts X window to [-6, 234), cropping x=236
-  const feedCropLeft = getPrintPreflightWarnings(options({
-    bitmap: bitmapLeft,
-    bitmapWidth: 240,
-    bitmapHeight: 384,
-    printDirection: 'left',
-    offsetFeedDots: -6,
-  }))
+  const feedCropLeft = getPrintPreflightWarnings(
+    options({
+      bitmap: bitmapLeft,
+      bitmapWidth: 240,
+      bitmapHeight: 384,
+      printDirection: 'left',
+      offsetFeedDots: -6,
+    })
+  )
   assert.ok(feedCropLeft.some((warning) => warning.includes('será cortada')))
 })
 
@@ -274,22 +335,24 @@ test('createPrintPreflightContext retorna avisos idênticos a getPrintPreflightW
 
   // Mutating returned array must not poison cached warnings
   actualAll.push('mutated')
-  assert.deepEqual(
-    context.getWarnings({ bitmap: bitmapWithAll, bitmapWidth: width, bitmapHeight: height }),
-    expectedAll,
-  )
+  assert.deepEqual(context.getWarnings({ bitmap: bitmapWithAll, bitmapWidth: width, bitmapHeight: height }), expectedAll)
 
   // Null/invalid bitmap still returns static warnings identically
   assert.deepEqual(
     context.getWarnings({ bitmap: null, bitmapWidth: 0, bitmapHeight: 0 }),
-    getPrintPreflightWarnings({ ...contextOptions, bitmap: null, bitmapWidth: 0, bitmapHeight: 0 }),
+    getPrintPreflightWarnings({ ...contextOptions, bitmap: null, bitmapWidth: 0, bitmapHeight: 0 })
   )
 
   // Clean bitmap only triggers static small-text warning
   const cleanBitmap = whiteBitmap(width, height)
   assert.deepEqual(
     context.getWarnings({ bitmap: cleanBitmap, bitmapWidth: width, bitmapHeight: height }),
-    getPrintPreflightWarnings({ ...contextOptions, bitmap: cleanBitmap, bitmapWidth: width, bitmapHeight: height }),
+    getPrintPreflightWarnings({
+      ...contextOptions,
+      bitmap: cleanBitmap,
+      bitmapWidth: width,
+      bitmapHeight: height,
+    })
   )
 })
 
@@ -334,19 +397,35 @@ test('createPrintPreflightContext faz parse de canvasJson uma única vez e evita
     })
     assert.equal(parseCalls, 1)
 
-    const w1First = context.getWarnings({ bitmap: row1.proxy, bitmapWidth: width, bitmapHeight: height })
+    const w1First = context.getWarnings({
+      bitmap: row1.proxy,
+      bitmapWidth: width,
+      bitmapHeight: height,
+    })
     const row1ReadsAfterFirst = row1.getReads()
     assert.ok(row1ReadsAfterFirst > 0, 'First scan should inspect bitmap pixels')
     assert.ok(w1First.some((w) => w.includes('(heurística)')))
 
-    const w2First = context.getWarnings({ bitmap: row2.proxy, bitmapWidth: width, bitmapHeight: height })
+    const w2First = context.getWarnings({
+      bitmap: row2.proxy,
+      bitmapWidth: width,
+      bitmapHeight: height,
+    })
     const row2ReadsAfterFirst = row2.getReads()
     assert.ok(row2ReadsAfterFirst > 0, 'First scan of row 2 should inspect bitmap pixels')
     assert.ok(w2First.some((w) => w.includes('será cortada')))
 
     // Repeat calls for cached bitmaps must not re-parse JSON or rescan pixels
-    const w1Second = context.getWarnings({ bitmap: row1.proxy, bitmapWidth: width, bitmapHeight: height })
-    const w2Second = context.getWarnings({ bitmap: row2.proxy, bitmapWidth: width, bitmapHeight: height })
+    const w1Second = context.getWarnings({
+      bitmap: row1.proxy,
+      bitmapWidth: width,
+      bitmapHeight: height,
+    })
+    const w2Second = context.getWarnings({
+      bitmap: row2.proxy,
+      bitmapWidth: width,
+      bitmapHeight: height,
+    })
 
     assert.deepEqual(w1Second, w1First)
     assert.deepEqual(w2Second, w2First)
@@ -426,11 +505,13 @@ test('benchmark incremental de lote com 50 linhas: contexto reutilizável reduz 
       const warnings = new Set()
       for (let i = 0; i < renderedCount; i++) {
         const rendered = rows[i]
-        context.getWarnings({
-          bitmap: rendered.bitmap,
-          bitmapWidth: rendered.w,
-          bitmapHeight: rendered.h,
-        }).forEach((warning) => warnings.add(warning))
+        context
+          .getWarnings({
+            bitmap: rendered.bitmap,
+            bitmapWidth: rendered.w,
+            bitmapHeight: rendered.h,
+          })
+          .forEach((warning) => warnings.add(warning))
       }
       optimizedWarnings = [...warnings]
     }
@@ -442,7 +523,7 @@ test('benchmark incremental de lote com 50 linhas: contexto reutilizável reduz 
     assert.equal(optimizedParseCount, 1)
     assert.ok(
       optimizedMs * 3 < baselineMs,
-      `Expected cached preflight context to be >3x faster on 50-row incremental batch (baseline=${baselineMs.toFixed(1)}ms, optimized=${optimizedMs.toFixed(1)}ms)`,
+      `Expected cached preflight context to be >3x faster on 50-row incremental batch (baseline=${baselineMs.toFixed(1)}ms, optimized=${optimizedMs.toFixed(1)}ms)`
     )
   } finally {
     JSON.parse = originalParse
@@ -454,38 +535,38 @@ test('PrintDialog memoiza selectedRows, preflightContext e limita redraws do car
 
   assert.match(
     dialogSource,
-    /const preflightContext = useMemo\(\(\) => createPrintPreflightContext\(\{[\s\S]*?\}\), \[\s*template\.canvas_json,\s*effectivePrintDirection,\s*labelProfile\.id,\s*printHalf,\s*prepareOptions,?\s*\]\)/,
-    'preflightContext must be memoized on [template.canvas_json, effectivePrintDirection, labelProfile.id, printHalf, prepareOptions]',
+    /const preflightContext = useMemo\(\s*\(\) =>\s*createPrintPreflightContext\(\{[\s\S]*?\}\),\s*\[\s*template\.canvas_json,\s*effectivePrintDirection,\s*labelProfile\.id,\s*printHalf,\s*prepareOptions,?\s*\]\s*\)/,
+    'preflightContext must be memoized on [template.canvas_json, effectivePrintDirection, labelProfile.id, printHalf, prepareOptions]'
   )
 
   assert.match(
     dialogSource,
     /const printPreflightWarnings = useMemo\(\(\) => \{\s*if \(isBatchMode\) return \[\]/,
-    'printPreflightWarnings must skip work when isBatchMode is true',
+    'printPreflightWarnings must skip work when isBatchMode is true'
   )
 
   assert.match(
     dialogSource,
     /const selectedRows = useMemo\(\s*\(\) => \(printRows \?\? \[\]\)\.map\(\(row, index\) => \(\{ row, index \}\)\)\.filter\(\(\{ index \}\) => selectedRowIndices\.has\(index\)\),\s*\[printRows, selectedRowIndices\],?\s*\)/,
-    'selectedRows must be memoized on [printRows, selectedRowIndices]',
+    'selectedRows must be memoized on [printRows, selectedRowIndices]'
   )
 
   assert.match(
     dialogSource,
-    /const activeCarouselEntry = isBatchMode && batchCacheMatchesProfile\s*\?\s*\(batchReviewBitmapsRef\.current\.get\(carouselIndex\) \?\? carouselBitmaps\.get\(carouselIndex\)\)\s*:\s*undefined/,
-    'activeCarouselEntry must be derived from batchReviewBitmapsRef.current.get(carouselIndex) ?? carouselBitmaps.get(carouselIndex)',
+    /const activeCarouselEntry =\s*isBatchMode && batchCacheMatchesProfile\s*\?\s*\(batchReviewBitmapsRef\.current\.get\(carouselIndex\) \?\? carouselBitmaps\.get\(carouselIndex\)\)\s*:\s*undefined/,
+    'activeCarouselEntry must be derived from batchReviewBitmapsRef.current.get(carouselIndex) ?? carouselBitmaps.get(carouselIndex)'
   )
 
   assert.match(
     dialogSource,
     /\/\/ Draw carousel bitmap onto canvas[\s\S]*?\}, \[activeCarouselEntry, isBatchMode, prepareOptions, printHalf, effectivePrintDirection\]\)/,
-    'carousel canvas redraw useEffect must depend on activeCarouselEntry, printHalf, and effectivePrintDirection rather than carouselBitmaps/carouselIndex',
+    'carousel canvas redraw useEffect must depend on activeCarouselEntry, printHalf, and effectivePrintDirection rather than carouselBitmaps/carouselIndex'
   )
 
   assert.match(
     dialogSource,
     /\/\/ Expanded modal: carousel bitmap[\s\S]*?\}, \[expanded, activeCarouselEntry, isBatchMode, prepareOptions, printHalf, effectivePrintDirection\]\)/,
-    'expanded modal carousel redraw useEffect must depend on activeCarouselEntry, printHalf, and effectivePrintDirection rather than carouselBitmaps/carouselIndex',
+    'expanded modal carousel redraw useEffect must depend on activeCarouselEntry, printHalf, and effectivePrintDirection rather than carouselBitmaps/carouselIndex'
   )
 })
 
@@ -496,34 +577,40 @@ test('avalia avisos de corte somente na metade selecionada em printHalf (top e l
   bitmapTop[180 * 400 + 2] = 0
 
   assert.ok(
-    getPrintPreflightWarnings(options({
-      bitmap: bitmapTop,
-      bitmapWidth: 400,
-      bitmapHeight: 240,
-      printDirection: 'top',
-      printHalf: 'both',
-    })).some((w) => w.includes('será cortada')),
+    getPrintPreflightWarnings(
+      options({
+        bitmap: bitmapTop,
+        bitmapWidth: 400,
+        bitmapHeight: 240,
+        printDirection: 'top',
+        printHalf: 'both',
+      })
+    ).some((w) => w.includes('será cortada')),
     'both deve avisar corte na metade inferior'
   )
   assert.equal(
-    getPrintPreflightWarnings(options({
-      bitmap: bitmapTop,
-      bitmapWidth: 400,
-      bitmapHeight: 240,
-      printDirection: 'top',
-      printHalf: 'top',
-    })).some((w) => w.includes('será cortada')),
+    getPrintPreflightWarnings(
+      options({
+        bitmap: bitmapTop,
+        bitmapWidth: 400,
+        bitmapHeight: 240,
+        printDirection: 'top',
+        printHalf: 'top',
+      })
+    ).some((w) => w.includes('será cortada')),
     false,
     'top não deve avisar corte que ocorre apenas na metade inferior'
   )
   assert.ok(
-    getPrintPreflightWarnings(options({
-      bitmap: bitmapTop,
-      bitmapWidth: 400,
-      bitmapHeight: 240,
-      printDirection: 'top',
-      printHalf: 'bottom',
-    })).some((w) => w.includes('será cortada')),
+    getPrintPreflightWarnings(
+      options({
+        bitmap: bitmapTop,
+        bitmapWidth: 400,
+        bitmapHeight: 240,
+        printDirection: 'top',
+        printHalf: 'bottom',
+      })
+    ).some((w) => w.includes('será cortada')),
     'bottom deve avisar corte que ocorre na metade inferior'
   )
 
@@ -533,23 +620,27 @@ test('avalia avisos de corte somente na metade selecionada em printHalf (top e l
   bitmapLeft[2 * 240 + 30] = 0
 
   assert.ok(
-    getPrintPreflightWarnings(options({
-      bitmap: bitmapLeft,
-      bitmapWidth: 240,
-      bitmapHeight: 400,
-      printDirection: 'left',
-      printHalf: 'top',
-    })).some((w) => w.includes('será cortada')),
+    getPrintPreflightWarnings(
+      options({
+        bitmap: bitmapLeft,
+        bitmapWidth: 240,
+        bitmapHeight: 400,
+        printDirection: 'left',
+        printHalf: 'top',
+      })
+    ).some((w) => w.includes('será cortada')),
     'top deve avisar corte na metade esquerda/superior em direção left'
   )
   assert.equal(
-    getPrintPreflightWarnings(options({
-      bitmap: bitmapLeft,
-      bitmapWidth: 240,
-      bitmapHeight: 400,
-      printDirection: 'left',
-      printHalf: 'bottom',
-    })).some((w) => w.includes('será cortada')),
+    getPrintPreflightWarnings(
+      options({
+        bitmap: bitmapLeft,
+        bitmapWidth: 240,
+        bitmapHeight: 400,
+        printDirection: 'left',
+        printHalf: 'bottom',
+      })
+    ).some((w) => w.includes('será cortada')),
     false,
     'bottom não deve avisar corte que ocorre apenas na outra metade em direção left'
   )
@@ -558,25 +649,29 @@ test('avalia avisos de corte somente na metade selecionada em printHalf (top e l
   const offsetBitmap = whiteBitmap(384, 240)
   offsetBitmap[4 * 384 + 50] = 0
   assert.ok(
-    getPrintPreflightWarnings(options({
-      bitmap: offsetBitmap,
-      bitmapWidth: 384,
-      bitmapHeight: 240,
-      printDirection: 'top',
-      printHalf: 'top',
-      offsetFeedDots: 10,
-    })).some((w) => w.includes('será cortada')),
+    getPrintPreflightWarnings(
+      options({
+        bitmap: offsetBitmap,
+        bitmapWidth: 384,
+        bitmapHeight: 240,
+        printDirection: 'top',
+        printHalf: 'top',
+        offsetFeedDots: 10,
+      })
+    ).some((w) => w.includes('será cortada')),
     'top com offsetFeedDots positivo deve avisar corte no topo da metade superior'
   )
   assert.equal(
-    getPrintPreflightWarnings(options({
-      bitmap: offsetBitmap,
-      bitmapWidth: 384,
-      bitmapHeight: 240,
-      printDirection: 'top',
-      printHalf: 'bottom',
-      offsetFeedDots: 10,
-    })).some((w) => w.includes('será cortada')),
+    getPrintPreflightWarnings(
+      options({
+        bitmap: offsetBitmap,
+        bitmapWidth: 384,
+        bitmapHeight: 240,
+        printDirection: 'top',
+        printHalf: 'bottom',
+        offsetFeedDots: 10,
+      })
+    ).some((w) => w.includes('será cortada')),
     false,
     'bottom não deve avisar corte ocorrido no topo da metade superior'
   )

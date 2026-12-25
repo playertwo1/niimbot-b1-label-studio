@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { Template } from '../../types/project'
 import type { TemplateVersion } from '../../types/template-version'
 import { calculateVersionsStorageBytes, countCanvasJsonObjects } from '../../types/template-version'
@@ -40,12 +40,10 @@ export function TemplateVersionsModal({ template, onClose, onRestore }: Template
   const [actionBusy, setActionBusy] = useState(false)
   const [selectedVersionForPreview, setSelectedVersionForPreview] = useState<TemplateVersion | null>(null)
   const [pendingConfirm, setPendingConfirm] = useState<
-    | { action: 'restore'; version: TemplateVersion }
-    | { action: 'delete'; version: TemplateVersion }
-    | null
+    { action: 'restore'; version: TemplateVersion } | { action: 'delete'; version: TemplateVersion } | null
   >(null)
 
-  const loadVersions = async () => {
+  const loadVersions = useCallback(async () => {
     setLoading(true)
     setError(null)
     try {
@@ -56,11 +54,11 @@ export function TemplateVersionsModal({ template, onClose, onRestore }: Template
     } finally {
       setLoading(false)
     }
-  }
+  }, [template.id])
 
   useEffect(() => {
     void loadVersions()
-  }, [template.id])
+  }, [loadVersions])
 
   const storageBytes = calculateVersionsStorageBytes(versions)
 
@@ -93,11 +91,7 @@ export function TemplateVersionsModal({ template, onClose, onRestore }: Template
       }
     } catch (e) {
       setError(
-        e instanceof Error
-          ? e.message
-          : action === 'restore'
-            ? 'Erro ao restaurar a versão selecionada.'
-            : 'Erro ao excluir a versão.'
+        e instanceof Error ? e.message : action === 'restore' ? 'Erro ao restaurar a versão selecionada.' : 'Erro ao excluir a versão.'
       )
     } finally {
       setActionBusy(false)
@@ -139,12 +133,7 @@ export function TemplateVersionsModal({ template, onClose, onRestore }: Template
             className="rounded border border-red-500/30 bg-red-900/20 p-2.5 text-red-200 flex flex-wrap items-center justify-between gap-2"
           >
             <span className="min-w-0 break-words">{error}</span>
-            <Button
-              variant="ghost"
-              className="text-xs shrink-0"
-              onClick={() => void loadVersions()}
-              disabled={loading || actionBusy}
-            >
+            <Button variant="ghost" className="text-xs shrink-0" onClick={() => void loadVersions()} disabled={loading || actionBusy}>
               {ptBR.history.retry}
             </Button>
           </div>
@@ -154,7 +143,8 @@ export function TemplateVersionsModal({ template, onClose, onRestore }: Template
           <div className="text-center py-6 text-gray-400 space-y-1">
             <p className="font-medium text-gray-300">Nenhuma versão arquivada ainda.</p>
             <p className="text-[11px]">
-              Uma nova versão imutável é gravada automaticamente sempre que você clica em <strong>{ptBR.common.save}</strong> com alterações.
+              Uma nova versão imutável é gravada automaticamente sempre que você clica em <strong>{ptBR.common.save}</strong> com
+              alterações.
             </p>
           </div>
         )}
@@ -169,30 +159,26 @@ export function TemplateVersionsModal({ template, onClose, onRestore }: Template
                 <div
                   key={v.id}
                   className={`rounded border p-2.5 transition-colors ${
-                    isSelected
-                      ? 'border-focus bg-accent/10'
-                      : 'border-white/10 bg-[#222] hover:border-white/20'
+                    isSelected ? 'border-focus bg-accent/10' : 'border-white/10 bg-[#222] hover:border-white/20'
                   }`}
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono font-bold text-white text-sm">
-                          v{v.version_number}
-                        </span>
+                        <span className="font-mono font-bold text-white text-sm">v{v.version_number}</span>
                         <span className={`px-1.5 py-0.5 rounded text-[10px] border font-medium ${reasonMeta.color}`}>
                           {reasonMeta.label}
                         </span>
-                        <span className="text-[11px] text-gray-400">
-                          {new Date(v.created_at).toLocaleString('pt-BR')}
-                        </span>
+                        <span className="text-[11px] text-gray-400">{new Date(v.created_at).toLocaleString('pt-BR')}</span>
                       </div>
                       <div className="text-[11px] text-gray-300 flex flex-wrap items-center gap-x-3 gap-y-1">
-                        <span>Perfil: <strong className="text-gray-200 font-medium">{formatLabelProfileName(v.label_profile)}</strong></span>
-                        <span>Modo: <strong className="text-gray-200 font-medium">{MODE_LABELS[v.mode] ?? v.mode}</strong></span>
-                        {v.variables && v.variables.length > 0 && (
-                          <span>{v.variables.length} variável(is)</span>
-                        )}
+                        <span>
+                          Perfil: <strong className="text-gray-200 font-medium">{formatLabelProfileName(v.label_profile)}</strong>
+                        </span>
+                        <span>
+                          Modo: <strong className="text-gray-200 font-medium">{MODE_LABELS[v.mode] ?? v.mode}</strong>
+                        </span>
+                        {v.variables && v.variables.length > 0 && <span>{v.variables.length} variável(is)</span>}
                       </div>
                     </div>
 
@@ -230,10 +216,18 @@ export function TemplateVersionsModal({ template, onClose, onRestore }: Template
                     <div className="mt-2.5 pt-2 border-t border-white/10 text-[11px] text-gray-300 space-y-1.5 bg-[#1a1a1a] p-2 rounded">
                       <p className="font-semibold text-gray-200">Instantâneo desta versão:</p>
                       <div className="grid grid-cols-2 gap-2 text-[10px] text-gray-400">
-                        <div>Densidade: <span className="text-white font-mono">{v.density}</span></div>
-                        <div>Orientação: <span className="text-white">{formatDisplayOrientation(v.display_orientation)}</span></div>
-                        <div>Cantos: <span className="text-white">{CORNER_STYLE_LABELS[v.corner_style] ?? v.corner_style}</span></div>
-                        <div>Nós/Objetos: <span className="text-white font-mono">{countCanvasJsonObjects(v.canvas_json)}</span></div>
+                        <div>
+                          Densidade: <span className="text-white font-mono">{v.density}</span>
+                        </div>
+                        <div>
+                          Orientação: <span className="text-white">{formatDisplayOrientation(v.display_orientation)}</span>
+                        </div>
+                        <div>
+                          Cantos: <span className="text-white">{CORNER_STYLE_LABELS[v.corner_style] ?? v.corner_style}</span>
+                        </div>
+                        <div>
+                          Nós/Objetos: <span className="text-white font-mono">{countCanvasJsonObjects(v.canvas_json)}</span>
+                        </div>
                       </div>
                       {v.mode === 'html' && v.html_content && (
                         <div className="mt-1">
@@ -253,15 +247,9 @@ export function TemplateVersionsModal({ template, onClose, onRestore }: Template
       </div>
       {pendingConfirm && (
         <ConfirmDialog
-          title={
-            pendingConfirm.action === 'restore'
-              ? ptBR.confirmDialogs.restoreVersion.title
-              : ptBR.confirmDialogs.deleteVersion.title
-          }
+          title={pendingConfirm.action === 'restore' ? ptBR.confirmDialogs.restoreVersion.title : ptBR.confirmDialogs.deleteVersion.title}
           confirmLabel={
-            pendingConfirm.action === 'restore'
-              ? ptBR.confirmDialogs.restoreVersion.confirm
-              : ptBR.confirmDialogs.deleteVersion.confirm
+            pendingConfirm.action === 'restore' ? ptBR.confirmDialogs.restoreVersion.confirm : ptBR.confirmDialogs.deleteVersion.confirm
           }
           cancelLabel={ptBR.common.cancel}
           confirmVariant={pendingConfirm.action === 'restore' ? 'primary' : 'danger'}

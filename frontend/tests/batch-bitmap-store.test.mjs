@@ -2,11 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { performance } from 'node:perf_hooks'
 import { test } from 'node:test'
-import {
-  canPrintBatchReview,
-  prepareBatchRows,
-  resolveBatchRenderConcurrency,
-} from '../src/lib/batch-render.ts'
+import { canPrintBatchReview, prepareBatchRows, resolveBatchRenderConcurrency } from '../src/lib/batch-render.ts'
 import { createPrintPreflightContext } from '../src/lib/print-preflight.ts'
 
 const CAROUSEL_MAX = 20
@@ -100,15 +96,16 @@ test('N = 200 batch preparation with ref-backed Map performs 0 clones, constant 
       for (const { index: rowIdx } of selectedRows) {
         const r = baselineMap.get(rowIdx)
         if (!r) continue
-        baselinePreflight.getWarnings({ bitmap: r.bitmap, bitmapWidth: r.w, bitmapHeight: r.h })
-          .forEach((w) => wSet.add(w))
+        baselinePreflight.getWarnings({ bitmap: r.bitmap, bitmapWidth: r.w, bitmapHeight: r.h }).forEach((w) => wSet.add(w))
       }
       baselineWarnings = [...wSet]
 
       baselineReadinessScans += 1
       selectedRows.every(({ index: rowIdx }) => baselineMap.has(rowIdx))
     },
-    onError: (err) => { throw err },
+    onError: (err) => {
+      throw err
+    },
   })
   const baselineMs = performance.now() - baselineStart
 
@@ -143,7 +140,9 @@ test('N = 200 batch preparation with ref-backed Map performs 0 clones, constant 
         activePreviewShownImmediately = batchReviewBitmapsRef.current.has(carouselIndexRef.current)
       }
     },
-    onError: (err) => { throw err },
+    onError: (err) => {
+      throw err
+    },
   })
   // Single completion commit in finally
   optimizedStateCommits += 1
@@ -152,8 +151,7 @@ test('N = 200 batch preparation with ref-backed Map performs 0 clones, constant 
   for (const { index: rowIdx } of selectedRows) {
     const r = batchReviewBitmapsRef.current.get(rowIdx)
     if (!r) continue
-    optimizedPreflight.getWarnings({ bitmap: r.bitmap, bitmapWidth: r.w, bitmapHeight: r.h })
-      .forEach((w) => optWarningsSet.add(w))
+    optimizedPreflight.getWarnings({ bitmap: r.bitmap, bitmapWidth: r.w, bitmapHeight: r.h }).forEach((w) => optWarningsSet.add(w))
   }
   optimizedWarnings = [...optWarningsSet]
   optimizedReadinessScans += 1
@@ -182,7 +180,7 @@ test('N = 200 batch preparation with ref-backed Map performs 0 clones, constant 
       batchError: null,
       printing: false,
     }),
-    true,
+    true
   )
 
   // Verify exact output parity
@@ -202,7 +200,7 @@ test('N = 200 batch preparation with ref-backed Map performs 0 clones, constant 
   // Sanity-check timing: ref-backed store should be substantially faster than quadratic baseline
   assert.ok(
     optimizedMs < baselineMs,
-    `Expected ref-backed store (${optimizedMs.toFixed(2)}ms) to be faster than cloning baseline (${baselineMs.toFixed(2)}ms)`,
+    `Expected ref-backed store (${optimizedMs.toFixed(2)}ms) to be faster than cloning baseline (${baselineMs.toFixed(2)}ms)`
   )
 })
 
@@ -247,25 +245,13 @@ test('carousel lookup never evicts prepared rows after 20+ rows finish and bound
 })
 
 test('formatBatchRowSummary truncates values over 20 chars and preserves exact formatting', () => {
-  assert.equal(
-    formatBatchRowSummary({ ID: 'CABO-001', LOCAL: 'RACK-01' }),
-    'ID=CABO-001, LOCAL=RACK-01',
-  )
-  assert.equal(
-    formatBatchRowSummary({ DESC: '123456789012345678901' }),
-    'DESC=12345678901234567890…',
-  )
-  assert.equal(
-    formatBatchRowSummary({ EXACT20: '12345678901234567890' }),
-    'EXACT20=12345678901234567890',
-  )
+  assert.equal(formatBatchRowSummary({ ID: 'CABO-001', LOCAL: 'RACK-01' }), 'ID=CABO-001, LOCAL=RACK-01')
+  assert.equal(formatBatchRowSummary({ DESC: '123456789012345678901' }), 'DESC=12345678901234567890…')
+  assert.equal(formatBatchRowSummary({ EXACT20: '12345678901234567890' }), 'EXACT20=12345678901234567890')
 })
 
 test('PrintDialog.tsx uses ref-backed batch bitmap store, single completion commit, and memoized row selection list', async () => {
-  const source = await readFile(
-    new URL('../src/components/printer/PrintDialog.tsx', import.meta.url),
-    'utf8',
-  )
+  const source = await readFile(new URL('../src/components/printer/PrintDialog.tsx', import.meta.url), 'utf8')
 
   // Requirement 1: Mutable Map ref instead of batchReviewBitmaps state
   assert.doesNotMatch(source, /setBatchReviewBitmaps/, 'PrintDialog must not use setBatchReviewBitmaps state')
@@ -275,26 +261,26 @@ test('PrintDialog.tsx uses ref-backed batch bitmap store, single completion comm
   assert.match(source, /const \[batchCommitVersion, setBatchCommitVersion\] = useState\(0\)/)
   assert.match(
     source,
-    /finally\s*\{\s*if \(!cancelled\)\s*\{\s*setBatchCommitVersion\(\(v\) => v \+ 1\)\s*setBatchPreparing\(false\)\s*\}\s*\}/,
+    /finally\s*\{\s*if \(!cancelled\)\s*\{\s*setBatchCommitVersion\(\(v\) => v \+ 1\)\s*setBatchPreparing\(false\)\s*\}\s*\}/
   )
   assert.match(
     source,
-    /const batchPreflightWarnings = useMemo\([\s\S]*?batchReviewBitmapsRef\.current\.get\(index\)[\s\S]*?\[isBatchMode, batchCacheMatchesProfile, selectedRows, batchCommitVersion, preflightContext\]\)/,
+    /const batchPreflightWarnings = useMemo\([\s\S]*?batchReviewBitmapsRef\.current\.get\(index\)[\s\S]*?\[isBatchMode, batchCacheMatchesProfile, selectedRows, batchCommitVersion, preflightContext\]\)/
   )
   assert.match(
     source,
-    /const batchRowsReady = useMemo\(\s*\(\) =>\s*batchCacheMatchesProfile &&\s*selectedRows\.length > 0 &&\s*selectedRows\.every\(\(\{ index \}\) => batchReviewBitmapsRef\.current\.has\(index\)\),\s*\[batchCacheMatchesProfile, selectedRows, batchCommitVersion\],?\s*\)/,
+    /const batchRowsReady = useMemo\(\s*\(\) =>\s*batchCacheMatchesProfile &&\s*selectedRows\.length > 0 &&\s*selectedRows\.every\(\(\{ index \}\) => batchReviewBitmapsRef\.current\.has\(index\)\),\s*\[batchCacheMatchesProfile, selectedRows, batchCommitVersion\],?\s*\)/
   )
 
   // Requirement 3: carouselIndexRef gates active preview updates in onRowRendered; activeCarouselEntry reads ref first
   assert.match(source, /const carouselIndexRef = useRef\(carouselIndex\)\s*carouselIndexRef\.current = carouselIndex/)
   assert.match(
     source,
-    /onRowRendered:\s*\(index, entry\) => \{\s*batchReviewBitmapsRef\.current\.set\(index, entry\)\s*if \(index === carouselIndexRef\.current\)\s*\{\s*setCarouselError\(null\)\s*setActiveCarouselPreviewVersion\(\(v\) => v \+ 1\)\s*\}\s*\}/,
+    /onRowRendered:\s*\(index, entry\) => \{\s*batchReviewBitmapsRef\.current\.set\(index, entry\)\s*if \(index === carouselIndexRef\.current\)\s*\{\s*setCarouselError\(null\)\s*setActiveCarouselPreviewVersion\(\(v\) => v \+ 1\)\s*\}\s*\}/
   )
   assert.match(
     source,
-    /const activeCarouselEntry = isBatchMode && batchCacheMatchesProfile\s*\?\s*\(batchReviewBitmapsRef\.current\.get\(carouselIndex\) \?\? carouselBitmaps\.get\(carouselIndex\)\)\s*:\s*undefined/,
+    /const activeCarouselEntry =\s*isBatchMode && batchCacheMatchesProfile\s*\?\s*\(batchReviewBitmapsRef\.current\.get\(carouselIndex\) \?\? carouselBitmaps\.get\(carouselIndex\)\)\s*:\s*undefined/
   )
 
   // Requirement 4: batchReviewBitmaps removed from carousel useEffect dependency array
@@ -304,12 +290,9 @@ test('PrintDialog.tsx uses ref-backed batch bitmap store, single completion comm
   // Requirement 5: rowSummaries memoized on [printRows] + React.memo BatchRowSelectionList + useCallback handlers
   assert.match(
     source,
-    /const rowSummaries = useMemo\(\s*\(\) => \(printRows \?\? \[\]\)\.map\(formatBatchRowSummary\),\s*\[printRows\],?\s*\)/,
+    /const rowSummaries = useMemo\(\s*\(\) => \(printRows \?\? \[\]\)\.map\(formatBatchRowSummary\),\s*\[printRows\],?\s*\)/
   )
-  const helpersSource = await readFile(
-    new URL('../src/components/printer/PrintDialogHelpers.tsx', import.meta.url),
-    'utf8',
-  )
+  const helpersSource = await readFile(new URL('../src/components/printer/PrintDialogHelpers.tsx', import.meta.url), 'utf8')
   assert.match(helpersSource, /export const BatchRowSelectionList = memo\(function BatchRowSelectionList\(/)
   assert.match(source, /const toggleRow = useCallback\(/)
   assert.match(source, /const selectCarouselRow = useCallback\(/)
@@ -318,7 +301,7 @@ test('PrintDialog.tsx uses ref-backed batch bitmap store, single completion comm
   // Requirement 6: handlePrint reads batchReviewBitmapsRef.current.get(index) and clones Uint8Array
   assert.match(
     source,
-    /for \(const \{ row, index \} of selectedRows\)\s*\{\s*const rendered = batchReviewBitmapsRef\.current\.get\(index\)/,
+    /for \(const \{ row, index \} of selectedRows\)\s*\{\s*const rendered = batchReviewBitmapsRef\.current\.get\(index\)/
   )
   assert.match(source, /const rowBitmap = new Uint8Array\(rendered\.bitmap\)/)
 

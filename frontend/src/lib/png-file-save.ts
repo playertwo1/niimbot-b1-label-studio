@@ -43,10 +43,7 @@ function scheduleUrlRevoke(url: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-export function buildLabelPngFilename(
-  templateName: string,
-  options: BuildLabelPngFilenameOptions = {},
-): string {
+export function buildLabelPngFilename(templateName: string, options: BuildLabelPngFilenameOptions = {}): string {
   const withoutExt = templateName.trim().replace(/\.png$/i, '')
   const sanitized = withoutExt
     .replace(/[\\/:*?"<>|]/g, '_')
@@ -64,11 +61,7 @@ export function buildLabelPngFilename(
   return `${safeName}.png`
 }
 
-export async function bitmapToPngBlob(
-  bitmap: Uint8Array,
-  width: number,
-  height: number,
-): Promise<Blob> {
+export async function bitmapToPngBlob(bitmap: Uint8Array, width: number, height: number): Promise<Blob> {
   if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) {
     throw new RangeError('Dimensões do bitmap inválidas para exportação PNG.')
   }
@@ -100,15 +93,9 @@ export function downloadPngBlob(blob: Blob, filename: string): { filename: strin
   return { filename, bytes: blob.size }
 }
 
-export async function savePngFile(
-  blob: Blob,
-  options: SavePngFileOptions,
-): Promise<SavePngFileResult> {
+export async function savePngFile(blob: Blob, options: SavePngFileOptions): Promise<SavePngFileResult> {
   const { filename, description } = options
-  const picker =
-    typeof window !== 'undefined'
-      ? (window as SaveFilePickerWindow).showSaveFilePicker
-      : undefined
+  const picker = typeof window !== 'undefined' ? (window as SaveFilePickerWindow).showSaveFilePicker : undefined
 
   if (typeof picker === 'function') {
     const fileHandle = await picker.call(window, {

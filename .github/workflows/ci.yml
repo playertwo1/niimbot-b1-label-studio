@@ -49,6 +49,9 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Format check
+        run: npm run format:check
+
       - name: Typecheck
         run: npm run typecheck
 
@@ -123,6 +126,12 @@ jobs:
         run: |
           dotnet restore launcher.Tests/NiimbotLabelStudio.Tests.csproj
           dotnet restore launcher/NiimbotLabelStudio.csproj
+
+      - name: Format check (launcher)
+        run: dotnet format launcher/NiimbotLabelStudio.csproj --verify-no-changes --no-restore
+
+      - name: Format check (launcher.Tests)
+        run: dotnet format launcher.Tests/NiimbotLabelStudio.Tests.csproj --verify-no-changes --no-restore
 
       - name: Test
         run: dotnet test launcher.Tests/NiimbotLabelStudio.Tests.csproj --configuration Release --no-restore

@@ -26,12 +26,7 @@ function LazyModalLoadingOverlay({ loadingLabel, onClose }: LazyModalLoadingOver
         aria-labelledby={titleId}
         className="w-full max-w-xs bg-[#1a1a1a] border border-white/10 rounded-lg shadow-2xl px-5 py-4 text-xs text-gray-200 flex items-center justify-between gap-4 whitespace-normal focus-visible:outline focus-visible:outline-2 focus-visible:outline-transparent focus-visible:ring-2 focus-visible:ring-blue-400"
       >
-        <div
-          id={titleId}
-          role="status"
-          aria-live="polite"
-          className="text-gray-200"
-        >
+        <div id={titleId} role="status" aria-live="polite" className="text-gray-200">
           {loadingLabel}
         </div>
         <button

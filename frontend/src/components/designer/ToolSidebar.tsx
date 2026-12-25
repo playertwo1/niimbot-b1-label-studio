@@ -28,17 +28,72 @@ export interface ToolSidebarProps {
 }
 
 const TOOL_OPTIONS: readonly ToggleButtonOption<Tool>[] = [
-  { value: 'select', ariaLabel: ptBR.tools.select.label, title: ptBR.tools.select.title, label: <Icon path={mdiCursorDefault} size={0.85} aria-hidden="true" /> },
-  { value: 'text', ariaLabel: ptBR.tools.text.label, title: ptBR.tools.text.title, label: <Icon path={mdiFormatText} size={0.85} aria-hidden="true" /> },
-  { value: 'rect', ariaLabel: ptBR.tools.rect.label, title: ptBR.tools.rect.title, label: <Icon path={mdiRectangleOutline} size={0.85} aria-hidden="true" /> },
-  { value: 'circle', ariaLabel: ptBR.tools.circle.label, title: ptBR.tools.circle.title, label: <Icon path={mdiCircleOutline} size={0.85} aria-hidden="true" /> },
-  { value: 'line', ariaLabel: ptBR.tools.line.label, title: ptBR.tools.line.title, label: <Icon path={mdiVectorLine} size={0.85} aria-hidden="true" /> },
-  { value: 'frame', ariaLabel: 'Molduras', title: 'Adicionar molduras e fundos prontos', label: <Icon path={mdiCropSquare} size={0.85} aria-hidden="true" /> },
-  { value: 'qr', ariaLabel: ptBR.tools.qr.label, title: ptBR.tools.qr.title, label: <Icon path={mdiQrcode} size={0.85} aria-hidden="true" /> },
-  { value: 'barcode', ariaLabel: ptBR.tools.barcode.label, title: ptBR.tools.barcode.title, label: <Icon path={mdiBarcode} size={0.85} aria-hidden="true" /> },
-  { value: 'image', ariaLabel: ptBR.tools.image.label, title: ptBR.tools.image.title, label: <Icon path={mdiImageOutline} size={0.85} aria-hidden="true" /> },
-  { value: 'pdf', ariaLabel: ptBR.tools.pdf.label, title: ptBR.tools.pdf.title, label: <Icon path={mdiFileDocumentOutline} size={0.85} aria-hidden="true" /> },
-  { value: 'icon', ariaLabel: ptBR.tools.icon.label, title: ptBR.tools.icon.title, label: <Icon path={mdiImageMultipleOutline} size={0.85} aria-hidden="true" /> },
+  {
+    value: 'select',
+    ariaLabel: ptBR.tools.select.label,
+    title: ptBR.tools.select.title,
+    label: <Icon path={mdiCursorDefault} size={0.85} aria-hidden="true" />,
+  },
+  {
+    value: 'text',
+    ariaLabel: ptBR.tools.text.label,
+    title: ptBR.tools.text.title,
+    label: <Icon path={mdiFormatText} size={0.85} aria-hidden="true" />,
+  },
+  {
+    value: 'rect',
+    ariaLabel: ptBR.tools.rect.label,
+    title: ptBR.tools.rect.title,
+    label: <Icon path={mdiRectangleOutline} size={0.85} aria-hidden="true" />,
+  },
+  {
+    value: 'circle',
+    ariaLabel: ptBR.tools.circle.label,
+    title: ptBR.tools.circle.title,
+    label: <Icon path={mdiCircleOutline} size={0.85} aria-hidden="true" />,
+  },
+  {
+    value: 'line',
+    ariaLabel: ptBR.tools.line.label,
+    title: ptBR.tools.line.title,
+    label: <Icon path={mdiVectorLine} size={0.85} aria-hidden="true" />,
+  },
+  {
+    value: 'frame',
+    ariaLabel: 'Molduras',
+    title: 'Adicionar molduras e fundos prontos',
+    label: <Icon path={mdiCropSquare} size={0.85} aria-hidden="true" />,
+  },
+  {
+    value: 'qr',
+    ariaLabel: ptBR.tools.qr.label,
+    title: ptBR.tools.qr.title,
+    label: <Icon path={mdiQrcode} size={0.85} aria-hidden="true" />,
+  },
+  {
+    value: 'barcode',
+    ariaLabel: ptBR.tools.barcode.label,
+    title: ptBR.tools.barcode.title,
+    label: <Icon path={mdiBarcode} size={0.85} aria-hidden="true" />,
+  },
+  {
+    value: 'image',
+    ariaLabel: ptBR.tools.image.label,
+    title: ptBR.tools.image.title,
+    label: <Icon path={mdiImageOutline} size={0.85} aria-hidden="true" />,
+  },
+  {
+    value: 'pdf',
+    ariaLabel: ptBR.tools.pdf.label,
+    title: ptBR.tools.pdf.title,
+    label: <Icon path={mdiFileDocumentOutline} size={0.85} aria-hidden="true" />,
+  },
+  {
+    value: 'icon',
+    ariaLabel: ptBR.tools.icon.label,
+    title: ptBR.tools.icon.title,
+    label: <Icon path={mdiImageMultipleOutline} size={0.85} aria-hidden="true" />,
+  },
 ]
 
 export function ToolSidebar({ activeTool, onToolChange, hasSelection, onDelete, onImageUpload }: ToolSidebarProps) {
@@ -58,12 +113,7 @@ export function ToolSidebar({ activeTool, onToolChange, hasSelection, onDelete, 
         inactiveClassName="border-transparent text-ink-secondary hover:bg-white/10 hover:text-white"
         renderOption={(option, isPressed) => (
           <>
-            {isPressed && (
-              <span
-                aria-hidden="true"
-                className="absolute -left-1.5 top-2 bottom-2 w-1 bg-accent-fg rounded-r-full"
-              />
-            )}
+            {isPressed && <span aria-hidden="true" className="absolute -left-1.5 top-2 bottom-2 w-1 bg-accent-fg rounded-r-full" />}
             {option.label}
           </>
         )}

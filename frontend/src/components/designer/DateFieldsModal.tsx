@@ -22,11 +22,7 @@ interface DateFieldsModalProps {
   onApply: (dateEntries: Record<string, string>, applyToAllRows: boolean) => void
 }
 
-export function DateFieldsModal({
-  existingRowsCount,
-  onClose,
-  onApply,
-}: DateFieldsModalProps) {
+export function DateFieldsModal({ existingRowsCount, onClose, onApply }: DateFieldsModalProps) {
   const formId = useId()
   const baseDateId = `${formId}-base-date`
   const baseVarId = `${formId}-base-var`
@@ -54,16 +50,19 @@ export function DateFieldsModal({
 
   const timeZone = getUserTimezone()
 
-  const currentOpts: DateFieldsOptions = useMemo(() => ({
-    baseDate,
-    targetBaseVar,
-    includeExpiry,
-    expiryDays,
-    targetExpiryVar,
-    includeReview,
-    reviewDays,
-    targetReviewVar,
-  }), [baseDate, targetBaseVar, includeExpiry, expiryDays, targetExpiryVar, includeReview, reviewDays, targetReviewVar])
+  const currentOpts: DateFieldsOptions = useMemo(
+    () => ({
+      baseDate,
+      targetBaseVar,
+      includeExpiry,
+      expiryDays,
+      targetExpiryVar,
+      includeReview,
+      reviewDays,
+      targetReviewVar,
+    }),
+    [baseDate, targetBaseVar, includeExpiry, expiryDays, targetExpiryVar, includeReview, reviewDays, targetReviewVar]
+  )
 
   const validation = useMemo(() => validateDateFieldsOptions(currentOpts), [currentOpts])
   const result = useMemo(() => {
@@ -122,12 +121,7 @@ export function DateFieldsModal({
   }
 
   const modalFooter = (
-    <ModalActionFooter
-      onCancel={onClose}
-      onConfirm={handleApply}
-      confirmDisabled={!validation.valid}
-      confirmLabel="Aplicar datas"
-    />
+    <ModalActionFooter onCancel={onClose} onConfirm={handleApply} confirmDisabled={!validation.valid} confirmLabel="Aplicar datas" />
   )
 
   return (
@@ -142,7 +136,9 @@ export function DateFieldsModal({
       <div className="space-y-4 text-xs">
         {/* Timezone badge */}
         <div className="flex items-center justify-between text-[11px] text-gray-400 bg-[#181818] px-3 py-1.5 rounded border border-white/5">
-          <span>Fuso local detectado: <strong className="text-gray-200">{timeZone}</strong></span>
+          <span>
+            Fuso local detectado: <strong className="text-gray-200">{timeZone}</strong>
+          </span>
           <span className="text-emerald-400">Sem deslocamento UTC</span>
         </div>
 
@@ -179,11 +175,7 @@ export function DateFieldsModal({
           </div>
           {dateMode === 'dynamic' && (
             <label className="flex items-center gap-2 pt-1 cursor-pointer text-gray-300">
-              <input
-                type="checkbox"
-                checked={includeTime}
-                onChange={(e) => setIncludeTime(e.target.checked)}
-              />
+              <input type="checkbox" checked={includeTime} onChange={(e) => setIncludeTime(e.target.checked)} />
               <span>Incluir hora atual (HH:mm) nos tokens dinâmicos</span>
             </label>
           )}
@@ -216,7 +208,9 @@ export function DateFieldsModal({
               )}
             </div>
             <div>
-              <label htmlFor={baseVarId} className="block text-gray-400 mb-1">Variável de destino:</label>
+              <label htmlFor={baseVarId} className="block text-gray-400 mb-1">
+                Variável de destino:
+              </label>
               <Input
                 size="sm"
                 id={baseVarId}
@@ -242,18 +236,16 @@ export function DateFieldsModal({
         {/* Validade */}
         <div className="space-y-2 border border-white/10 bg-[#191919] p-3 rounded">
           <label className="flex items-center gap-2 cursor-pointer text-gray-300 font-semibold">
-            <input
-              type="checkbox"
-              checked={includeExpiry}
-              onChange={(e) => setIncludeExpiry(e.target.checked)}
-            />
+            <input type="checkbox" checked={includeExpiry} onChange={(e) => setIncludeExpiry(e.target.checked)} />
             <span>Calcular Data de Validade</span>
           </label>
 
           {includeExpiry && (
             <div className="grid grid-cols-2 gap-3 pt-2">
               <div>
-                <label htmlFor={expiryDaysId} className="block text-gray-400 mb-1">Prazo (dias corridos):</label>
+                <label htmlFor={expiryDaysId} className="block text-gray-400 mb-1">
+                  Prazo (dias corridos):
+                </label>
                 <NumericDraftInput
                   ref={expiryDaysInputRef}
                   size="sm"
@@ -268,7 +260,9 @@ export function DateFieldsModal({
                 />
               </div>
               <div>
-                <label htmlFor={expiryVarId} className="block text-gray-400 mb-1">Variável de destino:</label>
+                <label htmlFor={expiryVarId} className="block text-gray-400 mb-1">
+                  Variável de destino:
+                </label>
                 <Input
                   size="sm"
                   id={expiryVarId}
@@ -286,18 +280,16 @@ export function DateFieldsModal({
         {/* Revisão / Manutenção */}
         <div className="space-y-2 border border-white/10 bg-[#191919] p-3 rounded">
           <label className="flex items-center gap-2 cursor-pointer text-gray-300 font-semibold">
-            <input
-              type="checkbox"
-              checked={includeReview}
-              onChange={(e) => setIncludeReview(e.target.checked)}
-            />
+            <input type="checkbox" checked={includeReview} onChange={(e) => setIncludeReview(e.target.checked)} />
             <span>Calcular Data de Revisão / Calibração</span>
           </label>
 
           {includeReview && (
             <div className="grid grid-cols-2 gap-3 pt-2">
               <div>
-                <label htmlFor={reviewDaysId} className="block text-gray-400 mb-1">Prazo (dias corridos):</label>
+                <label htmlFor={reviewDaysId} className="block text-gray-400 mb-1">
+                  Prazo (dias corridos):
+                </label>
                 <NumericDraftInput
                   ref={reviewDaysInputRef}
                   size="sm"
@@ -312,7 +304,9 @@ export function DateFieldsModal({
                 />
               </div>
               <div>
-                <label htmlFor={reviewVarId} className="block text-gray-400 mb-1">Variável de destino:</label>
+                <label htmlFor={reviewVarId} className="block text-gray-400 mb-1">
+                  Variável de destino:
+                </label>
                 <Input
                   size="sm"
                   id={reviewVarId}
@@ -376,9 +370,7 @@ export function DateFieldsModal({
               )}
             </div>
           ) : (
-            <div className="text-amber-400 text-xs">
-              {validation.errors[0] ?? 'Parâmetros inválidos.'}
-            </div>
+            <div className="text-amber-400 text-xs">{validation.errors[0] ?? 'Parâmetros inválidos.'}</div>
           )}
         </div>
 
@@ -386,11 +378,7 @@ export function DateFieldsModal({
         {existingRowsCount > 1 && (
           <div className="bg-[#1c1c1c] border border-white/10 rounded p-3">
             <label className="flex items-center gap-2 cursor-pointer text-gray-300">
-              <input
-                type="checkbox"
-                checked={applyToAllRows}
-                onChange={(e) => setApplyToAllRows(e.target.checked)}
-              />
+              <input type="checkbox" checked={applyToAllRows} onChange={(e) => setApplyToAllRows(e.target.checked)} />
               <span>Aplicar estas datas em todas as {existingRowsCount} linhas do lote atual</span>
             </label>
           </div>

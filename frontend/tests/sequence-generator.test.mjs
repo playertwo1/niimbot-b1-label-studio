@@ -1,14 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { serializeRowsToCsv } from '../src/lib/variable-csv.ts'
-import {
-  MAX_SEQUENCE_COUNT,
-  applySequenceToRows,
-  formatSequenceValue,
-  generateSequenceValues,
-  previewSequence,
-  validateSequenceOptions,
-} from '../src/lib/sequence-generator.ts'
+import { applySequenceToRows, generateSequenceValues, previewSequence, validateSequenceOptions } from '../src/lib/sequence-generator.ts'
 
 test('gera sequência padrão CABO-001 a CABO-050 com zeros à esquerda e sufixo opcional', () => {
   const opts = {
@@ -54,39 +47,81 @@ test('incremento maior que um e sufixo de lote', () => {
 
 test('validação bloqueia início negativo, incremento zero ou negativo, quantidade zero ou acima do limite', () => {
   // Início negativo
-  const v1 = validateSequenceOptions({ targetVariable: 'x', start: -1, step: 1, count: 10, minDigits: 0 })
+  const v1 = validateSequenceOptions({
+    targetVariable: 'x',
+    start: -1,
+    step: 1,
+    count: 10,
+    minDigits: 0,
+  })
   assert.equal(v1.valid, false)
-  assert.ok(v1.errors.some(e => e.includes('negativo')))
+  assert.ok(v1.errors.some((e) => e.includes('negativo')))
 
   // Incremento zero
-  const v2 = validateSequenceOptions({ targetVariable: 'x', start: 1, step: 0, count: 10, minDigits: 0 })
+  const v2 = validateSequenceOptions({
+    targetVariable: 'x',
+    start: 1,
+    step: 0,
+    count: 10,
+    minDigits: 0,
+  })
   assert.equal(v2.valid, false)
-  assert.ok(v2.errors.some(e => e.includes('incremento')))
+  assert.ok(v2.errors.some((e) => e.includes('incremento')))
 
   // Incremento negativo
-  const v3 = validateSequenceOptions({ targetVariable: 'x', start: 1, step: -2, count: 10, minDigits: 0 })
+  const v3 = validateSequenceOptions({
+    targetVariable: 'x',
+    start: 1,
+    step: -2,
+    count: 10,
+    minDigits: 0,
+  })
   assert.equal(v3.valid, false)
-  assert.ok(v3.errors.some(e => e.includes('incremento')))
+  assert.ok(v3.errors.some((e) => e.includes('incremento')))
 
   // Quantidade zero
-  const v4 = validateSequenceOptions({ targetVariable: 'x', start: 1, step: 1, count: 0, minDigits: 0 })
+  const v4 = validateSequenceOptions({
+    targetVariable: 'x',
+    start: 1,
+    step: 1,
+    count: 0,
+    minDigits: 0,
+  })
   assert.equal(v4.valid, false)
-  assert.ok(v4.errors.some(e => e.includes('quantidade')))
+  assert.ok(v4.errors.some((e) => e.includes('quantidade')))
 
   // Quantidade acima do limite (1001)
-  const v5 = validateSequenceOptions({ targetVariable: 'x', start: 1, step: 1, count: 1001, minDigits: 0 })
+  const v5 = validateSequenceOptions({
+    targetVariable: 'x',
+    start: 1,
+    step: 1,
+    count: 1001,
+    minDigits: 0,
+  })
   assert.equal(v5.valid, false)
-  assert.ok(v5.errors.some(e => e.includes('1000')))
+  assert.ok(v5.errors.some((e) => e.includes('1000')))
 
   // Variável vazia
-  const v6 = validateSequenceOptions({ targetVariable: '', start: 1, step: 1, count: 10, minDigits: 0 })
+  const v6 = validateSequenceOptions({
+    targetVariable: '',
+    start: 1,
+    step: 1,
+    count: 10,
+    minDigits: 0,
+  })
   assert.equal(v6.valid, false)
-  assert.ok(v6.errors.some(e => e.includes('variável')))
+  assert.ok(v6.errors.some((e) => e.includes('variável')))
 
   // Variável com caracteres proibidos
-  const v7 = validateSequenceOptions({ targetVariable: 'var name with spaces!', start: 1, step: 1, count: 10, minDigits: 0 })
+  const v7 = validateSequenceOptions({
+    targetVariable: 'var name with spaces!',
+    start: 1,
+    step: 1,
+    count: 10,
+    minDigits: 0,
+  })
   assert.equal(v7.valid, false)
-  assert.ok(v7.errors.some(e => e.includes('inválidos')))
+  assert.ok(v7.errors.some((e) => e.includes('inválidos')))
 })
 
 test('validação detecta e bloqueia overflow numérico além dos limites seguros de inteiros', () => {
@@ -100,7 +135,7 @@ test('validação detecta e bloqueia overflow numérico além dos limites seguro
 
   const v = validateSequenceOptions(opts)
   assert.equal(v.valid, false)
-  assert.ok(v.errors.some(e => e.includes('overflow')))
+  assert.ok(v.errors.some((e) => e.includes('overflow')))
 })
 
 test('fronteira do limite máximo de 1.000 itens é aceita com sucesso', () => {
@@ -129,7 +164,9 @@ test('aplicar em modo replace substitui as linhas existentes preservando colunas
   ]
   const seqValues = ['CABO-001', 'CABO-002', 'CABO-003']
 
-  const result = applySequenceToRows(existingRows, seqValues, 'codigo', 'replace', { local: 'Padrão' })
+  const result = applySequenceToRows(existingRows, seqValues, 'codigo', 'replace', {
+    local: 'Padrão',
+  })
   assert.equal(result.length, 3)
   assert.equal(result[0].codigo, 'CABO-001')
   assert.equal(result[0].local, 'Padrão')
@@ -137,10 +174,7 @@ test('aplicar em modo replace substitui as linhas existentes preservando colunas
 })
 
 test('aplicar em modo append adiciona ao final das linhas existentes', () => {
-  const existingRows = [
-    { codigo: 'CABO-001' },
-    { codigo: 'CABO-002' },
-  ]
+  const existingRows = [{ codigo: 'CABO-001' }, { codigo: 'CABO-002' }]
   const seqValues = ['CABO-003', 'CABO-004']
 
   const result = applySequenceToRows(existingRows, seqValues, 'codigo', 'append')
@@ -161,8 +195,5 @@ test('serialização em formato CSV RFC4180 preserva vírgulas e aspas', () => {
   ]
 
   const csv = serializeRowsToCsv(varNames, rows)
-  assert.equal(
-    csv,
-    'codigo,descricao\nCABO-001,"Cabo USB, Tipo C"\nCABO-002,"Cabo ""Especial"""',
-  )
+  assert.equal(csv, 'codigo,descricao\nCABO-001,"Cabo USB, Tipo C"\nCABO-002,"Cabo ""Especial"""')
 })

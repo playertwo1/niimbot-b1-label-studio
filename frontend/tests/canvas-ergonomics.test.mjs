@@ -12,7 +12,6 @@ import { ptBR } from '../src/i18n/pt-BR.ts'
 import { panCamera } from '../src/lib/canvas-camera.ts'
 
 test('canvasContrast: seleciona superfície de alto contraste para #000000, #ffffff e #4a6b12', async () => {
-
   assert.equal(VARIABLE_TEXT_HIGHLIGHT_COLOR, '#4a6b12')
   assert.equal(getInlineEditorBackground('#000000'), LIGHT_EDITOR_SURFACE)
   assert.equal(getInlineEditorBackground('#ffffff'), DARK_EDITOR_SURFACE)
@@ -21,17 +20,11 @@ test('canvasContrast: seleciona superfície de alto contraste para #000000, #fff
   // Contraste WCAG 2.1 AA (>= 4.5:1) para texto preto, texto branco e texto com variável
   assert.ok(getContrastRatio('#000000', '#ffffff') >= 4.5)
   assert.ok(getContrastRatio('#ffffff', '#141414') >= 4.5)
-  assert.ok(
-    getContrastRatio('#4a6b12', '#ffffff') >= 4.5,
-    'Cor de destaque de variável #4a6b12 deve superar 4.5:1 sobre branco'
-  )
+  assert.ok(getContrastRatio('#4a6b12', '#ffffff') >= 4.5, 'Cor de destaque de variável #4a6b12 deve superar 4.5:1 sobre branco')
 })
 
 test('LabelCanvas: controles flutuantes de histórico e zoom têm alvos de toque 44x44 px e limites estritos', async () => {
-  const canvasSource = await readFile(
-    new URL('../src/components/designer/LabelCanvas.tsx', import.meta.url),
-    'utf8'
-  )
+  const canvasSource = await readFile(new URL('../src/components/designer/LabelCanvas.tsx', import.meta.url), 'utf8')
 
   // Verifica que a cor antiga com baixo contraste foi removida e substituída pelo helper
   assert.doesNotMatch(canvasSource, /#6b8e23/i)
@@ -57,7 +50,6 @@ test('LabelCanvas: controles flutuantes de histórico e zoom têm alvos de toque
 })
 
 test('pt-BR: contém rótulos e dicas em português para controles do canvas e modal de códigos', async () => {
-
   assert.equal(ptBR.canvasControls.undo, 'Desfazer')
   assert.equal(ptBR.canvasControls.redo, 'Refazer')
   assert.equal(ptBR.canvasControls.zoomOut, 'Diminuir zoom')
@@ -72,10 +64,7 @@ test('pt-BR: contém rótulos e dicas em português para controles do canvas e m
 })
 
 test('LabelCanvas: não possui chamadas bloqueantes window.prompt e usa Modal acessível', async () => {
-  const canvasSource = await readFile(
-    new URL('../src/components/designer/LabelCanvas.tsx', import.meta.url),
-    'utf8'
-  )
+  const canvasSource = await readFile(new URL('../src/components/designer/LabelCanvas.tsx', import.meta.url), 'utf8')
 
   assert.doesNotMatch(canvasSource, /window\.prompt/)
   assert.match(canvasSource, /<Modal[\s>]/)
@@ -83,10 +72,7 @@ test('LabelCanvas: não possui chamadas bloqueantes window.prompt e usa Modal ac
 })
 
 test('LabelCanvas: contêiner do canvas e textarea inline expõem foco, papel e rótulos ARIA', async () => {
-  const canvasSource = await readFile(
-    new URL('../src/components/designer/LabelCanvas.tsx', import.meta.url),
-    'utf8'
-  )
+  const canvasSource = await readFile(new URL('../src/components/designer/LabelCanvas.tsx', import.meta.url), 'utf8')
 
   assert.match(canvasSource, /tabIndex=\{0\}/)
   assert.match(canvasSource, /role="region"/)
@@ -94,17 +80,11 @@ test('LabelCanvas: contêiner do canvas e textarea inline expõem foco, papel e 
   assert.match(canvasSource, /aria-describedby=\{canvasHintId\}/)
   assert.match(canvasSource, /focus-visible:ring-2/)
   assert.match(canvasSource, /<p id=\{canvasHintId\} className="sr-only">/)
-  assert.match(
-    canvasSource,
-    /name="canvas-text-edit"[\s\S]*?aria-label=\{ptBR\.canvasControls\.inlineTextEditLabel\}/
-  )
+  assert.match(canvasSource, /name="canvas-text-edit"[\s\S]*?aria-label=\{ptBR\.canvasControls\.inlineTextEditLabel\}/)
 })
 
 test('LabelCanvas: suporta inserção no centro por teclado e botão primário na área do canvas', async () => {
-  const canvasSource = await readFile(
-    new URL('../src/components/designer/LabelCanvas.tsx', import.meta.url),
-    'utf8'
-  )
+  const canvasSource = await readFile(new URL('../src/components/designer/LabelCanvas.tsx', import.meta.url), 'utf8')
 
   assert.match(canvasSource, /insertActiveToolAtCenter:\s*\(\)\s*=>\s*boolean/)
   assert.match(canvasSource, /insertActiveToolAtCenterInternal/)
@@ -114,10 +94,7 @@ test('LabelCanvas: suporta inserção no centro por teclado e botão primário n
 })
 
 test('LabelCanvas: barra flutuante usa IconButton 44x44 px e controles direcionais de pan (48/120 px)', async () => {
-  const canvasSource = await readFile(
-    new URL('../src/components/designer/LabelCanvas.tsx', import.meta.url),
-    'utf8'
-  )
+  const canvasSource = await readFile(new URL('../src/components/designer/LabelCanvas.tsx', import.meta.url), 'utf8')
 
   assert.match(canvasSource, /import \{ IconButton \} from '\.\.\/ui\/IconButton'/)
   assert.match(canvasSource, /const PAN_STEP_PX = 48/)

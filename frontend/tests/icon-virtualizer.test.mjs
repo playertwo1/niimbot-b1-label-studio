@@ -41,10 +41,7 @@ test('getVisibleRowRange mounts only viewport rows plus overscan instead of all 
   const { startIndex, endIndex } = getVisibleRowRange(layout.rows, 0, 520, 3)
 
   const visibleRows = layout.rows.slice(startIndex, endIndex + 1)
-  const mountedIcons = visibleRows.reduce(
-    (sum, row) => sum + (row.type === 'icons' ? row.items.length : 0),
-    0
-  )
+  const mountedIcons = visibleRows.reduce((sum, row) => sum + (row.type === 'icons' ? row.items.length : 0), 0)
 
   assert.ok(visibleRows.length > 0 && visibleRows.length < 25, `unexpected visible row count: ${visibleRows.length}`)
   assert.ok(mountedIcons > 0 && mountedIcons < 200, `expected <200 mounted icons, got ${mountedIcons}`)
@@ -115,9 +112,7 @@ test('virtualizer handles 5,000 synthetic icons with fast search and bounded nav
   const countMounted = (rows, range) =>
     range.endIndex < range.startIndex
       ? 0
-      : rows
-          .slice(range.startIndex, range.endIndex + 1)
-          .reduce((sum, row) => sum + (row.type === 'icons' ? row.items.length : 0), 0)
+      : rows.slice(range.startIndex, range.endIndex + 1).reduce((sum, row) => sum + (row.type === 'icons' ? row.items.length : 0), 0)
 
   const topMounted = countMounted(fullLayout.rows, topRange)
   const jumpedRows = fullLayout.rows.slice(jumpedRange.startIndex, jumpedRange.endIndex + 1)
@@ -173,7 +168,10 @@ test('buildVirtualCuratedIconLayout and getVisibleRowRange window all 514 curate
     const topRange = getVisibleRowRange(layout.rows, 0, 520, 3)
     const visibleRows = layout.rows.slice(topRange.startIndex, topRange.endIndex + 1)
     const mountedIcons = visibleRows.reduce((sum, row) => sum + row.items.length, 0)
-    assert.ok(mountedIcons > 0 && mountedIcons < CURATED_ICONS.length / 2, `expected bounded curated window for ${gridSize}, got ${mountedIcons}`)
+    assert.ok(
+      mountedIcons > 0 && mountedIcons < CURATED_ICONS.length / 2,
+      `expected bounded curated window for ${gridSize}, got ${mountedIcons}`
+    )
 
     const bottomRange = getVisibleRowRange(layout.rows, layout.totalHeight - 520, 520, 3)
     assert.equal(bottomRange.endIndex, layout.rows.length - 1)

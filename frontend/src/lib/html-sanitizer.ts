@@ -1,5 +1,4 @@
-const STRIPPED_ELEMENTS_SELECTOR =
-  'script, base, link, meta, iframe, frame, frameset, object, embed, portal, form'
+const STRIPPED_ELEMENTS_SELECTOR = 'script, base, link, meta, iframe, frame, frameset, object, embed, portal, form'
 
 const STRIPPED_ATTRIBUTES = new Set([
   'action',
@@ -25,10 +24,10 @@ export function sanitizeHtmlDocument(html: string, width: number, height: number
     for (const attribute of Array.from(element.attributes)) {
       const name = attribute.name.toLowerCase()
       if (
-        name.startsWith('on')
-        || STRIPPED_ATTRIBUTES.has(name)
-        || (name === 'href' && !attribute.value.trim().startsWith('#'))
-        || (name === 'src' && !attribute.value.trim().toLowerCase().startsWith('data:image/'))
+        name.startsWith('on') ||
+        STRIPPED_ATTRIBUTES.has(name) ||
+        (name === 'href' && !attribute.value.trim().startsWith('#')) ||
+        (name === 'src' && !attribute.value.trim().toLowerCase().startsWith('data:image/'))
       ) {
         element.removeAttribute(attribute.name)
       }

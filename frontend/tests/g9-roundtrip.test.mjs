@@ -5,7 +5,6 @@ import { ptBR } from '../src/i18n/pt-BR.ts'
 import * as renderer from '../src/lib/label-renderer.ts'
 
 test('G9.3 - Integração da Fase G9: dicionário pt-BR completo e sem chaves indefinidas', async () => {
-
   // Testa namespaces de topo
   const expectedNamespaces = [
     'common',
@@ -35,7 +34,6 @@ test('G9.3 - Integração da Fase G9: dicionário pt-BR completo e sem chaves in
 })
 
 test('G9.3 - Invariância de bitmap entre Mobile e Desktop: zoom não afeta renderização física', async () => {
-
   // Cria bitmap 400x240 simulando uma etiqueta 50x30
   const width = 400
   const height = 240

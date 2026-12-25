@@ -31,7 +31,10 @@ test('Modal supports size presets, bounded flex-column scrolling, title truncati
 test('BackupPanel uses Modal size="lg", fluid width, and pinned footer without rigid min-w', async () => {
   const source = await readFile(new URL('../src/components/settings/BackupPanel.tsx', import.meta.url), 'utf8')
 
-  assert.match(source, /<Modal title="Backup e Restauração" onClose=\{onClose\} size="lg" footer=\{modalFooter\} canClose=\{!busyRestore && !busyExport\}>/)
+  assert.match(
+    source,
+    /<Modal title="Backup e Restauração" onClose=\{onClose\} size="lg" footer=\{modalFooter\} canClose=\{!busyRestore && !busyExport\}>/
+  )
   assert.doesNotMatch(source, /min-w-\[340px\]/)
   assert.doesNotMatch(source, /sm:min-w-\[440px\]/)
   assert.match(source, /flex flex-col gap-3 text-xs w-full/)
@@ -76,4 +79,3 @@ test('IconModal wires curated grid size/theme, clips dialog overflow, and adapts
   assert.match(source, /flex flex-col md:flex-row flex-1 min-h-0 overflow-hidden/)
   assert.match(source, /w-full shrink-0 border-b border-white\/10[\s\S]*?overflow-x-auto md:w-48 md:border-b-0 md:border-r/)
 })
-

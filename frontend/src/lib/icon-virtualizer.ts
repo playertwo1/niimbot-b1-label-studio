@@ -149,9 +149,7 @@ export function buildVirtualCuratedIconLayout(
   }
 }
 
-export function buildCuratedSearchIndex(
-  icons: readonly CuratedIcon[]
-): readonly IndexedCuratedIcon[] {
+export function buildCuratedSearchIndex(icons: readonly CuratedIcon[]): readonly IndexedCuratedIcon[] {
   return icons.map((icon) => ({
     icon,
     normalizedName: normalizeSearch(icon.name),
@@ -160,11 +158,7 @@ export function buildCuratedSearchIndex(
   }))
 }
 
-export function filterCuratedIcons(
-  indexedIcons: readonly IndexedCuratedIcon[],
-  query: string,
-  category: string | null
-): CuratedIcon[] {
+export function filterCuratedIcons(indexedIcons: readonly IndexedCuratedIcon[], query: string, category: string | null): CuratedIcon[] {
   const q = normalizeSearch(query)
   const result: CuratedIcon[] = []
   for (const entry of indexedIcons) {
@@ -200,21 +194,13 @@ export function getLibraryColumnCount(containerWidth: number, gridSize: IconGrid
   return Math.max(1, Math.floor((innerWidth + LIBRARY_GRID_GAP) / (minCell + LIBRARY_GRID_GAP)))
 }
 
-export function getLibraryCellSize(
-  containerWidth: number,
-  columnCount: number,
-  gridSize: IconGridSize
-): number {
+export function getLibraryCellSize(containerWidth: number, columnCount: number, gridSize: IconGridSize): number {
   const innerWidth = Math.max(0, containerWidth - LIBRARY_HORIZONTAL_PADDING)
   const computed = Math.floor((innerWidth - (columnCount - 1) * LIBRARY_GRID_GAP) / columnCount)
   return Math.max(GRID_MIN_WIDTH[gridSize], computed)
 }
 
-export function buildVirtualIconLayout(
-  groups: IconCategoryGroup[],
-  containerWidth: number,
-  gridSize: IconGridSize
-): VirtualIconLayout {
+export function buildVirtualIconLayout(groups: IconCategoryGroup[], containerWidth: number, gridSize: IconGridSize): VirtualIconLayout {
   const columnCount = getLibraryColumnCount(containerWidth, gridSize)
   const cellSize = getLibraryCellSize(containerWidth, columnCount, gridSize)
   const rows: VirtualIconRow[] = []

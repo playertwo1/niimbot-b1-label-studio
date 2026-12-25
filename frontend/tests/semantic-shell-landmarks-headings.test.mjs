@@ -10,9 +10,7 @@ async function readSrc(relativePath) {
 }
 
 test('PanelSectionHeading: defaults to h2 with panel variant typography', () => {
-  const html = renderToStaticMarkup(
-    React.createElement(PanelSectionHeading, null, 'Propriedades')
-  )
+  const html = renderToStaticMarkup(React.createElement(PanelSectionHeading, null, 'Propriedades'))
   assert.match(html, /^<h2\b/)
   assert.match(html, /class="[^"]*text-xs[^"]*font-semibold[^"]*uppercase[^"]*tracking-wider[^"]*text-ink-secondary[^"]*"/)
   assert.match(html, />Propriedades<\/h2>$/)

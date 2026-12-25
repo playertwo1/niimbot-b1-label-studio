@@ -9,11 +9,7 @@ import {
   type PrinterTelemetry,
   type PrinterTransportSupport,
 } from '../../lib/printer-client'
-import {
-  getBatteryIconPath,
-  getBatteryLevelTone,
-  getConsumablesTypeLabel,
-} from '../../lib/printer-telemetry'
+import { getBatteryIconPath, getBatteryLevelTone, getConsumablesTypeLabel } from '../../lib/printer-telemetry'
 import { clampRightAlignedDropdownLeft } from '../../lib/viewport'
 import { usePrinterTelemetry } from '../../hooks/usePrinterTelemetry'
 import { ptBR } from '../../i18n/pt-BR'
@@ -38,16 +34,12 @@ export interface PrinterPanelProps {
 
 function getBleUnavailableReason(support: PrinterTransportSupport): string | null {
   if (support.bluetooth.supported) return null
-  return support.bluetooth.reason === 'insecure-context'
-    ? ptBR.printer.bleUnavailableInsecure
-    : ptBR.printer.bleUnavailableBrowser
+  return support.bluetooth.reason === 'insecure-context' ? ptBR.printer.bleUnavailableInsecure : ptBR.printer.bleUnavailableBrowser
 }
 
 function getSerialUnavailableReason(support: PrinterTransportSupport): string | null {
   if (support.serial.supported) return null
-  return support.serial.reason === 'insecure-context'
-    ? ptBR.printer.usbUnavailableInsecure
-    : ptBR.printer.usbUnavailableBrowser
+  return support.serial.reason === 'insecure-context' ? ptBR.printer.usbUnavailableInsecure : ptBR.printer.usbUnavailableBrowser
 }
 
 function getBatteryTextColor(percent: number | null): string {
@@ -265,12 +257,7 @@ function PrinterDetailsPopover({
               data-testid="popover-refresh-rfid-btn"
               className="inline-flex items-center justify-center gap-1 min-h-6 min-w-6 rounded border border-white/15 bg-white/5 px-2 py-0.5 text-[11px] text-gray-200 hover:bg-white/10 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
             >
-              <Icon
-                path={mdiRefresh}
-                size={0.55}
-                className={rfidLoading ? 'animate-spin' : ''}
-                aria-hidden="true"
-              />
+              <Icon path={mdiRefresh} size={0.55} className={rfidLoading ? 'animate-spin' : ''} aria-hidden="true" />
               <span>{rfidLoading ? ptBR.printer.rfidRefreshing : ptBR.printer.rfidRefresh}</span>
             </button>
           )}
@@ -282,19 +269,13 @@ function PrinterDetailsPopover({
               <div className="flex flex-col gap-1">
                 <div className="flex items-center justify-between text-gray-200">
                   <span>{ptBR.printer.rfidRemaining(rfid.remainingPaper!, rfid.allPaper!)}</span>
-                  {typeof rfid.usedPaper === 'number' && (
-                    <span className="text-gray-400">{ptBR.printer.rfidUsed(rfid.usedPaper)}</span>
-                  )}
+                  {typeof rfid.usedPaper === 'number' && <span className="text-gray-400">{ptBR.printer.rfidUsed(rfid.usedPaper)}</span>}
                 </div>
                 {remainingPercent !== null && (
                   <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
                     <div
                       className={`h-full rounded-full transition-all ${
-                        remainingPercent <= 15
-                          ? 'bg-red-500'
-                          : remainingPercent <= 30
-                          ? 'bg-amber-400'
-                          : 'bg-blue-500'
+                        remainingPercent <= 15 ? 'bg-red-500' : remainingPercent <= 30 ? 'bg-amber-400' : 'bg-blue-500'
                       }`}
                       style={{ width: `${remainingPercent}%` }}
                     />
@@ -305,9 +286,7 @@ function PrinterDetailsPopover({
 
             <div className="flex items-center justify-between gap-2">
               <span className="text-gray-400">{ptBR.printer.rfidConsumablesLabel}</span>
-              <span className="text-gray-100 font-medium">
-                {getConsumablesTypeLabel(rfid.consumablesType)}
-              </span>
+              <span className="text-gray-100 font-medium">{getConsumablesTypeLabel(rfid.consumablesType)}</span>
             </div>
 
             {hasRfidDimensions && (
@@ -341,10 +320,7 @@ function PrinterDetailsPopover({
         )}
       </div>
 
-      <div
-        className="flex items-center gap-2 border-t border-white/10 pt-2.5"
-        data-testid="popover-connection-actions"
-      >
+      <div className="flex items-center gap-2 border-t border-white/10 pt-2.5" data-testid="popover-connection-actions">
         <button
           type="button"
           onClick={() => void onReconnect()}
@@ -392,10 +368,7 @@ export const PrinterPanel = memo(function PrinterPanel({
 }: PrinterPanelProps) {
   const liveTelemetry = usePrinterTelemetry()
   const telemetry = telemetryProp ?? liveTelemetry
-  const transportSupport = useMemo(
-    () => transportSupportProp ?? getPrinterTransportSupport(),
-    [transportSupportProp],
-  )
+  const transportSupport = useMemo(() => transportSupportProp ?? getPrinterTransportSupport(), [transportSupportProp])
   const bleUnavailableReason = getBleUnavailableReason(transportSupport)
   const serialUnavailableReason = getSerialUnavailableReason(transportSupport)
   const buttonsDisabled = connecting || disabled
@@ -411,44 +384,26 @@ export const PrinterPanel = memo(function PrinterPanel({
     }
   }, [status.type, onConnectBLE, onConnectSerial])
   const reconnectDisabled =
-    buttonsDisabled ||
-    (status.type === 'serial' ? !transportSupport.serial.supported : !transportSupport.bluetooth.supported)
+    buttonsDisabled || (status.type === 'serial' ? !transportSupport.serial.supported : !transportSupport.bluetooth.supported)
   const [popoverOpen, setPopoverOpen] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
 
-  const heartbeatWarning = Boolean(
-    status.connected && telemetry && !telemetry.heartbeatHealthy
-  )
+  const heartbeatWarning = Boolean(status.connected && telemetry && !telemetry.heartbeatHealthy)
   const batteryPercent = status.connected ? (telemetry?.batteryPercent ?? null) : null
   const rfid = status.connected ? (telemetry?.rfid ?? null) : null
   const rfidLoading = Boolean(status.connected && telemetry?.rfidLoading)
   const rfidError = Boolean(status.connected && telemetry?.rfidError)
-  const hasRfidDimensions = Boolean(
-    rfid?.tagPresent &&
-      typeof rfid.paperWidthMm === 'number' &&
-      typeof rfid.paperHeightMm === 'number'
-  )
+  const hasRfidDimensions = Boolean(rfid?.tagPresent && typeof rfid.paperWidthMm === 'number' && typeof rfid.paperHeightMm === 'number')
   const hasRfidCounts = Boolean(
-    rfid?.tagPresent &&
-      typeof rfid.allPaper === 'number' &&
-      rfid.allPaper > 0 &&
-      typeof rfid.remainingPaper === 'number'
+    rfid?.tagPresent && typeof rfid.allPaper === 'number' && rfid.allPaper > 0 && typeof rfid.remainingPaper === 'number'
   )
   const remainingPercent = hasRfidCounts
     ? Math.max(0, Math.min(100, Math.round(((rfid!.remainingPaper ?? 0) / (rfid!.allPaper ?? 1)) * 100)))
     : null
   const isSupplyInsufficient = Boolean(
-    hasRfidCounts &&
-      typeof requestedLabelCount === 'number' &&
-      requestedLabelCount > 0 &&
-      (rfid!.remainingPaper ?? 0) < requestedLabelCount
+    hasRfidCounts && typeof requestedLabelCount === 'number' && requestedLabelCount > 0 && (rfid!.remainingPaper ?? 0) < requestedLabelCount
   )
-  const isSupplyLow = Boolean(
-    hasRfidCounts &&
-      !isSupplyInsufficient &&
-      remainingPercent !== null &&
-      remainingPercent <= 15
-  )
+  const isSupplyLow = Boolean(hasRfidCounts && !isSupplyInsufficient && remainingPercent !== null && remainingPercent <= 15)
 
   useEffect(() => {
     if (!status.connected) {
@@ -462,15 +417,15 @@ export const PrinterPanel = memo(function PrinterPanel({
     const dotColor = connecting
       ? 'bg-yellow-400 animate-pulse'
       : heartbeatWarning
-      ? 'bg-amber-400 animate-pulse'
-      : status.connected
-      ? 'bg-green-400'
-      : 'bg-amber-400'
+        ? 'bg-amber-400 animate-pulse'
+        : status.connected
+          ? 'bg-green-400'
+          : 'bg-amber-400'
     const rfidCountBadgeClass = isSupplyInsufficient
       ? 'bg-red-950/70 border border-red-500/50 text-red-200'
       : isSupplyLow
-      ? 'bg-amber-950/70 border border-amber-500/50 text-amber-200'
-      : 'bg-white/10 text-gray-200'
+        ? 'bg-amber-950/70 border border-amber-500/50 text-amber-200'
+        : 'bg-white/10 text-gray-200'
 
     return (
       <div className="flex min-w-0 flex-col gap-2" data-testid="inline-printer-connection-bar">
@@ -480,9 +435,7 @@ export const PrinterPanel = memo(function PrinterPanel({
               <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <span className={`w-2 h-2 rounded-full shrink-0 ${dotColor}`} aria-hidden="true" />
                 <span className={`${heartbeatWarning ? 'text-amber-200' : 'text-green-300'} min-w-0 break-words`}>
-                  {status.deviceName
-                    ? `${ptBR.printer.connectedPrefix} ${status.deviceName}`
-                    : ptBR.printer.connected}
+                  {status.deviceName ? `${ptBR.printer.connectedPrefix} ${status.deviceName}` : ptBR.printer.connected}
                 </span>
                 {batteryPercent !== null && (
                   <span
@@ -522,12 +475,7 @@ export const PrinterPanel = memo(function PrinterPanel({
                     title={ptBR.printer.rfidRefresh}
                     className="inline-flex items-center justify-center gap-1 min-h-6 min-w-6 px-2 py-0.5 rounded border border-white/15 bg-white/5 hover:bg-white/10 disabled:opacity-50 disabled:cursor-not-allowed text-[11px] text-gray-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
                   >
-                    <Icon
-                      path={mdiRefresh}
-                      size={0.55}
-                      className={rfidLoading ? 'animate-spin' : ''}
-                      aria-hidden="true"
-                    />
+                    <Icon path={mdiRefresh} size={0.55} className={rfidLoading ? 'animate-spin' : ''} aria-hidden="true" />
                     <span>{rfidLoading ? ptBR.printer.rfidRefreshing : ptBR.printer.rfidRefresh}</span>
                   </button>
                 )}
@@ -576,9 +524,7 @@ export const PrinterPanel = memo(function PrinterPanel({
                   <span className="text-xs font-semibold text-white">
                     {connecting ? ptBR.printer.connecting : ptBR.printer.disconnectedTitle}
                   </span>
-                  <span className="text-[11px] text-zinc-400 break-words">
-                    {ptBR.printer.connectInlineHint}
-                  </span>
+                  <span className="text-[11px] text-zinc-400 break-words">{ptBR.printer.connectInlineHint}</span>
                 </div>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
@@ -610,9 +556,7 @@ export const PrinterPanel = memo(function PrinterPanel({
                 data-testid="inline-transport-compatibility-notice"
                 className="rounded border border-amber-500/40 bg-amber-950/40 px-2.5 py-1.5 text-[11px] text-amber-200 break-words"
               >
-                {!transportSupport.isSecureContext
-                  ? ptBR.printer.noTransportInsecureNotice
-                  : ptBR.printer.noTransportBrowserNotice}
+                {!transportSupport.isSecureContext ? ptBR.printer.noTransportInsecureNotice : ptBR.printer.noTransportBrowserNotice}
               </div>
             )}
           </div>
@@ -645,20 +589,18 @@ export const PrinterPanel = memo(function PrinterPanel({
   const dotColor = connecting
     ? 'bg-yellow-400 animate-pulse'
     : heartbeatWarning
-    ? 'bg-amber-400 animate-pulse'
-    : status.connected
-    ? 'bg-green-400'
-    : 'bg-gray-500'
+      ? 'bg-amber-400 animate-pulse'
+      : status.connected
+        ? 'bg-green-400'
+        : 'bg-gray-500'
 
   const statusLabel = connecting
     ? ptBR.printer.connecting
     : status.connected && status.deviceName
-    ? status.deviceName
-    : ptBR.printer.disconnected
+      ? status.deviceName
+      : ptBR.printer.disconnected
 
-  const headerBorderClass = heartbeatWarning
-    ? 'border-amber-500/60 bg-amber-950/30'
-    : 'border-white/10 bg-[#222]'
+  const headerBorderClass = heartbeatWarning ? 'border-amber-500/60 bg-amber-950/30' : 'border-white/10 bg-[#222]'
 
   return (
     <div
@@ -680,9 +622,7 @@ export const PrinterPanel = memo(function PrinterPanel({
           className="flex items-center justify-center gap-1.5 min-h-6 min-w-6 rounded px-0.5 py-0.5 text-left hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
         >
           <span className={`w-2 h-2 rounded-full shrink-0 ${dotColor}`} aria-hidden="true" />
-          <span className="hidden sm:inline text-xs text-gray-200 max-w-[120px] truncate">
-            {statusLabel}
-          </span>
+          <span className="hidden sm:inline text-xs text-gray-200 max-w-[120px] truncate">{statusLabel}</span>
           {heartbeatWarning && (
             <span
               className="inline-flex items-center gap-0.5 text-amber-300 text-[11px] font-medium"
@@ -712,9 +652,7 @@ export const PrinterPanel = memo(function PrinterPanel({
       ) : (
         <>
           <span className={`w-2 h-2 rounded-full shrink-0 ${dotColor}`} aria-hidden="true" />
-          <span className="hidden sm:inline text-xs text-gray-300 max-w-[120px] truncate">
-            {statusLabel}
-          </span>
+          <span className="hidden sm:inline text-xs text-gray-300 max-w-[120px] truncate">{statusLabel}</span>
         </>
       )}
 

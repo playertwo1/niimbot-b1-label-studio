@@ -31,10 +31,7 @@ export function EmptyWorkspace({
 }: EmptyWorkspaceProps) {
   const [creatingBlank, setCreatingBlank] = useState(false)
 
-  const recentTemplates = useMemo(
-    () => sortRecentTemplates(templates, 6),
-    [templates]
-  )
+  const recentTemplates = useMemo(() => sortRecentTemplates(templates, 6), [templates])
 
   const hasSavedTemplates = recentTemplates.length > 0
 
@@ -67,23 +64,12 @@ export function EmptyWorkspace({
           <Icon path={mdiLabelOutline} size={1} />
         </div>
 
-        <h2
-          id="empty-workspace-heading"
-          className="text-lg font-semibold text-ink-primary mb-2"
-        >
-          {readOnly
-            ? ptBR.emptyWorkspace.savedTitle
-            : hasSavedTemplates
-              ? ptBR.emptyWorkspace.savedTitle
-              : ptBR.emptyWorkspace.title}
+        <h2 id="empty-workspace-heading" className="text-lg font-semibold text-ink-primary mb-2">
+          {readOnly ? ptBR.emptyWorkspace.savedTitle : hasSavedTemplates ? ptBR.emptyWorkspace.savedTitle : ptBR.emptyWorkspace.title}
         </h2>
 
         <p className="text-sm text-ink-secondary max-w-md mb-6 leading-relaxed">
-          {readOnly
-            ? ptBR.header.emptyWorkspace
-            : hasSavedTemplates
-              ? ptBR.emptyWorkspace.savedSubtitle
-              : ptBR.emptyWorkspace.subtitle}
+          {readOnly ? ptBR.header.emptyWorkspace : hasSavedTemplates ? ptBR.emptyWorkspace.savedSubtitle : ptBR.emptyWorkspace.subtitle}
         </p>
 
         {hasSavedTemplates && (
@@ -101,18 +87,12 @@ export function EmptyWorkspace({
                       onClick={() => onSelectTemplate(tpl.id)}
                       className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#333] hover:bg-[#3e3e3e] border border-control text-left transition-colors focus:outline-none focus:ring-2 focus:ring-focus focus:ring-offset-2 focus:ring-offset-panel"
                     >
-                      <span className="text-sm font-medium text-ink-primary truncate">
-                        {tpl.name}
-                      </span>
+                      <span className="text-sm font-medium text-ink-primary truncate">{tpl.name}</span>
                       <span className="flex items-center gap-1.5 shrink-0">
-                        <span className="text-xs text-ink-muted font-mono">
-                          {profile.name}
-                        </span>
+                        <span className="text-xs text-ink-muted font-mono">{profile.name}</span>
                         <span
                           className={`text-[11px] px-1.5 py-0.5 rounded font-mono ${
-                            tpl.mode === 'html'
-                              ? 'bg-green-600/25 text-green-300'
-                              : 'bg-blue-600/25 text-blue-200'
+                            tpl.mode === 'html' ? 'bg-green-600/25 text-green-300' : 'bg-blue-600/25 text-blue-200'
                           }`}
                         >
                           {tpl.mode === 'html' ? 'HTML' : 'Canvas'}
@@ -151,17 +131,13 @@ export function EmptyWorkspace({
                   disabled={creatingBlank}
                   className="w-full py-2.5 px-4 rounded-lg bg-[#333] hover:bg-[#444] text-ink-primary text-sm font-medium border border-control transition-colors focus:outline-none focus:ring-2 focus:ring-focus focus:ring-offset-2 focus:ring-offset-panel disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  {creatingBlank
-                    ? ptBR.emptyWorkspace.creatingBlank
-                    : ptBR.emptyWorkspace.blankTemplate}
+                  {creatingBlank ? ptBR.emptyWorkspace.creatingBlank : ptBR.emptyWorkspace.blankTemplate}
                 </button>
               </div>
             </div>
 
             <div className="w-full border-t border-white/10 mt-6 pt-4 flex flex-wrap items-center justify-center gap-1.5">
-              <span className="text-xs text-ink-muted">
-                {ptBR.emptyWorkspace.backupPrompt}
-              </span>
+              <span className="text-xs text-ink-muted">{ptBR.emptyWorkspace.backupPrompt}</span>
               <button
                 type="button"
                 onClick={onOpenBackup}

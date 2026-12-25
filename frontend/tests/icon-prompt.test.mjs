@@ -44,9 +44,7 @@ test('normaliza controles, escapa aspas e barras e valida a descrição', () => 
 })
 
 test('as três variações mudam a direção visual e preservam o objeto', () => {
-  const prompts = ([1, 2, 3]).map((variation) =>
-    buildIconPrompt({ ...baseOptions, variation }),
-  )
+  const prompts = [1, 2, 3].map((variation) => buildIconPrompt({ ...baseOptions, variation }))
 
   assert.equal(new Set(prompts).size, 3)
   assert.ok(prompts.every((prompt) => prompt.includes('uma caixa de ferramentas')))
@@ -64,9 +62,19 @@ test('associa e preserva prompt e parâmetros no nó de imagem serializado', () 
   assert.equal(metadata.variation, 2)
   assert.ok(metadata.prompt.includes('de perfil ou em ângulo de três quartos'))
 
-  const imageNode = attachIconGenerationMetadata({
-    id: 'image-1', type: 'image', x: 10, y: 20, width: 30, height: 40, rotation: 0, src: 'data:image/png;base64,AA==',
-  }, metadata)
+  const imageNode = attachIconGenerationMetadata(
+    {
+      id: 'image-1',
+      type: 'image',
+      x: 10,
+      y: 20,
+      width: 30,
+      height: 40,
+      rotation: 0,
+      src: 'data:image/png;base64,AA==',
+    },
+    metadata
+  )
   const saved = JSON.parse(JSON.stringify({ version: 1, nodes: [imageNode] }))
   assert.deepEqual(saved.nodes[0].iconGeneration, metadata)
 })

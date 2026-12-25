@@ -1,14 +1,5 @@
 import type { NodeConfig } from '../components/designer/LabelCanvas'
-import {
-  BLACK,
-  WHITE,
-  circleNode,
-  defineStarter,
-  iconNode,
-  lineNode,
-  rectNode,
-  textNode,
-} from './starter-nodes.ts'
+import { BLACK, WHITE, circleNode, defineStarter, iconNode, lineNode, rectNode, textNode } from './starter-nodes.ts'
 import type { StarterTemplateDefinition } from './starter-templates.ts'
 
 /**
@@ -30,10 +21,8 @@ const ICON_HEART =
   '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>'
 const ICON_SPARKLES =
   '<path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>'
-const ICON_STAR =
-  '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>'
-const ICON_BAG =
-  '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>'
+const ICON_STAR = '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>'
+const ICON_BAG = '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>'
 const ICON_SCISSORS =
   '<circle cx="6" cy="6" r="3"/><path d="M8.12 8.12 12 12"/><path d="M20 4 8.12 15.88"/><circle cx="6" cy="18" r="3"/><path d="M14.8 14.8 20 20"/>'
 const ICON_CALENDAR =
@@ -42,8 +31,7 @@ const ICON_UTENSILS =
   '<path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/>'
 const ICON_FISH =
   '<path d="M6.5 12c.94-3.46 4.94-6 8.5-6 3.56 0 6.06 2.54 7 6-.94 3.47-3.44 6-7 6s-7.56-2.53-8.5-6Z"/><path d="M18 12v.5"/><path d="m16 17.5 4.5 3.5"/><path d="m16 6.5 4.5-3.5"/>'
-const ICON_PILL =
-  '<path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/>'
+const ICON_PILL = '<path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/>'
 const ICON_LEAF =
   '<path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/>'
 const ICON_FLAME =
@@ -66,10 +54,8 @@ const ICON_ROUTER =
   '<rect width="20" height="8" x="2" y="14" rx="2"/><path d="M6 18h.01"/><path d="M10 18h.01"/><path d="M14 18h.01"/><path d="M6 14V6"/><path d="M18 14V6"/>'
 const ICON_CABLE =
   '<path d="M4 9a2 2 0 0 1-2-2V5h6v2a2 2 0 0 1-2 2Z"/><path d="M3 5V3"/><path d="M7 5V3"/><path d="M17 9a2 2 0 0 1-2-2V5h6v2a2 2 0 0 1-2 2Z"/><path d="M16 5V3"/><path d="M20 5V3"/><path d="M5 9v11a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9"/>'
-const ICON_PLUG =
-  '<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 2v6"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>'
-const ICON_BATTERY =
-  '<rect width="16" height="10" x="2" y="7" rx="2" ry="2"/><line x1="22" x2="22" y1="11" y2="13"/>'
+const ICON_PLUG = '<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 2v6"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>'
+const ICON_BATTERY = '<rect width="16" height="10" x="2" y="7" rx="2" ry="2"/><line x1="22" x2="22" y1="11" y2="13"/>'
 const ICON_MONITOR =
   '<rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/>'
 const ICON_HEADPHONES =
@@ -93,7 +79,7 @@ const SIMPLE_STARTERS: StarterTemplateDefinition[] = [
       lineNode('lembr-div', 44, 142, [0, 0, 312, 0], 2),
       textNode('lembr-date', 'Data: __/__/____', 44, 156, 312, 18, 'bold'),
       textNode('lembr-note', 'Com carinho', 44, 186, 312, 16, 'bold'),
-    ],
+    ]
   ),
   defineStarter(
     'starter-festa-aniversario',
@@ -106,23 +92,17 @@ const SIMPLE_STARTERS: StarterTemplateDefinition[] = [
       textNode('niver-title', 'Parabéns!', 24, 66, 352, 56, 'bold', 'center'),
       textNode('niver-name', 'Aniversariante: ________', 36, 140, 328, 20, 'bold'),
       textNode('niver-date', 'Dia __/__/____ às __h', 36, 176, 328, 18, 'bold'),
-    ],
+    ]
   ),
-  defineStarter(
-    'starter-festa-presente',
-    'Presente De / Para',
-    'Festas',
-    'Cartão de presente com campos PARA e DE e símbolo de brilho.',
-    [
-      rectNode('presente-frame', 24, 16, 352, 208, 3, WHITE, BLACK),
-      textNode('presente-title', 'PRESENTE', 40, 28, 250, 32, 'bold'),
-      iconNode('presente-icon', ICON_SPARKLES, 320, 30, 40),
-      lineNode('presente-div', 40, 82, [0, 0, 320, 0], 2),
-      textNode('presente-para', 'PARA: ______________', 40, 98, 320, 22, 'bold'),
-      textNode('presente-de', 'DE: ________________', 40, 138, 320, 22, 'bold'),
-      textNode('presente-note', 'Com carinho', 40, 182, 320, 18, 'bold', 'center'),
-    ],
-  ),
+  defineStarter('starter-festa-presente', 'Presente De / Para', 'Festas', 'Cartão de presente com campos PARA e DE e símbolo de brilho.', [
+    rectNode('presente-frame', 24, 16, 352, 208, 3, WHITE, BLACK),
+    textNode('presente-title', 'PRESENTE', 40, 28, 250, 32, 'bold'),
+    iconNode('presente-icon', ICON_SPARKLES, 320, 30, 40),
+    lineNode('presente-div', 40, 82, [0, 0, 320, 0], 2),
+    textNode('presente-para', 'PARA: ______________', 40, 98, 320, 22, 'bold'),
+    textNode('presente-de', 'DE: ________________', 40, 138, 320, 22, 'bold'),
+    textNode('presente-note', 'Com carinho', 40, 182, 320, 18, 'bold', 'center'),
+  ]),
   defineStarter(
     'starter-comercio-obrigado',
     'Obrigado pela Compra',
@@ -135,7 +115,7 @@ const SIMPLE_STARTERS: StarterTemplateDefinition[] = [
       textNode('obrig-sub', 'pela sua compra', 124, 96, 240, 24, 'bold'),
       textNode('obrig-sub2', 'Volte sempre!', 124, 134, 240, 18, 'bold'),
       textNode('obrig-foot', 'Avalie e siga nosso perfil', 44, 182, 312, 16, 'bold', 'center'),
-    ],
+    ]
   ),
   defineStarter(
     'starter-feito-a-mao',
@@ -148,7 +128,7 @@ const SIMPLE_STARTERS: StarterTemplateDefinition[] = [
       textNode('mao-title', 'Feito à mão', 24, 90, 352, 40, 'bold', 'center'),
       textNode('mao-sub', 'com muito carinho', 24, 144, 352, 20, 'bold', 'center'),
       textNode('mao-lote', 'Lote __ · __/____', 24, 180, 352, 18, 'bold', 'center'),
-    ],
+    ]
   ),
   defineStarter(
     'starter-promocao-leve-pague',
@@ -164,7 +144,7 @@ const SIMPLE_STARTERS: StarterTemplateDefinition[] = [
       lineNode('promo-div', 190, 142, [0, 0, 170, 0], 2),
       textNode('promo-valid', 'Válido até __/__', 186, 154, 190, 18, 'bold'),
       textNode('promo-note', 'Estoque limitado', 186, 186, 190, 16, 'bold'),
-    ],
+    ]
   ),
   defineStarter(
     'starter-preco-destaque',
@@ -177,7 +157,7 @@ const SIMPLE_STARTERS: StarterTemplateDefinition[] = [
       lineNode('preco-div', 60, 138, [0, 0, 280, 0], 2),
       textNode('preco-unit', 'cada unidade · 250 g', 36, 150, 328, 18, 'bold', 'center'),
       textNode('preco-pay', 'Aceitamos Pix e cartão', 36, 184, 328, 16, 'bold', 'center'),
-    ],
+    ]
   ),
   defineStarter(
     'starter-validade-aberto',
@@ -191,7 +171,7 @@ const SIMPLE_STARTERS: StarterTemplateDefinition[] = [
       iconNode('aberto-icon', ICON_CALENDAR, 326, 74, 40),
       textNode('aberto-date', '__/__/____', 44, 116, 312, 48, 'bold', 'center'),
       textNode('aberto-note', 'Manter refrigerado', 44, 184, 312, 16, 'bold', 'center'),
-    ],
+    ]
   ),
   defineStarter(
     'starter-marmita-do-dia',
@@ -206,7 +186,7 @@ const SIMPLE_STARTERS: StarterTemplateDefinition[] = [
       lineNode('marm-div', 44, 126, [0, 0, 312, 0], 2),
       textNode('marm-sabor', 'Sabor: ________________', 44, 138, 312, 20, 'bold'),
       textNode('marm-note', 'Aquecer por 3 minutos', 44, 176, 312, 16, 'bold'),
-    ],
+    ]
   ),
   defineStarter(
     'starter-sem-gluten-lactose',
@@ -225,7 +205,7 @@ const SIMPLE_STARTERS: StarterTemplateDefinition[] = [
       rectNode('sg-box-4', 208, 142, 26, 26, 3, WHITE, BLACK),
       textNode('sg-lbl-4', 'Sem soja', 242, 139, 120, 20, 'bold'),
       textNode('sg-foot', 'Preparado em __/__/____', 44, 186, 312, 16, 'bold', 'center'),
-    ],
+    ]
   ),
   defineStarter(
     'starter-pet-racao',
@@ -240,27 +220,21 @@ const SIMPLE_STARTERS: StarterTemplateDefinition[] = [
       lineNode('racao-div', 44, 130, [0, 0, 312, 0], 2),
       textNode('racao-dose', 'Porção: ___ g · __x ao dia', 44, 142, 312, 18, 'bold'),
       textNode('racao-open', 'Aberto em __/__/____', 44, 182, 312, 16, 'bold'),
-    ],
+    ]
   ),
-  defineStarter(
-    'starter-pet-remedio',
-    'Remédio do Pet',
-    'Pets',
-    'Controle de medicação do pet com cápsula, dose e caixas de horário.',
-    [
-      rectNode('petmed-frame', 24, 16, 352, 208, 3, WHITE, BLACK),
-      iconNode('petmed-icon', ICON_PILL, 40, 30, 64),
-      textNode('petmed-title', 'Remédio pet', 116, 30, 248, 28, 'bold'),
-      textNode('petmed-name', 'Nome: ________', 116, 70, 248, 18, 'bold'),
-      lineNode('petmed-div', 40, 110, [0, 0, 320, 0], 2),
-      textNode('petmed-dose', 'Dose: ____ · __x ao dia', 40, 120, 320, 18, 'bold'),
-      rectNode('petmed-box-1', 40, 162, 22, 22, 2, WHITE, BLACK),
-      textNode('petmed-lbl-1', 'Manhã', 68, 158, 100, 18, 'bold'),
-      rectNode('petmed-box-2', 200, 162, 22, 22, 2, WHITE, BLACK),
-      textNode('petmed-lbl-2', 'Noite', 228, 158, 100, 18, 'bold'),
-      textNode('petmed-until', 'Até __/__/____', 40, 190, 320, 16, 'bold'),
-    ],
-  ),
+  defineStarter('starter-pet-remedio', 'Remédio do Pet', 'Pets', 'Controle de medicação do pet com cápsula, dose e caixas de horário.', [
+    rectNode('petmed-frame', 24, 16, 352, 208, 3, WHITE, BLACK),
+    iconNode('petmed-icon', ICON_PILL, 40, 30, 64),
+    textNode('petmed-title', 'Remédio pet', 116, 30, 248, 28, 'bold'),
+    textNode('petmed-name', 'Nome: ________', 116, 70, 248, 18, 'bold'),
+    lineNode('petmed-div', 40, 110, [0, 0, 320, 0], 2),
+    textNode('petmed-dose', 'Dose: ____ · __x ao dia', 40, 120, 320, 18, 'bold'),
+    rectNode('petmed-box-1', 40, 162, 22, 22, 2, WHITE, BLACK),
+    textNode('petmed-lbl-1', 'Manhã', 68, 158, 100, 18, 'bold'),
+    rectNode('petmed-box-2', 200, 162, 22, 22, 2, WHITE, BLACK),
+    textNode('petmed-lbl-2', 'Noite', 228, 158, 100, 18, 'bold'),
+    textNode('petmed-until', 'Até __/__/____', 40, 190, 320, 16, 'bold'),
+  ]),
   defineStarter(
     'starter-planta-rega',
     'Planta e Rega',
@@ -275,7 +249,7 @@ const SIMPLE_STARTERS: StarterTemplateDefinition[] = [
       lineNode('planta-div', 40, 156, [0, 0, 320, 0], 2),
       textNode('planta-fert', 'Adubar: __/__/____', 40, 162, 320, 18, 'bold'),
       textNode('planta-last', 'Última rega: __/__', 40, 192, 320, 16, 'bold'),
-    ],
+    ]
   ),
   defineStarter(
     'starter-escola-material',
@@ -290,7 +264,7 @@ const SIMPLE_STARTERS: StarterTemplateDefinition[] = [
       lineNode('escolar-div', 44, 136, [0, 0, 312, 0], 2),
       textNode('escolar-turma', 'Turma: ______  Nº: ___', 44, 146, 312, 20, 'bold'),
       textNode('escolar-escola', 'Escola: ______________', 44, 182, 312, 18, 'bold'),
-    ],
+    ]
   ),
   defineStarter(
     'starter-escola-caderno',
@@ -304,7 +278,7 @@ const SIMPLE_STARTERS: StarterTemplateDefinition[] = [
       textNode('caderno-num', 'Caderno nº __', 84, 110, 280, 22, 'bold'),
       textNode('caderno-nome', 'Nome: ________', 84, 148, 280, 20, 'bold'),
       textNode('caderno-ano', 'Ano: 20__', 84, 184, 280, 18, 'bold'),
-    ],
+    ]
   ),
   defineStarter(
     'starter-limpeza-diluicao',
@@ -321,7 +295,7 @@ const SIMPLE_STARTERS: StarterTemplateDefinition[] = [
       textNode('dil-b-lbl', 'Água', 210, 90, 150, 20, 'bold', 'center'),
       textNode('dil-b-val', '9 partes', 210, 126, 150, 28, 'bold', 'center'),
       textNode('dil-foot', 'Misture e use em até 24 h', 40, 194, 320, 16, 'bold', 'center'),
-    ],
+    ]
   ),
   defineStarter(
     'starter-mudanca-comodo',
@@ -338,7 +312,7 @@ const SIMPLE_STARTERS: StarterTemplateDefinition[] = [
       rectNode('mud-box-2', 208, 156, 24, 24, 3, WHITE, BLACK),
       textNode('mud-lbl-2', 'Abrir 1º', 240, 154, 124, 20, 'bold'),
       textNode('mud-content', 'Conteúdo: ____________', 40, 192, 320, 18, 'bold'),
-    ],
+    ]
   ),
   defineStarter(
     'starter-roupas-estacao',
@@ -352,7 +326,7 @@ const SIMPLE_STARTERS: StarterTemplateDefinition[] = [
       lineNode('estacao-div', 40, 142, [0, 0, 320, 0], 2),
       textNode('estacao-place', 'Armário 2 · Prateleira __', 40, 152, 320, 18, 'bold'),
       textNode('estacao-date', 'Guardado em __/__/____', 40, 188, 320, 16, 'bold'),
-    ],
+    ]
   ),
   defineStarter(
     'starter-cosmetico-artesanal',
@@ -367,22 +341,16 @@ const SIMPLE_STARTERS: StarterTemplateDefinition[] = [
       textNode('cosm-sub', 'Karité e lavanda', 44, 126, 312, 18, 'bold', 'center'),
       lineNode('cosm-div', 120, 164, [0, 0, 160, 0], 2),
       textNode('cosm-lote', 'Lote __ · Val. __/__', 44, 174, 312, 16, 'bold', 'center'),
-    ],
+    ]
   ),
-  defineStarter(
-    'starter-sabonete',
-    'Sabonete Artesanal',
-    'Beleza',
-    'Selo circular com folha, nome do sabonete, aroma e peso.',
-    [
-      circleNode('sab-circle', 96, 120, 52),
-      iconNode('sab-icon', ICON_LEAF, 72, 96, 48),
-      textNode('sab-title', 'Sabonete', 164, 70, 200, 34, 'bold'),
-      textNode('sab-sub', 'Lavanda', 164, 116, 200, 20, 'bold'),
-      textNode('sab-peso', 'Peso: 90 g', 164, 150, 200, 18, 'bold'),
-      textNode('sab-foot', 'Artesanal · Lote 03', 44, 192, 320, 16, 'bold', 'center'),
-    ],
-  ),
+  defineStarter('starter-sabonete', 'Sabonete Artesanal', 'Beleza', 'Selo circular com folha, nome do sabonete, aroma e peso.', [
+    circleNode('sab-circle', 96, 120, 52),
+    iconNode('sab-icon', ICON_LEAF, 72, 96, 48),
+    textNode('sab-title', 'Sabonete', 164, 70, 200, 34, 'bold'),
+    textNode('sab-sub', 'Lavanda', 164, 116, 200, 20, 'bold'),
+    textNode('sab-peso', 'Peso: 90 g', 164, 150, 200, 18, 'bold'),
+    textNode('sab-foot', 'Artesanal · Lote 03', 44, 192, 320, 16, 'bold', 'center'),
+  ]),
   defineStarter(
     'starter-wifi-visitantes',
     'Wi-Fi para Visitantes',
@@ -395,7 +363,7 @@ const SIMPLE_STARTERS: StarterTemplateDefinition[] = [
       textNode('wifi2-rede', 'Rede: _____________', 40, 112, 320, 22, 'bold'),
       textNode('wifi2-senha', 'Senha: _____________', 40, 150, 320, 22, 'bold'),
       textNode('wifi2-foot', 'Conecte-se e aproveite', 40, 190, 320, 16, 'bold', 'center'),
-    ],
+    ]
   ),
   defineStarter(
     'starter-ferramenta-emprestada',
@@ -410,7 +378,7 @@ const SIMPLE_STARTERS: StarterTemplateDefinition[] = [
       textNode('emp-ret', 'Devolver até: __/__/____', 40, 158, 320, 18, 'bold'),
       rectNode('emp-bar', 24, 196, 352, 28, 0, BLACK, BLACK),
       textNode('emp-bar-text', 'DEVOLVA COM CARINHO', 24, 196, 352, 16, 'bold', 'center', WHITE),
-    ],
+    ]
   ),
   defineStarter(
     'starter-patrimonio-casa',
@@ -426,7 +394,7 @@ const SIMPLE_STARTERS: StarterTemplateDefinition[] = [
       textNode('patr-setor', 'Setor: ______', 196, 124, 180, 20, 'bold'),
       textNode('patr-data', 'Data: __/__/__', 196, 162, 180, 18, 'bold'),
       textNode('patr-warn', 'Não remover', 196, 194, 180, 16, 'bold'),
-    ],
+    ]
   ),
   defineStarter(
     'starter-inspecao-manutencao',
@@ -445,7 +413,7 @@ const SIMPLE_STARTERS: StarterTemplateDefinition[] = [
       textNode('insp-ok-t', 'OK', 60, 192, 60, 18, 'bold'),
       rectNode('insp-rev', 160, 196, 18, 18, 2, WHITE, BLACK),
       textNode('insp-rev-t', 'Revisar', 184, 192, 120, 18, 'bold'),
-    ],
+    ]
   ),
 ]
 
@@ -513,11 +481,8 @@ const DOUBLE_STARTERS: StarterTemplateDefinition[] = [
     'Temperos (2 etiquetas)',
     'Cozinha',
     'Duas etiquetas de tempero com ícone, nome, peso do pote e validade.',
-    [
-      ...spiceLabel('temp-a', 0, ICON_LEAF, 'Orégano', 'Pote 40 g'),
-      ...spiceLabel('temp-b', 120, ICON_FLAME, 'Pimenta', 'Pote 25 g'),
-    ],
-    'double-30x15',
+    [...spiceLabel('temp-a', 0, ICON_LEAF, 'Orégano', 'Pote 40 g'), ...spiceLabel('temp-b', 120, ICON_FLAME, 'Pimenta', 'Pote 25 g')],
+    'double-30x15'
   ),
   defineStarter(
     'starter-duplo-potes',
@@ -528,7 +493,7 @@ const DOUBLE_STARTERS: StarterTemplateDefinition[] = [
       ...smallPartLabel('pote-a', 0, 'PARAFUSOS', 'M4 · 30 un', 'Gaveta A1'),
       ...smallPartLabel('pote-b', 120, 'ARRUELAS', 'M6 · 50 un', 'Gaveta A2'),
     ],
-    'double-30x15',
+    'double-30x15'
   ),
   defineStarter(
     'starter-duplo-escolar',
@@ -536,7 +501,7 @@ const DOUBLE_STARTERS: StarterTemplateDefinition[] = [
     'Escola',
     'Duas etiquetas de caderno com tarja preta da matéria, nome e turma.',
     [...schoolLabel('esc-a', 0, 'PORTUGUÊS'), ...schoolLabel('esc-b', 120, 'HISTÓRIA')],
-    'double-30x15',
+    'double-30x15'
   ),
   defineStarter(
     'starter-duplo-joias',
@@ -547,7 +512,7 @@ const DOUBLE_STARTERS: StarterTemplateDefinition[] = [
       ...jewelryLabel('joia-a', 0, ICON_SPARKLES, 'Brinco', 'Prata 925', 'R$ 45'),
       ...jewelryLabel('joia-b', 120, ICON_STAR, 'Colar', 'Aço inox', 'R$ 89'),
     ],
-    'double-30x15',
+    'double-30x15'
   ),
   defineStarter(
     'starter-duplo-congelados',
@@ -555,18 +520,15 @@ const DOUBLE_STARTERS: StarterTemplateDefinition[] = [
     'Cozinha',
     'Duas etiquetas de congelado com floco de neve, item, preparo e validade.',
     [...frozenLabel('cong-a', 0, 'Feijão'), ...frozenLabel('cong-b', 120, 'Frango')],
-    'double-30x15',
+    'double-30x15'
   ),
   defineStarter(
     'starter-duplo-carregadores',
     'Cabos e Carregadores (2 etiquetas)',
     'Eletrônicos',
     'Duas etiquetas de gaveta de eletrônicos com tarja preta e especificação em destaque.',
-    [
-      ...chargerLabel('carr-a', 0, 'CARREGADOR', 'USB-C · 20 W'),
-      ...chargerLabel('carr-b', 120, 'CABO HDMI', 'HDMI · 2 m'),
-    ],
-    'double-30x15',
+    [...chargerLabel('carr-a', 0, 'CARREGADOR', 'USB-C · 20 W'), ...chargerLabel('carr-b', 120, 'CABO HDMI', 'HDMI · 2 m')],
+    'double-30x15'
   ),
 ]
 
@@ -638,7 +600,7 @@ const CABLE_STARTERS: StarterTemplateDefinition[] = [
       ...networkCable('rede-a', 0, ICON_ROUTER, 'ROTEADOR', 'Porta 04 · Cat 6'),
       ...networkCable('rede-b', 120, ICON_CABLE, 'SWITCH 01', 'Porta 12 · Cat 6'),
     ],
-    'cable-40x30',
+    'cable-40x30'
   ),
   defineStarter(
     'starter-cabo-energia',
@@ -649,7 +611,7 @@ const CABLE_STARTERS: StarterTemplateDefinition[] = [
       ...powerCable('ener-a', 0, ICON_PLUG, 'TOMADA 10 A', 'Régua do rack'),
       ...powerCable('ener-b', 120, ICON_BATTERY, 'TOMADA 20 A', 'Nobreak 1'),
     ],
-    'cable-40x30',
+    'cable-40x30'
   ),
   defineStarter(
     'starter-cabo-hdmi',
@@ -657,40 +619,31 @@ const CABLE_STARTERS: StarterTemplateDefinition[] = [
     'Eletrônicos',
     'Duas áreas para cabo HDMI com porta em destaque, aparelho e ícone de tela.',
     [...hdmiCable('hdmi-a', 0, 'HDMI 1', 'TV da sala'), ...hdmiCable('hdmi-b', 120, 'HDMI 2', 'Videogame')],
-    'cable-40x30',
+    'cable-40x30'
   ),
   defineStarter(
     'starter-cabo-camera',
     'Cabo de Câmera (2 áreas)',
     'Eletrônicos',
     'Duas áreas emolduradas para cabo de câmera com número e local de instalação.',
-    [
-      ...cameraCable('cam-a', 0, 'CÂMERA 02', 'Garagem · PoE'),
-      ...cameraCable('cam-b', 120, 'CÂMERA 03', 'Quintal · PoE'),
-    ],
-    'cable-40x30',
+    [...cameraCable('cam-a', 0, 'CÂMERA 02', 'Garagem · PoE'), ...cameraCable('cam-b', 120, 'CÂMERA 03', 'Quintal · PoE')],
+    'cable-40x30'
   ),
   defineStarter(
     'starter-cabo-servidor',
     'Cabo de Servidor (2 áreas)',
     'Rede',
     'Duas áreas para cabo de servidor com posição no rack em bloco preto.',
-    [
-      ...serverCable('srv-a', 0, 'U14', 'Servidor', 'Rack A · Rede 10G'),
-      ...serverCable('srv-b', 120, 'U16', 'Backup', 'Rack A · Rede 1G'),
-    ],
-    'cable-40x30',
+    [...serverCable('srv-a', 0, 'U14', 'Servidor', 'Rack A · Rede 10G'), ...serverCable('srv-b', 120, 'U16', 'Backup', 'Rack A · Rede 1G')],
+    'cable-40x30'
   ),
   defineStarter(
     'starter-cabo-audio',
     'Cabo de Áudio (2 áreas)',
     'Eletrônicos',
     'Duas áreas para cabo de áudio com canal, posição da caixa e fones de ouvido.',
-    [
-      ...audioCable('aud-a', 0, 'Canal L', 'Caixa frontal'),
-      ...audioCable('aud-b', 120, 'Canal R', 'Caixa traseira'),
-    ],
-    'cable-40x30',
+    [...audioCable('aud-a', 0, 'Canal L', 'Caixa frontal'), ...audioCable('aud-b', 120, 'Canal R', 'Caixa traseira')],
+    'cable-40x30'
   ),
 ]
 

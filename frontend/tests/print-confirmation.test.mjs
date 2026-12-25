@@ -22,7 +22,9 @@ function reviewed(templateId, variables = {}) {
 
 test('nenhum envio ocorre sem bitmap revisado e uma confirmação envia um snapshot', async () => {
   const calls = []
-  const send = async (...args) => { calls.push(args) }
+  const send = async (...args) => {
+    calls.push(args)
+  }
 
   assert.equal(await dispatchReviewedPrint(null, options, send), false)
   assert.equal(calls.length, 0)
@@ -39,7 +41,9 @@ test('nenhum envio ocorre sem bitmap revisado e uma confirmação envia um snaps
 test('lote envia somente as linhas selecionadas com quantidade por linha, fallback em options.quantity e limite 999', async () => {
   const calls = []
   const progressEvents = []
-  const send = async (row, printOptions) => { calls.push({ row, printOptions }) }
+  const send = async (row, printOptions) => {
+    calls.push({ row, printOptions })
+  }
   const selectedRows = [
     { ...reviewed('template-b', { ID: '2' }), quantity: 3 },
     reviewed('template-b', { ID: '4' }),
@@ -52,8 +56,14 @@ test('lote envia somente as linhas selecionadas com quantidade por linha, fallba
     }),
     3
   )
-  assert.deepEqual(calls.map(({ row }) => row.variables.ID), ['2', '4', '6'])
-  assert.deepEqual(calls.map(({ printOptions }) => printOptions.quantity), [3, 2, 999])
+  assert.deepEqual(
+    calls.map(({ row }) => row.variables.ID),
+    ['2', '4', '6']
+  )
+  assert.deepEqual(
+    calls.map(({ printOptions }) => printOptions.quantity),
+    [3, 2, 999]
+  )
   assert.equal(calls.length, selectedRows.length)
   assert.equal(progressEvents[0].progress?.totalPages, 3)
   assert.equal(progressEvents[0].totalLabels, 3 + 2 + 999)
@@ -84,7 +94,12 @@ test('lote inválido não inicia envio e uma falha não gera retry automático',
 
 test('lote vazio é rejeitado sem enviar conteúdo unitário por engano', async () => {
   let calls = 0
-  await assert.rejects(dispatchReviewedBatch([], options, async () => { calls += 1 }), /at least one reviewed row/)
+  await assert.rejects(
+    dispatchReviewedBatch([], options, async () => {
+      calls += 1
+    }),
+    /at least one reviewed row/
+  )
   assert.equal(calls, 0)
 })
 
@@ -92,7 +107,9 @@ test('cancelar, desconectar ou reconectar não confirma uma impressão', async (
   const appSource = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8')
   const dialogSource = await readFile(new URL('../src/components/printer/PrintDialog.tsx', import.meta.url), 'utf8')
   let calls = 0
-  const send = async () => { calls += 1 }
+  const send = async () => {
+    calls += 1
+  }
 
   // Closing the review and changing connection status do not call the send boundary.
   await dispatchReviewedPrint(null, options, send)
@@ -120,7 +137,15 @@ test('dispatchReviewedPrint respeita AbortSignal pré-abortado e encaminha contr
   preAborted.abort()
   let calls = 0
   await assert.rejects(
-    () => dispatchReviewedPrint(reviewed('template-abort'), options, async () => { calls += 1 }, { signal: preAborted.signal }),
+    () =>
+      dispatchReviewedPrint(
+        reviewed('template-abort'),
+        options,
+        async () => {
+          calls += 1
+        },
+        { signal: preAborted.signal }
+      ),
     (err) => err && err.code === 'PRINT_CANCELLED'
   )
   assert.equal(calls, 0)
@@ -156,21 +181,27 @@ test('dispatchReviewedBatch reporta índice da linha ativa e interrompe antes da
   ]
 
   await assert.rejects(
-    () => dispatchReviewedBatch(
-      rows,
-      options,
-      async (row, rowOptions, rowControl) => {
-        sentIds.push(row.variables.ID)
-        rowControl?.onProgress?.({ phase: 'printing', percent: 50, page: 1, totalPages: rowOptions.quantity })
-        if (row.variables.ID === '2') {
-          controller.abort()
+    () =>
+      dispatchReviewedBatch(
+        rows,
+        options,
+        async (row, rowOptions, rowControl) => {
+          sentIds.push(row.variables.ID)
+          rowControl?.onProgress?.({
+            phase: 'printing',
+            percent: 50,
+            page: 1,
+            totalPages: rowOptions.quantity,
+          })
+          if (row.variables.ID === '2') {
+            controller.abort()
+          }
+        },
+        {
+          signal: controller.signal,
+          onRowProgress: (evt) => progressEvents.push(evt),
         }
-      },
-      {
-        signal: controller.signal,
-        onRowProgress: (evt) => progressEvents.push(evt),
-      }
-    ),
+      ),
     (err) =>
       err &&
       err.code === 'PRINT_CANCELLED' &&
@@ -181,7 +212,11 @@ test('dispatchReviewedBatch reporta índice da linha ativa e interrompe antes da
 
   assert.deepEqual(sentIds, ['1', '2'])
   assert.ok(progressEvents.some((e) => e.rowIndex === 0 && e.rowNumber === 1 && e.totalRows === 3 && e.progress?.totalPages === 3))
-  assert.ok(progressEvents.some((e) => e.rowIndex === 1 && e.rowNumber === 2 && e.totalRows === 3 && e.progress?.percent === 50 && e.progress?.totalPages === 2))
+  assert.ok(
+    progressEvents.some(
+      (e) => e.rowIndex === 1 && e.rowNumber === 2 && e.totalRows === 3 && e.progress?.percent === 50 && e.progress?.totalPages === 2
+    )
+  )
   assert.ok(!progressEvents.some((e) => e.rowIndex === 2))
 })
 
@@ -211,23 +246,78 @@ test('dispatchReviewedBatch deduplica progresso repetido por linha (incluindo 0%
     options,
     async (_row, rowOptions, rowControl) => {
       // Repeated initial 0% sending event (matches dispatchReviewedBatch initial emission)
-      rowControl?.onProgress?.({ phase: 'sending', percent: 0, page: 1, totalPages: rowOptions.quantity })
-      rowControl?.onProgress?.({ phase: 'sending', percent: 0, page: 1, totalPages: rowOptions.quantity })
+      rowControl?.onProgress?.({
+        phase: 'sending',
+        percent: 0,
+        page: 1,
+        totalPages: rowOptions.quantity,
+      })
+      rowControl?.onProgress?.({
+        phase: 'sending',
+        percent: 0,
+        page: 1,
+        totalPages: rowOptions.quantity,
+      })
       // Repeated intermediate sending percent
-      rowControl?.onProgress?.({ phase: 'sending', percent: 33, page: 1, totalPages: rowOptions.quantity })
-      rowControl?.onProgress?.({ phase: 'sending', percent: 33, page: 1, totalPages: rowOptions.quantity })
-      rowControl?.onProgress?.({ phase: 'sending', percent: 100, page: 1, totalPages: rowOptions.quantity })
+      rowControl?.onProgress?.({
+        phase: 'sending',
+        percent: 33,
+        page: 1,
+        totalPages: rowOptions.quantity,
+      })
+      rowControl?.onProgress?.({
+        phase: 'sending',
+        percent: 33,
+        page: 1,
+        totalPages: rowOptions.quantity,
+      })
+      rowControl?.onProgress?.({
+        phase: 'sending',
+        percent: 100,
+        page: 1,
+        totalPages: rowOptions.quantity,
+      })
       // Phase transition to printing + duplicate + page change
-      rowControl?.onProgress?.({ phase: 'printing', percent: 0, page: 1, totalPages: rowOptions.quantity })
-      rowControl?.onProgress?.({ phase: 'printing', percent: 0, page: 1, totalPages: rowOptions.quantity })
-      rowControl?.onProgress?.({ phase: 'printing', percent: 50, page: 1, totalPages: rowOptions.quantity })
-      rowControl?.onProgress?.({ phase: 'printing', percent: 50, page: 2, totalPages: rowOptions.quantity })
-      rowControl?.onProgress?.({ phase: 'printing', percent: 100, page: 2, totalPages: rowOptions.quantity })
-      rowControl?.onProgress?.({ phase: 'printing', percent: 100, page: 2, totalPages: rowOptions.quantity })
+      rowControl?.onProgress?.({
+        phase: 'printing',
+        percent: 0,
+        page: 1,
+        totalPages: rowOptions.quantity,
+      })
+      rowControl?.onProgress?.({
+        phase: 'printing',
+        percent: 0,
+        page: 1,
+        totalPages: rowOptions.quantity,
+      })
+      rowControl?.onProgress?.({
+        phase: 'printing',
+        percent: 50,
+        page: 1,
+        totalPages: rowOptions.quantity,
+      })
+      rowControl?.onProgress?.({
+        phase: 'printing',
+        percent: 50,
+        page: 2,
+        totalPages: rowOptions.quantity,
+      })
+      rowControl?.onProgress?.({
+        phase: 'printing',
+        percent: 100,
+        page: 2,
+        totalPages: rowOptions.quantity,
+      })
+      rowControl?.onProgress?.({
+        phase: 'printing',
+        percent: 100,
+        page: 2,
+        totalPages: rowOptions.quantity,
+      })
     },
     {
       onRowProgress: (evt) => progressEvents.push(evt),
-    },
+    }
   )
 
   const summarize = (rowIndex) =>
@@ -262,4 +352,3 @@ test('PrinterPanel é memoizado e PrintDialog guarda e agrupa atualizações int
   assert.match(dialogSource, /isSameRenderedPrintProgress\(/)
   assert.match(dialogSource, /isSameRenderedBatchProgress\(/)
 })
-

@@ -7,23 +7,17 @@ import {
   calculateBackupSummary,
   createBackupPackage,
   validateBackupPackage,
-  formatByteSize,
 } from '../src/lib/backup.ts'
-import {
-  SUPPORTED_BACKUP_PROFILES,
-  analyzeRestoreConflicts,
-  executeRestore,
-  prepareRestorePayload,
-  validateBackupForRestore,
-} from '../src/lib/restore.ts'
+import { analyzeRestoreConflicts, executeRestore, prepareRestorePayload, validateBackupForRestore } from '../src/lib/restore.ts'
 
-const sampleIconPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+const sampleIconPng =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
 
 function createMockIndexedDb(initialData = {}) {
   const storeNames = ['templates', 'drafts', 'personal_icons', 'settings', 'print_history', 'template_versions']
   const data = {}
   for (const name of storeNames) {
-    data[name] = new Map((initialData[name] || []).map(item => [item.id || item.key, JSON.parse(JSON.stringify(item))]))
+    data[name] = new Map((initialData[name] || []).map((item) => [item.id || item.key, JSON.parse(JSON.stringify(item))]))
   }
 
   let failOnPutStore = null
@@ -311,7 +305,7 @@ test('restauração em banco limpo modo add-copies: remapeia IDs, mantém relaci
   const allTemplates = [...targetMock.data.templates.values()]
   assert.equal(allTemplates.length, 3)
 
-  const restoredCanvasTpl = allTemplates.find(t => t.name.startsWith('Etiqueta Caixa Ferramenta (Cópia'))
+  const restoredCanvasTpl = allTemplates.find((t) => t.name.startsWith('Etiqueta Caixa Ferramenta (Cópia'))
   assert.ok(restoredCanvasTpl)
   assert.notEqual(restoredCanvasTpl.id, 'tpl-canvas-1')
 
@@ -479,12 +473,9 @@ test('injeção de falha / aborto de transação: nenhum dado parcial é persist
     includeRelayUrl: true,
   })
 
-  await assert.rejects(
-    async () => {
-      await executeRestore(payload, () => mockDb.open())
-    },
-    /QuotaExceededError/,
-  )
+  await assert.rejects(async () => {
+    await executeRestore(payload, () => mockDb.open())
+  }, /QuotaExceededError/)
 
   // Prova atômica: nenhum template do pacote foi persistido parcialmente
   assert.equal(mockDb.data.templates.size, 1)
@@ -523,14 +514,18 @@ test('retrocompatibilidade: pacote legado sem chave templateVersions restaura no
   })
   assert.equal(preview.versionsCount, 0)
 
-  const payload = prepareRestorePayload(pkg, {
-    templates: [],
-    drafts: [],
-    personalIcons: [],
-    templateVersions: [],
-    settings: [],
-    printHistory: [],
-  }, { mode: 'add-copies', includePrintHistory: false, includeRelayUrl: false })
+  const payload = prepareRestorePayload(
+    pkg,
+    {
+      templates: [],
+      drafts: [],
+      personalIcons: [],
+      templateVersions: [],
+      settings: [],
+      printHistory: [],
+    },
+    { mode: 'add-copies', includePrintHistory: false, includeRelayUrl: false }
+  )
 
   assert.deepEqual(payload.templateVersions, [])
   assert.equal(payload.templates.length, 2)

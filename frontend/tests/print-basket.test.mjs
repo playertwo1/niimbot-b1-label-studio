@@ -136,7 +136,13 @@ test('snapshot independente: clonagem profunda impede mutação externa de bitma
 
 test('sumário calcula total de itens, rótulos e avisos', () => {
   const item1 = createBasketItem({
-    template: { id: '1', name: 'A', label_profile: 'simple-50x30', display_orientation: 'top', density: 3 },
+    template: {
+      id: '1',
+      name: 'A',
+      label_profile: 'simple-50x30',
+      display_orientation: 'top',
+      density: 3,
+    },
     bitmap: new Uint8Array([0]),
     width: 1,
     height: 1,
@@ -146,7 +152,13 @@ test('sumário calcula total de itens, rótulos e avisos', () => {
   })
 
   const item2 = createBasketItem({
-    template: { id: '2', name: 'B', label_profile: 'simple-50x30', display_orientation: 'top', density: 3 },
+    template: {
+      id: '2',
+      name: 'B',
+      label_profile: 'simple-50x30',
+      display_orientation: 'top',
+      density: 3,
+    },
     bitmap: new Uint8Array([0]),
     width: 1,
     height: 1,
@@ -179,7 +191,13 @@ test('sumário sensível ao status separa itens e etiquetas restantes, concluíd
 
   const completedItem = {
     ...createBasketItem({
-      template: { id: '1', name: 'A', label_profile: 'simple-50x30', display_orientation: 'top', density: 3 },
+      template: {
+        id: '1',
+        name: 'A',
+        label_profile: 'simple-50x30',
+        display_orientation: 'top',
+        density: 3,
+      },
       bitmap: new Uint8Array([0]),
       width: 1,
       height: 1,
@@ -191,7 +209,13 @@ test('sumário sensível ao status separa itens e etiquetas restantes, concluíd
 
   const failedItem = {
     ...createBasketItem({
-      template: { id: '2', name: 'B', label_profile: 'simple-50x30', display_orientation: 'top', density: 3 },
+      template: {
+        id: '2',
+        name: 'B',
+        label_profile: 'simple-50x30',
+        display_orientation: 'top',
+        density: 3,
+      },
       bitmap: new Uint8Array([0]),
       width: 1,
       height: 1,
@@ -203,7 +227,13 @@ test('sumário sensível ao status separa itens e etiquetas restantes, concluíd
   }
 
   const pendingItem = createBasketItem({
-    template: { id: '3', name: 'C', label_profile: 'simple-50x30', display_orientation: 'top', density: 3 },
+    template: {
+      id: '3',
+      name: 'C',
+      label_profile: 'simple-50x30',
+      display_orientation: 'top',
+      density: 3,
+    },
     bitmap: new Uint8Array([0]),
     width: 1,
     height: 1,
@@ -220,10 +250,7 @@ test('sumário sensível ao status separa itens e etiquetas restantes, concluíd
   assert.equal(partialSummary.remainingLabels, 8)
   assert.equal(partialSummary.failedItemCount, 1)
 
-  const allCompletedSummary = getBasketSummary([
-    completedItem,
-    { ...failedItem, status: 'completed', errorMessage: undefined },
-  ])
+  const allCompletedSummary = getBasketSummary([completedItem, { ...failedItem, status: 'completed', errorMessage: undefined }])
   assert.equal(allCompletedSummary.itemCount, 2)
   assert.equal(allCompletedSummary.totalLabels, 7)
   assert.equal(allCompletedSummary.completedItemCount, 2)
@@ -236,7 +263,13 @@ test('sumário sensível ao status separa itens e etiquetas restantes, concluíd
 test('clearCompletedBasketItems remove apenas itens concluídos preservando pendentes e com falha', () => {
   const completedItem = {
     ...createBasketItem({
-      template: { id: '1', name: 'Impresso', label_profile: 'simple-50x30', display_orientation: 'top', density: 3 },
+      template: {
+        id: '1',
+        name: 'Impresso',
+        label_profile: 'simple-50x30',
+        display_orientation: 'top',
+        density: 3,
+      },
       bitmap: new Uint8Array([0]),
       width: 1,
       height: 1,
@@ -247,7 +280,13 @@ test('clearCompletedBasketItems remove apenas itens concluídos preservando pend
   }
   const failedItem = {
     ...createBasketItem({
-      template: { id: '2', name: 'Falhou', label_profile: 'simple-50x30', display_orientation: 'top', density: 3 },
+      template: {
+        id: '2',
+        name: 'Falhou',
+        label_profile: 'simple-50x30',
+        display_orientation: 'top',
+        density: 3,
+      },
       bitmap: new Uint8Array([0]),
       width: 1,
       height: 1,
@@ -258,7 +297,13 @@ test('clearCompletedBasketItems remove apenas itens concluídos preservando pend
     errorMessage: 'Erro BLE',
   }
   const pendingItem = createBasketItem({
-    template: { id: '3', name: 'Pendente', label_profile: 'simple-50x30', display_orientation: 'top', density: 3 },
+    template: {
+      id: '3',
+      name: 'Pendente',
+      label_profile: 'simple-50x30',
+      display_orientation: 'top',
+      density: 3,
+    },
     bitmap: new Uint8Array([0]),
     width: 1,
     height: 1,
@@ -272,7 +317,7 @@ test('clearCompletedBasketItems remove apenas itens concluídos preservando pend
   assert.equal(original.length, 3)
   assert.deepEqual(
     filtered.map((item) => item.id),
-    [failedItem.id, pendingItem.id],
+    [failedItem.id, pendingItem.id]
   )
   assert.equal(filtered[0].status, 'failed')
   assert.equal(filtered[1].status, 'pending')
@@ -281,7 +326,13 @@ test('clearCompletedBasketItems remove apenas itens concluídos preservando pend
 test('resetBasketItemsForReprint reseta itens concluídos selecionados ou todos para pending limpando errorMessage', () => {
   const completed1 = {
     ...createBasketItem({
-      template: { id: '1', name: 'A', label_profile: 'simple-50x30', display_orientation: 'top', density: 3 },
+      template: {
+        id: '1',
+        name: 'A',
+        label_profile: 'simple-50x30',
+        display_orientation: 'top',
+        density: 3,
+      },
       bitmap: new Uint8Array([0]),
       width: 1,
       height: 1,
@@ -293,7 +344,13 @@ test('resetBasketItemsForReprint reseta itens concluídos selecionados ou todos 
   }
   const completed2 = {
     ...createBasketItem({
-      template: { id: '2', name: 'B', label_profile: 'simple-50x30', display_orientation: 'top', density: 3 },
+      template: {
+        id: '2',
+        name: 'B',
+        label_profile: 'simple-50x30',
+        display_orientation: 'top',
+        density: 3,
+      },
       bitmap: new Uint8Array([0]),
       width: 1,
       height: 1,
@@ -304,7 +361,13 @@ test('resetBasketItemsForReprint reseta itens concluídos selecionados ou todos 
   }
   const failedItem = {
     ...createBasketItem({
-      template: { id: '3', name: 'C', label_profile: 'simple-50x30', display_orientation: 'top', density: 3 },
+      template: {
+        id: '3',
+        name: 'C',
+        label_profile: 'simple-50x30',
+        display_orientation: 'top',
+        density: 3,
+      },
       bitmap: new Uint8Array([0]),
       width: 1,
       height: 1,
@@ -339,14 +402,26 @@ test('resetBasketItemsForReprint reseta itens concluídos selecionados ou todos 
 
 test('reordenar, remover e atualizar quantidade e densidade', () => {
   const item1 = createBasketItem({
-    template: { id: '1', name: 'A', label_profile: 'simple-50x30', display_orientation: 'top', density: 3 },
+    template: {
+      id: '1',
+      name: 'A',
+      label_profile: 'simple-50x30',
+      display_orientation: 'top',
+      density: 3,
+    },
     bitmap: new Uint8Array([0]),
     width: 1,
     height: 1,
     variableValues: {},
   })
   const item2 = createBasketItem({
-    template: { id: '2', name: 'B', label_profile: 'simple-50x30', display_orientation: 'top', density: 3 },
+    template: {
+      id: '2',
+      name: 'B',
+      label_profile: 'simple-50x30',
+      display_orientation: 'top',
+      density: 3,
+    },
     bitmap: new Uint8Array([0]),
     width: 1,
     height: 1,
@@ -371,21 +446,39 @@ test('reordenar, remover e atualizar quantidade e densidade', () => {
 
 test('execução sequencial E13: falha no 2º item interrompe envio sem afetar 1º ou executar 3º', async () => {
   const item1 = createBasketItem({
-    template: { id: '1', name: 'Modelo 1', label_profile: 'simple-50x30', display_orientation: 'top', density: 3 },
+    template: {
+      id: '1',
+      name: 'Modelo 1',
+      label_profile: 'simple-50x30',
+      display_orientation: 'top',
+      density: 3,
+    },
     bitmap: new Uint8Array([0]),
     width: 1,
     height: 1,
     variableValues: {},
   })
   const item2 = createBasketItem({
-    template: { id: '2', name: 'Modelo 2', label_profile: 'simple-50x30', display_orientation: 'top', density: 3 },
+    template: {
+      id: '2',
+      name: 'Modelo 2',
+      label_profile: 'simple-50x30',
+      display_orientation: 'top',
+      density: 3,
+    },
     bitmap: new Uint8Array([0]),
     width: 1,
     height: 1,
     variableValues: {},
   })
   const item3 = createBasketItem({
-    template: { id: '3', name: 'Modelo 3', label_profile: 'simple-50x30', display_orientation: 'top', density: 3 },
+    template: {
+      id: '3',
+      name: 'Modelo 3',
+      label_profile: 'simple-50x30',
+      display_orientation: 'top',
+      density: 3,
+    },
     bitmap: new Uint8Array([0]),
     width: 1,
     height: 1,
@@ -423,7 +516,13 @@ test('execução sequencial E13: falha no 2º item interrompe envio sem afetar 1
 
 test('retomada após falha parcial envia apenas itens falhos e pendentes e reporta contagens da execução atual', async () => {
   const item1 = createBasketItem({
-    template: { id: '1', name: 'Modelo 1', label_profile: 'simple-50x30', display_orientation: 'top', density: 3 },
+    template: {
+      id: '1',
+      name: 'Modelo 1',
+      label_profile: 'simple-50x30',
+      display_orientation: 'top',
+      density: 3,
+    },
     bitmap: new Uint8Array([0]),
     width: 1,
     height: 1,
@@ -431,7 +530,13 @@ test('retomada após falha parcial envia apenas itens falhos e pendentes e repor
     quantity: 4,
   })
   const item2 = createBasketItem({
-    template: { id: '2', name: 'Modelo 2', label_profile: 'simple-50x30', display_orientation: 'top', density: 3 },
+    template: {
+      id: '2',
+      name: 'Modelo 2',
+      label_profile: 'simple-50x30',
+      display_orientation: 'top',
+      density: 3,
+    },
     bitmap: new Uint8Array([0]),
     width: 1,
     height: 1,
@@ -439,7 +544,13 @@ test('retomada após falha parcial envia apenas itens falhos e pendentes e repor
     quantity: 3,
   })
   const item3 = createBasketItem({
-    template: { id: '3', name: 'Modelo 3', label_profile: 'simple-50x30', display_orientation: 'top', density: 3 },
+    template: {
+      id: '3',
+      name: 'Modelo 3',
+      label_profile: 'simple-50x30',
+      display_orientation: 'top',
+      density: 3,
+    },
     bitmap: new Uint8Array([0]),
     width: 1,
     height: 1,
@@ -482,14 +593,23 @@ test('retomada após falha parcial envia apenas itens falhos e pendentes e repor
   assert.equal(secondRun.completedCount, 3)
   assert.equal(secondRun.sentItemCount, 2)
   assert.equal(secondRun.sentLabels, 5)
-  assert.equal(secondRun.finalItems.every((item) => item.status === 'completed'), true)
+  assert.equal(
+    secondRun.finalItems.every((item) => item.status === 'completed'),
+    true
+  )
   assert.equal(secondRun.finalItems[1].errorMessage, undefined)
 })
 
 test('executeBasketPrint retorna imediatamente sem chamar sendLabelFn ou onProgress quando zero itens restam', async () => {
   const completed1 = {
     ...createBasketItem({
-      template: { id: '1', name: 'Modelo 1', label_profile: 'simple-50x30', display_orientation: 'top', density: 3 },
+      template: {
+        id: '1',
+        name: 'Modelo 1',
+        label_profile: 'simple-50x30',
+        display_orientation: 'top',
+        density: 3,
+      },
       bitmap: new Uint8Array([0]),
       width: 1,
       height: 1,
@@ -500,7 +620,13 @@ test('executeBasketPrint retorna imediatamente sem chamar sendLabelFn ou onProgr
   }
   const completed2 = {
     ...createBasketItem({
-      template: { id: '2', name: 'Modelo 2', label_profile: 'simple-50x30', display_orientation: 'top', density: 3 },
+      template: {
+        id: '2',
+        name: 'Modelo 2',
+        label_profile: 'simple-50x30',
+        display_orientation: 'top',
+        density: 3,
+      },
       bitmap: new Uint8Array([0]),
       width: 1,
       height: 1,
@@ -635,7 +761,7 @@ test('createBasketItem e validateBasketCompatibility preservam tipo de mídia B1
       displayOrientation: 'landscape',
       labelType: 2,
     }).compatible,
-    true,
+    true
   )
 
   // Compatibilidade: item legado (sem labelType) é compatível com labelType 1 ou omitido
@@ -647,7 +773,7 @@ test('createBasketItem e validateBasketCompatibility preservam tipo de mídia B1
       displayOrientation: 'landscape',
       labelType: 1,
     }).compatible,
-    true,
+    true
   )
 
   // Compatibilidade: rejeita misturar Gap (1) com Marca Preta (2) ou Transparente (5)
@@ -694,7 +820,7 @@ test('cesta de impressão registra labelType=2 em perfil inline custom e bloquei
       displayOrientation: 'landscape',
       labelType: 2,
     }).compatible,
-    true,
+    true
   )
 
   // Mesmo tamanho inline com Gap (1) é rejeitado com erro de tipo de mídia incompatível
@@ -718,7 +844,13 @@ test('cesta de impressão registra labelType=2 em perfil inline custom e bloquei
 
 test('executeBasketPrint encaminha signal e progresso por cópia via onItemProgress', async () => {
   const item1 = createBasketItem({
-    template: { id: '1', name: 'Modelo Alpha', label_profile: 'simple-50x30', display_orientation: 'top', density: 3 },
+    template: {
+      id: '1',
+      name: 'Modelo Alpha',
+      label_profile: 'simple-50x30',
+      display_orientation: 'top',
+      density: 3,
+    },
     bitmap: new Uint8Array([0]),
     width: 1,
     height: 1,
@@ -726,7 +858,13 @@ test('executeBasketPrint encaminha signal e progresso por cópia via onItemProgr
     quantity: 2,
   })
   const item2 = createBasketItem({
-    template: { id: '2', name: 'Modelo Beta', label_profile: 'simple-50x30', display_orientation: 'top', density: 3 },
+    template: {
+      id: '2',
+      name: 'Modelo Beta',
+      label_profile: 'simple-50x30',
+      display_orientation: 'top',
+      density: 3,
+    },
     bitmap: new Uint8Array([0]),
     width: 1,
     height: 1,
@@ -755,7 +893,12 @@ test('executeBasketPrint encaminha signal e progresso por cópia via onItemProgr
     sendLabelFn: async (item, control) => {
       receivedSignals.push(control?.signal)
       control?.onProgress?.({ phase: 'printing', percent: 50, page: 1, totalPages: item.quantity })
-      control?.onProgress?.({ phase: 'printing', percent: 100, page: item.quantity, totalPages: item.quantity })
+      control?.onProgress?.({
+        phase: 'printing',
+        percent: 100,
+        page: item.quantity,
+        totalPages: item.quantity,
+      })
     },
   })
 
@@ -766,19 +909,73 @@ test('executeBasketPrint encaminha signal e progresso por cópia via onItemProgr
   assert.equal(result.sentLabels, 3)
   assert.deepEqual(receivedSignals, [controller.signal, controller.signal])
   assert.deepEqual(progressEvents, [
-    { itemId: item1.id, itemNumber: 1, totalItems: 2, phase: 'sending', percent: 0, page: 1, totalPages: 2 },
-    { itemId: item1.id, itemNumber: 1, totalItems: 2, phase: 'printing', percent: 50, page: 1, totalPages: 2 },
-    { itemId: item1.id, itemNumber: 1, totalItems: 2, phase: 'printing', percent: 100, page: 2, totalPages: 2 },
-    { itemId: item2.id, itemNumber: 2, totalItems: 2, phase: 'sending', percent: 0, page: 1, totalPages: 1 },
-    { itemId: item2.id, itemNumber: 2, totalItems: 2, phase: 'printing', percent: 50, page: 1, totalPages: 1 },
-    { itemId: item2.id, itemNumber: 2, totalItems: 2, phase: 'printing', percent: 100, page: 1, totalPages: 1 },
+    {
+      itemId: item1.id,
+      itemNumber: 1,
+      totalItems: 2,
+      phase: 'sending',
+      percent: 0,
+      page: 1,
+      totalPages: 2,
+    },
+    {
+      itemId: item1.id,
+      itemNumber: 1,
+      totalItems: 2,
+      phase: 'printing',
+      percent: 50,
+      page: 1,
+      totalPages: 2,
+    },
+    {
+      itemId: item1.id,
+      itemNumber: 1,
+      totalItems: 2,
+      phase: 'printing',
+      percent: 100,
+      page: 2,
+      totalPages: 2,
+    },
+    {
+      itemId: item2.id,
+      itemNumber: 2,
+      totalItems: 2,
+      phase: 'sending',
+      percent: 0,
+      page: 1,
+      totalPages: 1,
+    },
+    {
+      itemId: item2.id,
+      itemNumber: 2,
+      totalItems: 2,
+      phase: 'printing',
+      percent: 50,
+      page: 1,
+      totalPages: 1,
+    },
+    {
+      itemId: item2.id,
+      itemNumber: 2,
+      totalItems: 2,
+      phase: 'printing',
+      percent: 100,
+      page: 1,
+      totalPages: 1,
+    },
   ])
 })
 
 test('executeBasketPrint com signal já abortado antes de iniciar retorna cancelled sem enviar itens', async () => {
   const completedItem = {
     ...createBasketItem({
-      template: { id: '1', name: 'Já Impresso', label_profile: 'simple-50x30', display_orientation: 'top', density: 3 },
+      template: {
+        id: '1',
+        name: 'Já Impresso',
+        label_profile: 'simple-50x30',
+        display_orientation: 'top',
+        density: 3,
+      },
       bitmap: new Uint8Array([0]),
       width: 1,
       height: 1,
@@ -788,7 +985,13 @@ test('executeBasketPrint com signal já abortado antes de iniciar retorna cancel
     status: 'completed',
   }
   const pendingItem = createBasketItem({
-    template: { id: '2', name: 'Pendente', label_profile: 'simple-50x30', display_orientation: 'top', density: 3 },
+    template: {
+      id: '2',
+      name: 'Pendente',
+      label_profile: 'simple-50x30',
+      display_orientation: 'top',
+      density: 3,
+    },
     bitmap: new Uint8Array([0]),
     width: 1,
     height: 1,
@@ -827,7 +1030,13 @@ test('executeBasketPrint com signal já abortado antes de iniciar retorna cancel
 
 test('cancelamento no meio de um item restaura o item interrompido para pending e permite retomada limpa', async () => {
   const item1 = createBasketItem({
-    template: { id: '1', name: 'Modelo 1', label_profile: 'simple-50x30', display_orientation: 'top', density: 3 },
+    template: {
+      id: '1',
+      name: 'Modelo 1',
+      label_profile: 'simple-50x30',
+      display_orientation: 'top',
+      density: 3,
+    },
     bitmap: new Uint8Array([0]),
     width: 1,
     height: 1,
@@ -835,7 +1044,13 @@ test('cancelamento no meio de um item restaura o item interrompido para pending 
     quantity: 2,
   })
   const item2 = createBasketItem({
-    template: { id: '2', name: 'Modelo 2', label_profile: 'simple-50x30', display_orientation: 'top', density: 3 },
+    template: {
+      id: '2',
+      name: 'Modelo 2',
+      label_profile: 'simple-50x30',
+      display_orientation: 'top',
+      density: 3,
+    },
     bitmap: new Uint8Array([0]),
     width: 1,
     height: 1,
@@ -843,7 +1058,13 @@ test('cancelamento no meio de um item restaura o item interrompido para pending 
     quantity: 4,
   })
   const item3 = createBasketItem({
-    template: { id: '3', name: 'Modelo 3', label_profile: 'simple-50x30', display_orientation: 'top', density: 3 },
+    template: {
+      id: '3',
+      name: 'Modelo 3',
+      label_profile: 'simple-50x30',
+      display_orientation: 'top',
+      density: 3,
+    },
     bitmap: new Uint8Array([0]),
     width: 1,
     height: 1,
@@ -893,7 +1114,11 @@ test('cancelamento no meio de um item restaura o item interrompido para pending 
   const secondRun = await executeBasketPrint({
     items: firstRun.finalItems,
     onItemProgress: (event) => {
-      resumedProgress.push({ itemId: event.item.id, itemNumber: event.itemNumber, totalItems: event.totalItems })
+      resumedProgress.push({
+        itemId: event.item.id,
+        itemNumber: event.itemNumber,
+        totalItems: event.totalItems,
+      })
     },
     sendLabelFn: async (item) => {
       resumedIds.push(item.id)
@@ -907,7 +1132,10 @@ test('cancelamento no meio de um item restaura o item interrompido para pending 
   assert.equal(secondRun.completedCount, 3)
   assert.equal(secondRun.sentItemCount, 2)
   assert.equal(secondRun.sentLabels, 5)
-  assert.equal(secondRun.finalItems.every((item) => item.status === 'completed'), true)
+  assert.equal(
+    secondRun.finalItems.every((item) => item.status === 'completed'),
+    true
+  )
   assert.deepEqual(resumedProgress, [
     { itemId: item2.id, itemNumber: 1, totalItems: 2 },
     { itemId: item3.id, itemNumber: 2, totalItems: 2 },
@@ -915,19 +1143,13 @@ test('cancelamento no meio de um item restaura o item interrompido para pending 
 })
 
 test('PrintBasketModal expõe diálogo acessível no card interno, fechamento no backdrop, progressbar e botão Cancelar ativo', async () => {
-  const modalSrc = await readFile(
-    new URL('../src/components/printer/PrintBasketModal.tsx', import.meta.url),
-    'utf8',
-  )
-  const sharedSrc = await readFile(
-    new URL('../src/components/printer/PrintModalShared.tsx', import.meta.url),
-    'utf8',
-  )
+  const modalSrc = await readFile(new URL('../src/components/printer/PrintBasketModal.tsx', import.meta.url), 'utf8')
+  const sharedSrc = await readFile(new URL('../src/components/printer/PrintModalShared.tsx', import.meta.url), 'utf8')
 
   // Outer backdrop handles click-to-close only when idle; inner card holds dialog ARIA attributes & dialogRef
   assert.match(
     modalSrc,
-    /<div\s+className="fixed inset-0[^"]*"\s+onClick=\{\(e\) => \{\s*if \(e\.target === e\.currentTarget && !isExecuting\) onClose\(\)\s*\}\}\s*>\s*<div\s+ref=\{dialogRef\}\s+tabIndex=\{-1\}\s+role="dialog"\s+aria-modal="true"\s+aria-labelledby="basket-modal-title"/,
+    /<div\s+className="fixed inset-0[^"]*"\s+onClick=\{\(e\) => \{\s*if \(e\.target === e\.currentTarget && !isExecuting\) onClose\(\)\s*\}\}\s*>\s*<div\s+ref=\{dialogRef\}\s+tabIndex=\{-1\}\s+role="dialog"\s+aria-modal="true"\s+aria-labelledby="basket-modal-title"/
   )
 
   // AbortController managed per run and aborted on cancel & unmount
@@ -941,14 +1163,11 @@ test('PrintBasketModal expõe diálogo acessível no card interno, fechamento no
   assert.match(sharedSrc, /role="status"[\s\S]*?aria-live="polite"/)
   assert.match(
     sharedSrc,
-    /role="progressbar"[\s\S]*?aria-valuemin=\{0\}[\s\S]*?aria-valuemax=\{100\}[\s\S]*?aria-valuenow=\{activePercent\}/,
+    /role="progressbar"[\s\S]*?aria-valuemin=\{0\}[\s\S]*?aria-valuemax=\{100\}[\s\S]*?aria-valuenow=\{activePercent\}/
   )
 
   // Active red Cancel button while executing, disabled while cancelling
-  assert.match(
-    modalSrc,
-    /onClick=\{handleCancelPrint\}[\s\S]*?disabled=\{cancelling\}[\s\S]*?bg-red-900\/60/,
-  )
+  assert.match(modalSrc, /onClick=\{handleCancelPrint\}[\s\S]*?disabled=\{cancelling\}[\s\S]*?bg-red-900\/60/)
 })
 
 test('prepareBasketItem renderiza bitmap fresco e propaga dimensões reais para preflight e createBasketItem', async () => {
@@ -1072,9 +1291,7 @@ test('prepareBasketItem rejeita bitmap com dimensões inválidas ou inconsistent
 
 test('App.tsx roteia handleAddToBasket por prepareBasketItem e handleRenderRow com bloqueio concorrente', async () => {
   const appSrc = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8')
-  const handlerMatch = appSrc.match(
-    /const handleAddToBasket = useCallback\(async \(\) => \{([\s\S]*?)\n  \}, \[[^\]]+\]\)/
-  )
+  const handlerMatch = appSrc.match(/const handleAddToBasket = useCallback\(async \(\) => \{([\s\S]*?)\n {2}\}, \[[^\]]+\]\)/)
   assert.ok(handlerMatch, 'Expected async handleAddToBasket callback in App.tsx')
   const body = handlerMatch[1]
 
@@ -1188,7 +1405,13 @@ test('compatibilidade: retorna reason, expected e actual estruturados para mater
 
 test('executeBasketPrint emite snapshots imutáveis em onProgress e onItemProgress sem mutação retroativa', async () => {
   const item1 = createBasketItem({
-    template: { id: '1', name: 'Modelo 1', label_profile: 'simple-50x30', display_orientation: 'landscape', density: 3 },
+    template: {
+      id: '1',
+      name: 'Modelo 1',
+      label_profile: 'simple-50x30',
+      display_orientation: 'landscape',
+      density: 3,
+    },
     bitmap: new Uint8Array([0]),
     width: 1,
     height: 1,
@@ -1196,7 +1419,13 @@ test('executeBasketPrint emite snapshots imutáveis em onProgress e onItemProgre
   })
   const item2 = {
     ...createBasketItem({
-      template: { id: '2', name: 'Modelo 2', label_profile: 'simple-50x30', display_orientation: 'landscape', density: 3 },
+      template: {
+        id: '2',
+        name: 'Modelo 2',
+        label_profile: 'simple-50x30',
+        display_orientation: 'landscape',
+        density: 3,
+      },
       bitmap: new Uint8Array([0]),
       width: 1,
       height: 1,
@@ -1298,9 +1527,7 @@ test('executeBasketPrint emite snapshots imutáveis em onProgress e onItemProgre
 
 test('App.tsx formata toasts de incompatibilidade a partir do reason estruturado sem chamar parseInlineCustomProfileId', async () => {
   const appSrc = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8')
-  const toastMatch = appSrc.match(
-    /const formatIncompatibilityToast = \([\s\S]*?\n    \}/
-  )
+  const toastMatch = appSrc.match(/const formatIncompatibilityToast = \([\s\S]*?\n {4}\}/)
   assert.ok(toastMatch, 'Expected formatIncompatibilityToast in App.tsx')
   const toastBody = toastMatch[0]
 
@@ -1310,4 +1537,3 @@ test('App.tsx formata toasts de incompatibilidade a partir do reason estruturado
   assert.match(toastBody, /case 'orientation':[\s\S]*?ptBR\.messages\.incompatibleOrientation/)
   assert.match(toastBody, /case 'media_type':[\s\S]*?ptBR\.messages\.incompatibleMediaType/)
 })
-

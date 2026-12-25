@@ -77,10 +77,7 @@ let cachedLibraryIcons: IconEntry[] | null = null
 
 const DEFAULT_PANEL_VIEWPORT = { width: 820, height: 520 } as const
 
-function usePanelViewportSize(
-  active: boolean,
-  panelRef: RefObject<HTMLDivElement | null>,
-): { width: number; height: number } {
+function usePanelViewportSize(active: boolean, panelRef: RefObject<HTMLDivElement | null>): { width: number; height: number } {
   const [viewport, setViewport] = useState<{ width: number; height: number }>({
     width: DEFAULT_PANEL_VIEWPORT.width,
     height: DEFAULT_PANEL_VIEWPORT.height,
@@ -95,9 +92,7 @@ function usePanelViewportSize(
       const width = el.clientWidth
       const height = el.clientHeight
       if (width > 0 && height > 0) {
-        setViewport((prev) =>
-          prev.width === width && prev.height === height ? prev : { width, height }
-        )
+        setViewport((prev) => (prev.width === width && prev.height === height ? prev : { width, height }))
       }
     }
     updateSize()
@@ -111,15 +106,8 @@ function usePanelViewportSize(
   return viewport
 }
 
-function useVisibleVirtualRows<TRow extends VirtualRowBounds>(
-  rows: readonly TRow[],
-  scrollTop: number,
-  viewportHeight: number,
-): TRow[] {
-  const visibleRange = useMemo(
-    () => getVisibleRowRange(rows, scrollTop, viewportHeight),
-    [rows, scrollTop, viewportHeight],
-  )
+function useVisibleVirtualRows<TRow extends VirtualRowBounds>(rows: readonly TRow[], scrollTop: number, viewportHeight: number): TRow[] {
+  const visibleRange = useMemo(() => getVisibleRowRange(rows, scrollTop, viewportHeight), [rows, scrollTop, viewportHeight])
   return useMemo(() => {
     if (visibleRange.endIndex < visibleRange.startIndex) return []
     return rows.slice(visibleRange.startIndex, visibleRange.endIndex + 1)
@@ -130,7 +118,7 @@ async function copyTextWithFeedback(
   text: string,
   successMessage: string,
   fallbackMessage: string,
-  setFeedback: (message: string) => void,
+  setFeedback: (message: string) => void
 ): Promise<void> {
   try {
     if (!navigator.clipboard?.writeText) throw new Error('Clipboard indisponível')
@@ -165,7 +153,9 @@ function IconBrowserToolbar({
   paddingYClassName = 'py-2.5',
 }: IconBrowserToolbarProps) {
   return (
-    <div className={`flex flex-wrap items-center gap-x-2 gap-y-2 sm:gap-3 px-4 ${paddingYClassName} border-b border-white/10 bg-[#222] shrink-0`}>
+    <div
+      className={`flex flex-wrap items-center gap-x-2 gap-y-2 sm:gap-3 px-4 ${paddingYClassName} border-b border-white/10 bg-[#222] shrink-0`}
+    >
       {searchInput}
       {status}
       <div className="flex items-center gap-1.5 sm:gap-2 ml-auto shrink-0">
@@ -218,9 +208,7 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
   const [iconTheme, setIconTheme] = useState<'paper' | 'dark'>('paper')
   const [iconGridSize, setIconGridSize] = useState<IconGridSize>('md')
   const [curatedIcons, setCuratedIcons] = useState<readonly CuratedIcon[] | null>(cachedCuratedIcons)
-  const [curatedSearchIndex, setCuratedSearchIndex] = useState<readonly IndexedCuratedIcon[] | null>(
-    cachedCuratedSearchIndex
-  )
+  const [curatedSearchIndex, setCuratedSearchIndex] = useState<readonly IndexedCuratedIcon[] | null>(cachedCuratedSearchIndex)
   const [curatedLoading, setCuratedLoading] = useState(false)
   const [curatedScrollTop, setCuratedScrollTop] = useState<number>(0)
   const [libraryIcons, setLibraryIcons] = useState<IconEntry[] | null>(cachedLibraryIcons)
@@ -285,8 +273,8 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
     }
   }, [activeTab, libraryIcons])
 
-  const curatedList = curatedIcons ?? []
-  const libraryList = libraryIcons ?? []
+  const curatedList = useMemo(() => curatedIcons ?? [], [curatedIcons])
+  const libraryList = useMemo(() => libraryIcons ?? [], [libraryIcons])
 
   const curatedCategories = useMemo(() => {
     const map = new Map<string, number>()
@@ -305,11 +293,7 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
     () => buildVirtualCuratedIconLayout(curatedFiltered, curatedViewport.width, iconGridSize),
     [curatedFiltered, curatedViewport.width, iconGridSize]
   )
-  const curatedVisibleRows = useVisibleVirtualRows(
-    curatedLayout.rows,
-    curatedScrollTop,
-    curatedViewport.height
-  )
+  const curatedVisibleRows = useVisibleVirtualRows(curatedLayout.rows, curatedScrollTop, curatedViewport.height)
 
   const handleSelectCurated = (icon: CuratedIcon) => {
     const dataUrl = `data:image/svg+xml;utf8,${encodeURIComponent(icon.svg)}`
@@ -324,19 +308,12 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
   }, [libraryList, search])
 
   const groups = useMemo(() => groupIconsByCategory(filtered), [filtered])
-  const allCategories = useMemo(
-    () => groupIconsByCategory(libraryList).map((g) => g.category),
-    [libraryList]
-  )
+  const allCategories = useMemo(() => groupIconsByCategory(libraryList).map((g) => g.category), [libraryList])
   const virtualLayout = useMemo(
     () => buildVirtualIconLayout(groups, libraryViewport.width, iconGridSize),
     [groups, libraryViewport.width, iconGridSize]
   )
-  const visibleRows = useVisibleVirtualRows(
-    virtualLayout.rows,
-    libraryScrollTop,
-    libraryViewport.height
-  )
+  const visibleRows = useVisibleVirtualRows(virtualLayout.rows, libraryScrollTop, libraryViewport.height)
 
   const prompt = useMemo(() => {
     try {
@@ -416,23 +393,23 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
       MASTER_100_PROMPT,
       'Prompt de 100 ícones copiado com sucesso! Cole no ChatGPT.',
       'Não foi possível copiar automaticamente. Selecione e copie o texto.',
-      setCopyFeedback,
+      setCopyFeedback
     )
 
   const handleCopyPrompt = () =>
-    copyTextWithFeedback(
-      prompt,
-      'Prompt copiado.',
-      'Não foi possível copiar. Selecione e copie o prompt abaixo.',
-      setCopyFeedback,
-    )
+    copyTextWithFeedback(prompt, 'Prompt copiado.', 'Não foi possível copiar. Selecione e copie o prompt abaixo.', setCopyFeedback)
 
   const handleImportPng = () => {
     onImportPng(createIconGenerationMetadata({ description, style, simplification, variation }))
   }
 
   const handleSavePngToLibrary = () => {
-    const generation = createIconGenerationMetadata({ description, style, simplification, variation })
+    const generation = createIconGenerationMetadata({
+      description,
+      style,
+      simplification,
+      variation,
+    })
     if (!generation) {
       setCopyFeedback('Descreva o ícone antes de guardar o prompt na biblioteca.')
       return
@@ -461,10 +438,7 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
   }
 
   return (
-    <div
-      className="fixed inset-0 bg-black/70 flex items-center justify-center z-50"
-      onClick={onClose}
-    >
+    <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50" onClick={onClose}>
       <div
         ref={dialogRef}
         role="dialog"
@@ -472,14 +446,18 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
         aria-labelledby={titleId}
         tabIndex={-1}
         className={`bg-[#1a1a1a] border border-white/10 rounded-lg shadow-2xl flex flex-col overflow-hidden ${DIALOG_FOCUS_FALLBACK_CLASS}`}
-        style={activeTab === 'chatgpt'
-          ? { width: 'min(92vw, 36rem)', height: 'min(88vh, 38rem)', maxHeight: '88vh' }
-          : { width: 'min(92vw, 72rem)', height: '80vh' }}
+        style={
+          activeTab === 'chatgpt'
+            ? { width: 'min(92vw, 36rem)', height: 'min(88vh, 38rem)', maxHeight: '88vh' }
+            : { width: 'min(92vw, 72rem)', height: '80vh' }
+        }
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-3 border-b border-white/10 bg-[#2a2a2a] rounded-t-lg shrink-0">
-          <h2 id={titleId} className="text-sm font-semibold text-white">Selecionar ícone</h2>
+          <h2 id={titleId} className="text-sm font-semibold text-white">
+            Selecionar ícone
+          </h2>
           <button
             type="button"
             onClick={onClose}
@@ -548,7 +526,7 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
         {activeTab === 'curated' ? (
           <div id="icon-curated-panel" role="tabpanel" aria-labelledby="icon-tab-curated" className="flex min-h-0 flex-1 flex-col">
             <IconBrowserToolbar
-              searchInput={(
+              searchInput={
                 <SearchInput
                   label={ptBR.iconModal.curatedSearchLabel}
                   hideLabel
@@ -559,15 +537,15 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
                   wrapperClassName="flex-1 min-w-full sm:min-w-[200px] max-w-md"
                   autoFocus
                 />
-              )}
-              status={(
+              }
+              status={
                 <StatusText
                   as="span"
                   debounceMs={curatedLoading ? 0 : DEFAULT_STATUS_DEBOUNCE_MS}
                   text={curatedLoading ? 'Carregando…' : `${curatedFiltered.length} de ${curatedList.length} ícones`}
                   className="text-[11px] sm:text-xs text-gray-400 whitespace-nowrap"
                 />
-              )}
+              }
               iconTheme={iconTheme}
               onIconThemeChange={setIconTheme}
               paperThemeTitle="Visualizar como papel branco real"
@@ -584,9 +562,7 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
                 aria-pressed={curatedCategory === null}
                 onClick={() => setCuratedCategory(null)}
                 className={`text-xs px-2.5 py-1 rounded-full whitespace-nowrap transition-colors ${
-                  curatedCategory === null
-                    ? 'bg-accent text-white font-medium'
-                    : 'bg-[#2a2a2a] text-gray-200 hover:bg-[#333]'
+                  curatedCategory === null ? 'bg-accent text-white font-medium' : 'bg-[#2a2a2a] text-gray-200 hover:bg-[#333]'
                 }`}
               >
                 Todas ({curatedList.length})
@@ -598,9 +574,7 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
                   aria-pressed={curatedCategory === cat.name}
                   onClick={() => setCuratedCategory(cat.name)}
                   className={`text-xs px-2.5 py-1 rounded-full whitespace-nowrap transition-colors ${
-                    curatedCategory === cat.name
-                      ? 'bg-accent text-white font-medium'
-                      : 'bg-[#2a2a2a] text-gray-200 hover:bg-[#333]'
+                    curatedCategory === cat.name ? 'bg-accent text-white font-medium' : 'bg-[#2a2a2a] text-gray-200 hover:bg-[#333]'
                   }`}
                 >
                   {cat.name} ({cat.count})
@@ -611,25 +585,23 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
             {/* Icon Grid */}
             <div ref={curatedPanelRef} className="flex-1 min-h-0 overflow-y-auto" onScroll={handleCuratedScroll}>
               {curatedLoading || curatedIcons === null ? (
-                <div className="flex items-center justify-center h-full text-gray-400 text-xs py-12 p-4">
-                  Carregando ícones prontos…
-                </div>
+                <div className="flex items-center justify-center h-full text-gray-400 text-xs py-12 p-4">Carregando ícones prontos…</div>
               ) : curatedFiltered.length === 0 ? (
                 <div className="flex flex-col items-center justify-center h-full text-gray-400 text-xs py-12 p-4">
                   <p>Nenhum ícone encontrado para "{curatedSearch}".</p>
                   <button
                     type="button"
-                    onClick={() => { setCuratedSearch(''); setCuratedCategory(null) }}
+                    onClick={() => {
+                      setCuratedSearch('')
+                      setCuratedCategory(null)
+                    }}
                     className="mt-2 text-blue-400 hover:underline"
                   >
                     Limpar filtros
                   </button>
                 </div>
               ) : (
-                <div
-                  className="relative w-full"
-                  style={{ height: `${curatedLayout.totalHeight}px` }}
-                >
+                <div className="relative w-full" style={{ height: `${curatedLayout.totalHeight}px` }}>
                   {curatedVisibleRows.map((row) => (
                     <div
                       key={row.key}
@@ -652,18 +624,12 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
                         >
                           <div
                             className={`${CURATED_PREVIEW_SIZE_CLASSES[iconGridSize]} rounded flex items-center justify-center shadow-sm mb-1.5 transition-transform group-hover:scale-110 [&>svg]:w-full [&>svg]:h-full ${
-                              iconTheme === 'paper'
-                                ? 'bg-white'
-                                : 'bg-[#141414] border border-white/10 [&>svg]:invert'
+                              iconTheme === 'paper' ? 'bg-white' : 'bg-[#141414] border border-white/10 [&>svg]:invert'
                             }`}
                             dangerouslySetInnerHTML={{ __html: icon.svg }}
                           />
-                          <span className="text-[11px] text-gray-200 font-medium line-clamp-1 leading-tight w-full">
-                            {icon.name}
-                          </span>
-                          <span className="text-[9px] text-ink-muted mt-0.5">
-                            {icon.category}
-                          </span>
+                          <span className="text-[11px] text-gray-200 font-medium line-clamp-1 leading-tight w-full">{icon.name}</span>
+                          <span className="text-[9px] text-ink-muted mt-0.5">{icon.category}</span>
                         </button>
                       ))}
                     </div>
@@ -675,7 +641,7 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
         ) : activeTab === 'library' ? (
           <div id="icon-library-panel" role="tabpanel" aria-labelledby="icon-tab-library" className="flex min-h-0 flex-1 flex-col">
             <IconBrowserToolbar
-              searchInput={(
+              searchInput={
                 <SearchInput
                   label={ptBR.iconModal.librarySearchLabel}
                   hideLabel
@@ -686,15 +652,15 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
                   wrapperClassName="flex-1 min-w-full sm:min-w-[200px] max-w-md"
                   autoFocus
                 />
-              )}
-              status={(
+              }
+              status={
                 <StatusText
                   as="span"
                   debounceMs={libraryLoading ? 0 : DEFAULT_STATUS_DEBOUNCE_MS}
                   text={libraryLoading ? 'Carregando…' : `${filtered.length} ícones`}
                   className="text-[11px] sm:text-xs text-gray-400 whitespace-nowrap"
                 />
-              )}
+              }
               iconTheme={iconTheme}
               onIconThemeChange={setIconTheme}
               paperThemeTitle="Fundo branco estilo etiqueta real"
@@ -725,18 +691,13 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
               </div>
               <div ref={rightPanelRef} className="flex-1 min-h-0 overflow-y-auto" onScroll={handleScroll}>
                 {libraryLoading || libraryIcons === null ? (
-                  <div className="flex items-center justify-center h-full text-gray-400 text-xs">
-                    Carregando biblioteca de ícones…
-                  </div>
+                  <div className="flex items-center justify-center h-full text-gray-400 text-xs">Carregando biblioteca de ícones…</div>
                 ) : groups.length === 0 ? (
                   <div className="flex items-center justify-center h-full text-ink-muted text-xs">
                     Nenhum ícone corresponde a "{search}"
                   </div>
                 ) : (
-                  <div
-                    className="relative w-full"
-                    style={{ height: `${virtualLayout.totalHeight}px` }}
-                  >
+                  <div className="relative w-full" style={{ height: `${virtualLayout.totalHeight}px` }}>
                     {visibleRows.map((row) =>
                       row.type === 'header' ? (
                         <div
@@ -746,9 +707,7 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
                         >
                           <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider bg-[#1a1a1a] py-1">
                             {row.category}
-                            <span className="ml-2 text-ink-muted font-normal normal-case tracking-normal">
-                              {row.count}
-                            </span>
+                            <span className="ml-2 text-ink-muted font-normal normal-case tracking-normal">{row.count}</span>
                           </h3>
                         </div>
                       ) : (
@@ -798,7 +757,12 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
             </div>
           </div>
         ) : activeTab === 'chatgpt' ? (
-          <div id="icon-chatgpt-panel" role="tabpanel" aria-labelledby="icon-tab-chatgpt" className="flex-1 overflow-y-auto p-4 space-y-3 text-xs">
+          <div
+            id="icon-chatgpt-panel"
+            role="tabpanel"
+            aria-labelledby="icon-tab-chatgpt"
+            className="flex-1 overflow-y-auto p-4 space-y-3 text-xs"
+          >
             <div className="rounded-xl border border-blue-500/30 bg-blue-950/20 p-3.5 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-semibold text-white flex items-center gap-1.5 text-xs">
@@ -813,7 +777,9 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
                 </button>
               </div>
               <p className="text-[11px] text-gray-300 leading-relaxed">
-                Copie este prompt e cole no ChatGPT para gerar uma cartela com 100 ícones em 10 categorias essenciais (Cozinha, Casa, Escritório, TI, Loja, Logística, Saúde, Ferramentas e Pets) em preto e branco 1-bit, otimizados para recortar e importar diretamente.
+                Copie este prompt e cole no ChatGPT para gerar uma cartela com 100 ícones em 10 categorias essenciais (Cozinha, Casa,
+                Escritório, TI, Loja, Logística, Saúde, Ferramentas e Pets) em preto e branco 1-bit, otimizados para recortar e importar
+                diretamente.
               </p>
             </div>
             <p className="text-gray-400">Ou crie um ícone avulso abaixo configurando os parâmetros:</p>
@@ -826,7 +792,10 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
                 maxLength={120}
                 rows={2}
                 placeholder="Ex.: uma caixa de ferramentas"
-                onChange={(event) => { setDescription(event.target.value); setCopyFeedback('') }}
+                onChange={(event) => {
+                  setDescription(event.target.value)
+                  setCopyFeedback('')
+                }}
                 className="mt-1 w-full resize-y bg-[#111] py-1.5"
               />
               <span className="mt-1 block text-right text-[10px] text-ink-muted">{description.length}/120</span>
@@ -838,7 +807,10 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
                 <Select
                   size="sm"
                   value={style}
-                  onChange={(event) => { setStyle(event.target.value as IconPromptStyle); setCopyFeedback('') }}
+                  onChange={(event) => {
+                    setStyle(event.target.value as IconPromptStyle)
+                    setCopyFeedback('')
+                  }}
                   className="mt-1 w-full bg-[#111] py-1.5"
                 >
                   <option value="silhueta">Silhueta</option>
@@ -851,7 +823,10 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
                 <Select
                   size="sm"
                   value={simplification}
-                  onChange={(event) => { setSimplification(event.target.value as IconPromptSimplification); setCopyFeedback('') }}
+                  onChange={(event) => {
+                    setSimplification(event.target.value as IconPromptSimplification)
+                    setCopyFeedback('')
+                  }}
                   className="mt-1 w-full bg-[#111] py-1.5"
                 >
                   <option value="maxima">Máxima</option>
@@ -869,7 +844,10 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
                     key={item}
                     type="button"
                     aria-pressed={variation === item}
-                    onClick={() => { setVariation(item); setCopyFeedback('') }}
+                    onClick={() => {
+                      setVariation(item)
+                      setCopyFeedback('')
+                    }}
                     className={`min-w-9 rounded border px-3 py-1.5 ${variation === item ? 'border-focus bg-accent text-white' : 'border-control bg-[#222] text-gray-200 hover:bg-[#333]'}`}
                   >
                     {item}
@@ -915,9 +893,15 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
               >
                 Salvar PNG na biblioteca
               </button>
-              <span role="status" aria-live="polite" className="text-gray-400">{copyFeedback}</span>
+              <span role="status" aria-live="polite" className="text-gray-400">
+                {copyFeedback}
+              </span>
             </div>
-            <p className="text-[11px] leading-relaxed text-gray-400">1. Cole o prompt no ChatGPT e baixe o resultado como PNG. 2. Clique em <strong className="text-gray-200">Importar PNG</strong> para usar uma vez no canvas ou em <strong className="text-gray-200">Salvar PNG na biblioteca</strong> para guardar e reutilizar o ícone.</p>
+            <p className="text-[11px] leading-relaxed text-gray-400">
+              1. Cole o prompt no ChatGPT e baixe o resultado como PNG. 2. Clique em <strong className="text-gray-200">Importar PNG</strong>{' '}
+              para usar uma vez no canvas ou em <strong className="text-gray-200">Salvar PNG na biblioteca</strong> para guardar e
+              reutilizar o ícone.
+            </p>
           </div>
         ) : (
           <div id="my-icons-panel" role="tabpanel" aria-labelledby="icon-tab-mine" className="flex min-h-0 flex-1 flex-col">
@@ -925,7 +909,10 @@ export function IconModal({ onSelect, onSelectPersonal, onImportPng, onClose }: 
               generationForNextImport={generationForNextImport}
               onGenerationConsumed={() => setGenerationForNextImport(null)}
               onCancelGeneration={() => setGenerationForNextImport(null)}
-              onUse={(icon) => { onSelectPersonal(icon); onClose() }}
+              onUse={(icon) => {
+                onSelectPersonal(icon)
+                onClose()
+              }}
             />
           </div>
         )}

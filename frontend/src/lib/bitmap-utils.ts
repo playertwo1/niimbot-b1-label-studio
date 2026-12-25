@@ -1,7 +1,6 @@
 import { bitmapToCanvas } from './label-renderer'
 
-const CORRUPT_SAVED_IMAGE_ERROR =
-  'Não foi possível decodificar a imagem salva desta impressão. A imagem pode estar corrompida.'
+const CORRUPT_SAVED_IMAGE_ERROR = 'Não foi possível decodificar a imagem salva desta impressão. A imagem pode estar corrompida.'
 
 async function blobToBase64(blob: Blob): Promise<string> {
   const buffer = await blob.arrayBuffer()
@@ -14,11 +13,7 @@ async function blobToBase64(blob: Blob): Promise<string> {
   return btoa(binary)
 }
 
-export async function bitmapToPngBase64(
-  bitmap: Uint8Array,
-  width: number,
-  height: number
-): Promise<string> {
+export async function bitmapToPngBase64(bitmap: Uint8Array, width: number, height: number): Promise<string> {
   const canvas = bitmapToCanvas(bitmap, width, height)
   if (typeof canvas.toBlob === 'function') {
     const blob = await new Promise<Blob | null>((resolve) => {
@@ -36,11 +31,7 @@ export async function bitmapToPngBase64(
   return dataUrl.replace(/^data:image\/png;base64,/, '')
 }
 
-export function rgbaTo1BitBitmap(
-  rgba: Uint8ClampedArray,
-  width: number,
-  height: number
-): Uint8Array {
+export function rgbaTo1BitBitmap(rgba: Uint8ClampedArray, width: number, height: number): Uint8Array {
   if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) {
     throw new RangeError('Dimensões da imagem inválidas.')
   }
@@ -57,9 +48,7 @@ export function rgbaTo1BitBitmap(
   return bitmap
 }
 
-export async function pngBase64To1BitBitmap(
-  pngBase64: string
-): Promise<{ bitmap: Uint8Array; width: number; height: number }> {
+export async function pngBase64To1BitBitmap(pngBase64: string): Promise<{ bitmap: Uint8Array; width: number; height: number }> {
   const trimmed = typeof pngBase64 === 'string' ? pngBase64.trim() : ''
   const rawBase64 = trimmed.replace(/^data:image\/png;base64,/i, '')
   if (!rawBase64) {
@@ -100,4 +89,3 @@ export async function pngBase64To1BitBitmap(
 
   return { bitmap, width, height }
 }
-

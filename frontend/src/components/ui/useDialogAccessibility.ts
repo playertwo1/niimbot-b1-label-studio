@@ -179,9 +179,7 @@ export function useDialogAccessibility<T extends HTMLElement = HTMLDivElement>({
   // Captured during the first render: by effect time an `autoFocus` field inside
   // the dialog already holds focus, and the opener would be lost.
   const [previouslyFocused] = useState(() =>
-    typeof document !== 'undefined' && document.activeElement instanceof HTMLElement
-      ? document.activeElement
-      : null
+    typeof document !== 'undefined' && document.activeElement instanceof HTMLElement ? document.activeElement : null
   )
 
   useEffect(() => {
@@ -225,10 +223,7 @@ export function useDialogAccessibility<T extends HTMLElement = HTMLDivElement>({
         if (!stillDisabled) {
           observer.disconnect()
           window.clearTimeout(timer)
-          if (
-            previouslyFocused.isConnected &&
-            (document.activeElement === null || document.activeElement === document.body)
-          ) {
+          if (previouslyFocused.isConnected && (document.activeElement === null || document.activeElement === document.body)) {
             previouslyFocused.focus()
           }
         }

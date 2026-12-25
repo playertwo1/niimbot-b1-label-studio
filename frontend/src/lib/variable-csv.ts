@@ -11,17 +11,12 @@ export function quoteField(val: string): string {
   return val
 }
 
-export function serializeRowsToCsv(
-  variableNames: string[],
-  rows: Array<Record<string, string>>,
-): string {
+export function serializeRowsToCsv(variableNames: string[], rows: Array<Record<string, string>>): string {
   const header = variableNames.map(quoteField).join(',')
   if (rows.length === 0) {
     return header
   }
-  const lines = rows.map((row) =>
-    variableNames.map((name) => quoteField(row[name] ?? '')).join(','),
-  )
+  const lines = rows.map((row) => variableNames.map((name) => quoteField(row[name] ?? '')).join(','))
   return `${header}\n${lines.join('\n')}`
 }
 
@@ -32,9 +27,7 @@ export function isCsvControlColumn(columnName: string): boolean {
   return columnName.trim() === CSV_TIMES_COLUMN
 }
 
-export function stripCsvControlColumns(
-  row: Record<string, string> | undefined | null,
-): Record<string, string> {
+export function stripCsvControlColumns(row: Record<string, string> | undefined | null): Record<string, string> {
   if (!row) return {}
   const cleaned: Record<string, string> = {}
   for (const [key, value] of Object.entries(row)) {
@@ -45,7 +38,10 @@ export function stripCsvControlColumns(
   return cleaned
 }
 
-export function parseRowTimesValue(raw: string | undefined): { copies: number; isInvalid: boolean } {
+export function parseRowTimesValue(raw: string | undefined): {
+  copies: number
+  isInvalid: boolean
+} {
   if (raw === undefined) {
     return { copies: 1, isInvalid: false }
   }
@@ -63,11 +59,7 @@ export function parseRowTimesValue(raw: string | undefined): { copies: number; i
   }
 }
 
-export function computeEffectiveRowCopies(
-  rowCopies: number,
-  globalCopies: number,
-  overrideZeroToOne = false,
-): number {
+export function computeEffectiveRowCopies(rowCopies: number, globalCopies: number, overrideZeroToOne = false): number {
   const safeRowCopies = Number.isFinite(rowCopies) ? Math.max(0, Math.floor(rowCopies)) : 1
   const effectiveBase = safeRowCopies === 0 ? (overrideZeroToOne ? 1 : 0) : safeRowCopies
   if (effectiveBase === 0) {
@@ -102,8 +94,7 @@ export function extractBatchRowCopies(rows: readonly Record<string, string>[]): 
 export function serialize(variables: Variable[], printRows: Record<string, string>[]): string {
   const columnNames = variables.map((v) => v.name)
   const hasTimes =
-    !columnNames.includes(CSV_TIMES_COLUMN) &&
-    printRows.some((row) => Object.prototype.hasOwnProperty.call(row, CSV_TIMES_COLUMN))
+    !columnNames.includes(CSV_TIMES_COLUMN) && printRows.some((row) => Object.prototype.hasOwnProperty.call(row, CSV_TIMES_COLUMN))
   if (hasTimes) {
     columnNames.push(CSV_TIMES_COLUMN)
   }
@@ -343,9 +334,7 @@ export function normalizeTabularToCsv(text: string): NormalizeTabularResult {
   }
 
   const records = scanCsvRecords(cleanText, delimiter)
-  const normalized = records
-    .map((record) => (record.isEmpty ? '' : record.fields.map(quoteField).join(',')))
-    .join('\n')
+  const normalized = records.map((record) => (record.isEmpty ? '' : record.fields.map(quoteField).join(','))).join('\n')
 
   return {
     text: normalized,
@@ -364,8 +353,7 @@ export function migrateTsvToCsv(text: string): string {
 }
 
 export function decodeCsvFileBytes(bytes: Uint8Array): string {
-  const hasUtf8Bom =
-    bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf
+  const hasUtf8Bom = bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf
   const payload = hasUtf8Bom ? bytes.subarray(3) : bytes
 
   try {
@@ -404,9 +392,9 @@ export function extractTemplatePlaceholders(options: {
       const parsed: unknown = JSON.parse(options.canvasJson)
       const nodes: unknown[] = Array.isArray(parsed)
         ? parsed
-        : (typeof parsed === 'object' && parsed !== null && Array.isArray((parsed as Record<string, unknown>).nodes)
+        : typeof parsed === 'object' && parsed !== null && Array.isArray((parsed as Record<string, unknown>).nodes)
           ? ((parsed as Record<string, unknown>).nodes as unknown[])
-          : [])
+          : []
       for (const item of nodes) {
         if (typeof item !== 'object' || item === null) continue
         const node = item as Record<string, unknown>
@@ -479,7 +467,11 @@ export function parseCsvWithIndex(text: string): ParsedCsvIndex {
   const headerColumns = (headerRecord?.fields ?? []).map((s) => s.trim()).filter(Boolean)
   const hasTimesColumn = headerColumns.includes(CSV_TIMES_COLUMN)
   const varNames = headerColumns.filter((name) => name !== CSV_TIMES_COLUMN)
-  const variables: Variable[] = varNames.map((name) => ({ name, type: 'text' as const, default: '' }))
+  const variables: Variable[] = varNames.map((name) => ({
+    name,
+    type: 'text' as const,
+    default: '',
+  }))
   const printRows: Record<string, string>[] = []
   const dataRows: CsvDataRowIndexEntry[] = []
   const rowCopies: number[] = []
@@ -545,15 +537,7 @@ export function parseCSV(text: string): {
   invalidTimesRows: number[]
   mismatchedColumnRows: number[]
 } {
-  const {
-    variables,
-    values,
-    printRows,
-    rowCopies,
-    hasTimesColumn,
-    invalidTimesRows,
-    mismatchedColumnRows,
-  } = parseCsvWithIndex(text)
+  const { variables, values, printRows, rowCopies, hasTimesColumn, invalidTimesRows, mismatchedColumnRows } = parseCsvWithIndex(text)
   return {
     variables,
     values,
@@ -568,10 +552,7 @@ export function parseCSV(text: string): {
 /**
  * Computes the 0-based active print row index from a precomputed CSV index in O(log N) time.
  */
-export function getActivePrintRowFromIndex(
-  index: Pick<ParsedCsvIndex, 'dataRows'>,
-  selectionStart: number,
-): number {
+export function getActivePrintRowFromIndex(index: Pick<ParsedCsvIndex, 'dataRows'>, selectionStart: number): number {
   const { dataRows } = index
   if (dataRows.length === 0) {
     return 0
@@ -609,10 +590,7 @@ export function getActivePrintRowFromSelection(text: string, selectionStart: num
  * Returns the 0-based physical startLine and physical lineCount of a parsed data row
  * from a precomputed CSV index in O(1) time.
  */
-export function getCsvRowLineBoundsFromIndex(
-  index: Pick<ParsedCsvIndex, 'dataRows'>,
-  rowIndex: number,
-): CsvRowLineBounds {
+export function getCsvRowLineBoundsFromIndex(index: Pick<ParsedCsvIndex, 'dataRows'>, rowIndex: number): CsvRowLineBounds {
   const { dataRows } = index
   if (dataRows.length === 0) {
     return { startLine: 1, lineCount: 1 }
@@ -641,9 +619,5 @@ export function hasTemplateVariablesContent(template: {
   print_rows?: readonly unknown[] | null
   variable_text?: string | null
 }): boolean {
-  return (
-    (template.variables?.length ?? 0) > 0 ||
-    (template.print_rows?.length ?? 0) > 0 ||
-    (template.variable_text?.trim().length ?? 0) > 0
-  )
+  return (template.variables?.length ?? 0) > 0 || (template.print_rows?.length ?? 0) > 0 || (template.variable_text?.trim().length ?? 0) > 0
 }

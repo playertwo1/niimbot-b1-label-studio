@@ -17,17 +17,7 @@ export function buildB1PreparedImageCacheKey(node: B1PreparedImageKeyInput): str
   const width = Math.max(1, Math.round(node.width))
   const height = Math.max(1, Math.round(node.height))
   const { crop, threshold, thickening } = node.b1Preparation
-  return JSON.stringify([
-    node.src,
-    width,
-    height,
-    crop.x,
-    crop.y,
-    crop.width,
-    crop.height,
-    threshold,
-    thickening,
-  ])
+  return JSON.stringify([node.src, width, height, crop.x, crop.y, crop.width, crop.height, threshold, thickening])
 }
 
 export interface B1PreparedImageCacheOptions<TCanvas = HTMLCanvasElement> {
@@ -50,10 +40,7 @@ export interface B1PreparedImageCache<TCanvas = HTMLCanvasElement> {
 export function createB1PreparedImageCache<TCanvas = HTMLCanvasElement>(
   options: B1PreparedImageCacheOptions<TCanvas>
 ): B1PreparedImageCache<TCanvas> {
-  const maxEntries = Math.max(
-    1,
-    Math.floor(options.maxEntries ?? DEFAULT_B1_PREPARED_IMAGE_CACHE_LIMIT)
-  )
+  const maxEntries = Math.max(1, Math.floor(options.maxEntries ?? DEFAULT_B1_PREPARED_IMAGE_CACHE_LIMIT))
   const cache = new Map<string, TCanvas>()
   const inFlight = new Map<string, Promise<TCanvas>>()
   let generation = 0
@@ -138,10 +125,7 @@ export interface B1PreparedCanvasDeps {
  * Renders a B1-prepared icon directly into an HTMLCanvasElement suitable for
  * Konva.Image.image(...) without PNG data-URL encoding or re-decoding.
  */
-export async function renderB1PreparedCanvas(
-  node: B1PreparedImageKeyInput,
-  deps: B1PreparedCanvasDeps
-): Promise<HTMLCanvasElement> {
+export async function renderB1PreparedCanvas(node: B1PreparedImageKeyInput, deps: B1PreparedCanvasDeps): Promise<HTMLCanvasElement> {
   const original = await deps.loadImage(node.src)
   const sourceCanvas = deps.createCanvasElement()
   sourceCanvas.width = original.naturalWidth
@@ -169,12 +153,7 @@ export async function renderB1PreparedCanvas(
   }
   const makeImageData =
     deps.createImageData ??
-    ((data: Uint8ClampedArray, width: number, height: number) =>
-      new ImageData(new Uint8ClampedArray(data), width, height))
-  outputContext.putImageData(
-    makeImageData(raster.rgba, raster.width, raster.height),
-    0,
-    0
-  )
+    ((data: Uint8ClampedArray, width: number, height: number) => new ImageData(new Uint8ClampedArray(data), width, height))
+  outputContext.putImageData(makeImageData(raster.rgba, raster.width, raster.height), 0, 0)
   return outputCanvas
 }

@@ -4,13 +4,7 @@ import { svgToDataUrl, uid } from './frame-svg.ts'
 export { svgToDataUrl, uid }
 
 export type FrameCategory =
-  | 'Básicas'
-  | 'Vintage & Botica'
-  | 'Comércio & Cupom'
-  | 'Industrial & Cabos'
-  | 'Floral & Natureza'
-  | 'Festa & Infantil'
-  | 'Decorativas'
+  'Básicas' | 'Vintage & Botica' | 'Comércio & Cupom' | 'Industrial & Cabos' | 'Floral & Natureza' | 'Festa & Infantil' | 'Decorativas'
 
 export interface FrameDefinition {
   readonly id: string
@@ -117,16 +111,12 @@ const BASE_FRAME_TEMPLATES: readonly FrameDefinition[] = [
     createNodes: (w, h) => {
       const isStandard = w >= 300 && h >= 200
       const innerH = h - 32
-      const barH = isStandard
-        ? 48
-        : Math.max(26, Math.min(48, Math.round(innerH * 0.28), Math.round(w * 0.3)))
+      const barH = isStandard ? 48 : Math.max(26, Math.min(48, Math.round(innerH * 0.28), Math.round(w * 0.3)))
       const textX = isStandard ? 24 : 22
       const textW = isStandard ? w - 48 : w - 44
       const textPadY = isStandard ? 6 : 3
       const textH = barH - textPadY * 2
-      const fontSize = isStandard
-        ? 22
-        : Math.max(9, Math.min(22, Math.floor(textH * 0.65), Math.floor(textW / 13.5)))
+      const fontSize = isStandard ? 22 : Math.max(9, Math.min(22, Math.floor(textH * 0.65), Math.floor(textW / 13.5)))
       return [
         {
           id: uid('frame-alert-top'),
@@ -340,9 +330,7 @@ const BASE_FRAME_TEMPLATES: readonly FrameDefinition[] = [
     description: 'Borda externa retangular com linha horizontal separando a área de título do conteúdo.',
     createNodes: (w, h) => {
       const isStandard = w >= 300 && h >= 200
-      const headerOffset = isStandard
-        ? 52
-        : Math.max(22, Math.min(52, Math.round((h - 32) * 0.26)))
+      const headerOffset = isStandard ? 52 : Math.max(22, Math.min(52, Math.round((h - 32) * 0.26)))
       return [
         {
           id: uid('split-outer'),
@@ -379,9 +367,7 @@ const BASE_FRAME_TEMPLATES: readonly FrameDefinition[] = [
     description: 'Compartimentada em cabeçalho, corpo e rodapé para rótulos técnicos e lotes de produção.',
     createNodes: (w, h) => {
       const isStandard = w >= 300 && h >= 200
-      const secOffset = isStandard
-        ? 48
-        : Math.max(20, Math.min(48, Math.round((h - 32) * 0.24)))
+      const secOffset = isStandard ? 48 : Math.max(20, Math.min(48, Math.round((h - 32) * 0.24)))
       return [
         {
           id: uid('tri-outer'),
@@ -424,7 +410,4 @@ const BASE_FRAME_TEMPLATES: readonly FrameDefinition[] = [
 
 import { EXTRA_FRAME_TEMPLATES } from './frame-templates-extra.ts'
 
-export const FRAME_TEMPLATES: readonly FrameDefinition[] = Object.freeze([
-  ...BASE_FRAME_TEMPLATES,
-  ...EXTRA_FRAME_TEMPLATES,
-])
+export const FRAME_TEMPLATES: readonly FrameDefinition[] = Object.freeze([...BASE_FRAME_TEMPLATES, ...EXTRA_FRAME_TEMPLATES])

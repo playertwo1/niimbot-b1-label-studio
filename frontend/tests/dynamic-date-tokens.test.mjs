@@ -1,11 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import {
-  addDateOffset,
-  buildDynamicDateToken,
-  formatDateWithPattern,
-  resolveDynamicDateTokens,
-} from '../src/lib/label-dates.ts'
+import { addDateOffset, buildDynamicDateToken, formatDateWithPattern, resolveDynamicDateTokens } from '../src/lib/label-dates.ts'
 import { applyVariables } from '../src/lib/canvas-utils.ts'
 import { starterTemplates } from '../src/data/starter-templates.ts'
 
@@ -36,7 +31,10 @@ test('addDateOffset clamps month-end and leap-year transitions cleanly', () => {
 
 test('resolveDynamicDateTokens leaves invalid or non-date tokens intact', () => {
   const ref = new Date(2026, 5, 1, 14, 30, 0)
-  assert.equal(resolveDynamicDateTokens('{{produto}} {{now+abc}} {{now+1x}} {{now|invalid}}', ref), '{{produto}} {{now+abc}} {{now+1x}} {{now|invalid}}')
+  assert.equal(
+    resolveDynamicDateTokens('{{produto}} {{now+abc}} {{now+1x}} {{now|invalid}}', ref),
+    '{{produto}} {{now+abc}} {{now+1x}} {{now|invalid}}'
+  )
 })
 
 test('applyVariables resolves static variables and nested dynamic date tokens using referenceDate', () => {
@@ -44,7 +42,7 @@ test('applyVariables resolves static variables and nested dynamic date tokens us
   const rendered = applyVariables(
     'ITEM: {{produto}} | FAB: {{now}} | VAL: {{validade}}',
     { produto: 'Marmita Fit', validade: '{{now+30d}}' },
-    ref,
+    ref
   )
   assert.equal(rendered, 'ITEM: Marmita Fit | FAB: 20/10/2026 | VAL: 19/11/2026')
 })

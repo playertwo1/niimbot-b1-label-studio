@@ -8,7 +8,7 @@ test('PrintDialog derives renderSignature, invalidates single and batch previews
 
   assert.match(
     dialogSrc,
-    /const renderSignature = `\$\{labelProfile\.id\}:\$\{labelProfile\.widthMm\}x\$\{labelProfile\.heightMm\}:\$\{template\.display_orientation\}:\$\{effectivePrintDirection\}`/,
+    /const renderSignature = `\$\{labelProfile\.id\}:\$\{labelProfile\.widthMm\}x\$\{labelProfile\.heightMm\}:\$\{template\.display_orientation\}:\$\{effectivePrintDirection\}`/
   )
   assert.match(dialogSrc, /const reviewedRenderSignatureRef = useRef\(renderSignature\)/)
   assert.match(dialogSrc, /const prevRenderSignatureRef = useRef\(renderSignature\)/)
@@ -23,7 +23,7 @@ test('PrintDialog derives renderSignature, invalidates single and batch previews
   }
 
   // handleProfileChange in App.tsx must cancel in-flight renders and clear stale bitmap
-  const profileChangeMatch = appSrc.match(/const handleProfileChange = useCallback\([\s\S]*?\n  \}, \[/)
+  const profileChangeMatch = appSrc.match(/const handleProfileChange = useCallback\([\s\S]*?\n {2}\}, \[/)
   assert.ok(profileChangeMatch, 'expected handleProfileChange in App.tsx')
   assert.match(profileChangeMatch[0], /cancelBitmapRendersRef\.current\(\)/)
   assert.match(profileChangeMatch[0], /setBitmap\(null\)/)

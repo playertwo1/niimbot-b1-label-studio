@@ -78,7 +78,7 @@ export function resolveRfidProfileMatch(
   rawHeightMm: number,
   customProfiles: readonly LabelProfile[] = [],
   preferredDirection: LabelPrintDirection = 'top',
-  preferredLabelType?: number | null,
+  preferredLabelType?: number | null
 ): RfidProfileResolution {
   const widthMm = clampLabelMm(rawWidthMm)
   const heightMm = clampLabelMm(rawHeightMm)
@@ -98,8 +98,7 @@ export function resolveRfidProfileMatch(
   if (savedCustomMatch) {
     const widthPx = savedCustomMatch.canvasSize.w
     const heightPx = savedCustomMatch.canvasSize.h
-    const alternateDirection: LabelPrintDirection =
-      savedCustomMatch.printDirection === 'top' ? 'left' : 'top'
+    const alternateDirection: LabelPrintDirection = savedCustomMatch.printDirection === 'top' ? 'left' : 'top'
     return {
       profileId: savedCustomMatch.id,
       matchedExisting: true,
@@ -123,8 +122,7 @@ export function resolveRfidProfileMatch(
   if (builtInMatch) {
     const widthPx = builtInMatch.canvasSize.w
     const heightPx = builtInMatch.canvasSize.h
-    const alternateDirection: LabelPrintDirection =
-      builtInMatch.printDirection === 'top' ? 'left' : 'top'
+    const alternateDirection: LabelPrintDirection = builtInMatch.printDirection === 'top' ? 'left' : 'top'
     // Built-in profiles with explicit B1 calibration printWindowPx fit within B1 printhead
     const exceedsPrinthead = builtInMatch.calibration
       ? builtInMatch.calibration.printWindowPx.width > 384
@@ -170,18 +168,10 @@ export function resolveEffectiveLabelType(params: {
   if (typeof manualOverride === 'number' && Number.isInteger(manualOverride) && manualOverride > 0) {
     return manualOverride
   }
-  if (
-    typeof rfidConsumablesType === 'number' &&
-    Number.isInteger(rfidConsumablesType) &&
-    rfidConsumablesType > 0
-  ) {
+  if (typeof rfidConsumablesType === 'number' && Number.isInteger(rfidConsumablesType) && rfidConsumablesType > 0) {
     return rfidConsumablesType
   }
-  if (
-    typeof profileLabelType === 'number' &&
-    Number.isInteger(profileLabelType) &&
-    profileLabelType > 0
-  ) {
+  if (typeof profileLabelType === 'number' && Number.isInteger(profileLabelType) && profileLabelType > 0) {
     return profileLabelType
   }
   return 1

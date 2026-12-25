@@ -25,14 +25,7 @@ interface BitmapPreviewProps {
 const MAX_W = 240
 const MAX_H = 300
 
-function drawBitmap(
-  canvas: HTMLCanvasElement,
-  bitmap: Uint8Array,
-  width: number,
-  height: number,
-  displayW: number,
-  displayH: number,
-) {
+function drawBitmap(canvas: HTMLCanvasElement, bitmap: Uint8Array, width: number, height: number, displayW: number, displayH: number) {
   canvas.width = width
   canvas.height = height
   canvas.style.width = `${displayW}px`
@@ -123,19 +116,20 @@ export function BitmapPreview({
   const offsetFeedDots = prepareOptions?.offsetFeedDots
   const printDirection = getEffectivePrintDirection(labelProfile, displayOrientation)
   const printBitmap = useMemo(
-    () => bitmap
-      ? prepareB1PrintBitmap({
-          bitmap,
-          width,
-          height,
-          printDirection,
-          printHalf: 'both',
-          calibration: resolveB1CalibrationOffsets({
-            offsetTransverseDots,
-            offsetFeedDots,
-          }),
-        })
-      : null,
+    () =>
+      bitmap
+        ? prepareB1PrintBitmap({
+            bitmap,
+            width,
+            height,
+            printDirection,
+            printHalf: 'both',
+            calibration: resolveB1CalibrationOffsets({
+              offsetTransverseDots,
+              offsetFeedDots,
+            }),
+          })
+        : null,
     [bitmap, width, height, printDirection, offsetTransverseDots, offsetFeedDots]
   )
   const previewWidth = printBitmap?.width ?? width
@@ -187,12 +181,7 @@ export function BitmapPreview({
             aria-label="Expandir prévia do bitmap"
             title="Clique para expandir"
           >
-            <canvas
-              ref={canvasRef}
-              width={displayW}
-              height={displayH}
-              style={{ imageRendering: 'pixelated', display: 'block' }}
-            />
+            <canvas ref={canvasRef} width={displayW} height={displayH} style={{ imageRendering: 'pixelated', display: 'block' }} />
           </button>
         )}
 
@@ -218,16 +207,8 @@ export function BitmapPreview({
 
       {expanded && (
         <ZoomDialog onClose={toggle} onExportPng={onExportPng} canExportPng={Boolean(printBitmap)}>
-          <div
-            className="border border-white/20 shadow-2xl"
-            style={{ width: modalW, height: modalH, lineHeight: 0 }}
-          >
-            <canvas
-              ref={modalCanvasRef}
-              width={modalW}
-              height={modalH}
-              style={{ imageRendering: 'pixelated', display: 'block' }}
-            />
+          <div className="border border-white/20 shadow-2xl" style={{ width: modalW, height: modalH, lineHeight: 0 }}>
+            <canvas ref={modalCanvasRef} width={modalW} height={modalH} style={{ imageRendering: 'pixelated', display: 'block' }} />
           </div>
         </ZoomDialog>
       )}

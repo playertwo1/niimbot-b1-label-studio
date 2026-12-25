@@ -31,22 +31,25 @@ test('isPdfFile detects PDFs by MIME type or .pdf file extension', () => {
 test('validatePdfFile rejects non-PDF, empty, and oversized files with Portuguese errors', () => {
   assert.throws(
     () => validatePdfFile({ name: 'foto.png', type: 'image/png', size: 1024 }),
-    (err) => err instanceof PdfImportError && err.code === 'NOT_PDF' && err.message === ptBR.pdfImport.errors.notPdf,
+    (err) => err instanceof PdfImportError && err.code === 'NOT_PDF' && err.message === ptBR.pdfImport.errors.notPdf
   )
 
   assert.throws(
     () => validatePdfFile({ name: 'vazio.pdf', type: 'application/pdf', size: 0 }),
-    (err) => err instanceof PdfImportError && err.code === 'EMPTY_FILE' && err.message === ptBR.pdfImport.errors.emptyFile,
+    (err) => err instanceof PdfImportError && err.code === 'EMPTY_FILE' && err.message === ptBR.pdfImport.errors.emptyFile
   )
 
   assert.throws(
-    () => validatePdfFile({ name: 'enorme.pdf', type: 'application/pdf', size: MAX_PDF_FILE_BYTES + 1 }),
-    (err) => err instanceof PdfImportError && err.code === 'FILE_TOO_LARGE' && /MB/.test(err.message),
+    () =>
+      validatePdfFile({
+        name: 'enorme.pdf',
+        type: 'application/pdf',
+        size: MAX_PDF_FILE_BYTES + 1,
+      }),
+    (err) => err instanceof PdfImportError && err.code === 'FILE_TOO_LARGE' && /MB/.test(err.message)
   )
 
-  assert.doesNotThrow(() =>
-    validatePdfFile({ name: 'pedido.pdf', type: 'application/pdf', size: 1024 * 64 }),
-  )
+  assert.doesNotThrow(() => validatePdfFile({ name: 'pedido.pdf', type: 'application/pdf', size: 1024 * 64 }))
 })
 
 test('nextPdfRotation cycles cleanly through 0, 90, 180, 270 degrees', () => {
@@ -126,12 +129,7 @@ test('clampNormalizedCropRect enforces valid bounds and minimum crop size', () =
 
 test('applyThermalContrast binarizes cleanly in text-barcode mode and dithers gradients in photo-halftone mode', () => {
   // 4x1 row: dark bar, mid-gray, light gray, transparent pixel
-  const textRgba = new Uint8ClampedArray([
-    30, 30, 30, 255,
-    120, 120, 120, 255,
-    220, 220, 220, 255,
-    0, 0, 0, 0,
-  ])
+  const textRgba = new Uint8ClampedArray([30, 30, 30, 255, 120, 120, 120, 255, 220, 220, 220, 255, 0, 0, 0, 0])
   applyThermalContrast(textRgba, 4, 1, 'text-barcode', 176)
   // Dark and mid-gray become black (0), light gray and transparent (composited over white) become white (255)
   assert.equal(textRgba[0], 0)
@@ -165,7 +163,10 @@ test('classifyPdfImportError maps pdfjs-dist parser exceptions to Portuguese use
   assert.equal(pwErr.code, 'PASSWORD_PROTECTED')
   assert.equal(pwErr.message, ptBR.pdfImport.errors.passwordProtected)
 
-  const invalidErr = classifyPdfImportError({ name: 'InvalidPDFException', message: 'Invalid PDF structure' })
+  const invalidErr = classifyPdfImportError({
+    name: 'InvalidPDFException',
+    message: 'Invalid PDF structure',
+  })
   assert.equal(invalidErr.code, 'INVALID_PDF')
   assert.equal(invalidErr.message, ptBR.pdfImport.errors.invalidPdf)
 

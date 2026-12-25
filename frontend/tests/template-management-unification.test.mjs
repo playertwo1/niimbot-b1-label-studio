@@ -57,7 +57,7 @@ test('TemplateDropdown adds quick-filter search, hides raw UUIDs in rows, and mo
   const importIdx = dropdownSrc.indexOf('ptBR.templateDropdown.importTemplate')
   const copyBtnIdx = dropdownSrc.indexOf('data-testid="template-dropdown-copy-id-btn"')
   assert.ok(importIdx > 0 && copyBtnIdx > importIdx, 'Copy ID button must appear in the footer after Import Template')
-  assert.match(dropdownSrc, /navigator\.clipboard\.writeText\(selectedTemplate\.id\)/)
+  assert.match(dropdownSrc, /navigator\.clipboard\s*\.writeText\(selectedTemplate\.id\)/)
   assert.match(dropdownSrc, /announce\(ptBR\.templateDropdown\.copied,\s*'polite'\)/)
 
   // Unified gallery trigger label

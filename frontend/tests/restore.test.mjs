@@ -1,20 +1,17 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import {
-  LEGACY_STARTER_FAVORITES_SETTING_KEY,
-  STARTER_FAVORITES_SETTING_KEY,
-} from '../src/lib/backup.ts'
+import { LEGACY_STARTER_FAVORITES_SETTING_KEY, STARTER_FAVORITES_SETTING_KEY } from '../src/lib/backup.ts'
 import {
   SUPPORTED_BACKUP_PROFILES,
   analyzeRestoreConflicts,
   executeRestore,
-  genRestoreId,
   prepareRestorePayload,
   validateBackupForRestore,
 } from '../src/lib/restore.ts'
 import { syncRestoredBackendUrl } from '../src/lib/workspace-state.ts'
 
-const sampleIconPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+const sampleIconPng =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
 
 function makeValidPackage() {
   return {
@@ -326,7 +323,7 @@ test('modo replace não cria recoveryBackup e limita printHistory aos 200 regist
   assert.deepEqual(JSON.parse(favSetting.value), ['caixa'])
   assert.equal(
     payload.settingsToSet.find((s) => s.key === LEGACY_STARTER_FAVORITES_SETTING_KEY),
-    undefined,
+    undefined
   )
 })
 
@@ -336,9 +333,7 @@ test('modo add-copies faz fallback para chave legada de favoritos e grava na cha
     templates: [],
     drafts: [],
     personalIcons: [],
-    settings: [
-      { key: LEGACY_STARTER_FAVORITES_SETTING_KEY, value: JSON.stringify(['legado-cabo']) },
-    ],
+    settings: [{ key: LEGACY_STARTER_FAVORITES_SETTING_KEY, value: JSON.stringify(['legado-cabo']) }],
     printHistory: [],
   }
 
@@ -353,7 +348,7 @@ test('modo add-copies faz fallback para chave legada de favoritos e grava na cha
   assert.deepEqual(JSON.parse(favSetting.value).sort(), ['caixa', 'legado-cabo'].sort())
   assert.equal(
     payload.settingsToSet.find((s) => s.key === LEGACY_STARTER_FAVORITES_SETTING_KEY),
-    undefined,
+    undefined
   )
 })
 
@@ -395,7 +390,7 @@ function createMockDb(initialData = {}) {
         objectStoreNames: {
           contains: (name) => storeNames.includes(name),
         },
-        transaction(names) {
+        transaction(_names) {
           const tx = {
             error: null,
             onerror: null,
@@ -539,7 +534,9 @@ test('syncRestoredBackendUrl reconecta quando a restauração altera backendUrl'
     currentBackendUrl: 'http://192.168.1.20:8000',
     storedBackendUrl: '  http://10.0.0.99:9000  ',
     connect: (url) => connected.push(url),
-    disconnect: () => { disconnected += 1 },
+    disconnect: () => {
+      disconnected += 1
+    },
   })
 
   assert.deepEqual(result, { action: 'connect', nextBackendUrl: 'http://10.0.0.99:9000' })
@@ -556,7 +553,9 @@ test('syncRestoredBackendUrl desconecta quando a restauração limpa backendUrl 
       currentBackendUrl: 'http://192.168.1.20:8000',
       storedBackendUrl: clearedValue,
       connect: (url) => connected.push(url),
-      disconnect: () => { disconnected += 1 },
+      disconnect: () => {
+        disconnected += 1
+      },
     })
 
     assert.deepEqual(result, { action: 'disconnect', nextBackendUrl: '' })
@@ -573,7 +572,9 @@ test('syncRestoredBackendUrl mantém o socket ativo sem reconectar quando backen
     currentBackendUrl: 'http://192.168.1.20:8000',
     storedBackendUrl: ' http://192.168.1.20:8000 ',
     connect: (url) => connected.push(url),
-    disconnect: () => { disconnected += 1 },
+    disconnect: () => {
+      disconnected += 1
+    },
   })
 
   assert.deepEqual(result, { action: 'unchanged', nextBackendUrl: 'http://192.168.1.20:8000' })
@@ -589,11 +590,12 @@ test('syncRestoredBackendUrl preserva URL e socket atuais quando leitura do Inde
     currentBackendUrl: 'http://192.168.1.20:8000',
     storedBackendUrl: undefined,
     connect: (url) => connected.push(url),
-    disconnect: () => { disconnected += 1 },
+    disconnect: () => {
+      disconnected += 1
+    },
   })
 
   assert.deepEqual(result, { action: 'preserve', nextBackendUrl: 'http://192.168.1.20:8000' })
   assert.deepEqual(connected, [])
   assert.equal(disconnected, 0)
 })
-

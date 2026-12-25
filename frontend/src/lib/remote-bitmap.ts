@@ -14,10 +14,7 @@ export function normalizeRemoteDensity(density: unknown): number | undefined {
   return clampPrintDensity(density)
 }
 
-export function resolveInitialPrintDensity(
-  initialDensity: number | undefined,
-  templateDensity: number
-): number {
+export function resolveInitialPrintDensity(initialDensity: number | undefined, templateDensity: number): number {
   if (typeof initialDensity === 'number' && Number.isFinite(initialDensity)) {
     return clampPrintDensity(initialDensity)
   }

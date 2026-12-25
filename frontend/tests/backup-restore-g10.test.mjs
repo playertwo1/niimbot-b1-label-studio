@@ -1,14 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {
-  createBackupPackage,
-  calculateBackupSummary,
-  validateBackupPackage,
-} from '../src/lib/backup.ts'
-import {
-  validateBackupForRestore,
-  prepareRestorePayload,
-} from '../src/lib/restore.ts'
+import { createBackupPackage, calculateBackupSummary, validateBackupPackage } from '../src/lib/backup.ts'
+import { validateBackupForRestore, prepareRestorePayload } from '../src/lib/restore.ts'
 
 const VALID_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNiAAAABgADNjd8qAAAAABJRU5ErkJggg=='
 const VALID_SVG = '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="black"/></svg>'
@@ -451,15 +444,19 @@ test('G10.3 - Retrocompatibilidade: pacotes legados sem materialConfigs restaura
   const validation = validateBackupForRestore(legacyPkg)
   assert.equal(validation.valid, true)
 
-  const payload = prepareRestorePayload(legacyPkg, {
-    templates: [],
-    drafts: [],
-    personalIcons: [],
-    templateVersions: [],
-    settings: [],
-    printHistory: [],
-    materialConfigs: [],
-  }, { mode: 'add-copies' })
+  const payload = prepareRestorePayload(
+    legacyPkg,
+    {
+      templates: [],
+      drafts: [],
+      personalIcons: [],
+      templateVersions: [],
+      settings: [],
+      printHistory: [],
+      materialConfigs: [],
+    },
+    { mode: 'add-copies' }
+  )
 
   assert.equal(payload.templates.length, 1)
   assert.equal(payload.materialConfigs.length, 0)
