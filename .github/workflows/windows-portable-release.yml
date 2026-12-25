@@ -13,6 +13,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  verify:
+    uses: ./.github/workflows/ci.yml
+
   build:
     name: Build Windows portable package
     runs-on: windows-latest
@@ -37,7 +40,7 @@ jobs:
           dotnet-version: '10.0.x'
 
       - name: Cache NuGet packages
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.nuget/packages
           key: ${{ runner.os }}-nuget-${{ hashFiles('launcher/NiimbotLabelStudio.csproj') }}
@@ -45,7 +48,7 @@ jobs:
             ${{ runner.os }}-nuget-
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
 
@@ -61,7 +64,7 @@ jobs:
         run: ./scripts/package-portable.ps1
 
       - name: Upload portable release artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: windows-portable-package
           path: |
@@ -72,7 +75,7 @@ jobs:
 
   release:
     name: Attest and publish GitHub Release
-    needs: build
+    needs: [build, verify]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -82,7 +85,7 @@ jobs:
 
     steps:
       - name: Download portable release artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: windows-portable-package
           path: artifacts
@@ -92,7 +95,7 @@ jobs:
         run: sha256sum -c SHA256SUMS.txt
 
       - name: Attest build provenance
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: artifacts/NiimbotLabelStudio-portable-win-x64.zip
 
