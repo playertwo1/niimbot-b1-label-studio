@@ -146,3 +146,33 @@ test('PrinterPanel header wrapper has role="group" and connected status button a
     /aria-label=\{ptBR\.printer\.detailsButtonAccessibleName\(statusLabel,\s*batteryPercent\)\}[\s\S]*?data-testid="header-printer-details-toggle"/
   )
 })
+
+test('PrinterPanel BLE and USB connect buttons include standalone visible labels in accessible names (SC 2.5.3)', async () => {
+  assert.match(
+    ptBR.printer.connectBleTitle,
+    /\bBLE\b/,
+    'BLE connect accessible name must contain standalone BLE label (SC 2.5.3)'
+  )
+  assert.equal(ptBR.printer.connectUsbTitle, 'Conectar via USB (Web Serial)')
+  assert.match(
+    ptBR.printer.connectUsbTitle,
+    /\bUSB\b/,
+    'USB connect accessible name must contain standalone USB label (SC 2.5.3)'
+  )
+
+  const src = await readFile(
+    new URL('../src/components/printer/PrinterPanel.tsx', import.meta.url),
+    'utf8'
+  )
+
+  const usbButtonMatches = [
+    ...src.matchAll(
+      /<button[\s\S]*?onClick=\{onConnectSerial\}[\s\S]*?aria-label=\{serialUnavailableReason \? `USB — \$\{serialUnavailableReason\}` : ptBR\.printer\.connectUsbTitle\}[\s\S]*?>\s*USB\s*<\/button>/g
+    ),
+  ]
+  assert.equal(
+    usbButtonMatches.length,
+    2,
+    'Both inline and compact header USB buttons must bind aria-label to ptBR.printer.connectUsbTitle or a USB-prefixed fallback'
+  )
+})

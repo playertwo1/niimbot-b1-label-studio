@@ -218,7 +218,7 @@ export const ptBR = {
     connectedPrefix: 'Conectada:',
     connectInlineHint: 'Conecte para liberar o envio (não imprime automaticamente).',
     connectBleTitle: 'Conectar via Bluetooth Low Energy (BLE)',
-    connectUsbTitle: 'Conectar via WebUSB / Serial',
+    connectUsbTitle: 'Conectar via USB (Web Serial)',
     bleUnavailableInsecure: 'Bluetooth indisponível fora de HTTPS ou localhost. Abra em Chrome ou Edge com HTTPS/localhost.',
     usbUnavailableInsecure: 'USB/Serial indisponível fora de HTTPS ou localhost. Abra em Chrome ou Edge com HTTPS/localhost.',
     bleUnavailableBrowser: 'Bluetooth (Web Bluetooth) não é suportado neste navegador. Use Google Chrome ou Microsoft Edge.',
