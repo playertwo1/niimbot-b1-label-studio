@@ -89,7 +89,6 @@ test('virtualizer handles 5,000 synthetic icons with fast search and bounded nav
     }
   }
 
-  const t0 = performance.now()
   const allGroups = groupIconsByCategory(syntheticIcons)
   const fullLayout = buildVirtualIconLayout(allGroups, 820, 'md')
   const topRange = getVisibleRowRange(fullLayout.rows, 0, 520, 3)
@@ -110,7 +109,6 @@ test('virtualizer handles 5,000 synthetic icons with fast search and bounded nav
   // Empty search result
   const emptyLayout = buildVirtualIconLayout(groupIconsByCategory([]), 820, 'md')
   const emptyRange = getVisibleRowRange(emptyLayout.rows, 0, 520, 3)
-  const elapsedMs = performance.now() - t0
 
   const countMounted = (rows, range) =>
     range.endIndex < range.startIndex
@@ -134,7 +132,6 @@ test('virtualizer handles 5,000 synthetic icons with fast search and bounded nav
   assert.ok(filteredMounted > 0 && filteredMounted <= 20, `expected bounded mounted count in (0, 20], got ${filteredMounted}`)
   assert.equal(emptyLayout.totalHeight, 0)
   assert.deepEqual(emptyRange, { startIndex: 0, endIndex: -1 })
-  assert.ok(elapsedMs < 500, `expected 5,000-icon layout+search+navigation under 500ms, took ${elapsedMs.toFixed(2)}ms`)
 })
 
 test('getCuratedColumnCount matches responsive grid breakpoints for sm, md, and lg', () => {

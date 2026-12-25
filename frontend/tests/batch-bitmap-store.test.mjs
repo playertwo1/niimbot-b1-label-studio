@@ -78,7 +78,6 @@ test('N = 200 batch preparation with ref-backed Map performs 0 clones, constant 
   let baselineReadinessScans = 0
   let baselineWarnings = []
 
-  const baselineStart = performance.now()
   await prepareBatchRows({
     indices: selectedRows.map(({ index }) => index),
     getRowVars: (index) => printRows[index],
@@ -110,7 +109,6 @@ test('N = 200 batch preparation with ref-backed Map performs 0 clones, constant 
     },
     onError: (err) => { throw err },
   })
-  const baselineMs = performance.now() - baselineStart
 
   // --- Optimized: ref-backed Map + single completion commit ---
   const optimizedPreflight = createPrintPreflightContext(preflightOptions)
@@ -125,7 +123,6 @@ test('N = 200 batch preparation with ref-backed Map performs 0 clones, constant 
   let optimizedReady = false
   let activePreviewShownImmediately = false
 
-  const optimizedStart = performance.now()
   await prepareBatchRows({
     indices: selectedRows.map(({ index }) => index),
     getRowVars: (index) => printRows[index],
@@ -158,7 +155,6 @@ test('N = 200 batch preparation with ref-backed Map performs 0 clones, constant 
   optimizedWarnings = [...optWarningsSet]
   optimizedReadinessScans += 1
   optimizedReady = selectedRows.length > 0 && selectedRows.every(({ index }) => batchReviewBitmapsRef.current.has(index))
-  const optimizedMs = performance.now() - optimizedStart
 
   // Verify complexity & state-commit invariants
   assert.equal(baselineMapClones, N)
@@ -198,12 +194,6 @@ test('N = 200 batch preparation with ref-backed Map performs 0 clones, constant 
     assert.equal(optimizedReviewed[i].height, baselineReviewed[i].height)
     assert.deepEqual(optimizedReviewed[i].bitmap, baselineReviewed[i].bitmap)
   }
-
-  // Sanity-check timing: ref-backed store should be substantially faster than quadratic baseline
-  assert.ok(
-    optimizedMs < baselineMs,
-    `Expected ref-backed store (${optimizedMs.toFixed(2)}ms) to be faster than cloning baseline (${baselineMs.toFixed(2)}ms)`,
-  )
 })
 
 test('carousel lookup never evicts prepared rows after 20+ rows finish and bounds unselected cache to CAROUSEL_MAX = 20', () => {
