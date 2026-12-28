@@ -1,17 +1,6 @@
 import { useId, useState, useMemo } from 'react'
-import type {
-  QrContactFormat,
-  QrErrorCorrection,
-  QrPayloadMode,
-  QrWifiAuth,
-  QrWizardState,
-} from '../../types/qr-wizard'
-import {
-  analyzeQrViability,
-  buildQrPayload,
-  parseQrPayload,
-  validateQrState,
-} from '../../lib/qr-payload'
+import type { QrContactFormat, QrErrorCorrection, QrPayloadMode, QrWifiAuth, QrWizardState } from '../../types/qr-wizard'
+import { analyzeQrViability, buildQrPayload, parseQrPayload, validateQrState } from '../../lib/qr-payload'
 import { Input } from '../ui/Input'
 import { Modal, ModalActionFooter } from '../ui/Modal'
 import { Select } from '../ui/Select'
@@ -67,16 +56,13 @@ export function QrWizard({
   const sizeId = `${formId}-size`
   const errorCorrectionId = `${formId}-error-correction`
 
-  const safeMaxCanvasHeight =
-    Number.isFinite(maxCanvasHeight) && maxCanvasHeight > 0 ? Math.round(maxCanvasHeight) : 240
+  const safeMaxCanvasHeight = Number.isFinite(maxCanvasHeight) && maxCanvasHeight > 0 ? Math.round(maxCanvasHeight) : 240
   const maxSizeDots = Math.max(MIN_QR_SIZE_DOTS, Math.min(safeMaxCanvasHeight, MAX_QR_SIZE_DOTS))
   const resolvedInitialSizeDots =
     typeof initialSizeDots === 'number' && Number.isFinite(initialSizeDots) && initialSizeDots > 0
       ? Math.min(maxSizeDots, Math.max(MIN_QR_SIZE_DOTS, Math.round(initialSizeDots)))
       : Math.min(maxSizeDots, Math.max(MIN_QR_SIZE_DOTS, DEFAULT_QR_SIZE_DOTS))
-  const resolvedInitialErrorCorrection: QrErrorCorrection = VALID_ERROR_CORRECTIONS.includes(
-    initialErrorCorrection,
-  )
+  const resolvedInitialErrorCorrection: QrErrorCorrection = VALID_ERROR_CORRECTIONS.includes(initialErrorCorrection)
     ? initialErrorCorrection
     : 'M'
 
@@ -98,29 +84,28 @@ export function QrWizard({
   const [email, setEmail] = useState(parsedInitial.contact.email ?? '')
   const [org, setOrg] = useState(parsedInitial.contact.org ?? '')
   const [note, setNote] = useState(parsedInitial.contact.note ?? '')
-  const [contactFormat, setContactFormat] = useState<QrContactFormat>(
-    parsedInitial.contact.format ?? 'mecard',
-  )
+  const [contactFormat, setContactFormat] = useState<QrContactFormat>(parsedInitial.contact.format ?? 'mecard')
 
-  const [errorCorrection, setErrorCorrection] = useState<QrErrorCorrection>(
-    resolvedInitialErrorCorrection,
-  )
+  const [errorCorrection, setErrorCorrection] = useState<QrErrorCorrection>(resolvedInitialErrorCorrection)
   const [targetSizeDots, setTargetSizeDots] = useState<number>(resolvedInitialSizeDots)
 
-  const state: QrWizardState = {
-    mode,
-    url: { url },
-    wifi: { ssid, password, authType, hidden },
-    contact: { name, phone, email, org, note, format: contactFormat },
-    errorCorrection,
-    targetSizeDots,
-  }
+  const state: QrWizardState = useMemo(
+    () => ({
+      mode,
+      url: { url },
+      wifi: { ssid, password, authType, hidden },
+      contact: { name, phone, email, org, note, format: contactFormat },
+      errorCorrection,
+      targetSizeDots,
+    }),
+    [mode, url, ssid, password, authType, hidden, name, phone, email, org, note, contactFormat, errorCorrection, targetSizeDots]
+  )
 
   const payload = useMemo(() => buildQrPayload(state), [state])
   const validation = useMemo(() => validateQrState(state), [state])
   const viability = useMemo(
     () => analyzeQrViability(payload, targetSizeDots, errorCorrection, maxCanvasHeight),
-    [payload, targetSizeDots, errorCorrection, maxCanvasHeight],
+    [payload, targetSizeDots, errorCorrection, maxCanvasHeight]
   )
 
   const handleApply = () => {
@@ -191,7 +176,9 @@ export function QrWizard({
         {mode === 'wifi' && (
           <div id={wifiPanelId} role="tabpanel" aria-labelledby={wifiTabId} className="space-y-3">
             <div>
-              <label htmlFor={ssidId} className="block text-gray-400 mb-1">Nome da Rede (SSID):</label>
+              <label htmlFor={ssidId} className="block text-gray-400 mb-1">
+                Nome da Rede (SSID):
+              </label>
               <Input
                 size="sm"
                 id={ssidId}
@@ -205,7 +192,9 @@ export function QrWizard({
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label htmlFor={authTypeId} className="block text-gray-400 mb-1">Segurança:</label>
+                <label htmlFor={authTypeId} className="block text-gray-400 mb-1">
+                  Segurança:
+                </label>
                 <Select
                   size="sm"
                   id={authTypeId}
@@ -221,7 +210,9 @@ export function QrWizard({
 
               {authType !== 'nopass' && (
                 <div>
-                  <label htmlFor={passwordId} className="block text-gray-400 mb-1">Senha:</label>
+                  <label htmlFor={passwordId} className="block text-gray-400 mb-1">
+                    Senha:
+                  </label>
                   <div className="relative">
                     <Input
                       size="sm"
@@ -249,16 +240,13 @@ export function QrWizard({
             </div>
 
             <label className="flex items-center gap-2 cursor-pointer text-gray-300">
-              <input
-                type="checkbox"
-                checked={hidden}
-                onChange={(e) => setHidden(e.target.checked)}
-              />
+              <input type="checkbox" checked={hidden} onChange={(e) => setHidden(e.target.checked)} />
               <span>Rede oculta (não transmite SSID publicamente)</span>
             </label>
 
             <div className="p-2 bg-amber-950/40 border border-amber-500/30 rounded text-amber-200 text-[11px]">
-              ⚠️ <strong>Aviso de Segurança:</strong> A senha fica codificada diretamente nos pontos do QR Code na etiqueta e pode ser exportada nos backups.
+              ⚠️ <strong>Aviso de Segurança:</strong> A senha fica codificada diretamente nos pontos do QR Code na etiqueta e pode ser
+              exportada nos backups.
             </div>
           </div>
         )}
@@ -278,12 +266,7 @@ export function QrWizard({
                   <span>MECARD (Compacto)</span>
                 </label>
                 <label className="flex items-center gap-1 cursor-pointer text-gray-400">
-                  <input
-                    type="radio"
-                    name="contactFormat"
-                    checked={contactFormat === 'vcard'}
-                    onChange={() => setContactFormat('vcard')}
-                  />
+                  <input type="radio" name="contactFormat" checked={contactFormat === 'vcard'} onChange={() => setContactFormat('vcard')} />
                   <span>vCard 3.0</span>
                 </label>
               </div>
@@ -291,7 +274,9 @@ export function QrWizard({
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label htmlFor={contactNameId} className="block text-gray-400 mb-1">Nome completo:</label>
+                <label htmlFor={contactNameId} className="block text-gray-400 mb-1">
+                  Nome completo:
+                </label>
                 <Input
                   size="sm"
                   id={contactNameId}
@@ -303,7 +288,9 @@ export function QrWizard({
                 />
               </div>
               <div>
-                <label htmlFor={contactPhoneId} className="block text-gray-400 mb-1">Telefone:</label>
+                <label htmlFor={contactPhoneId} className="block text-gray-400 mb-1">
+                  Telefone:
+                </label>
                 <Input
                   size="sm"
                   id={contactPhoneId}
@@ -318,7 +305,9 @@ export function QrWizard({
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label htmlFor={contactEmailId} className="block text-gray-400 mb-1">E-mail:</label>
+                <label htmlFor={contactEmailId} className="block text-gray-400 mb-1">
+                  E-mail:
+                </label>
                 <Input
                   size="sm"
                   id={contactEmailId}
@@ -330,7 +319,9 @@ export function QrWizard({
                 />
               </div>
               <div>
-                <label htmlFor={contactOrgId} className="block text-gray-400 mb-1">Empresa / Organização:</label>
+                <label htmlFor={contactOrgId} className="block text-gray-400 mb-1">
+                  Empresa / Organização:
+                </label>
                 <Input
                   size="sm"
                   id={contactOrgId}
@@ -344,7 +335,9 @@ export function QrWizard({
             </div>
 
             <div>
-              <label htmlFor={contactNoteId} className="block text-gray-400 mb-1">Nota adicional:</label>
+              <label htmlFor={contactNoteId} className="block text-gray-400 mb-1">
+                Nota adicional:
+              </label>
               <Input
                 size="sm"
                 id={contactNoteId}
@@ -376,7 +369,9 @@ export function QrWizard({
             />
           </div>
           <div>
-            <label htmlFor={errorCorrectionId} className="block text-gray-400 mb-1">Correção de Erro:</label>
+            <label htmlFor={errorCorrectionId} className="block text-gray-400 mb-1">
+              Correção de Erro:
+            </label>
             <Select
               size="sm"
               id={errorCorrectionId}
@@ -418,7 +413,15 @@ export function QrWizard({
             </div>
             <div>
               <span className="text-ink-muted block">Densidade:</span>
-              <span className={viability.actualDotsPerModule >= 3.0 ? 'text-green-400 font-bold' : viability.actualDotsPerModule >= 2.5 ? 'text-amber-400' : 'text-red-400 font-bold'}>
+              <span
+                className={
+                  viability.actualDotsPerModule >= 3.0
+                    ? 'text-green-400 font-bold'
+                    : viability.actualDotsPerModule >= 2.5
+                      ? 'text-amber-400'
+                      : 'text-red-400 font-bold'
+                }
+              >
                 {viability.actualDotsPerModule} dots/mód.
               </span>
             </div>
@@ -436,9 +439,7 @@ export function QrWizard({
           {/* Generated payload inspection */}
           <div className="pt-1">
             <span className="text-ink-muted block text-[10px] mb-0.5">Payload bruto:</span>
-            <div className="font-mono text-[11px] text-gray-300 bg-[#111] px-2 py-1 rounded truncate">
-              {payload || '(vazio)'}
-            </div>
+            <div className="font-mono text-[11px] text-gray-300 bg-[#111] px-2 py-1 rounded truncate">{payload || '(vazio)'}</div>
           </div>
         </div>
 

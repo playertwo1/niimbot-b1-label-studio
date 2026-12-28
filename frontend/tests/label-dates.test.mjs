@@ -72,7 +72,7 @@ test('validação bloqueia datas inexistentes no calendário e prazos negativos'
     targetExpiryVar: 'val',
   })
   assert.equal(v.valid, false)
-  assert.ok(v.errors.some(e => e.includes('negativo')))
+  assert.ok(v.errors.some((e) => e.includes('negativo')))
 })
 
 test('parse e formatação entre ISO e formato nacional dd/MM/aaaa', () => {

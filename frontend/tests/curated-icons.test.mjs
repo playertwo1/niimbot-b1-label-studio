@@ -3,33 +3,16 @@ import assert from 'node:assert/strict'
 import { CURATED_ICONS } from '../src/data/curated-icons.ts'
 import { sanitizeSvgIcon } from '../src/lib/svg-icon.ts'
 
-const NEW_CATEGORIES = [
-  'Festas',
-  'Pets',
-  'Casa e Limpeza',
-  'Escola',
-  'Beleza',
-  'Plantas',
-]
+const NEW_CATEGORIES = ['Festas', 'Pets', 'Casa e Limpeza', 'Escola', 'Beleza', 'Plantas']
 
-const EXISTING_CATEGORIES = [
-  'Cozinha',
-  'Organização',
-  'Eletrônicos',
-  'Comércio',
-  'Oficina',
-  'Rede',
-  'Logística',
-  'Saúde',
-  'Escritório',
-]
+const EXISTING_CATEGORIES = ['Cozinha', 'Organização', 'Eletrônicos', 'Comércio', 'Oficina', 'Rede', 'Logística', 'Saúde', 'Escritório']
 
 test('CURATED_ICONS: acervo possui ícones térmicos válidos e categorizados', () => {
   assert.ok(Array.isArray(CURATED_ICONS))
   assert.ok(CURATED_ICONS.length >= 510, `Esperava pelo menos 510 ícones, obteve ${CURATED_ICONS.length}`)
 
   const idSet = new Set()
-  const existingSvgSet = new Set(CURATED_ICONS.filter(icon => !icon.id.startsWith('extra-')).map(icon => icon.svg))
+  const existingSvgSet = new Set(CURATED_ICONS.filter((icon) => !icon.id.startsWith('extra-')).map((icon) => icon.svg))
   const extraSvgSet = new Set()
   const expectedCategories = new Set([...NEW_CATEGORIES, ...EXISTING_CATEGORIES])
 

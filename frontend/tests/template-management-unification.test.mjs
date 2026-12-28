@@ -25,7 +25,7 @@ test('TemplateGallery orders saved templates before starters, provides 3-option 
   assert.doesNotMatch(gallerySrc, /text-white\/90/)
   assert.match(
     gallerySrc,
-    /data-testid="gallery-source-filter"[\s\S]*?<span className=\{`text-\[10px\] \$\{active \? 'text-white' : 'text-ink-muted'\}`\}>\s*\(\{option\.count\}\)\s*<\/span>/,
+    /data-testid="gallery-source-filter"[\s\S]*?<span className=\{`text-\[10px\] \$\{active \? 'text-white' : 'text-ink-muted'\}`\}>\s*\(\{option\.count\}\)\s*<\/span>/
   )
 
   // Dynamic NEW_TEMPLATE_IDS.size in active filter summary (no hardcoded 4)
@@ -64,7 +64,7 @@ test('TemplateDropdown adds quick-filter search, hides raw UUIDs in rows, and mo
   const importIdx = dropdownSrc.indexOf('ptBR.templateDropdown.importTemplate')
   const copyBtnIdx = dropdownSrc.indexOf('data-testid="template-dropdown-copy-id-btn"')
   assert.ok(importIdx > 0 && copyBtnIdx > importIdx, 'Copy ID button must appear in the footer after Import Template')
-  assert.match(dropdownSrc, /navigator\.clipboard\.writeText\(selectedTemplate\.id\)/)
+  assert.match(dropdownSrc, /navigator\.clipboard\s*\.writeText\(selectedTemplate\.id\)/)
   assert.match(dropdownSrc, /announce\(ptBR\.templateDropdown\.copied,\s*'polite'\)/)
 
   // Unified gallery trigger label

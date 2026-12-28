@@ -69,10 +69,7 @@ export interface MaterialValidationResult {
   errors: string[]
 }
 
-export function validateMaterialConfig(
-  input: Partial<MaterialConfig>,
-  availableProfileIds?: string[]
-): MaterialValidationResult {
+export function validateMaterialConfig(input: Partial<MaterialConfig>, availableProfileIds?: string[]): MaterialValidationResult {
   const errors: string[] = []
   const allowedProfileIds = availableProfileIds ?? getDefaultAvailableProfileIds()
   const allowInlineCustom = availableProfileIds === undefined

@@ -50,10 +50,10 @@ function assertValidFields(fields: QuickLabelFields): void {
   if (!fields.title.trim()) throw new Error('Digite um título para continuar.')
   if (fields.title.length > 160) throw new Error('O título deve ter no máximo 160 caracteres.')
   if (fields.complement.length > 160) throw new Error('O complemento deve ter no máximo 160 caracteres.')
-  if (fields.icon && (
-    !Number.isInteger(fields.icon.width) || !Number.isInteger(fields.icon.height) ||
-    fields.icon.width <= 0 || fields.icon.height <= 0
-  )) {
+  if (
+    fields.icon &&
+    (!Number.isInteger(fields.icon.width) || !Number.isInteger(fields.icon.height) || fields.icon.width <= 0 || fields.icon.height <= 0)
+  ) {
     throw new Error('A imagem do ícone não tem dimensões válidas. Selecione outro PNG.')
   }
 }
@@ -66,7 +66,7 @@ function textNode(
   height: number,
   fontSize: number,
   fontStyle: string,
-  align: 'left' | 'center',
+  align: 'left' | 'center'
 ): LabelCanvasNodeDraft | null {
   if (!text.trim()) return null
   return {
@@ -108,19 +108,14 @@ function fittedImageNode(icon: QuickLabelIcon, box: { x: number; y: number; widt
   }
 }
 
-export function buildQuickLabelNodeDrafts(
-  fields: QuickLabelFields,
-  layout: QuickLabelLayoutId,
-): LabelCanvasNodeDraft[] {
+export function buildQuickLabelNodeDrafts(fields: QuickLabelFields, layout: QuickLabelLayoutId): LabelCanvasNodeDraft[] {
   assertValidFields(fields)
   const { title, complement } = fields
   const hasIcon = !!fields.icon && layout !== 'text-only'
   const nodes: LabelCanvasNodeDraft[] = []
 
   if (hasIcon && fields.icon) {
-    const box = layout === 'icon-left'
-      ? { x: SAFE.left + 12, y: 68, width: 100, height: 104 }
-      : { x: 104, y: 12, width: 192, height: 78 }
+    const box = layout === 'icon-left' ? { x: SAFE.left + 12, y: 68, width: 100, height: 104 } : { x: 104, y: 12, width: 192, height: 78 }
     nodes.push(fittedImageNode(fields.icon, box))
   }
 
@@ -146,8 +141,7 @@ export function buildQuickLabelNodeDrafts(
   }
 
   for (const node of nodes) {
-    if (!Number.isInteger(node.x) || !Number.isInteger(node.y) ||
-      !Number.isInteger(node.width) || !Number.isInteger(node.height)) {
+    if (!Number.isInteger(node.x) || !Number.isInteger(node.y) || !Number.isInteger(node.width) || !Number.isInteger(node.height)) {
       throw new Error('Não foi possível posicionar o conteúdo em coordenadas inteiras.')
     }
     if (node.x < SAFE.left || node.y < SAFE.top || node.x + node.width > SAFE.right || node.y + node.height > SAFE.bottom) {
@@ -169,12 +163,10 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 export async function createQuickLabelOption(
   fields: QuickLabelFields,
   layout: QuickLabelLayoutId,
-  fontSizesByNodeIndex: Readonly<Record<number, number>> = {},
+  fontSizesByNodeIndex: Readonly<Record<number, number>> = {}
 ): Promise<QuickLabelOption> {
   const nodes = buildQuickLabelNodeDrafts(fields, layout).map((node, nodeIndex) =>
-    node.type === 'text' && Number.isFinite(fontSizesByNodeIndex[nodeIndex])
-      ? { ...node, fontSize: fontSizesByNodeIndex[nodeIndex] }
-      : node
+    node.type === 'text' && Number.isFinite(fontSizesByNodeIndex[nodeIndex]) ? { ...node, fontSize: fontSizesByNodeIndex[nodeIndex] } : node
   )
   const canvas = document.createElement('canvas')
   canvas.width = QUICK_LABEL_WIDTH
@@ -191,22 +183,31 @@ export async function createQuickLabelOption(
     if (node.type === 'text') {
       const style = node.fontStyle === 'normal' ? 'normal' : node.fontStyle
       context.font = `${style} ${node.fontSize}px ${node.fontFamily}`
-      const fit = await suggestCanvasTextFit(node.text, { width: node.width, height: node.height }, {
-        fontSize: node.fontSize,
-        fontFamily: node.fontFamily,
-        fontStyle: node.fontStyle,
-        lineHeightMultiplier: 1,
-      })
+      const fit = await suggestCanvasTextFit(
+        node.text,
+        { width: node.width, height: node.height },
+        {
+          fontSize: node.fontSize,
+          fontFamily: node.fontFamily,
+          fontStyle: node.fontStyle,
+          lineHeightMultiplier: 1,
+        }
+      )
       textFitSuggestions.push({ nodeIndex, sourceFontSize: node.fontSize, result: fit })
-      const layout = layoutTextAtSize(node.text, { width: node.width, height: node.height }, {
-        fontSize: node.fontSize,
-        fontFamily: node.fontFamily,
-        fontStyle: node.fontStyle,
-        lineHeightMultiplier: 1,
-      }, (value, fontSize, typography) => {
-        context.font = `${typography.fontStyle} ${fontSize}px ${typography.fontFamily}`
-        return context.measureText(value).width
-      })
+      const layout = layoutTextAtSize(
+        node.text,
+        { width: node.width, height: node.height },
+        {
+          fontSize: node.fontSize,
+          fontFamily: node.fontFamily,
+          fontStyle: node.fontStyle,
+          lineHeightMultiplier: 1,
+        },
+        (value, fontSize, typography) => {
+          context.font = `${typography.fontStyle} ${fontSize}px ${typography.fontFamily}`
+          return context.measureText(value).width
+        }
+      )
       if (!layout.fits || fit.status !== 'fit' || fit.fontSize !== node.fontSize) textOverflow = true
       context.fillStyle = node.fill
       context.textAlign = node.align as CanvasTextAlign
@@ -269,9 +270,8 @@ export async function readQuickLabelIcon(file: File): Promise<{ icon: QuickLabel
   const src = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader()
     reader.onerror = () => reject(new Error('Não foi possível ler o PNG do ícone.'))
-    reader.onload = () => typeof reader.result === 'string'
-      ? resolve(reader.result)
-      : reject(new Error('Não foi possível carregar o PNG do ícone.'))
+    reader.onload = () =>
+      typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Não foi possível carregar o PNG do ícone.'))
     reader.readAsDataURL(file)
   })
   const image = await loadImage(src)

@@ -18,9 +18,7 @@ test('normaliza nome e aplica o limite de 80 caracteres', () => {
 })
 
 test('normaliza categorias, remove repetidas e usa Outros quando vazia', () => {
-  assert.deepEqual(normalizePersonalIconCategories('  Cabos, eletrônicos, CABOS, , oficina '), [
-    'Cabos', 'eletrônicos', 'oficina',
-  ])
+  assert.deepEqual(normalizePersonalIconCategories('  Cabos, eletrônicos, CABOS, , oficina '), ['Cabos', 'eletrônicos', 'oficina'])
   assert.deepEqual(normalizePersonalIconCategories([' Organização ', 'organização', '']), ['Organização'])
   assert.deepEqual(normalizePersonalIconCategories(' , '), ['Outros'])
   assert.deepEqual(normalizePersonalIconCategories(['a'.repeat(40)]), ['a'.repeat(40)])
@@ -42,7 +40,10 @@ test('valida assinatura PNG e limites de tamanho inclusivos', () => {
 })
 
 test('rejeita nome repetido sem diferenciar caixa e permite editar o próprio registro', () => {
-  const existing = [{ id: 'one', name: 'Caixa' }, { id: 'two', name: 'Cabo' }]
+  const existing = [
+    { id: 'one', name: 'Caixa' },
+    { id: 'two', name: 'Cabo' },
+  ]
   assert.throws(() => assertUniquePersonalIconName(' caixa ', existing), /Já existe/)
   assert.doesNotThrow(() => assertUniquePersonalIconName(' CAIXA ', existing, 'one'))
   assert.doesNotThrow(() => assertUniquePersonalIconName('Ferramenta', existing))
@@ -91,7 +92,11 @@ test('ícone pessoal incorporado ao modelo é independente e preserva dados ao e
   const templateCanvasJson = JSON.stringify([canvasNode])
 
   // Modifying or deleting personal icon does not mutate template
-  const updatedPersonalIcon = { ...personalIcon, name: 'Raio 2', originalPng: 'data:image/png;base64,outro' }
+  const updatedPersonalIcon = {
+    ...personalIcon,
+    name: 'Raio 2',
+    originalPng: 'data:image/png;base64,outro',
+  }
   const deletedLibrary = []
 
   const restoredNodes = JSON.parse(templateCanvasJson)

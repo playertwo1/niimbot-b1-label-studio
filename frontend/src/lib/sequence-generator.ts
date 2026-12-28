@@ -1,9 +1,4 @@
-import type {
-  SequenceApplyMode,
-  SequenceOptions,
-  SequencePreview,
-  SequenceValidationResult,
-} from '../types/sequence'
+import type { SequenceApplyMode, SequenceOptions, SequencePreview, SequenceValidationResult } from '../types/sequence'
 
 export const MAX_SEQUENCE_COUNT = 1000
 
@@ -74,12 +69,7 @@ export function validateSequenceOptions(opts: Partial<SequenceOptions>): Sequenc
   }
 }
 
-export function formatSequenceValue(
-  num: number,
-  minDigits: number,
-  prefix: string = '',
-  suffix: string = '',
-): string {
+export function formatSequenceValue(num: number, minDigits: number, prefix: string = '', suffix: string = ''): string {
   const numStr = String(num).padStart(Math.max(0, minDigits), '0')
   return `${prefix}${numStr}${suffix}`
 }
@@ -125,7 +115,7 @@ export function applySequenceToRows(
   sequenceValues: string[],
   targetVariable: string,
   mode: SequenceApplyMode,
-  defaultOtherValues: Record<string, string> = {},
+  defaultOtherValues: Record<string, string> = {}
 ): Array<Record<string, string>> {
   if (mode === 'replace') {
     return sequenceValues.map((val) => ({

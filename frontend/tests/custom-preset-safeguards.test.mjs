@@ -31,14 +31,8 @@ globalThis.localStorage = mockLocalStorage
 
 const labelMod = await import('../src/types/label.ts')
 
-const labelSettingsSrc = readFileSync(
-  resolve(__dirname, '../src/components/designer/LabelSettings.tsx'),
-  'utf8',
-)
-const customEditorSrc = readFileSync(
-  resolve(__dirname, '../src/components/designer/CustomLabelSizeEditor.tsx'),
-  'utf8',
-)
+const labelSettingsSrc = readFileSync(resolve(__dirname, '../src/components/designer/LabelSettings.tsx'), 'utf8')
+const customEditorSrc = readFileSync(resolve(__dirname, '../src/components/designer/CustomLabelSizeEditor.tsx'), 'utf8')
 
 test('pt-BR copy: direction labels omit English parentheticals and deleteCustomPreset explains fallback to 50×30 mm', () => {
   assert.equal(ptBR.labelSettings.printDirectionTop, 'Topo')
@@ -65,10 +59,7 @@ test('LabelSettings: gates deletion behind ConfirmDialog with danger variant and
   assert.match(labelSettingsSrc, /const \[presetNotice, setPresetNotice\] = useState<string \| null>\(null\)/)
 
   // Delete button opens ConfirmDialog rather than calling deleteCustomProfile directly
-  assert.match(
-    labelSettingsSrc,
-    /onClick=\{\(\) => setPresetPendingDelete\(\{ id: labelProfile\.id, name: labelProfile\.name \}\)\}/,
-  )
+  assert.match(labelSettingsSrc, /onClick=\{\(\) => setPresetPendingDelete\(\{ id: labelProfile\.id, name: labelProfile\.name \}\)\}/)
   assert.match(labelSettingsSrc, /<ConfirmDialog[\s\S]*?confirmVariant="danger"[\s\S]*?onConfirm=\{handleConfirmDeleteSavedPreset\}/)
   assert.match(labelSettingsSrc, /ptBR\.confirmDialogs\.deleteCustomPreset\.title/)
   assert.match(labelSettingsSrc, /ptBR\.confirmDialogs\.deleteCustomPreset\.message\(presetPendingDelete\.name\)/)
@@ -88,20 +79,17 @@ test('LabelSettings: renders localized direction label and wires onSwitchDirecti
   assert.doesNotMatch(
     labelSettingsSrc,
     /\(\{labelProfile\.printDirection\}\)/,
-    'Saved preset card must not render raw English printDirection token',
+    'Saved preset card must not render raw English printDirection token'
   )
   assert.match(labelSettingsSrc, /\(\{printDirectionLabel\}\)/)
+  assert.match(labelSettingsSrc, /<B1PrintheadGuardrail[\s\S]*?onSwitchDirection=\{handleSwitchSavedPresetDirection\}/)
   assert.match(
     labelSettingsSrc,
-    /<B1PrintheadGuardrail[\s\S]*?onSwitchDirection=\{handleSwitchSavedPresetDirection\}/,
+    /saveCustomProfile\(\{\s*id: labelProfile\.id,\s*name: labelProfile\.name,\s*widthMm,\s*heightMm,\s*printDirection: nextDirection,\s*labelType: normalizeB1LabelType\(labelProfile\.labelType\),\s*\}\)/
   )
   assert.match(
     labelSettingsSrc,
-    /saveCustomProfile\(\{\s*id: labelProfile\.id,\s*name: labelProfile\.name,\s*widthMm,\s*heightMm,\s*printDirection: nextDirection,\s*labelType: normalizeB1LabelType\(labelProfile\.labelType\),\s*\}\)/,
-  )
-  assert.match(
-    labelSettingsSrc,
-    /setPresetNotice\(ptBR\.labelSettings\.presetDirectionUpdatedNotice\(updated\.name, nextDirectionLabel\)\)/,
+    /setPresetNotice\(ptBR\.labelSettings\.presetDirectionUpdatedNotice\(updated\.name, nextDirectionLabel\)\)/
   )
 })
 
@@ -112,10 +100,7 @@ test('CustomLabelSizeEditor: disables Save and blocks Enter on out-of-range inpu
   // Strict range validation guards handleSave, Enter key, and Save button
   assert.match(customEditorSrc, /const areDimensionsValid = isWidthInRange && isHeightInRange/)
   assert.match(customEditorSrc, /const handleSave = \(\) => \{\s*if \(!areDimensionsValid\) return/)
-  assert.match(
-    customEditorSrc,
-    /if \(e\.key === 'Enter'\) \{\s*e\.preventDefault\(\)\s*if \(!areDimensionsValid\) return\s*handleSave\(\)/,
-  )
+  assert.match(customEditorSrc, /if \(e\.key === 'Enter'\) \{\s*e\.preventDefault\(\)\s*if \(!areDimensionsValid\) return\s*handleSave\(\)/)
   assert.match(customEditorSrc, /<button[\s\S]*?disabled=\{!areDimensionsValid\}[\s\S]*?onClick=\{handleSave\}/)
 
   // ARIA invalid + describedby connected to range hint

@@ -37,10 +37,7 @@ export type ReviewedPrintSender = (
   control?: ReviewedPrintExecutionControl
 ) => Promise<void>
 
-export function resolveBatchRowQuantity(
-  rowQuantity: number | undefined,
-  fallbackQuantity: number | undefined,
-): number {
+export function resolveBatchRowQuantity(rowQuantity: number | undefined, fallbackQuantity: number | undefined): number {
   const raw = rowQuantity ?? fallbackQuantity ?? 1
   if (!Number.isFinite(raw)) {
     return 1
@@ -51,7 +48,7 @@ export function resolveBatchRowQuantity(
 function createPrintCancelledError(
   completedRows?: number,
   completedLabels?: number,
-  totalLabels?: number,
+  totalLabels?: number
 ): Error & {
   code: 'PRINT_CANCELLED'
   details?: { completedRows?: number; completedLabels?: number; totalLabels?: number }

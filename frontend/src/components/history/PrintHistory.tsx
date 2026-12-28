@@ -37,10 +37,7 @@ export function PrintHistory({ templates, onReprint, onClose }: PrintHistoryProp
   const [reprintingJobId, setReprintingJobId] = useState<string | null>(null)
   const [reprintError, setReprintError] = useState<string | null>(null)
 
-  const templatesById = useMemo(
-    () => new Map(templates.map((template) => [template.id, template])),
-    [templates]
-  )
+  const templatesById = useMemo(() => new Map(templates.map((template) => [template.id, template])), [templates])
 
   const loadPage = useCallback(async (p: number) => {
     setLoading(true)
@@ -63,20 +60,21 @@ export function PrintHistory({ templates, onReprint, onClose }: PrintHistoryProp
     void loadPage(1)
   }, [loadPage])
 
-  const handleReprintClick = useCallback(async (job: PrintJobRecord) => {
-    if (reprintingJobId !== null) return
-    setReprintingJobId(job.id)
-    setReprintError(null)
-    try {
-      await onReprint(job)
-    } catch (e) {
-      setReprintError(
-        e instanceof Error ? e.message : 'Não foi possível preparar a reimpressão desta etiqueta.'
-      )
-    } finally {
-      setReprintingJobId(null)
-    }
-  }, [onReprint, reprintingJobId])
+  const handleReprintClick = useCallback(
+    async (job: PrintJobRecord) => {
+      if (reprintingJobId !== null) return
+      setReprintingJobId(job.id)
+      setReprintError(null)
+      try {
+        await onReprint(job)
+      } catch (e) {
+        setReprintError(e instanceof Error ? e.message : 'Não foi possível preparar a reimpressão desta etiqueta.')
+      } finally {
+        setReprintingJobId(null)
+      }
+    },
+    [onReprint, reprintingJobId]
+  )
 
   const remainingCount = Math.max(0, total - jobs.length)
 
@@ -92,7 +90,9 @@ export function PrintHistory({ templates, onReprint, onClose }: PrintHistoryProp
         className="relative bg-[#1e1f23] border-l border-white/10 w-[400px] max-w-full sm:w-[440px] h-full flex flex-col shadow-2xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-transparent focus-visible:ring-2 focus-visible:ring-blue-400"
       >
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-white/10 shrink-0">
-          <h2 id={titleId} className="text-base font-semibold text-gray-100">{ptBR.history.title}</h2>
+          <h2 id={titleId} className="text-base font-semibold text-gray-100">
+            {ptBR.history.title}
+          </h2>
           <button
             type="button"
             onClick={onClose}
@@ -176,18 +176,14 @@ export function PrintHistory({ templates, onReprint, onClose }: PrintHistoryProp
                     <div className="flex-1 min-w-0 flex flex-col gap-2">
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-                          <span className="text-[13px] font-medium text-gray-100 truncate">
-                            {display.templateName}
-                          </span>
+                          <span className="text-[13px] font-medium text-gray-100 truncate">{display.templateName}</span>
                           {display.isDeleted && (
                             <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-white/10 text-gray-300 border border-white/15 shrink-0">
                               {ptBR.history.deletedTemplate}
                             </span>
                           )}
                           {display.labelProfileLabel && (
-                            <span className="text-[11px] text-gray-400 shrink-0">
-                              {display.labelProfileLabel}
-                            </span>
+                            <span className="text-[11px] text-gray-400 shrink-0">{display.labelProfileLabel}</span>
                           )}
                         </div>
                         <span
@@ -220,9 +216,7 @@ export function PrintHistory({ templates, onReprint, onClose }: PrintHistoryProp
                         </div>
                       )}
 
-                      {job.error && (
-                        <p className="text-xs text-red-400 break-words">{job.error}</p>
-                      )}
+                      {job.error && <p className="text-xs text-red-400 break-words">{job.error}</p>}
 
                       <div className="flex items-center justify-between gap-2 pt-0.5">
                         <div className="flex items-center gap-1.5 min-w-0 text-[11px] text-gray-400">
@@ -269,7 +263,9 @@ export function PrintHistory({ templates, onReprint, onClose }: PrintHistoryProp
           )}
 
           {loading && jobs.length > 0 && (
-            <div role="status" className="p-4 text-center text-xs text-gray-400">{ptBR.common.loading}</div>
+            <div role="status" className="p-4 text-center text-xs text-gray-400">
+              {ptBR.common.loading}
+            </div>
           )}
         </div>
 

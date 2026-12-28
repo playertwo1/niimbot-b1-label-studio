@@ -9,7 +9,11 @@ export type RestoreMode = 'add-copies' | 'replace'
 export interface RestoreConflictReport {
   templateNameCollisions: Array<{ originalName: string; incomingId: string; existingId: string }>
   templateIdCollisions: string[]
-  personalIconNameCollisions: Array<{ originalName: string; incomingId: string; existingId: string }>
+  personalIconNameCollisions: Array<{
+    originalName: string
+    incomingId: string
+    existingId: string
+  }>
   personalIconIdCollisions: string[]
 }
 

@@ -127,11 +127,7 @@ test('All eight lazy modals in App.tsx and TemplateDropdown.tsx use retryableLaz
   ]
 
   for (const name of expectedAppLazyModals) {
-    assert.match(
-      appSrc,
-      new RegExp(`const ${name} = retryableLazy\\(`),
-      `${name} in App.tsx must use retryableLazy`
-    )
+    assert.match(appSrc, new RegExp(`const ${name} = retryableLazy\\(`), `${name} in App.tsx must use retryableLazy`)
     assert.match(
       appSrc,
       new RegExp(`onRetry=\\{${name}\\.reset\\}`),
@@ -144,11 +140,7 @@ test('All eight lazy modals in App.tsx and TemplateDropdown.tsx use retryableLaz
     /TemplateGallery/,
     'TemplateDropdown.tsx must delegate gallery opening to App.tsx instead of mounting a duplicate TemplateGallery'
   )
-  assert.match(
-    dropdownSrc,
-    /onOpenGallery\s*:\s*\(\)\s*=>\s*void/,
-    'TemplateDropdown.tsx must expose onOpenGallery callback'
-  )
+  assert.match(dropdownSrc, /onOpenGallery\s*:\s*\(\)\s*=>\s*void/, 'TemplateDropdown.tsx must expose onOpenGallery callback')
   assert.match(
     appSrc,
     /<TemplateDropdown[\s\S]*?onOpenGallery=\{\(\) => setShowGallery\(true\)\}[\s\S]*?\/>/,
@@ -207,7 +199,6 @@ test('All four destructive workflows adopt ConfirmDialog with pt-BR copy and bus
 })
 
 test('pt-BR dictionary exposes lazyModal and confirmDialogs copy in Portuguese', async () => {
-
   assert.equal(ptBR.lazyModal.errorTitle, 'Erro ao carregar recurso')
   assert.equal(ptBR.lazyModal.retry, 'Tentar novamente')
 

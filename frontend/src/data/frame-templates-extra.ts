@@ -3,12 +3,7 @@ import type { FrameDefinition } from './frame-templates.ts'
 
 const r2 = (n: number): number => Math.round(n * 100) / 100
 
-function makeSvgFrame(
-  prefix: string,
-  w: number,
-  h: number,
-  buildBody: (iw: number, ih: number) => string,
-) {
+function makeSvgFrame(prefix: string, w: number, h: number, buildBody: (iw: number, ih: number) => string) {
   const x = 12
   const y = 8
   const iw = Math.max(40, w - 24)
@@ -220,10 +215,7 @@ export const EXTRA_FRAME_TEMPLATES: readonly FrameDefinition[] = [
             ].join('')
           })
           .join('')
-        return [
-          `<rect x="8" y="8" width="${iw - 16}" height="${ih - 16}" fill="none" stroke="#000000" stroke-width="2"/>`,
-          deco,
-        ].join('')
+        return [`<rect x="8" y="8" width="${iw - 16}" height="${ih - 16}" fill="none" stroke="#000000" stroke-width="2"/>`, deco].join('')
       }),
   },
 
@@ -646,7 +638,7 @@ export const EXTRA_FRAME_TEMPLATES: readonly FrameDefinition[] = [
           const mx = r2(fx + fw / 2)
           const fill = i % 2 === 0 ? '#000000' : '#ffffff'
           flags.push(
-            `<polygon points="${r2(fx + 1)},6 ${r2(fx + fw - 1)},6 ${mx},${6 + fh}" fill="${fill}" stroke="#000000" stroke-width="2" stroke-linejoin="round"/>`,
+            `<polygon points="${r2(fx + 1)},6 ${r2(fx + fw - 1)},6 ${mx},${6 + fh}" fill="${fill}" stroke="#000000" stroke-width="2" stroke-linejoin="round"/>`
           )
         }
         return [
@@ -845,7 +837,7 @@ export const EXTRA_FRAME_TEMPLATES: readonly FrameDefinition[] = [
         const makeBand = (by: number) => {
           for (let sx = x0 - bandH - step; sx <= x1 + step; sx += step) {
             stripes.push(
-              `<polygon points="${r2(sx + bandH)},${by} ${r2(sx + bandH + stripeW)},${by} ${r2(sx + stripeW)},${by + bandH} ${r2(sx)},${by + bandH}" fill="#000000"/>`,
+              `<polygon points="${r2(sx + bandH)},${by} ${r2(sx + bandH + stripeW)},${by} ${r2(sx + stripeW)},${by + bandH} ${r2(sx)},${by + bandH}" fill="#000000"/>`
             )
           }
         }

@@ -80,9 +80,7 @@ function resolveRelativeSourceFile(base, parentURL) {
     return isExistingFile(basePath) ? pathToFileURL(basePath).href : null
   }
   for (const ext of RELATIVE_CANDIDATE_SUFFIXES) {
-    const candidate = ext.startsWith('/')
-      ? path.join(basePath, ext.slice(1))
-      : `${basePath}${ext}`
+    const candidate = ext.startsWith('/') ? path.join(basePath, ext.slice(1)) : `${basePath}${ext}`
     if (isExistingFile(candidate)) {
       return pathToFileURL(candidate).href
     }
@@ -121,10 +119,7 @@ export async function resolve(specifier, context, nextResolve) {
     }
   }
 
-  if (
-    (base.startsWith('./') || base.startsWith('../')) &&
-    context.parentURL?.startsWith(FRONTEND_SRC_URL)
-  ) {
+  if ((base.startsWith('./') || base.startsWith('../')) && context.parentURL?.startsWith(FRONTEND_SRC_URL)) {
     const resolvedFileUrl = resolveRelativeSourceFile(base, context.parentURL)
     if (resolvedFileUrl) {
       if (overrides && Object.prototype.hasOwnProperty.call(overrides, resolvedFileUrl)) {
@@ -173,10 +168,7 @@ export async function load(url, context, nextLoad) {
     const parsedUrl = new URL(url)
     if (parsedUrl.pathname.endsWith('.tsx')) {
       const filePath = fileURLToPath(parsedUrl)
-      const [source, tsMod] = await Promise.all([
-        readFile(filePath, 'utf8'),
-        (typescriptPromise ??= import('typescript')),
-      ])
+      const [source, tsMod] = await Promise.all([readFile(filePath, 'utf8'), (typescriptPromise ??= import('typescript'))])
       const ts = tsMod.default ?? tsMod
       const { outputText } = ts.transpileModule(source, {
         fileName: filePath,

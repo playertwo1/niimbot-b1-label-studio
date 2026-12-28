@@ -1,26 +1,21 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
-import { getNextTabValue } from '../src/components/ui/TabList.tsx'
+import { getNextTabValue } from '../src/components/ui/tabListUtils.ts'
 import { getFocusableElements } from '../src/components/ui/useDialogAccessibility.ts'
 
-const tabListSource = await readFile(
-  new URL('../src/components/ui/TabList.tsx', import.meta.url),
-  'utf8'
-)
+const tabListSource = await readFile(new URL('../src/components/ui/TabList.tsx', import.meta.url), 'utf8')
 
 function countLabelBindings(src) {
   const htmlForMatches = Array.from(src.matchAll(/<label\b[^>]*\bhtmlFor=\{([^}]+)\}/g)).map((m) => m[1])
-  const idMatches = Array.from(src.matchAll(/<(?:input|select|textarea|Input|Select|Textarea|NumericDraftInput)\b[^>]*\bid=\{([^}]+)\}/g)).map((m) => m[1])
+  const idMatches = Array.from(
+    src.matchAll(/<(?:input|select|textarea|Input|Select|Textarea|NumericDraftInput)\b[^>]*\bid=\{([^}]+)\}/g)
+  ).map((m) => m[1])
   return { htmlForMatches, idMatches }
 }
 
 test('TabList: getNextTabValue handles ArrowRight, ArrowLeft, Home, End, wrap-around, and disabled tabs', () => {
-  const tabs = [
-    { value: 'url' },
-    { value: 'wifi' },
-    { value: 'contact' },
-  ]
+  const tabs = [{ value: 'url' }, { value: 'wifi' }, { value: 'contact' }]
 
   assert.equal(getNextTabValue(tabs, 'url', 'ArrowRight'), 'wifi')
   assert.equal(getNextTabValue(tabs, 'contact', 'ArrowRight'), 'url')
@@ -31,11 +26,7 @@ test('TabList: getNextTabValue handles ArrowRight, ArrowLeft, Home, End, wrap-ar
   assert.equal(getNextTabValue(tabs, 'url', 'Enter'), null)
   assert.equal(getNextTabValue(tabs, 'url', 'Tab'), null)
 
-  const withDisabled = [
-    { value: 'export' },
-    { value: 'mid', disabled: true },
-    { value: 'restore' },
-  ]
+  const withDisabled = [{ value: 'export' }, { value: 'mid', disabled: true }, { value: 'restore' }]
   assert.equal(getNextTabValue(withDisabled, 'export', 'ArrowRight'), 'restore')
   assert.equal(getNextTabValue(withDisabled, 'restore', 'ArrowLeft'), 'export')
 })
@@ -52,10 +43,7 @@ test('TabList primitive exposes WAI-ARIA tablist/tab contract and keyboard navig
 })
 
 test('BackupPanel: keyboard restore trigger is focusable via getFocusableElements and removes focus:ring-0', async () => {
-  const src = await readFile(
-    new URL('../src/components/settings/BackupPanel.tsx', import.meta.url),
-    'utf8'
-  )
+  const src = await readFile(new URL('../src/components/settings/BackupPanel.tsx', import.meta.url), 'utf8')
 
   // Verify getFocusableElements skips display:none file input but includes visible trigger button
   const hiddenFileInput = {
@@ -88,7 +76,11 @@ test('BackupPanel: keyboard restore trigger is focusable via getFocusableElement
   // Uses shared TabList and exposes role="tabpanel"
   assert.match(src, /import \{ TabList \} from '\.\.\/ui\/TabList'/)
   assert.match(src, /<TabList\b/)
-  assert.equal((src.match(/role="tabpanel"/g) ?? []).length, 2, 'BackupPanel must expose role="tabpanel" for both export and restore panels')
+  assert.equal(
+    (src.match(/role="tabpanel"/g) ?? []).length,
+    2,
+    'BackupPanel must expose role="tabpanel" for both export and restore panels'
+  )
 
   // Live regions on error and success banners
   assert.equal((src.match(/role="alert"/g) ?? []).length, 4, 'BackupPanel must mark all 4 error banners with role="alert"')
@@ -96,30 +88,24 @@ test('BackupPanel: keyboard restore trigger is focusable via getFocusableElement
 })
 
 test('Modal: supports optional portal rendering to document.body while remaining backward compatible', async () => {
-  const src = await readFile(
-    new URL('../src/components/ui/Modal.tsx', import.meta.url),
-    'utf8'
-  )
+  const src = await readFile(new URL('../src/components/ui/Modal.tsx', import.meta.url), 'utf8')
 
   assert.match(src, /portal\?: boolean/)
   assert.match(src, /portal = true/)
   assert.match(src, /if \(portal && typeof document !== 'undefined'\)/)
   assert.match(src, /createPortal\(content, document\.body\)/)
-  assert.match(src, /onClick=\{\(e\) => \{ if \(e\.target === e\.currentTarget && canClose\) onClose\(\) \}\}/)
+  assert.match(src, /onClick=\{\(e\) => \{\s*if \(e\.target === e\.currentTarget && canClose\) onClose\(\)\s*\}\}/)
   assert.match(src, /ref=\{dialogRef\}[\s\S]*?role="dialog"[\s\S]*?aria-modal="true"[\s\S]*?aria-labelledby=\{titleId\}/)
 
   // Header close button respects canClose lock with disabled attribute, guarded click, and disabled styling
   assert.match(
     src,
-    /<button[\s\S]*?onClick=\{\(\) => \{ if \(canClose\) onClose\(\) \}\}[\s\S]*?disabled=\{!canClose\}[\s\S]*?aria-label=\{ptBR\.common\.close\}[\s\S]*?disabled:opacity-40 disabled:cursor-not-allowed/
+    /<button[\s\S]*?onClick=\{\(\) => \{\s*if \(canClose\) onClose\(\)\s*\}\}[\s\S]*?disabled=\{!canClose\}[\s\S]*?aria-label=\{ptBR\.common\.close\}[\s\S]*?disabled:opacity-40 disabled:cursor-not-allowed/
   )
 })
 
 test('QrWizard: migrates to portaled Modal, TabList, ToggleButton, 11 bound labels, and role="alert"', async () => {
-  const src = await readFile(
-    new URL('../src/components/designer/QrWizard.tsx', import.meta.url),
-    'utf8'
-  )
+  const src = await readFile(new URL('../src/components/designer/QrWizard.tsx', import.meta.url), 'utf8')
 
   assert.match(src, /import \{ Modal, ModalActionFooter \} from '\.\.\/ui\/Modal'/)
   assert.match(src, /import \{ TabList \} from '\.\.\/ui\/TabList'/)
@@ -132,7 +118,10 @@ test('QrWizard: migrates to portaled Modal, TabList, ToggleButton, 11 bound labe
   assert.equal((src.match(/role="tabpanel"/g) ?? []).length, 3, 'QrWizard must expose role="tabpanel" for url, wifi, and contact panels')
 
   // Wi-Fi password toggle via ToggleButton with dynamic Portuguese aria-label
-  assert.match(src, /<ToggleButton[\s\S]*?pressed=\{showPassword\}[\s\S]*?aria-label=\{showPassword \? 'Ocultar senha da rede Wi-Fi' : 'Exibir senha da rede Wi-Fi'\}/)
+  assert.match(
+    src,
+    /<ToggleButton[\s\S]*?pressed=\{showPassword\}[\s\S]*?aria-label=\{showPassword \? 'Ocultar senha da rede Wi-Fi' : 'Exibir senha da rede Wi-Fi'\}/
+  )
 
   // Validation error banner uses role="alert"
   assert.match(src, /role="alert"/)
@@ -147,10 +136,7 @@ test('QrWizard: migrates to portaled Modal, TabList, ToggleButton, 11 bound labe
 })
 
 test('SequenceModal: migrates to Modal, binds all 7 form labels, and marks validation errors with role="alert"', async () => {
-  const src = await readFile(
-    new URL('../src/components/designer/SequenceModal.tsx', import.meta.url),
-    'utf8'
-  )
+  const src = await readFile(new URL('../src/components/designer/SequenceModal.tsx', import.meta.url), 'utf8')
 
   assert.match(src, /import \{ Modal, ModalActionFooter \} from '\.\.\/ui\/Modal'/)
   assert.match(src, /<Modal\b/)
@@ -166,10 +152,7 @@ test('SequenceModal: migrates to Modal, binds all 7 form labels, and marks valid
 })
 
 test('DateFieldsModal: migrates to Modal, binds all 6 form labels, and marks validation errors with role="alert"', async () => {
-  const src = await readFile(
-    new URL('../src/components/designer/DateFieldsModal.tsx', import.meta.url),
-    'utf8'
-  )
+  const src = await readFile(new URL('../src/components/designer/DateFieldsModal.tsx', import.meta.url), 'utf8')
 
   assert.match(src, /import \{ Modal, ModalActionFooter \} from '\.\.\/ui\/Modal'/)
   assert.match(src, /<Modal\b/)
@@ -206,13 +189,14 @@ test('ModalActionFooter: preserves focus-visible:ring-2 and deduplicates cancel/
 })
 
 test('MaterialSettingsModal: uses IconButton for all 4 icon actions, live-region roles, and 8 bound form labels', async () => {
-  const src = await readFile(
-    new URL('../src/components/settings/MaterialSettingsModal.tsx', import.meta.url),
-    'utf8'
-  )
+  const src = await readFile(new URL('../src/components/settings/MaterialSettingsModal.tsx', import.meta.url), 'utf8')
 
   assert.match(src, /import \{ IconButton \} from '\.\.\/ui\/IconButton'/)
-  assert.equal((src.match(/<IconButton\b/g) ?? []).length, 4, 'MaterialSettingsModal must use IconButton for error dismiss, edit, duplicate, and delete')
+  assert.equal(
+    (src.match(/<IconButton\b/g) ?? []).length,
+    4,
+    'MaterialSettingsModal must use IconButton for error dismiss, edit, duplicate, and delete'
+  )
   assert.match(src, /aria-label="Fechar mensagem de erro"/)
   assert.match(src, /aria-label=\{`Editar material \$\{mat\.name\}`\}/)
   assert.match(src, /aria-label=\{`Duplicar material \$\{mat\.name\}`\}/)
@@ -230,10 +214,7 @@ test('MaterialSettingsModal: uses IconButton for all 4 icon actions, live-region
 })
 
 test('TemplateVersionsModal: uses IconButton for version delete, role="alert" with retry, and canClose lock', async () => {
-  const src = await readFile(
-    new URL('../src/components/projects/TemplateVersionsModal.tsx', import.meta.url),
-    'utf8'
-  )
+  const src = await readFile(new URL('../src/components/projects/TemplateVersionsModal.tsx', import.meta.url), 'utf8')
 
   assert.match(src, /import \{ IconButton \} from '\.\.\/ui\/IconButton'/)
   assert.equal((src.match(/<IconButton\b/g) ?? []).length, 1, 'TemplateVersionsModal must use IconButton for version delete')
@@ -244,17 +225,10 @@ test('TemplateVersionsModal: uses IconButton for version delete, role="alert" wi
 })
 
 test('TemplateDropdown: single gallery trigger, valid composite popover role, bound profile select, and ToggleButtonGroup mode selector', async () => {
-  const src = await readFile(
-    new URL('../src/components/projects/TemplateDropdown.tsx', import.meta.url),
-    'utf8'
-  )
+  const src = await readFile(new URL('../src/components/projects/TemplateDropdown.tsx', import.meta.url), 'utf8')
 
   // Exactly one gallery trigger inside the dropdown delegating to App.tsx
-  assert.equal(
-    (src.match(/onOpenGallery\(\)/g) ?? []).length,
-    1,
-    'TemplateDropdown must render exactly one gallery trigger button'
-  )
+  assert.equal((src.match(/onOpenGallery\(\)/g) ?? []).length, 1, 'TemplateDropdown must render exactly one gallery trigger button')
 
   // Valid composite popover role instead of invalid role="menu"
   assert.doesNotMatch(src, /role="menu"/)
@@ -272,16 +246,10 @@ test('TemplateDropdown: single gallery trigger, valid composite popover role, bo
 })
 
 test('PrintDialog: marks main print error banner with role="alert" and binds variable, density, media type, and quantity labels', async () => {
-  const src = await readFile(
-    new URL('../src/components/printer/PrintDialog.tsx', import.meta.url),
-    'utf8'
-  )
+  const src = await readFile(new URL('../src/components/printer/PrintDialog.tsx', import.meta.url), 'utf8')
 
   // Main print error banner uses role="alert"
-  assert.match(
-    src,
-    /\{\(externalPrintError \?\? internalPrintError\) && \(\s*<div[\s\S]*?role="alert"/
-  )
+  assert.match(src, /\{\(externalPrintError \?\? internalPrintError\) && \(\s*<div[\s\S]*?role="alert"/)
 
   // Variable, density, media type, and quantity labels bound via useId-scoped htmlFor/id
   assert.match(src, /\buseId\(\)/)
@@ -293,13 +261,14 @@ test('PrintDialog: marks main print error banner with role="alert" and binds var
 })
 
 test('LabelSettings: uses ToggleButtonGroup for corner style & orientation and binds material select label', async () => {
-  const src = await readFile(
-    new URL('../src/components/designer/LabelSettings.tsx', import.meta.url),
-    'utf8'
-  )
+  const src = await readFile(new URL('../src/components/designer/LabelSettings.tsx', import.meta.url), 'utf8')
 
   assert.match(src, /import \{ ToggleButtonGroup \} from '\.\.\/ui\/ToggleButtonGroup'/)
-  assert.equal((src.match(/<ToggleButtonGroup\b/g) ?? []).length, 2, 'LabelSettings must use ToggleButtonGroup for corner style and orientation')
+  assert.equal(
+    (src.match(/<ToggleButtonGroup\b/g) ?? []).length,
+    2,
+    'LabelSettings must use ToggleButtonGroup for corner style and orientation'
+  )
   assert.match(src, /value=\{cornerStyle\}/)
   assert.match(src, /value=\{displayOrientation\}/)
 

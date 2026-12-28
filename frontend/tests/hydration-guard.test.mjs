@@ -10,7 +10,9 @@ test('revert ignores the canvas re-emission, then accepts real edits', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const guard = createHydrationGuard()
   let dirty = true
-  const onCanvasChange = () => { if (!guard.isActive()) dirty = true }
+  const onCanvasChange = () => {
+    if (!guard.isActive()) dirty = true
+  }
 
   // syncEditorToTemplate(committed, false)
   guard.begin()

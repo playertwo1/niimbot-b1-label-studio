@@ -2,11 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readdir, readFile } from 'node:fs/promises'
 import { ptBR } from '../src/i18n/pt-BR.ts'
-import {
-  formatLabelProfileName,
-  formatDisplayOrientation,
-  formatProfileSummary,
-} from '../src/i18n/formatters.ts'
+import { formatLabelProfileName, formatDisplayOrientation, formatProfileSummary } from '../src/i18n/formatters.ts'
 import { formatUiError, formatErrorMessage } from '../src/i18n/error-messages.ts'
 
 async function collectTsFiles(dirUrl) {
@@ -24,13 +20,10 @@ async function collectTsFiles(dirUrl) {
 }
 
 function stripComments(source) {
-  return source
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/\/\/[^\n]*/g, '')
+  return source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '')
 }
 
 test('G9.1 - Dicionário pt-BR: estrutura, chaves e namespaces obrigatórios', async () => {
-
   assert.ok(ptBR, 'ptBR deve estar definido')
   assert.equal(typeof ptBR.common.save, 'string')
   assert.equal(ptBR.common.save, 'Salvar')
@@ -72,7 +65,6 @@ test('G9.1 - Dicionário pt-BR: estrutura, chaves e namespaces obrigatórios', a
 })
 
 test('G9.1 - Dicionário pt-BR: mensagens formatadas e funções auxiliares', async () => {
-
   assert.equal(ptBR.messages.printSuccess(2, 'B1-1234'), 'Impressão concluída: 2 etiqueta(s) em B1-1234.')
   assert.equal(ptBR.messages.batchPrintSuccess(10, 'B1-1234'), 'Lote concluído: 10 etiqueta(s) impressa(s) em B1-1234.')
   assert.equal(ptBR.history.loadMore(5), 'Carregar mais (5 restantes)')
@@ -97,25 +89,13 @@ test('G9.1 - Preservação estrita: identificadores de perfil e chaves de dados 
 
 test('Copy guard: nenhum código interno (E\\d+) ou wizardTag aparece na UI ou no dicionário pt-BR', async () => {
   const componentFiles = await collectTsFiles(new URL('../src/components/', import.meta.url))
-  const targets = [
-    new URL('../src/i18n/pt-BR.ts', import.meta.url),
-    new URL('../src/App.tsx', import.meta.url),
-    ...componentFiles,
-  ]
+  const targets = [new URL('../src/i18n/pt-BR.ts', import.meta.url), new URL('../src/App.tsx', import.meta.url), ...componentFiles]
 
   for (const fileUrl of targets) {
     const raw = await readFile(fileUrl, 'utf8')
     const stripped = stripComments(raw)
-    assert.doesNotMatch(
-      stripped,
-      /\(E\d+\)/,
-      `Código interno de roadmap (E\\d+) encontrado em ${fileUrl.pathname}`
-    )
-    assert.doesNotMatch(
-      stripped,
-      /\bwizardTag\b/,
-      `Referência residual a wizardTag encontrada em ${fileUrl.pathname}`
-    )
+    assert.doesNotMatch(stripped, /\(E\d+\)/, `Código interno de roadmap (E\\d+) encontrado em ${fileUrl.pathname}`)
+    assert.doesNotMatch(stripped, /\bwizardTag\b/, `Referência residual a wizardTag encontrada em ${fileUrl.pathname}`)
   }
 
   const htmlEditorSrc = await readFile(new URL('../src/components/designer/HtmlEditor.tsx', import.meta.url), 'utf8')
@@ -123,7 +103,6 @@ test('Copy guard: nenhum código interno (E\\d+) ou wizardTag aparece na UI ou n
 })
 
 test('Formatadores pt-BR: perfis de etiqueta e orientações são convertidos para rótulos legíveis', async () => {
-
   assert.equal(formatLabelProfileName('simple-50x30'), '50×30mm')
   assert.equal(formatLabelProfileName('double-30x15'), '2× 30×15mm')
   assert.equal(formatLabelProfileName('cable-40x30'), 'Cable 40×30mm')
@@ -138,20 +117,22 @@ test('Formatadores pt-BR: perfis de etiqueta e orientações são convertidos pa
 })
 
 test('Mapeamento de erros pt-BR: códigos do printer-client e falhas inesperadas retornam mensagens em português', async () => {
-
   // Typed printer-client error codes
   assert.equal(
-    formatUiError({ code: 'BLUETOOTH_CONNECTION_SUPERSEDED', message: 'Bluetooth connection superseded' }),
+    formatUiError({
+      code: 'BLUETOOTH_CONNECTION_SUPERSEDED',
+      message: 'Bluetooth connection superseded',
+    }),
     ptBR.errors.printer.bluetoothConnectionSuperseded
   )
   assert.equal(
-    formatUiError({ code: 'SERIAL_CONNECTION_SUPERSEDED', message: 'Serial connection superseded' }),
+    formatUiError({
+      code: 'SERIAL_CONNECTION_SUPERSEDED',
+      message: 'Serial connection superseded',
+    }),
     ptBR.errors.printer.serialConnectionSuperseded
   )
-  assert.equal(
-    formatUiError({ code: 'PRINTER_NOT_CONNECTED', message: 'Printer not connected' }),
-    ptBR.errors.printer.notConnected
-  )
+  assert.equal(formatUiError({ code: 'PRINTER_NOT_CONNECTED', message: 'Printer not connected' }), ptBR.errors.printer.notConnected)
   assert.equal(
     formatUiError({
       code: 'PRINT_WIDTH_EXCEEDED',
@@ -162,22 +143,10 @@ test('Mapeamento de erros pt-BR: códigos do printer-client e falhas inesperadas
   )
 
   // Raw string fallback mapping (e.g. serialized item.errorMessage or plain Error)
-  assert.equal(
-    formatErrorMessage('Bluetooth connection superseded'),
-    ptBR.errors.printer.bluetoothConnectionSuperseded
-  )
-  assert.equal(
-    formatErrorMessage('Serial connection superseded'),
-    ptBR.errors.printer.serialConnectionSuperseded
-  )
-  assert.equal(
-    formatErrorMessage('Printer not connected'),
-    ptBR.errors.printer.notConnected
-  )
-  assert.equal(
-    formatErrorMessage('B1 print width 420 exceeds 384 dots'),
-    ptBR.errors.printer.printWidthExceeded(420, 384)
-  )
+  assert.equal(formatErrorMessage('Bluetooth connection superseded'), ptBR.errors.printer.bluetoothConnectionSuperseded)
+  assert.equal(formatErrorMessage('Serial connection superseded'), ptBR.errors.printer.serialConnectionSuperseded)
+  assert.equal(formatErrorMessage('Printer not connected'), ptBR.errors.printer.notConnected)
+  assert.equal(formatErrorMessage('B1 print width 420 exceeds 384 dots'), ptBR.errors.printer.printWidthExceeded(420, 384))
 
   // Unexpected / empty errors fall back to Portuguese fallback
   assert.equal(formatUiError(null, ptBR.printDialog.printFailed), ptBR.printDialog.printFailed)
@@ -185,8 +154,5 @@ test('Mapeamento de erros pt-BR: códigos do printer-client e falhas inesperadas
   assert.equal(formatUiError({ unexpected: true }), ptBR.errors.unexpected)
 
   // Already-localized Portuguese errors pass through cleanly
-  assert.equal(
-    formatUiError(new Error('Falha de comunicação Bluetooth no meio do lote')),
-    'Falha de comunicação Bluetooth no meio do lote'
-  )
+  assert.equal(formatUiError(new Error('Falha de comunicação Bluetooth no meio do lote')), 'Falha de comunicação Bluetooth no meio do lote')
 })

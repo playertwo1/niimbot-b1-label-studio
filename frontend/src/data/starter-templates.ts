@@ -18,19 +18,13 @@ export interface StarterTemplateDefinition {
 /** Catálogo original: consumidores devem criar uma cópia antes de editar ou persistir. */
 export const starterTemplates: readonly StarterTemplateDefinition[] = Object.freeze([
   // --- COZINHA & DESPENSA ---
-  defineStarter(
-    'starter-pantry',
-    'Pote de Mantimentos',
-    'Cozinha',
-    'Identificação de potes com linha divisória, data e peso líquido.',
-    [
-      rectNode('pantry-frame', 24, 16, 352, 208, 3, WHITE, BLACK),
-      textNode('pantry-title', 'ARROZ BRANCO', 36, 42, 328, 32, 'bold', 'center'),
-      lineNode('pantry-div', 50, 96, [0, 0, 300, 0], 3),
-      textNode('pantry-date', 'ENTRADA: __/__/____', 36, 114, 328, 22, 'normal', 'center'),
-      textNode('pantry-weight', 'PESO LÍQUIDO: 1 kg', 36, 154, 328, 20, 'bold', 'center'),
-    ],
-  ),
+  defineStarter('starter-pantry', 'Pote de Mantimentos', 'Cozinha', 'Identificação de potes com linha divisória, data e peso líquido.', [
+    rectNode('pantry-frame', 24, 16, 352, 208, 3, WHITE, BLACK),
+    textNode('pantry-title', 'ARROZ BRANCO', 36, 42, 328, 32, 'bold', 'center'),
+    lineNode('pantry-div', 50, 96, [0, 0, 300, 0], 3),
+    textNode('pantry-date', 'ENTRADA: __/__/____', 36, 114, 328, 22, 'normal', 'center'),
+    textNode('pantry-weight', 'PESO LÍQUIDO: 1 kg', 36, 154, 328, 20, 'bold', 'center'),
+  ]),
   defineStarter(
     'starter-spice',
     'Tempero & Especiarias',
@@ -44,7 +38,7 @@ export const starterTemplates: readonly StarterTemplateDefinition[] = Object.fre
       textNode('spice-name', 'PÁPRICA DEFUMADA', 40, 88, 320, 26, 'bold', 'center'),
       lineNode('spice-bot-line', 100, 136, [0, 0, 200, 0], 2),
       textNode('spice-details', '100% PURA · 80 g', 40, 154, 320, 18, 'normal', 'center'),
-    ],
+    ]
   ),
   defineStarter(
     'starter-frozen',
@@ -59,24 +53,18 @@ export const starterTemplates: readonly StarterTemplateDefinition[] = Object.fre
       lineNode('frozen-div', 24, 142, [0, 0, 352, 0], 2),
       textNode('frozen-fab', 'PREPARO: {{now}}', 38, 162, 160, 18, 'normal'),
       textNode('frozen-val', 'VALIDADE: {{now+30d}}', 204, 162, 160, 18, 'bold'),
-    ],
+    ]
   ),
 
   // --- ORGANIZAÇÃO & CASA ---
-  defineStarter(
-    'starter-box',
-    'Caixa',
-    'Organização',
-    'Etiqueta de caixa com símbolo geométrico de embalagem e campo de conteúdo.',
-    [
-      rectNode('box-front', 42, 92, 54, 48, 3),
-      lineNode('box-top', 42, 92, [0, 0, 27, -15, 54, 0], 3),
-      lineNode('box-seam', 69, 77, [0, 0, 0, 63], 3),
-      lineNode('box-flap', 42, 92, [27, 15, 54, 0], 3),
-      textNode('box-title', 'CAIXA', 122, 76, 226, 34, 'bold'),
-      textNode('box-detail', 'CONTEÚDO: ______', 122, 118, 226, 22),
-    ],
-  ),
+  defineStarter('starter-box', 'Caixa', 'Organização', 'Etiqueta de caixa com símbolo geométrico de embalagem e campo de conteúdo.', [
+    rectNode('box-front', 42, 92, 54, 48, 3),
+    lineNode('box-top', 42, 92, [0, 0, 27, -15, 54, 0], 3),
+    lineNode('box-seam', 69, 77, [0, 0, 0, 63], 3),
+    lineNode('box-flap', 42, 92, [27, 15, 54, 0], 3),
+    textNode('box-title', 'CAIXA', 122, 76, 226, 34, 'bold'),
+    textNode('box-detail', 'CONTEÚDO: ______', 122, 118, 226, 22),
+  ]),
   defineStarter(
     'starter-storage',
     'Caixa Organizadora',
@@ -87,7 +75,7 @@ export const starterTemplates: readonly StarterTemplateDefinition[] = Object.fre
       textNode('storage-title', 'ROUPAS DE INVERNO', 40, 36, 320, 28, 'bold', 'center'),
       lineNode('storage-line', 48, 80, [0, 0, 304, 0], 3),
       textNode('storage-items', '• Casacos e Jaquetas\n• Cachecóis e Luvas\n• Cobertores térmicos', 50, 98, 300, 20, 'normal', 'left'),
-    ],
+    ]
   ),
   defineStarter(
     'starter-asset',
@@ -101,7 +89,7 @@ export const starterTemplates: readonly StarterTemplateDefinition[] = Object.fre
       textNode('asset-code', 'PAT-0042', 36, 88, 328, 40, 'bold', 'center', BLACK, 'monospace'),
       lineNode('asset-div', 40, 150, [0, 0, 320, 0], 2),
       textNode('asset-sector', 'SETOR: TI / HARDWARE · NÃO REMOVER', 36, 168, 328, 18, 'bold', 'center'),
-    ],
+    ]
   ),
 
   // --- COMÉRCIO & PEQUENOS NEGÓCIOS ---
@@ -127,7 +115,7 @@ export const starterTemplates: readonly StarterTemplateDefinition[] = Object.fre
       textNode('price-val-label', 'PREÇO:', 160, 72, 210, 18, 'bold', 'right'),
       textNode('price-val', 'R$ 49,90', 150, 96, 224, 44, 'bold', 'right'),
       textNode('price-unit', 'UNIDADE COM 250 g', 150, 150, 224, 16, 'normal', 'right'),
-    ],
+    ]
   ),
   defineStarter(
     'starter-candle',
@@ -142,7 +130,7 @@ export const starterTemplates: readonly StarterTemplateDefinition[] = Object.fre
       textNode('candle-desc', '100% Cera Vegetal · Pavio de Algodão', 36, 120, 328, 18, 'normal', 'center'),
       lineNode('candle-div2', 120, 152, [0, 0, 160, 0], 2),
       textNode('candle-info', '150 g · LOTE #024 · 2026', 36, 166, 328, 16, 'bold', 'center'),
-    ],
+    ]
   ),
   defineStarter(
     'starter-thankyou',
@@ -155,37 +143,25 @@ export const starterTemplates: readonly StarterTemplateDefinition[] = Object.fre
       lineNode('ty-div', 80, 78, [0, 0, 240, 0], 2),
       textNode('ty-body', 'Obrigado por apoiar\no pequeno produtor!', 36, 96, 328, 22, 'normal', 'center'),
       textNode('ty-footer', 'Poste e marque @sualoja', 36, 162, 328, 18, 'bold', 'center'),
-    ],
+    ]
   ),
 
   // --- ELETRÔNICOS & CABOS ---
-  defineStarter(
-    'starter-charger',
-    'Carregador',
-    'Eletrônicos',
-    'Identificação de carregador com potência e conector editáveis.',
-    [
-      rectNode('charger-body', 42, 78, 48, 68, 5),
-      lineNode('charger-prongs', 54, 67, [0, 0, 0, 11, 22, 0, 22, 11], 4),
-      lineNode('charger-cable', 90, 109, [0, 0, 17, 0, 17, 18], 4),
-      textNode('charger-title', 'CARREGADOR', 122, 76, 226, 34, 'bold'),
-      textNode('charger-detail', 'USB-C · 65 W', 122, 118, 226, 26),
-    ],
-  ),
-  defineStarter(
-    'starter-cable',
-    'Cabo',
-    'Eletrônicos',
-    'Identificação de cabo com conectores esquemáticos e tipo editável.',
-    [
-      lineNode('cable-wire', 42, 109, [0, 0, 18, 0, 24, -16, 41, -16, 47, 0, 64, 0], 4),
-      rectNode('cable-left-connector', 32, 99, 12, 20, 3),
-      rectNode('cable-right-connector', 104, 87, 16, 20, 3),
-      lineNode('cable-right-tip', 120, 92, [0, 0, 8, 0, 8, 10, 0, 10], 3),
-      textNode('cable-title', 'CABO USB-C', 142, 76, 206, 32, 'bold'),
-      textNode('cable-detail', '1 m · dados e carga', 142, 118, 206, 22),
-    ],
-  ),
+  defineStarter('starter-charger', 'Carregador', 'Eletrônicos', 'Identificação de carregador com potência e conector editáveis.', [
+    rectNode('charger-body', 42, 78, 48, 68, 5),
+    lineNode('charger-prongs', 54, 67, [0, 0, 0, 11, 22, 0, 22, 11], 4),
+    lineNode('charger-cable', 90, 109, [0, 0, 17, 0, 17, 18], 4),
+    textNode('charger-title', 'CARREGADOR', 122, 76, 226, 34, 'bold'),
+    textNode('charger-detail', 'USB-C · 65 W', 122, 118, 226, 26),
+  ]),
+  defineStarter('starter-cable', 'Cabo', 'Eletrônicos', 'Identificação de cabo com conectores esquemáticos e tipo editável.', [
+    lineNode('cable-wire', 42, 109, [0, 0, 18, 0, 24, -16, 41, -16, 47, 0, 64, 0], 4),
+    rectNode('cable-left-connector', 32, 99, 12, 20, 3),
+    rectNode('cable-right-connector', 104, 87, 16, 20, 3),
+    lineNode('cable-right-tip', 120, 92, [0, 0, 8, 0, 8, 10, 0, 10], 3),
+    textNode('cable-title', 'CABO USB-C', 142, 76, 206, 32, 'bold'),
+    textNode('cable-detail', '1 m · dados e carga', 142, 118, 206, 22),
+  ]),
   defineStarter(
     'starter-cable-flag',
     'Cabo Bandeira (Flag)',
@@ -200,7 +176,7 @@ export const starterTemplates: readonly StarterTemplateDefinition[] = Object.fre
       textNode('flag-b-head', 'ROTEADOR 01', 208, 40, 160, 20, 'bold', 'center'),
       textNode('flag-b-sub', 'PORTA 04\nCAT.6 GIGA', 208, 88, 160, 20, 'normal', 'center'),
       textNode('flag-b-tip', 'DOBRA ►', 208, 166, 160, 16, 'bold', 'center'),
-    ],
+    ]
   ),
   defineStarter(
     'starter-power-supply',
@@ -216,7 +192,7 @@ export const starterTemplates: readonly StarterTemplateDefinition[] = Object.fre
       lineNode('pwr-div', 38, 144, [0, 0, 324, 0], 2),
       textNode('pwr-pol', 'POLARIDADE: ⊝-C-⊕ CENTRAL', 38, 156, 324, 18, 'bold'),
       textNode('pwr-dev', 'USO: MODEM FIBRA OPTICA', 38, 184, 324, 18, 'normal'),
-    ],
+    ]
   ),
 
   // --- ESCRITÓRIO ---
@@ -233,7 +209,7 @@ export const starterTemplates: readonly StarterTemplateDefinition[] = Object.fre
       lineNode('document-line-3', 58, 125, [0, 0, 22, 0], 3),
       textNode('document-title', 'DOCUMENTO', 122, 76, 226, 32, 'bold'),
       textNode('document-detail', 'ARQUIVO · 2026', 122, 118, 226, 22),
-    ],
+    ]
   ),
   defineStarter(
     'starter-archive',
@@ -247,43 +223,31 @@ export const starterTemplates: readonly StarterTemplateDefinition[] = Object.fre
       lineNode('arch-div', 80, 72, [0, 0, 240, 0], 2),
       textNode('arch-title', 'COMPROVANTES', 40, 90, 320, 30, 'bold', 'center'),
       textNode('arch-sub', 'EXERCÍCIO: 2026 · GAVETA #03', 40, 148, 320, 18, 'normal', 'center'),
-    ],
+    ]
   ),
 
   // --- REDE & TI ---
-  defineStarter(
-    'starter-wifi',
-    'Acesso Wi-Fi Visitas',
-    'Rede',
-    'Placa de identificação Wi-Fi com dados de conexão rápidos e legíveis.',
-    [
-      rectNode('wifi-frame', 24, 16, 352, 208, 3, WHITE, BLACK),
-      circleNode('wifi-dot', 68, 180, 6),
-      lineNode('wifi-arc1', 68, 180, [-18, -16, 0, -26, 18, -16], 4),
-      lineNode('wifi-arc2', 68, 180, [-32, -32, 0, -48, 32, -32], 4),
-      textNode('wifi-title', 'WI-FI CONVIDADOS', 120, 36, 240, 26, 'bold', 'left'),
-      lineNode('wifi-div', 120, 72, [0, 0, 240, 0], 2),
-      textNode('wifi-ssid-lbl', 'REDE (SSID):', 120, 88, 240, 16, 'normal'),
-      textNode('wifi-ssid', 'MinhaRede_Visitante', 120, 108, 240, 20, 'bold'),
-      textNode('wifi-pass-lbl', 'SENHA:', 120, 140, 240, 16, 'normal'),
-      textNode('wifi-pass', 'InternetLivre2026', 120, 160, 240, 22, 'bold', 'left', BLACK, 'monospace'),
-    ],
-  ),
+  defineStarter('starter-wifi', 'Acesso Wi-Fi Visitas', 'Rede', 'Placa de identificação Wi-Fi com dados de conexão rápidos e legíveis.', [
+    rectNode('wifi-frame', 24, 16, 352, 208, 3, WHITE, BLACK),
+    circleNode('wifi-dot', 68, 180, 6),
+    lineNode('wifi-arc1', 68, 180, [-18, -16, 0, -26, 18, -16], 4),
+    lineNode('wifi-arc2', 68, 180, [-32, -32, 0, -48, 32, -32], 4),
+    textNode('wifi-title', 'WI-FI CONVIDADOS', 120, 36, 240, 26, 'bold', 'left'),
+    lineNode('wifi-div', 120, 72, [0, 0, 240, 0], 2),
+    textNode('wifi-ssid-lbl', 'REDE (SSID):', 120, 88, 240, 16, 'normal'),
+    textNode('wifi-ssid', 'MinhaRede_Visitante', 120, 108, 240, 20, 'bold'),
+    textNode('wifi-pass-lbl', 'SENHA:', 120, 140, 240, 16, 'normal'),
+    textNode('wifi-pass', 'InternetLivre2026', 120, 160, 240, 22, 'bold', 'left', BLACK, 'monospace'),
+  ]),
 
   // --- OFICINA & MANUTENÇÃO ---
-  defineStarter(
-    'starter-tool',
-    'Ferramenta',
-    'Oficina',
-    'Identificação de ferramenta com pictograma original de chave e nome editável.',
-    [
-      lineNode('tool-handle', 56, 128, [0, 0, 31, -31], 8),
-      circleNode('tool-joint', 55, 129, 8),
-      lineNode('tool-jaw', 84, 100, [0, 0, 13, -13, 17, -9, 11, -3, 17, 3, 13, 7], 4),
-      textNode('tool-title', 'FERRAMENTA', 122, 76, 226, 32, 'bold'),
-      textNode('tool-detail', 'CHAVE · 10 mm', 122, 118, 226, 24),
-    ],
-  ),
+  defineStarter('starter-tool', 'Ferramenta', 'Oficina', 'Identificação de ferramenta com pictograma original de chave e nome editável.', [
+    lineNode('tool-handle', 56, 128, [0, 0, 31, -31], 8),
+    circleNode('tool-joint', 55, 129, 8),
+    lineNode('tool-jaw', 84, 100, [0, 0, 13, -13, 17, -9, 11, -3, 17, 3, 13, 7], 4),
+    textNode('tool-title', 'FERRAMENTA', 122, 76, 226, 32, 'bold'),
+    textNode('tool-detail', 'CHAVE · 10 mm', 122, 118, 226, 24),
+  ]),
   defineStarter(
     'starter-screw',
     'Parafusos & Fixadores',
@@ -297,7 +261,7 @@ export const starterTemplates: readonly StarterTemplateDefinition[] = Object.fre
       lineNode('screw-div', 60, 134, [0, 0, 280, 0], 2),
       textNode('screw-sub1', 'CABEÇA PANELA PHILIPS', 40, 148, 320, 20, 'bold', 'center'),
       textNode('screw-sub2', 'AÇO INOX 304 · 50 UNIDADES', 40, 180, 320, 18, 'normal', 'center'),
-    ],
+    ]
   ),
 
   // --- LOGÍSTICA & ENVIO ---
@@ -316,7 +280,7 @@ export const starterTemplates: readonly StarterTemplateDefinition[] = Object.fre
       textNode('fragile-msg', 'MANUSEIE COM CUIDADO', 110, 92, 250, 24, 'bold', 'center'),
       lineNode('fragile-div', 120, 130, [0, 0, 230, 0], 2),
       textNode('fragile-side', '↑↑ ESTE LADO P/ CIMA ↑↑', 110, 148, 250, 20, 'bold', 'center'),
-    ],
+    ]
   ),
 
   // --- SAÚDE & CUIDADOS ---
@@ -340,7 +304,7 @@ export const starterTemplates: readonly StarterTemplateDefinition[] = Object.fre
       textNode('lbl-2', 'Tarde', 174, 178, 60, 18, 'bold'),
       rectNode('chk-3', 260, 180, 18, 18, 2, WHITE, BLACK),
       textNode('lbl-3', 'Noite', 284, 178, 60, 18, 'bold'),
-    ],
+    ]
   ),
 
   // --- TENDÊNCIAS MINIMALISTAS (APOTHECARY, VELAS & CUPONS) ---
@@ -359,7 +323,7 @@ export const starterTemplates: readonly StarterTemplateDefinition[] = Object.fre
       lineNode('apoth-line2', 50, 146, [0, 0, 300, 0], 2),
       textNode('apoth-weight', 'PESO: 500 G', 45, 164, 140, 16, 'bold', 'left'),
       textNode('apoth-date', 'LOTE: #2026-A', 215, 164, 140, 16, 'bold', 'right'),
-    ],
+    ]
   ),
 
   defineStarter(
@@ -376,7 +340,7 @@ export const starterTemplates: readonly StarterTemplateDefinition[] = Object.fre
       textNode('candle-burn', 'QUEIMA: ~35 HORAS', 40, 154, 150, 16, 'bold', 'left'),
       textNode('candle-weight', 'PESO LÍQ: 180 G', 210, 154, 150, 16, 'bold', 'right'),
       textNode('candle-batch', 'FEITO À MÃO • LOTE 042 • RIO DE JANEIRO', 24, 188, 352, 16, 'normal', 'center'),
-    ],
+    ]
   ),
 
   defineStarter(
@@ -397,7 +361,7 @@ export const starterTemplates: readonly StarterTemplateDefinition[] = Object.fre
       textNode('ticket-promo', '10% DE DESCONTO', 150, 106, 195, 18, 'bold', 'center', WHITE),
       textNode('ticket-code', 'CÓDIGO: OBRIGADO10', 150, 126, 195, 16, 'bold', 'center', WHITE),
       textNode('ticket-exp', 'VÁLIDO POR 30 DIAS • APROVEITE', 130, 172, 235, 16, 'normal', 'center'),
-    ],
+    ]
   ),
 
   defineStarter(
@@ -418,7 +382,7 @@ export const starterTemplates: readonly StarterTemplateDefinition[] = Object.fre
       rectNode('cable-side-b-box', 220, 92, 140, 42, 2, BLACK, BLACK),
       textNode('cable-side-b-box-t', 'SW-01 / P-24', 222, 102, 136, 18, 'bold', 'center', WHITE),
       textNode('cable-side-b-tag', 'PATCH PANEL A', 210, 152, 160, 16, 'bold', 'center'),
-    ],
+    ]
   ),
 
   // --- MODELOS ADICIONAIS (50x30, 30x15 duplo e cabo 40x30) ---

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { validateMaterialConfig, cloneMaterialConfig, DEFAULT_MATERIAL_CONFIGS, B1_MAX_PRINT_WIDTH_DOTS } from '../src/types/material.ts'
+import { validateMaterialConfig, B1_MAX_PRINT_WIDTH_DOTS } from '../src/types/material.ts'
 import { sanitizeSvgIcon, rasterizeSvgToPng } from '../src/lib/svg-icon.ts'
 import { prepareBitmapForB1 } from '../src/lib/label-renderer.ts'
 import { createBasketItem, validateBasketCompatibility } from '../src/lib/print-basket.ts'
@@ -93,7 +93,14 @@ test('G10.4 - Integração de ponta a ponta: Material, SVG, Sequência, Data e Q
   }
 
   // 5. Cesta de impressão compatível
-  const basketItem = createBasketItem({ template, bitmap: prepared.bitmap, width: 384, height: 240, quantity: 1, density: 4 })
+  const basketItem = createBasketItem({
+    template,
+    bitmap: prepared.bitmap,
+    width: 384,
+    height: 240,
+    quantity: 1,
+    density: 4,
+  })
   assert.equal(basketItem.templateId, template.id)
   assert.equal(basketItem.density, 4)
   const compat = validateBasketCompatibility([], basketItem)
@@ -144,15 +151,19 @@ test('G10.4 - Integração de ponta a ponta: Material, SVG, Sequência, Data e Q
   assert.equal(restoreCheck.valid, true)
 
   // Restauração em modo replace
-  const restoredPayload = prepareRestorePayload(pkg, {
-    templates: [],
-    drafts: [],
-    personalIcons: [],
-    templateVersions: [],
-    settings: [],
-    printHistory: [],
-    materialConfigs: [],
-  }, { mode: 'replace' })
+  const restoredPayload = prepareRestorePayload(
+    pkg,
+    {
+      templates: [],
+      drafts: [],
+      personalIcons: [],
+      templateVersions: [],
+      settings: [],
+      printHistory: [],
+      materialConfigs: [],
+    },
+    { mode: 'replace' }
+  )
 
   // Regra E15 / G10.4: Material importado tem status rebaixado para untested
   assert.equal(restoredPayload.materialConfigs.length, 1)
@@ -186,15 +197,19 @@ test('G10.4 - Integração de ponta a ponta: Material, SVG, Sequência, Data e Q
     ],
   }
 
-  const copiedPayload = prepareRestorePayload(pkgWithDraft, {
-    templates: [],
-    drafts: [],
-    personalIcons: [],
-    templateVersions: [],
-    settings: [],
-    printHistory: [],
-    materialConfigs: [],
-  }, { mode: 'add-copies' })
+  const copiedPayload = prepareRestorePayload(
+    pkgWithDraft,
+    {
+      templates: [],
+      drafts: [],
+      personalIcons: [],
+      templateVersions: [],
+      settings: [],
+      printHistory: [],
+      materialConfigs: [],
+    },
+    { mode: 'add-copies' }
+  )
 
   assert.equal(copiedPayload.materialConfigs.length, 1)
   const remappedMatId = copiedPayload.idRemapping.materialConfigs[customMaterial.id]

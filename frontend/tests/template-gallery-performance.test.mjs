@@ -10,87 +10,69 @@ test('TemplateGallery does not call db.listTemplates() and preserves starter fav
   assert.doesNotMatch(
     gallerySrc,
     /\bdb\.listTemplates\s*\(/,
-    'TemplateGallery must reuse the in-memory templates prop instead of scanning IndexedDB with db.listTemplates()',
+    'TemplateGallery must reuse the in-memory templates prop instead of scanning IndexedDB with db.listTemplates()'
   )
 
   assert.match(
     gallerySrc,
-    /db\.getSetting\(STARTER_FAVORITES_SETTING_KEY\)[\s\S]*?LEGACY_STARTER_FAVORITES_SETTING_KEY/,
-    'TemplateGallery must load starter favorites from STARTER_FAVORITES_SETTING_KEY with legacy fallback',
+    /db\s*\.getSetting\(STARTER_FAVORITES_SETTING_KEY\)[\s\S]*?LEGACY_STARTER_FAVORITES_SETTING_KEY/,
+    'TemplateGallery must load starter favorites from STARTER_FAVORITES_SETTING_KEY with legacy fallback'
   )
 
   assert.match(
     gallerySrc,
     /const \[favoritesLoaded, setFavoritesLoaded\] = useState\(false\)/,
-    'TemplateGallery must preserve the favoritesLoaded guard',
+    'TemplateGallery must preserve the favoritesLoaded guard'
   )
 
   assert.match(
     gallerySrc,
     /if \(!favoritesLoaded\) setFavoriteLoadAttempt\(\(attempt\) => attempt \+ 1\)/,
-    'TemplateGallery must preserve retry behavior when loading starter favorites fails',
+    'TemplateGallery must preserve retry behavior when loading starter favorites fails'
   )
 
   assert.match(
     gallerySrc,
     /savedFavorites\[template\.id\] \?\? template\.favorite \?\? false/,
-    'TemplateGallery must initialize saved favorites from the templates prop with local savedFavorites fallback',
+    'TemplateGallery must initialize saved favorites from the templates prop with local savedFavorites fallback'
   )
 })
 
 test('TemplateGallery memoizes TemplateThumbnail and HtmlTemplateThumbnail with valid React Hook order and stable template refs', async () => {
   const gallerySrc = await readSrc('components/projects/TemplateGallery.tsx')
 
-  assert.match(
-    gallerySrc,
-    /const HtmlTemplateThumbnail = (?:React\.)?memo\(/,
-    'HtmlTemplateThumbnail must be wrapped in React.memo / memo',
-  )
+  assert.match(gallerySrc, /const HtmlTemplateThumbnail = (?:React\.)?memo\(/, 'HtmlTemplateThumbnail must be wrapped in React.memo / memo')
 
-  assert.match(
-    gallerySrc,
-    /const TemplateThumbnail = (?:React\.)?memo\(/,
-    'TemplateThumbnail must be wrapped in React.memo / memo',
-  )
+  assert.match(gallerySrc, /const TemplateThumbnail = (?:React\.)?memo\(/, 'TemplateThumbnail must be wrapped in React.memo / memo')
 
   // Ensure useMemo runs before any early return in HtmlTemplateThumbnail
-  const htmlThumbMatch = gallerySrc.match(
-    /const HtmlTemplateThumbnail = (?:React\.)?memo\([\s\S]*?\n\}\)/,
-  )
+  const htmlThumbMatch = gallerySrc.match(/const HtmlTemplateThumbnail = (?:React\.)?memo\([\s\S]*?\n\}\)/)
   assert.ok(htmlThumbMatch, 'Could not locate HtmlTemplateThumbnail definition')
   const htmlThumbBody = htmlThumbMatch[0]
   const htmlUseMemoIdx = htmlThumbBody.indexOf('useMemo(')
   const htmlFirstReturnIdx = htmlThumbBody.indexOf('return ')
   assert.ok(htmlUseMemoIdx !== -1 && htmlFirstReturnIdx !== -1, 'HtmlTemplateThumbnail must call useMemo and return JSX')
-  assert.ok(
-    htmlUseMemoIdx < htmlFirstReturnIdx,
-    'HtmlTemplateThumbnail must call useMemo before any early return',
-  )
+  assert.ok(htmlUseMemoIdx < htmlFirstReturnIdx, 'HtmlTemplateThumbnail must call useMemo before any early return')
 
   // Ensure useMemo runs before any early return in TemplateThumbnail
-  const thumbMatch = gallerySrc.match(
-    /const TemplateThumbnail = (?:React\.)?memo\([\s\S]*?\n\}\)/,
-  )
+  const thumbMatch = gallerySrc.match(/const TemplateThumbnail = (?:React\.)?memo\([\s\S]*?\n\}\)/)
   assert.ok(thumbMatch, 'Could not locate TemplateThumbnail definition')
   const thumbBody = thumbMatch[0]
   const thumbUseMemoIdx = thumbBody.indexOf('useMemo(')
   const thumbFirstReturnIdx = thumbBody.indexOf('return ')
   assert.ok(thumbUseMemoIdx !== -1 && thumbFirstReturnIdx !== -1, 'TemplateThumbnail must call useMemo and return JSX')
-  assert.ok(
-    thumbUseMemoIdx < thumbFirstReturnIdx,
-    'TemplateThumbnail must call useMemo before any early return',
-  )
+  assert.ok(thumbUseMemoIdx < thumbFirstReturnIdx, 'TemplateThumbnail must call useMemo before any early return')
 
   // Ensure entry.template references stay stable across favorite/search/category updates
   assert.match(
     gallerySrc,
     /const STARTER_TEMPLATE_DATA = new Map/,
-    'Starter template data should be precomputed once to keep entry.template references stable',
+    'Starter template data should be precomputed once to keep entry.template references stable'
   )
   assert.match(
     gallerySrc,
     /const savedTemplateDataCache = new WeakMap/,
-    'Saved template data should be cached by Template reference to keep entry.template stable',
+    'Saved template data should be cached by Template reference to keep entry.template stable'
   )
 })
 
@@ -100,26 +82,22 @@ test('TemplateGallery memoizes categoryCounts in a single pass over sourceEntrie
   assert.match(
     gallerySrc,
     /const categoryCounts = useMemo\(\(\) => \{[\s\S]*?for \(const entry of sourceEntries\)[\s\S]*?\}, \[sourceEntries\]\)/,
-    'TemplateGallery must compute categoryCounts in a single useMemo pass over sourceEntries',
+    'TemplateGallery must compute categoryCounts in a single useMemo pass over sourceEntries'
   )
 
   const countLookups = gallerySrc.match(/categoryCounts\.get\(/g) ?? []
   assert.equal(
     countLookups.length,
     1,
-    `Expected categoryCounts.get(...) to be used once in category pills (no duplicate Select), found ${countLookups.length}`,
+    `Expected categoryCounts.get(...) to be used once in category pills (no duplicate Select), found ${countLookups.length}`
   )
 
-  assert.doesNotMatch(
-    gallerySrc,
-    /<Select\b/,
-    'TemplateGallery must not render a duplicate Categoria <Select> control',
-  )
+  assert.doesNotMatch(gallerySrc, /<Select\b/, 'TemplateGallery must not render a duplicate Categoria <Select> control')
 
   assert.doesNotMatch(
     gallerySrc,
     /entries\.filter\(\(e\) => e\.category ===/,
-    'TemplateGallery must not run entries.filter per category during render',
+    'TemplateGallery must not run entries.filter per category during render'
   )
 })
 
@@ -133,13 +111,13 @@ test('Saved favorite toggles sync back through TemplateGallery, TemplateDropdown
   assert.match(
     gallerySrc,
     /onToggleTemplateFavorite\?:\s*\(id:\s*string,\s*favorite:\s*boolean\)\s*=>\s*void/,
-    'TemplateGalleryProps must accept optional onToggleTemplateFavorite callback',
+    'TemplateGalleryProps must accept optional onToggleTemplateFavorite callback'
   )
 
   assert.match(
     gallerySrc,
     /await db\.updateTemplate\(entry\.id, \{ favorite: nextFavorite \}\)[\s\S]*?onToggleTemplateFavorite\?\.\(entry\.id, nextFavorite\)/,
-    'TemplateGallery must invoke onToggleTemplateFavorite after db.updateTemplate succeeds',
+    'TemplateGallery must invoke onToggleTemplateFavorite after db.updateTemplate succeeds'
   )
 
   // App.tsx owns the only gallery; the dropdown just asks it to open
@@ -149,18 +127,18 @@ test('Saved favorite toggles sync back through TemplateGallery, TemplateDropdown
   assert.match(
     appSrc,
     /const handleToggleTemplateFavorite = useCallback\(\(id:\s*string,\s*favorite:\s*boolean\)\s*=>\s*\{[\s\S]*?setTemplates\(/,
-    'App.tsx must define handleToggleTemplateFavorite to update templates state',
+    'App.tsx must define handleToggleTemplateFavorite to update templates state'
   )
 
   assert.match(
     appSrc,
     /<TemplateDropdown[\s\S]*?onToggleTemplateFavorite=\{handleToggleTemplateFavorite\}[\s\S]*?\/>/,
-    'App.tsx must pass handleToggleTemplateFavorite to TemplateDropdown',
+    'App.tsx must pass handleToggleTemplateFavorite to TemplateDropdown'
   )
 
   assert.match(
     appSrc,
     /<TemplateGallery[\s\S]*?onToggleTemplateFavorite=\{handleToggleTemplateFavorite\}[\s\S]*?\/>/,
-    'App.tsx must pass handleToggleTemplateFavorite to TemplateGallery',
+    'App.tsx must pass handleToggleTemplateFavorite to TemplateGallery'
   )
 })

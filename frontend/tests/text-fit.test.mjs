@@ -40,10 +40,7 @@ test('retorna impossible no piso de 16 px sem alterar palavra longa', () => {
 })
 
 test('rejeita região inválida e converte falha de medição em resultado explícito', () => {
-  assert.equal(
-    suggestTextFit('Teste', { width: 0, height: 20 }, typography, measureByCharacter).status,
-    'invalid-input',
-  )
+  assert.equal(suggestTextFit('Teste', { width: 0, height: 20 }, typography, measureByCharacter).status, 'invalid-input')
 
   const failed = suggestTextFit('Teste', { width: 100, height: 40 }, typography, () => Number.NaN)
   assert.equal(failed.status, 'measurement-error')
@@ -58,23 +55,11 @@ test('respeita minFontSize personalizado para auto-shrink abaixo de 16 px', () =
   assert.equal(defaultResult.status, 'impossible')
   assert.equal(defaultResult.minimumFontSize, 16)
 
-  const autoShrinkResult = suggestTextFit(
-    text,
-    { width: 115, height: 20 },
-    typography,
-    measureByCharacter,
-    10,
-  )
+  const autoShrinkResult = suggestTextFit(text, { width: 115, height: 20 }, typography, measureByCharacter, 10)
   assert.equal(autoShrinkResult.status, 'fit')
   assert.ok(autoShrinkResult.fontSize >= 10 && autoShrinkResult.fontSize < 16)
 
-  const stillTooSmall = suggestTextFit(
-    text,
-    { width: 40, height: 15 },
-    typography,
-    measureByCharacter,
-    10,
-  )
+  const stillTooSmall = suggestTextFit(text, { width: 40, height: 15 }, typography, measureByCharacter, 10)
   assert.equal(stillTooSmall.status, 'impossible')
   assert.equal(stillTooSmall.minimumFontSize, 10)
 })
@@ -103,7 +88,7 @@ test('busca binária em suggestTextFit encontra o mesmo maior tamanho com chamad
     { width: 160, height: 48 },
     { ...largeTypography, fontSize: result.fontSize + 1 },
     measureByCharacter,
-    result.fontSize + 1,
+    result.fontSize + 1
   )
   // Using the exact same measure function to check maximality:
   const exactNextUp = suggestTextFit(
@@ -111,7 +96,7 @@ test('busca binária em suggestTextFit encontra o mesmo maior tamanho com chamad
     { width: 160, height: 48 },
     { ...largeTypography, fontSize: result.fontSize + 1 },
     (segment, fontSize) => Array.from(segment).length * fontSize * 0.52,
-    result.fontSize + 1,
+    result.fontSize + 1
   )
   assert.equal(exactNextUp.status, 'impossible')
   assert.ok(nextSizeUp.status === 'fit' || nextSizeUp.status === 'impossible')
@@ -130,7 +115,7 @@ test('fast path em suggestTextFit testa largestSize primeiro sem busca extra qua
       seenSizes.add(fontSize)
       return Array.from(segment).length * fontSize * 0.5
     },
-    10,
+    10
   )
   assert.equal(result.status, 'fit')
   assert.equal(result.fontSize, 48)

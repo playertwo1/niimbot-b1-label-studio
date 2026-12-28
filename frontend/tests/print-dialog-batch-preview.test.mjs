@@ -2,18 +2,15 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import React from 'react'
+import { BatchRowSelectionList } from '../src/components/printer/PrintDialogHelpers.tsx'
 import {
-  BatchRowSelectionList,
   canExpandBatchPreview,
   clearCarouselCanvas,
   getNextExpandedState,
   isActiveCarouselLoading,
-} from '../src/components/printer/PrintDialogHelpers.tsx'
+} from '../src/components/printer/printDialogUtils.ts'
 
-const printDialogSource = await readFile(
-  new URL('../src/components/printer/PrintDialog.tsx', import.meta.url),
-  'utf8',
-)
+const printDialogSource = await readFile(new URL('../src/components/printer/PrintDialog.tsx', import.meta.url), 'utf8')
 
 test('BatchRowSelectionList separates row preview button from print checkbox with independent handlers and a11y attributes', () => {
   const selectedCalls = []
@@ -81,7 +78,7 @@ test('isActiveCarouselLoading shows loading for selected rows while batchPrepari
       batchPreparing: true,
       batchError: null,
     }),
-    true,
+    true
   )
 
   // Selected row once bitmap is ready -> loading overlay hidden
@@ -93,7 +90,7 @@ test('isActiveCarouselLoading shows loading for selected rows while batchPrepari
       batchPreparing: true,
       batchError: null,
     }),
-    false,
+    false
   )
 
   // Selected row when batch preparation failed -> loading overlay hidden
@@ -105,7 +102,7 @@ test('isActiveCarouselLoading shows loading for selected rows while batchPrepari
       batchPreparing: true,
       batchError: 'Falha ao renderizar linha 2',
     }),
-    false,
+    false
   )
 
   // Selected row when batch preparation finished without producing a bitmap -> not loading
@@ -117,7 +114,7 @@ test('isActiveCarouselLoading shows loading for selected rows while batchPrepari
       batchPreparing: false,
       batchError: null,
     }),
-    false,
+    false
   )
 
   // Unselected row loading on demand -> loading overlay visible
@@ -129,7 +126,7 @@ test('isActiveCarouselLoading shows loading for selected rows while batchPrepari
       batchPreparing: false,
       batchError: null,
     }),
-    true,
+    true
   )
 
   // Unselected row not loading (e.g. failed) -> loading overlay hidden
@@ -141,7 +138,7 @@ test('isActiveCarouselLoading shows loading for selected rows while batchPrepari
       batchPreparing: true,
       batchError: null,
     }),
-    false,
+    false
   )
 })
 
@@ -196,7 +193,7 @@ test('canExpandBatchPreview and getNextExpandedState block opening ExpandedBitma
       activeCarouselEntry: undefined,
       reviewBitmap: new Uint8Array([0]),
     }),
-    false,
+    false
   )
 
   // Batch mode: opens when activeCarouselEntry is ready
@@ -207,7 +204,7 @@ test('canExpandBatchPreview and getNextExpandedState block opening ExpandedBitma
       activeCarouselEntry: readyEntry,
       reviewBitmap: null,
     }),
-    true,
+    true
   )
 
   // Always allows closing when already expanded
@@ -218,7 +215,7 @@ test('canExpandBatchPreview and getNextExpandedState block opening ExpandedBitma
       activeCarouselEntry: undefined,
       reviewBitmap: null,
     }),
-    false,
+    false
   )
 
   // Single-label mode preserves gating on reviewBitmap
@@ -229,7 +226,7 @@ test('canExpandBatchPreview and getNextExpandedState block opening ExpandedBitma
       activeCarouselEntry: undefined,
       reviewBitmap: null,
     }),
-    false,
+    false
   )
   assert.equal(
     getNextExpandedState({
@@ -238,7 +235,7 @@ test('canExpandBatchPreview and getNextExpandedState block opening ExpandedBitma
       activeCarouselEntry: undefined,
       reviewBitmap: new Uint8Array([0]),
     }),
-    true,
+    true
   )
 })
 
@@ -246,27 +243,24 @@ test('PrintDialog wires canvas clearing, derived loading overlay, expand button 
   // Canvas effect clears carouselCanvasRef when activeCarouselEntry is absent
   assert.match(
     printDialogSource,
-    /\/\/ Draw carousel bitmap onto canvas[\s\S]*?if \(!activeCarouselEntry\) \{\s*clearCarouselCanvas\(carouselCanvasRef\.current\)\s*return\s*\}/,
+    /\/\/ Draw carousel bitmap onto canvas[\s\S]*?if \(!activeCarouselEntry\) \{\s*clearCarouselCanvas\(carouselCanvasRef\.current\)\s*return\s*\}/
   )
 
   // Expanded modal auto-closes if activeCarouselEntry becomes unavailable while open
   assert.match(
     printDialogSource,
-    /\/\/ Expanded modal: carousel bitmap[\s\S]*?if \(!activeCarouselEntry\) \{\s*setExpanded\(false\)\s*return\s*\}/,
+    /\/\/ Expanded modal: carousel bitmap[\s\S]*?if \(!activeCarouselEntry\) \{\s*setExpanded\(false\)\s*return\s*\}/
   )
-  assert.match(
-    printDialogSource,
-    /\{expanded && \(!isBatchMode \|\| batchPreviewReady\) && \(\s*<ExpandedBitmapDialog/,
-  )
+  assert.match(printDialogSource, /\{expanded && \(!isBatchMode \|\| batchPreviewReady\) && (?:\(\s*)?<ExpandedBitmapDialog/)
 
   // Batch preview button is disabled when !batchPreviewReady, conditionally applies cursor-zoom-in,
   // and shows Gerando prévia… or Prévia indisponível inside the preview frame
   assert.match(
     printDialogSource,
-    /<button[\s\S]*?disabled=\{!batchPreviewReady\}[\s\S]*?batchPreviewReady \? 'cursor-zoom-in' : 'cursor-default'[\s\S]*?aria-label=\{`Expandir prévia da linha \$\{carouselIndex \+ 1\}`\}/,
+    /<button[\s\S]*?disabled=\{!batchPreviewReady\}[\s\S]*?batchPreviewReady \? 'cursor-zoom-in' : 'cursor-default'[\s\S]*?aria-label=\{`Expandir prévia da linha \$\{carouselIndex \+ 1\}`\}/
   )
   assert.match(
     printDialogSource,
-    /\{activeCarouselLoading \? \([\s\S]*?Gerando prévia…[\s\S]*?\) : !batchPreviewReady \? \([\s\S]*?Prévia indisponível[\s\S]*?\) : null\}/,
+    /\{activeCarouselLoading \? \([\s\S]*?Gerando prévia…[\s\S]*?\) : !batchPreviewReady \? \([\s\S]*?Prévia indisponível[\s\S]*?\) : null\}/
   )
 })

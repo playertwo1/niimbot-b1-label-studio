@@ -20,10 +20,7 @@ export function formatDisplayOrientation(orientation: LabelDisplayOrientation | 
   return orientation
 }
 
-export function formatProfileSummary(
-  profileId: string,
-  displayOrientation?: LabelDisplayOrientation | null,
-): string {
+export function formatProfileSummary(profileId: string, displayOrientation?: LabelDisplayOrientation | null): string {
   const profileName = formatLabelProfileName(profileId)
   if (!displayOrientation) {
     return profileName

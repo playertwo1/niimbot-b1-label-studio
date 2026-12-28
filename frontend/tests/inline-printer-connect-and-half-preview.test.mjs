@@ -24,7 +24,10 @@ test('PrintDialog usa barra inline de conexão e sincroniza printHalf na prévia
 
   // Shared InlinePrinterConnectionBar wraps PrinterPanel variant="inline" and replaces static disconnected notice
   assert.match(sharedSource, /import \{ PrinterPanel \} from '\.\/PrinterPanel'/)
-  assert.match(sharedSource, /<PrinterPanel[\s\S]*?variant="inline"[\s\S]*?disabled=\{disabled\}[\s\S]*?onDisconnect=\{onDisconnect\}[\s\S]*?connectionError=\{printerConnectionError\}/)
+  assert.match(
+    sharedSource,
+    /<PrinterPanel[\s\S]*?variant="inline"[\s\S]*?disabled=\{disabled\}[\s\S]*?onDisconnect=\{onDisconnect\}[\s\S]*?connectionError=\{printerConnectionError\}/
+  )
   assert.match(source, /<InlinePrinterConnectionBar[\s\S]*?disabled=\{printing\}[\s\S]*?printerConnectionError=\{printerConnectionError\}/)
   assert.doesNotMatch(source, /Impressora desconectada\. Conectar não inicia o envio\./)
 
@@ -33,21 +36,30 @@ test('PrintDialog usa barra inline de conexão e sincroniza printHalf na prévia
   assert.match(source, /prepareB1PrintBitmap\(\{[\s\S]*?printHalf,[\s\S]*?\}\)/)
 
   // All 4 redraw effects include printHalf and effectivePrintDirection in dependency arrays
-  assert.match(source, /\[reviewBitmap, reviewBitmapWidth, reviewBitmapHeight, isBatchMode, prepareOptions, printHalf, effectivePrintDirection\]/)
-  assert.match(source, /\[expanded, reviewBitmap, reviewBitmapWidth, reviewBitmapHeight, isBatchMode, prepareOptions, printHalf, effectivePrintDirection\]/)
+  assert.match(
+    source,
+    /\[reviewBitmap, reviewBitmapWidth, reviewBitmapHeight, isBatchMode, prepareOptions, printHalf, effectivePrintDirection\]/
+  )
+  assert.match(
+    source,
+    /\[expanded, reviewBitmap, reviewBitmapWidth, reviewBitmapHeight, isBatchMode, prepareOptions, printHalf, effectivePrintDirection\]/
+  )
   assert.match(source, /\[activeCarouselEntry, isBatchMode, prepareOptions, printHalf, effectivePrintDirection\]/)
   assert.match(source, /\[expanded, activeCarouselEntry, isBatchMode, prepareOptions, printHalf, effectivePrintDirection\]/)
 
   // Shared preflightContext receives printHalf and is used by both single and batch preflight hooks
   assert.match(source, /createPrintPreflightContext\(\{[\s\S]*?\bprintHalf\b[\s\S]*?\}\)/)
-  const preflightCalls = source.match(/preflightContext\.getWarnings\(\{[\s\S]*?\}\)/g) ?? []
+  const preflightCalls = source.match(/preflightContext\s*\.getWarnings\(\{[\s\S]*?\}\)/g) ?? []
   assert.equal(preflightCalls.length, 2)
 })
 
 test('PrintBasketModal usa barra inline de conexão/desconexão e bloqueia durante execução', async () => {
   const source = await readFile(new URL('../src/components/printer/PrintBasketModal.tsx', import.meta.url), 'utf8')
 
-  assert.match(source, /<InlinePrinterConnectionBar[\s\S]*?disabled=\{isExecuting\}[\s\S]*?onDisconnect=\{onDisconnect\}[\s\S]*?printerConnectionError=\{printerConnectionError\}/)
+  assert.match(
+    source,
+    /<InlinePrinterConnectionBar[\s\S]*?disabled=\{isExecuting\}[\s\S]*?onDisconnect=\{onDisconnect\}[\s\S]*?printerConnectionError=\{printerConnectionError\}/
+  )
   assert.doesNotMatch(source, /Impressora não conectada/)
   assert.match(source, /useDialogAccessibility<HTMLDivElement>\(\{ onClose, canClose: !isExecuting \}\)/)
 })
@@ -63,6 +75,12 @@ test('App.tsx injeta handlers e erro de conexão nos modais sem desmontá-los ne
   assert.match(source, /handleConnectSerial = useCallback\(async \(\) => \{\s*if \(connectingRef\.current\) return/)
 
   // Both PrintDialog and PrintBasketModal receive inline connection props
-  assert.match(source, /<PrintDialog[\s\S]*?connecting=\{connecting\}[\s\S]*?onConnectBLE=\{handleConnectBLE\}[\s\S]*?onConnectSerial=\{handleConnectSerial\}[\s\S]*?printerConnectionError=\{printerConnectionError\}/)
-  assert.match(source, /<PrintBasketModal[\s\S]*?connecting=\{connecting\}[\s\S]*?onConnectBLE=\{handleConnectBLE\}[\s\S]*?onConnectSerial=\{handleConnectSerial\}[\s\S]*?printerConnectionError=\{printerConnectionError\}/)
+  assert.match(
+    source,
+    /<PrintDialog[\s\S]*?connecting=\{connecting\}[\s\S]*?onConnectBLE=\{handleConnectBLE\}[\s\S]*?onConnectSerial=\{handleConnectSerial\}[\s\S]*?printerConnectionError=\{printerConnectionError\}/
+  )
+  assert.match(
+    source,
+    /<PrintBasketModal[\s\S]*?connecting=\{connecting\}[\s\S]*?onConnectBLE=\{handleConnectBLE\}[\s\S]*?onConnectSerial=\{handleConnectSerial\}[\s\S]*?printerConnectionError=\{printerConnectionError\}/
+  )
 })

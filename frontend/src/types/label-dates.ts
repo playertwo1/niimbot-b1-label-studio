@@ -1,7 +1,7 @@
 export interface CalendarDate {
   year: number
   month: number // 1 - 12
-  day: number   // 1 - 31
+  day: number // 1 - 31
 }
 
 export interface DateFieldsOptions {

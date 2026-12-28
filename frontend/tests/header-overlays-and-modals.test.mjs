@@ -38,10 +38,7 @@ test('PrinterPanel portals its dialog popover with viewport-clamped fixed positi
   assert.match(src, /ref=\{containerRef\}[\s\S]*?data-testid="header-printer-panel"/)
   assert.match(src, /anchorRef=\{containerRef\}/)
   assert.match(src, /clampRightAlignedDropdownLeft\(rect\.right, width, window\.innerWidth\)/)
-  assert.match(
-    src,
-    /createPortal\([\s\S]*?ref=\{dialogRef\}[\s\S]*?data-testid="printer-details-popover"[\s\S]*?document\.body\s*\)/
-  )
+  assert.match(src, /createPortal\([\s\S]*?ref=\{dialogRef\}[\s\S]*?data-testid="printer-details-popover"[\s\S]*?document\.body\s*\)/)
 
   // Clicks inside the portaled dialog must not count as outside clicks
   assert.match(src, /!anchorRef\.current\?\.contains\(target\) && !dialogRef\.current\?\.contains\(target\)/)
@@ -87,20 +84,30 @@ test('PrinterPanel popover overlay stack blocks global Escape tool reset and res
     let triggerFocused = false
     let closed = false
     const closeBtn = { tagName: 'BUTTON', focus() {} }
-    const trigger = { focus() { triggerFocused = true } }
+    const trigger = {
+      focus() {
+        triggerFocused = true
+      },
+    }
     const tabEvent = {
       key: 'Tab',
       shiftKey: false,
       defaultPrevented: false,
       propagationStopped: false,
-      preventDefault() { this.defaultPrevented = true },
-      stopPropagation() { this.propagationStopped = true },
+      preventDefault() {
+        this.defaultPrevented = true
+      },
+      stopPropagation() {
+        this.propagationStopped = true
+      },
     }
     const handled = handleMenuKeyDown(tabEvent, {
       items: [closeBtn],
       activeElement: closeBtn,
       trigger,
-      close: () => { closed = true },
+      close: () => {
+        closed = true
+      },
       arrows: false,
     })
     assert.equal(handled, true)

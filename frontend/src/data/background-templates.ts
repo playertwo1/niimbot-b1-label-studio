@@ -51,7 +51,7 @@ function buildPatternSvg(
   tileW: number,
   tileH: number,
   tileContent: string,
-  doublePanel = false,
+  doublePanel = false
 ): string {
   const panel = computeCenterPanel(width, height)
   const defs = `<pattern id="${patternId}" width="${tileW}" height="${tileH}" patternUnits="userSpaceOnUse">${tileContent}</pattern>`
@@ -117,7 +117,7 @@ export const BACKGROUND_TEMPLATES: readonly BackgroundDefinition[] = Object.free
         'pat-bolinhas',
         24,
         24,
-        '<circle cx="6" cy="6" r="3.2" fill="#000000"/><circle cx="18" cy="18" r="3.2" fill="#000000"/>',
+        '<circle cx="6" cy="6" r="3.2" fill="#000000"/><circle cx="18" cy="18" r="3.2" fill="#000000"/>'
       ),
   },
 
@@ -134,7 +134,7 @@ export const BACKGROUND_TEMPLATES: readonly BackgroundDefinition[] = Object.free
         'pat-listras-diagonais',
         16,
         16,
-        '<path d="M-4 4 L4 -4 M0 16 L16 0 M12 20 L20 12" stroke="#000000" stroke-width="3" stroke-linecap="square"/>',
+        '<path d="M-4 4 L4 -4 M0 16 L16 0 M12 20 L20 12" stroke="#000000" stroke-width="3" stroke-linecap="square"/>'
       ),
   },
 
@@ -144,15 +144,7 @@ export const BACKGROUND_TEMPLATES: readonly BackgroundDefinition[] = Object.free
     name: 'Listras Verticais',
     category: 'Geométricos',
     description: 'Listras verticais clássicas em ritmo uniforme ao redor do painel.',
-    createSvg: (w, h) =>
-      buildPatternSvg(
-        w,
-        h,
-        'pat-listras-verticais',
-        14,
-        14,
-        '<rect x="0" y="0" width="4" height="14" fill="#000000"/>',
-      ),
+    createSvg: (w, h) => buildPatternSvg(w, h, 'pat-listras-verticais', 14, 14, '<rect x="0" y="0" width="4" height="14" fill="#000000"/>'),
   },
 
   // 4. Xadrez vichy
@@ -174,7 +166,7 @@ export const BACKGROUND_TEMPLATES: readonly BackgroundDefinition[] = Object.free
           '<rect x="18" y="0" width="2" height="8" fill="#000000"/>' +
           '<rect x="0" y="10" width="8" height="2" fill="#000000"/>' +
           '<rect x="0" y="14" width="8" height="2" fill="#000000"/>' +
-          '<rect x="0" y="18" width="8" height="2" fill="#000000"/>',
+          '<rect x="0" y="18" width="8" height="2" fill="#000000"/>'
       ),
   },
 
@@ -191,9 +183,8 @@ export const BACKGROUND_TEMPLATES: readonly BackgroundDefinition[] = Object.free
         'pat-xadrez-corrida',
         20,
         20,
-        '<rect x="0.5" y="0.5" width="9" height="9" fill="#000000"/>' +
-          '<rect x="10.5" y="10.5" width="9" height="9" fill="#000000"/>',
-        true,
+        '<rect x="0.5" y="0.5" width="9" height="9" fill="#000000"/>' + '<rect x="10.5" y="10.5" width="9" height="9" fill="#000000"/>',
+        true
       ),
   },
 
@@ -211,7 +202,7 @@ export const BACKGROUND_TEMPLATES: readonly BackgroundDefinition[] = Object.free
         24,
         24,
         '<path d="M12 0 L24 12 L12 24 L0 12 Z" fill="none" stroke="#000000" stroke-width="2.2"/>' +
-          '<circle cx="12" cy="12" r="2" fill="#000000"/>',
+          '<circle cx="12" cy="12" r="2" fill="#000000"/>'
       ),
   },
 
@@ -228,7 +219,7 @@ export const BACKGROUND_TEMPLATES: readonly BackgroundDefinition[] = Object.free
         'pat-hexagonos',
         36,
         21,
-        '<path d="M0 10.5 L6 0 L18 0 L24 10.5 L18 21 L6 21 Z M24 10.5 L36 10.5" fill="none" stroke="#000000" stroke-width="2.2" stroke-linejoin="round"/>',
+        '<path d="M0 10.5 L6 0 L18 0 L24 10.5 L18 21 L6 21 Z M24 10.5 L36 10.5" fill="none" stroke="#000000" stroke-width="2.2" stroke-linejoin="round"/>'
       ),
   },
 
@@ -246,7 +237,7 @@ export const BACKGROUND_TEMPLATES: readonly BackgroundDefinition[] = Object.free
         24,
         24,
         '<path d="M0 0 L24 0 L12 24 Z M0 24 L24 24" fill="none" stroke="#000000" stroke-width="2" stroke-linejoin="round"/>' +
-          '<path d="M12 5 L16 13 L8 13 Z" fill="#000000"/>',
+          '<path d="M12 5 L16 13 L8 13 Z" fill="#000000"/>'
       ),
   },
 
@@ -263,7 +254,7 @@ export const BACKGROUND_TEMPLATES: readonly BackgroundDefinition[] = Object.free
         'pat-zigue-zague',
         24,
         16,
-        '<path d="M-12 4 L0 12 L12 4 L24 12 L36 4" fill="none" stroke="#000000" stroke-width="3" stroke-linejoin="miter"/>',
+        '<path d="M-12 4 L0 12 L12 4 L24 12 L36 4" fill="none" stroke="#000000" stroke-width="3" stroke-linejoin="miter"/>'
       ),
   },
 
@@ -280,7 +271,7 @@ export const BACKGROUND_TEMPLATES: readonly BackgroundDefinition[] = Object.free
         'pat-ondas',
         32,
         16,
-        '<path d="M0 8 Q8 2 16 8 T32 8" fill="none" stroke="#000000" stroke-width="2.5" stroke-linecap="round"/>',
+        '<path d="M0 8 Q8 2 16 8 T32 8" fill="none" stroke="#000000" stroke-width="2.5" stroke-linecap="round"/>'
       ),
   },
 
@@ -299,12 +290,7 @@ export const BACKGROUND_TEMPLATES: readonly BackgroundDefinition[] = Object.free
         { y: -10, xs: [-12, 12, 36] },
       ]
       const circles = rows
-        .flatMap(({ y, xs }) =>
-          xs.map(
-            (x) =>
-              `<circle cx="${x}" cy="${y}" r="12" fill="#ffffff" stroke="#000000" stroke-width="2.2"/>`,
-          ),
-        )
+        .flatMap(({ y, xs }) => xs.map((x) => `<circle cx="${x}" cy="${y}" r="12" fill="#ffffff" stroke="#000000" stroke-width="2.2"/>`))
         .join('')
       return buildPatternSvg(w, h, 'pat-escamas', 24, 20, circles)
     },
@@ -330,7 +316,7 @@ export const BACKGROUND_TEMPLATES: readonly BackgroundDefinition[] = Object.free
           '<g transform="translate(28 28) rotate(35)">' +
           '<path d="M0 -8 C5 -4 5 4 0 8 C-5 4 -5 -4 0 -8 Z" fill="#ffffff" stroke="#000000" stroke-width="2"/>' +
           '<line x1="0" y1="-6" x2="0" y2="8" stroke="#000000" stroke-width="2"/>' +
-          '</g>',
+          '</g>'
       ),
   },
 
@@ -347,7 +333,7 @@ export const BACKGROUND_TEMPLATES: readonly BackgroundDefinition[] = Object.free
         'pat-flores',
         40,
         40,
-        `${flowerSvg(11, 11, 7)}${flowerSvg(31, 31, 6.5)}<circle cx="31" cy="10" r="1.8" fill="#000000"/><circle cx="10" cy="31" r="1.8" fill="#000000"/>`,
+        `${flowerSvg(11, 11, 7)}${flowerSvg(31, 31, 6.5)}<circle cx="31" cy="10" r="1.8" fill="#000000"/><circle cx="10" cy="31" r="1.8" fill="#000000"/>`
       ),
   },
 
@@ -374,11 +360,7 @@ export const BACKGROUND_TEMPLATES: readonly BackgroundDefinition[] = Object.free
         sprigLeaf(0.8, -10.4, -42, 7.5) +
         sprigLeaf(1.5, -13.0, -78, 6.5) +
         '</g>'
-      const tile =
-        sprig(18, 19, -24) +
-        sprig(54, 19, 32) +
-        sprig(18, 55, 152) +
-        sprig(54, 55, -142)
+      const tile = sprig(18, 19, -24) + sprig(54, 19, 32) + sprig(18, 55, 152) + sprig(54, 55, -142)
       return buildPatternSvg(w, h, 'pat-galhos', 72, 72, tile)
     },
   },
@@ -400,12 +382,7 @@ export const BACKGROUND_TEMPLATES: readonly BackgroundDefinition[] = Object.free
         for (let c = 0; c < cols; c++) {
           const cx = Math.round(c * cell + 5 + rng() * (cell - 10))
           const cy = Math.round(r * cell + 5 + rng() * (cell - 10))
-          if (
-            cx > panel.x + 6 &&
-            cx < panel.x + panel.w - 6 &&
-            cy > panel.y + 6 &&
-            cy < panel.y + panel.h - 6
-          ) {
+          if (cx > panel.x + 6 && cx < panel.x + panel.w - 6 && cy > panel.y + 6 && cy < panel.y + panel.h - 6) {
             continue
           }
           const kind = Math.floor(rng() * 3)
@@ -414,11 +391,11 @@ export const BACKGROUND_TEMPLATES: readonly BackgroundDefinition[] = Object.free
             items.push(`<circle cx="${cx}" cy="${cy}" r="2.6" fill="#000000"/>`)
           } else if (kind === 1) {
             items.push(
-              `<rect x="${cx - 4}" y="${cy - 1.5}" width="8" height="3" rx="1" fill="#000000" transform="rotate(${rot} ${cx} ${cy})"/>`,
+              `<rect x="${cx - 4}" y="${cy - 1.5}" width="8" height="3" rx="1" fill="#000000" transform="rotate(${rot} ${cx} ${cy})"/>`
             )
           } else {
             items.push(
-              `<path d="M${cx - 4} ${cy + 3} L${cx} ${cy - 4} L${cx + 4} ${cy + 3} Z" fill="none" stroke="#000000" stroke-width="2" transform="rotate(${rot} ${cx} ${cy})"/>`,
+              `<path d="M${cx - 4} ${cy + 3} L${cx} ${cy - 4} L${cx + 4} ${cy + 3} Z" fill="none" stroke="#000000" stroke-width="2" transform="rotate(${rot} ${cx} ${cy})"/>`
             )
           }
         }
@@ -443,7 +420,7 @@ export const BACKGROUND_TEMPLATES: readonly BackgroundDefinition[] = Object.free
         `<path d="${starPath(10, 10, 7, 3)}" fill="#ffffff" stroke="#000000" stroke-width="2" stroke-linejoin="round"/>` +
           `<path d="${starPath(28, 28, 5.5, 2.4)}" fill="#000000"/>` +
           '<circle cx="28" cy="9" r="1.8" fill="#000000"/>' +
-          '<circle cx="9" cy="28" r="1.8" fill="#000000"/>',
+          '<circle cx="9" cy="28" r="1.8" fill="#000000"/>'
       ),
   },
 
@@ -461,7 +438,7 @@ export const BACKGROUND_TEMPLATES: readonly BackgroundDefinition[] = Object.free
         32,
         32,
         `<path d="${heartPath(9, 10, 7)}" fill="#000000"/>` +
-          `<path d="${heartPath(25, 25, 6.5)}" fill="#ffffff" stroke="#000000" stroke-width="2" stroke-linejoin="round"/>`,
+          `<path d="${heartPath(25, 25, 6.5)}" fill="#ffffff" stroke="#000000" stroke-width="2" stroke-linejoin="round"/>`
       ),
   },
 
@@ -471,15 +448,7 @@ export const BACKGROUND_TEMPLATES: readonly BackgroundDefinition[] = Object.free
     name: 'Patinhas',
     category: 'Festa & Infantil',
     description: 'Pegadas de patinhas divertidas para identificação escolar e pets.',
-    createSvg: (w, h) =>
-      buildPatternSvg(
-        w,
-        h,
-        'pat-patinhas',
-        38,
-        38,
-        `${pawSvg(11, 11, 1, -18)}${pawSvg(29, 29, 0.9, 16)}`,
-      ),
+    createSvg: (w, h) => buildPatternSvg(w, h, 'pat-patinhas', 38, 38, `${pawSvg(11, 11, 1, -18)}${pawSvg(29, 29, 0.9, 16)}`),
   },
 
   // 19. Grade pontilhada
@@ -488,16 +457,7 @@ export const BACKGROUND_TEMPLATES: readonly BackgroundDefinition[] = Object.free
     name: 'Grade Pontilhada',
     category: 'Texturas',
     description: 'Grade minimalista de pontos regulares inspirada em cadernos pontilhados.',
-    createSvg: (w, h) =>
-      buildPatternSvg(
-        w,
-        h,
-        'pat-grade-pontilhada',
-        14,
-        14,
-        '<circle cx="7" cy="7" r="2" fill="#000000"/>',
-        true,
-      ),
+    createSvg: (w, h) => buildPatternSvg(w, h, 'pat-grade-pontilhada', 14, 14, '<circle cx="7" cy="7" r="2" fill="#000000"/>', true),
   },
 
   // 20. Tijolinhos
@@ -513,7 +473,7 @@ export const BACKGROUND_TEMPLATES: readonly BackgroundDefinition[] = Object.free
         'pat-tijolinhos',
         32,
         20,
-        '<path d="M0 0 L32 0 M0 10 L32 10 M16 0 L16 10 M0 10 L0 20 M32 10 L32 20" fill="none" stroke="#000000" stroke-width="2.2"/>',
+        '<path d="M0 0 L32 0 M0 10 L32 10 M16 0 L16 10 M0 10 L0 20 M32 10 L32 20" fill="none" stroke="#000000" stroke-width="2.2"/>'
       ),
   },
 ])

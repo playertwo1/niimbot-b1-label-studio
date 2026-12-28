@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
-import { computeLayerDropReorder } from '../src/components/designer/LayerPanel.tsx'
+import { computeLayerDropReorder } from '../src/components/designer/layerPanelUtils.ts'
 import { ptBR } from '../src/i18n/pt-BR.ts'
 
 function applyReorder(nodes, move) {
@@ -75,10 +75,22 @@ test('LayerPanel wires onMoveToFront/onMoveToBack, disables boundary buttons, an
   assert.equal(typeof ptBR.layerPanel.moveToBack, 'string')
 
   assert.match(src, /onMoveToFront,[\s\S]*?onMoveToBack,/)
-  assert.match(src, /aria-label=\{`\$\{ptBR\.layerPanel\.moveToFront\}: \$\{layerLabel\}`\}[\s\S]*?disabled=\{isFirst\}[\s\S]*?onClick=\{\(\) => onMoveToFront\(node\.id\)\}/)
-  assert.match(src, /aria-label=\{`\$\{ptBR\.layerPanel\.moveUp\}: \$\{layerLabel\}`\}[\s\S]*?disabled=\{isFirst\}[\s\S]*?onClick=\{\(\) => onMoveForward\(node\.id\)\}/)
-  assert.match(src, /aria-label=\{`\$\{ptBR\.layerPanel\.moveDown\}: \$\{layerLabel\}`\}[\s\S]*?disabled=\{isLast\}[\s\S]*?onClick=\{\(\) => onMoveBackward\(node\.id\)\}/)
-  assert.match(src, /aria-label=\{`\$\{ptBR\.layerPanel\.moveToBack\}: \$\{layerLabel\}`\}[\s\S]*?disabled=\{isLast\}[\s\S]*?onClick=\{\(\) => onMoveToBack\(node\.id\)\}/)
+  assert.match(
+    src,
+    /aria-label=\{`\$\{ptBR\.layerPanel\.moveToFront\}: \$\{layerLabel\}`\}[\s\S]*?disabled=\{isFirst\}[\s\S]*?onClick=\{\(\) => onMoveToFront\(node\.id\)\}/
+  )
+  assert.match(
+    src,
+    /aria-label=\{`\$\{ptBR\.layerPanel\.moveUp\}: \$\{layerLabel\}`\}[\s\S]*?disabled=\{isFirst\}[\s\S]*?onClick=\{\(\) => onMoveForward\(node\.id\)\}/
+  )
+  assert.match(
+    src,
+    /aria-label=\{`\$\{ptBR\.layerPanel\.moveDown\}: \$\{layerLabel\}`\}[\s\S]*?disabled=\{isLast\}[\s\S]*?onClick=\{\(\) => onMoveBackward\(node\.id\)\}/
+  )
+  assert.match(
+    src,
+    /aria-label=\{`\$\{ptBR\.layerPanel\.moveToBack\}: \$\{layerLabel\}`\}[\s\S]*?disabled=\{isLast\}[\s\S]*?onClick=\{\(\) => onMoveToBack\(node\.id\)\}/
+  )
   assert.match(src, /disabled:opacity-40 disabled:cursor-not-allowed/)
   assert.match(src, /focus-visible:ring-2 focus-visible:ring-blue-400/)
 })
@@ -92,7 +104,7 @@ test('LabelCanvas emits onNodesChange synchronously on node updates and App wire
   assert.match(canvasSrc, /useEffect\(\(\) => \{\s*onNodesChangeRef\.current\?\.\(nodes\)\s*\}, \[nodes\]\)/)
 
   assert.match(appSrc, /onNodesChange=\{setCanvasNodes\}/)
-  const handleCanvasChangeBlock = appSrc.match(/const handleCanvasChange = useCallback\([\s\S]*?\n  \}, \[/)
+  const handleCanvasChangeBlock = appSrc.match(/const handleCanvasChange = useCallback\([\s\S]*?\n {2}\}, \[/)
   assert.ok(handleCanvasChangeBlock, 'expected handleCanvasChange callback in App.tsx')
   assert.doesNotMatch(handleCanvasChangeBlock[0], /setCanvasNodes\(/)
 })

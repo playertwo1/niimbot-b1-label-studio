@@ -10,18 +10,33 @@ export async function suggestCanvasTextFit(
   region: TextFitRegion,
   typography: TextFitTypography,
   availableFontFamilies?: readonly string[],
-  minFontSize?: number,
+  minFontSize?: number
 ): Promise<TextFitResult> {
   if (!document.fonts || typeof document.fonts.load !== 'function') {
-    return { status: 'measurement-error', originalText: text, message: 'Este navegador não permite confirmar o carregamento da fonte.' }
+    return {
+      status: 'measurement-error',
+      originalText: text,
+      message: 'Este navegador não permite confirmar o carregamento da fonte.',
+    }
   }
 
   const familyNames = typography.fontFamily.split(',').map((family) =>
-    family.trim().replace(/^['"]|['"]$/gu, '').toLocaleLowerCase()
+    family
+      .trim()
+      .replace(/^['"]|['"]$/gu, '')
+      .toLocaleLowerCase()
   )
   const knownFamilies = new Set(['arial', 'serif', 'sans-serif', 'monospace', 'system-ui', 'cursive', 'fantasy'])
-  if (!familyNames.some((family) => knownFamilies.has(family) || availableFontFamilies?.some((available) => available.toLocaleLowerCase() === family))) {
-    return { status: 'measurement-error', originalText: text, message: 'Não foi possível confirmar que a fonte selecionada está instalada. Escolha uma fonte disponível ou ajuste manualmente.' }
+  if (
+    !familyNames.some(
+      (family) => knownFamilies.has(family) || availableFontFamilies?.some((available) => available.toLocaleLowerCase() === family)
+    )
+  ) {
+    return {
+      status: 'measurement-error',
+      originalText: text,
+      message: 'Não foi possível confirmar que a fonte selecionada está instalada. Escolha uma fonte disponível ou ajuste manualmente.',
+    }
   }
 
   const initialFont = fontSpec(typography.fontSize, typography)
@@ -41,7 +56,7 @@ export async function suggestCanvasTextFit(
         context.font = fontSpec(fontSize, current)
         return context.measureText(value).width
       },
-      minFontSize,
+      minFontSize
     )
   } catch (error) {
     return {

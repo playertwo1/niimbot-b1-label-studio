@@ -131,14 +131,8 @@ test('grafo estático a partir de src/main.tsx não contém arestas eager para h
   const entry = path.join(SRC_DIR, 'main.tsx')
   const { visitedFiles, visitedPackages, parentOf } = walkEagerImportGraph(entry)
 
-  assert.ok(
-    !visitedPackages.has('html2canvas'),
-    `html2canvas não deve estar no grafo eager: ${formatChain('html2canvas', parentOf)}`,
-  )
-  assert.ok(
-    !visitedPackages.has('pdfjs-dist'),
-    `pdfjs-dist não deve estar no grafo eager: ${formatChain('pdfjs-dist', parentOf)}`,
-  )
+  assert.ok(!visitedPackages.has('html2canvas'), `html2canvas não deve estar no grafo eager: ${formatChain('html2canvas', parentOf)}`)
+  assert.ok(!visitedPackages.has('pdfjs-dist'), `pdfjs-dist não deve estar no grafo eager: ${formatChain('pdfjs-dist', parentOf)}`)
 
   const forbiddenFiles = [
     'src/lib/html-renderer.ts',
@@ -163,7 +157,7 @@ test('grafo estático a partir de src/main.tsx não contém arestas eager para h
     const absPath = path.join(FRONTEND_DIR, relPath)
     assert.ok(
       !visitedFiles.has(absPath),
-      `${relPath} não deve ser importado estaticamente no grafo inicial: ${formatChain(absPath, parentOf)}`,
+      `${relPath} não deve ser importado estaticamente no grafo inicial: ${formatChain(absPath, parentOf)}`
     )
   }
 })

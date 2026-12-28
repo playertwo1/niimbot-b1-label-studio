@@ -9,18 +9,13 @@ const niimbluelibStubUrl = new URL('./helpers/niimbluelib-stub.mjs', import.meta
 const labelRendererStubUrl = new URL('./helpers/label-renderer-canvas-stub.mjs', import.meta.url).href
 const mdiBatteryStubUrl = new URL('./helpers/mdi-battery-stub.mjs', import.meta.url).href
 
-const {
-  PrinterClient,
-  PrinterClientError,
-  normalizeBatteryPercent,
-  normalizeCombinedRfidInfo,
-} = await importWithOverrides(
+const { PrinterClient, PrinterClientError, normalizeBatteryPercent, normalizeCombinedRfidInfo } = await importWithOverrides(
   '../src/lib/printer-client.ts',
   {
     '@mmote/niimbluelib': niimbluelibStubUrl,
     './label-renderer': labelRendererStubUrl,
   },
-  import.meta.url,
+  import.meta.url
 )
 
 const telemetryHelpers = await importWithOverrides(
@@ -28,7 +23,7 @@ const telemetryHelpers = await importWithOverrides(
   {
     '@mdi/js': mdiBatteryStubUrl,
   },
-  import.meta.url,
+  import.meta.url
 )
 
 class TelemetryMockTransport {
@@ -79,7 +74,10 @@ class TelemetryMockTransport {
 
   off(event, listener) {
     const list = this.listeners.get(event) ?? []
-    this.listeners.set(event, list.filter((fn) => fn !== listener))
+    this.listeners.set(
+      event,
+      list.filter((fn) => fn !== listener)
+    )
   }
 
   emit(event, payload) {
@@ -311,10 +309,7 @@ test('PrinterClient.print pauses heartbeat before sending packets and resumes af
     transport.callLog.push(`send:${packet?.kind ?? 'packet'}`)
     throw new Error('Cover open')
   }
-  await assert.rejects(
-    () => client.print(new Uint8Array(16).fill(255), 4, 4, { density: 3, quantity: 1 }),
-    /Cover open/,
-  )
+  await assert.rejects(() => client.print(new Uint8Array(16).fill(255), 4, 4, { density: 3, quantity: 1 }), /Cover open/)
   assert.equal(transport.callLog[0], 'stopHeartbeat')
   assert.equal(transport.callLog[transport.callLog.length - 1], 'startHeartbeat')
   assert.equal(transport.heartbeatStarted, true)
@@ -327,18 +322,12 @@ test('PrinterClient.print pauses heartbeat before sending packets and resumes af
     return { page: 0, pagePrintProgress: 20, pageFeedProgress: 0 }
   }
   const controller = new AbortController()
-  const printPromise = client.print(
-    new Uint8Array(16).fill(255),
-    4,
-    4,
-    { density: 3, quantity: 1 },
-    { signal: controller.signal },
-  )
+  const printPromise = client.print(new Uint8Array(16).fill(255), 4, 4, { density: 3, quantity: 1 }, { signal: controller.signal })
   await new Promise((r) => setTimeout(r, 15))
   controller.abort()
   await assert.rejects(
     () => printPromise,
-    (err) => err instanceof PrinterClientError && err.code === 'PRINT_CANCELLED',
+    (err) => err instanceof PrinterClientError && err.code === 'PRINT_CANCELLED'
   )
   assert.equal(transport.callLog[0], 'stopHeartbeat')
   assert.equal(transport.callLog[transport.callLog.length - 1], 'startHeartbeat')
@@ -346,13 +335,16 @@ test('PrinterClient.print pauses heartbeat before sending packets and resumes af
 
   // 4. Mid-job disconnect: must NOT restart heartbeat after disconnect
   transport.callLog.length = 0
-  const disconnectedPrint = client.print(new Uint8Array(16).fill(255), 4, 4, { density: 3, quantity: 1 })
+  const disconnectedPrint = client.print(new Uint8Array(16).fill(255), 4, 4, {
+    density: 3,
+    quantity: 1,
+  })
   await new Promise((r) => setTimeout(r, 15))
   transport.connected = false
   transport.emit('disconnect')
   await assert.rejects(
     () => disconnectedPrint,
-    (err) => err instanceof PrinterClientError && err.code === 'PRINTER_NOT_CONNECTED',
+    (err) => err instanceof PrinterClientError && err.code === 'PRINTER_NOT_CONNECTED'
   )
   assert.equal(transport.heartbeatStarted, false)
   assert.ok(!transport.callLog.includes('startHeartbeat'))
@@ -485,7 +477,7 @@ test('PrinterClient stops heartbeat on superseded connection without clearing ac
   resolveSlowBle()
   await assert.rejects(
     () => supersededPromise,
-    (err) => err instanceof PrinterClientError && err.code === 'BLUETOOTH_CONNECTION_SUPERSEDED',
+    (err) => err instanceof PrinterClientError && err.code === 'BLUETOOTH_CONNECTION_SUPERSEDED'
   )
   assert.equal(slowBle.heartbeatStarted, false)
   assert.equal(slowBle.stopHeartbeatCalls, 1)
@@ -504,8 +496,11 @@ test('normalizeBatteryPercent and normalizeCombinedRfidInfo handle 0.49.1 and le
   assert.equal(normalizeBatteryPercent({}), null)
 
   assert.deepEqual(
-    normalizeCombinedRfidInfo({ labelRfidInfo: { tagPresent: false }, paperInfo: { valid: true, paperWidth: 50, paperHeight: 30 } }),
-    { tagPresent: false },
+    normalizeCombinedRfidInfo({
+      labelRfidInfo: { tagPresent: false },
+      paperInfo: { valid: true, paperWidth: 50, paperHeight: 30 },
+    }),
+    { tagPresent: false }
   )
   const valid = normalizeCombinedRfidInfo({
     labelRfidInfo: { tagPresent: true, allPaper: 150, usedPaper: 160, consumablesType: 1 },
@@ -701,7 +696,7 @@ test('resolveEffectiveLabelType pre-fills from RFID consumablesType and preserve
       rfidConsumablesType: 3,
       profileLabelType: 1,
     }),
-    3,
+    3
   )
 
   // Keeps manual override intact even when RFID changes
@@ -711,7 +706,7 @@ test('resolveEffectiveLabelType pre-fills from RFID consumablesType and preserve
       rfidConsumablesType: 3,
       profileLabelType: 1,
     }),
-    5,
+    5
   )
 
   // Falls back to profile labelType when RFID is absent
@@ -721,23 +716,14 @@ test('resolveEffectiveLabelType pre-fills from RFID consumablesType and preserve
       rfidConsumablesType: undefined,
       profileLabelType: 2,
     }),
-    2,
+    2
   )
 })
 
 test('PrinterPanel, LabelSettings, PrintDialog, and pt-BR expose required telemetry, heartbeat warning, and one-click RFID sizing UI', async () => {
-  const printerPanelSrc = await readFile(
-    new URL('../src/components/printer/PrinterPanel.tsx', import.meta.url),
-    'utf8',
-  )
-  const labelSettingsSrc = await readFile(
-    new URL('../src/components/designer/LabelSettings.tsx', import.meta.url),
-    'utf8',
-  )
-  const printDialogSrc = await readFile(
-    new URL('../src/components/printer/PrintDialog.tsx', import.meta.url),
-    'utf8',
-  )
+  const printerPanelSrc = await readFile(new URL('../src/components/printer/PrinterPanel.tsx', import.meta.url), 'utf8')
+  const labelSettingsSrc = await readFile(new URL('../src/components/designer/LabelSettings.tsx', import.meta.url), 'utf8')
+  const printDialogSrc = await readFile(new URL('../src/components/printer/PrintDialog.tsx', import.meta.url), 'utf8')
 
   // PrinterPanel inline + header battery & heartbeat warning & popover
   assert.match(printerPanelSrc, /data-testid="inline-printer-battery"/)
@@ -872,13 +858,13 @@ test('App.tsx does not subscribe to printerClient.subscribeTelemetry and consume
   const printDialogSrc = await readFile(new URL('../src/components/printer/PrintDialog.tsx', import.meta.url), 'utf8')
   const labelSettingsSrc = await readFile(new URL('../src/components/designer/LabelSettings.tsx', import.meta.url), 'utf8')
   const printBasketModalSrc = await readFile(new URL('../src/components/printer/PrintBasketModal.tsx', import.meta.url), 'utf8')
-  const printModalSharedSrc = await readFile(new URL('../src/components/printer/PrintModalShared.tsx', import.meta.url), 'utf8')
+  const printModalUtilsSrc = await readFile(new URL('../src/components/printer/printModalUtils.ts', import.meta.url), 'utf8')
 
   assert.doesNotMatch(appSrc, /printerClient\.subscribeTelemetry/)
   assert.doesNotMatch(appSrc, /setPrinterTelemetry/)
   assert.match(hookSrc, /useSyncExternalStore/)
   assert.match(hookSrc, /getTelemetrySnapshot/)
-  assert.match(printModalSharedSrc, /usePrinterTelemetry\(/)
+  assert.match(printModalUtilsSrc, /usePrinterTelemetry\(/)
 
   for (const [name, src] of [
     ['PrinterPanel', printerPanelSrc],
@@ -887,7 +873,11 @@ test('App.tsx does not subscribe to printerClient.subscribeTelemetry and consume
     assert.match(src, /usePrinterTelemetry\(/, `${name} must subscribe via usePrinterTelemetry()`)
   }
   assert.match(printDialogSrc, /useResolvedPrinterTelemetry\(/, 'PrintDialog must subscribe via useResolvedPrinterTelemetry()')
-  assert.match(printBasketModalSrc, /<InlinePrinterConnectionBar\b/, 'PrintBasketModal must delegate telemetry via InlinePrinterConnectionBar')
+  assert.match(
+    printBasketModalSrc,
+    /<InlinePrinterConnectionBar\b/,
+    'PrintBasketModal must delegate telemetry via InlinePrinterConnectionBar'
+  )
 })
 
 test('resolveRfidProfileMatch matches saved custom and built-in profiles by both dimensions and RFID media type', () => {
@@ -914,7 +904,7 @@ test('resolveRfidProfileMatch matches saved custom and built-in profiles by both
     30,
     [savedGap, savedTransparent],
     'top',
-    5, // Transparent
+    5 // Transparent
   )
   assert.equal(transparentMatch.matchedExisting, true)
   assert.equal(transparentMatch.profileId, 'custom-50x30-transparent')
@@ -925,7 +915,7 @@ test('resolveRfidProfileMatch matches saved custom and built-in profiles by both
     30,
     [savedGap],
     'top',
-    5, // Transparent
+    5 // Transparent
   )
   assert.equal(noTransparentProfile.matchedExisting, false)
   assert.match(noTransparentProfile.profileId, /-t5$/)

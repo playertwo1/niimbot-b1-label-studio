@@ -10,10 +10,7 @@ export interface DynamicCodeImageKeyInput {
 }
 
 export interface DynamicCodeImageCache<TImage = HTMLImageElement> {
-  getOrCreate: (
-    input: DynamicCodeImageKeyInput,
-    loader: () => Promise<TImage>,
-  ) => Promise<TImage>
+  getOrCreate: (input: DynamicCodeImageKeyInput, loader: () => Promise<TImage>) => Promise<TImage>
   clear: () => void
   has: (input: DynamicCodeImageKeyInput) => boolean
   size: () => number
@@ -36,7 +33,7 @@ export function buildDynamicCodeImageCacheKey(input: DynamicCodeImageKeyInput): 
  * least-recently-used entries once maxEntries is exceeded.
  */
 export function createDynamicCodeImageCache<TImage = HTMLImageElement>(
-  maxEntriesInput: number = DEFAULT_DYNAMIC_CODE_IMAGE_CACHE_LIMIT,
+  maxEntriesInput: number = DEFAULT_DYNAMIC_CODE_IMAGE_CACHE_LIMIT
 ): DynamicCodeImageCache<TImage> {
   const maxEntries = Math.max(1, Math.floor(maxEntriesInput))
   const cache = new Map<string, TImage>()

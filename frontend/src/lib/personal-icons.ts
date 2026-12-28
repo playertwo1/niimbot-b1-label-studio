@@ -52,14 +52,11 @@ export function validatePersonalIconSvg(size: number, text: string): void {
   }
 }
 
-export function assertUniquePersonalIconName(
-  name: string,
-  existing: Array<{ id: string; name: string }>,
-  excludeId?: string,
-): void {
+export function assertUniquePersonalIconName(name: string, existing: Array<{ id: string; name: string }>, excludeId?: string): void {
   const normalizedName = normalizePersonalIconName(name).toLowerCase()
-  if (existing.some((icon) => icon.id !== excludeId &&
-    typeof icon.name === 'string' && icon.name.trim().toLowerCase() === normalizedName)) {
+  if (
+    existing.some((icon) => icon.id !== excludeId && typeof icon.name === 'string' && icon.name.trim().toLowerCase() === normalizedName)
+  ) {
     throw new Error('Já existe um ícone pessoal com esse nome.')
   }
 }

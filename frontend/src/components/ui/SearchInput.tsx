@@ -2,8 +2,7 @@ import { useId, useRef, type InputHTMLAttributes } from 'react'
 import { ptBR } from '../../i18n/pt-BR'
 import { FORM_CONTROL_FOCUS_CLASS } from './formControlStyles'
 
-export interface SearchInputProps
-  extends Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type'> {
+export interface SearchInputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type'> {
   label: string
   value: string
   onChange: (value: string) => void

@@ -127,12 +127,7 @@ test('sequential flushes for the same template serialize without overlapping wri
 
   firstSave.resolve()
   await Promise.all([p1, p2])
-  assert.deepEqual(order, [
-    'start:tpl-a:first',
-    'end:tpl-a:first',
-    'start:tpl-a:second',
-    'end:tpl-a:second',
-  ])
+  assert.deepEqual(order, ['start:tpl-a:first', 'end:tpl-a:first', 'start:tpl-a:second', 'end:tpl-a:second'])
 })
 
 test('save-then-switch isolation discards saved variable edits so they never leak into another template', async (t) => {
@@ -343,12 +338,21 @@ test('App.tsx wires draftQueue for template switches, cleanup, save, delete, rev
   assert.doesNotMatch(app, /\b(saveDebounceRef|varSaveDebounceRef|pendingVarData)\b/)
   assert.doesNotMatch(app, /\bdb\.saveDraft\s*\(/)
   assert.match(app, /saveDraft:\s*db\.saveDraft\b/)
-  assert.match(app, /draftQueue\.flush\(id\)\.then\(\(\) => db\.getDraft\(id\)\)/)
+  assert.match(app, /draftQueue\s*\.flush\(id\)\s*\.then\(\(\) => db\.getDraft\(id\)\)/)
   assert.match(app, /return \(\) => \{\s*void draftQueue\.flush\(id\)\s*\}/)
-  assert.match(app, /const handleProfileChange = useCallback\(async \(presetId: string\) => \{[\s\S]*?draftQueue\.schedule\(selectedTemplateId,\s*\{\s*label_profile:\s*presetId\s*\}\)[\s\S]*?await draftQueue\.flush\(selectedTemplateId\)/)
-  assert.match(app, /const handleProjectSettingsChange = useCallback\(async \([\s\S]*?draftQueue\.schedule\(selectedTemplateId,\s*patch\)[\s\S]*?await draftQueue\.flush\(selectedTemplateId\)/)
-  assert.match(app, /const handleSwitchMode = useCallback\(\(targetMode: 'canvas' \| 'html'\) => \{[\s\S]*?draftQueue\.schedule\(selectedTemplateId,\s*\{\s*mode:\s*targetMode\s*\}\)[\s\S]*?void draftQueue\.flush\(selectedTemplateId\)/)
-  assert.match(app, /const handleSaveTemplate = useCallback\(async \(\) => \{[\s\S]*?await draftQueue\.discard\(selectedTemplateId\)/)
-  assert.match(app, /const handleDeleteTemplate = useCallback\(async \(id: string\) => \{[\s\S]*?await draftQueue\.discard\(id\)/)
-  assert.match(app, /const handleRevertTemplate = useCallback\(async \(\) => \{[\s\S]*?await draftQueue\.discard\(selectedTemplateId\)/)
+  assert.match(
+    app,
+    /const handleProfileChange = useCallback\(\s*async \(presetId: string\) => \{[\s\S]*?draftQueue\.schedule\(selectedTemplateId,\s*\{\s*label_profile:\s*presetId\s*\}\)[\s\S]*?await draftQueue\.flush\(selectedTemplateId\)/
+  )
+  assert.match(
+    app,
+    /const handleProjectSettingsChange = useCallback\(\s*async \([\s\S]*?draftQueue\.schedule\(selectedTemplateId,\s*patch\)[\s\S]*?await draftQueue\.flush\(selectedTemplateId\)/
+  )
+  assert.match(
+    app,
+    /const handleSwitchMode = useCallback\(\s*\(targetMode: 'canvas' \| 'html'\) => \{[\s\S]*?draftQueue\.schedule\(selectedTemplateId,\s*\{\s*mode:\s*targetMode\s*\}\)[\s\S]*?void draftQueue\.flush\(selectedTemplateId\)/
+  )
+  assert.match(app, /const handleSaveTemplate = useCallback\(\s*async \(\) => \{[\s\S]*?await draftQueue\.discard\(selectedTemplateId\)/)
+  assert.match(app, /const handleDeleteTemplate = useCallback\(\s*async \(id: string\) => \{[\s\S]*?await draftQueue\.discard\(id\)/)
+  assert.match(app, /const handleRevertTemplate = useCallback\(\s*async \(\) => \{[\s\S]*?await draftQueue\.discard\(selectedTemplateId\)/)
 })

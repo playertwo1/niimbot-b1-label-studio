@@ -17,19 +17,10 @@ export function canPrintBatchReview(options: {
   batchError: string | null
   printing: boolean
 }): boolean {
-  return (
-    options.printerConnected &&
-    options.batchRowsReady &&
-    !options.batchPreparing &&
-    !options.batchError &&
-    !options.printing
-  )
+  return options.printerConnected && options.batchRowsReady && !options.batchPreparing && !options.batchError && !options.printing
 }
 
-export function resolveBatchRenderConcurrency(
-  mode: BatchEditorMode,
-  requestedConcurrency?: number
-): number {
+export function resolveBatchRenderConcurrency(mode: BatchEditorMode, requestedConcurrency?: number): number {
   if (mode === 'canvas') return 1
   const fallback = MAX_HTML_BATCH_CONCURRENCY
   const candidate = requestedConcurrency ?? fallback
@@ -131,22 +122,16 @@ export interface DirectRowRendererDeps {
   getSelectedTemplateId: () => string | null
   getEditorMode: () => BatchEditorMode
   getRenderEpoch: () => number
-  renderCanvasVariables: (
-    vars: Record<string, string>,
-    options?: RenderRowOptions,
-  ) => Promise<RenderedRowBitmap>
+  renderCanvasVariables: (vars: Record<string, string>, options?: RenderRowOptions) => Promise<RenderedRowBitmap>
   renderHtml: (
     html: string,
     w: number,
     h: number,
     vars: Record<string, string>,
-    referenceDate?: Date,
+    referenceDate?: Date
   ) => Promise<{ bitmap: Uint8Array; width: number; height: number }>
   getDefaultHtml: (profileId: string) => string
-  getCanvasSize: (
-    profileId: string,
-    displayOrientation: LabelDisplayOrientation
-  ) => { w: number; h: number }
+  getCanvasSize: (profileId: string, displayOrientation: LabelDisplayOrientation) => { w: number; h: number }
 }
 
 /**
@@ -181,10 +166,7 @@ export function createDirectRowRenderer(
     let rendered: RenderedRowBitmap
     if (mode === 'html') {
       const html = template.html ?? deps.getDefaultHtml(template.label_profile)
-      const { w, h } = deps.getCanvasSize(
-        template.label_profile,
-        template.display_orientation ?? 'landscape'
-      )
+      const { w, h } = deps.getCanvasSize(template.label_profile, template.display_orientation ?? 'landscape')
       const result = await deps.renderHtml(html, w, h, requestedValues, options?.referenceDate)
       rendered = {
         bitmap: new Uint8Array(result.bitmap),

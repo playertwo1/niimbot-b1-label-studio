@@ -43,13 +43,9 @@ export interface TransportSupportEnv {
 
 export function getPrinterTransportSupport(env?: TransportSupportEnv): PrinterTransportSupport {
   const win = typeof window !== 'undefined' ? window : undefined
-  const nav =
-    typeof navigator !== 'undefined'
-      ? (navigator as Navigator & { bluetooth?: unknown; serial?: unknown })
-      : undefined
+  const nav = typeof navigator !== 'undefined' ? (navigator as Navigator & { bluetooth?: unknown; serial?: unknown }) : undefined
   const globalSecure =
-    typeof globalThis !== 'undefined' &&
-    typeof (globalThis as { isSecureContext?: unknown }).isSecureContext === 'boolean'
+    typeof globalThis !== 'undefined' && typeof (globalThis as { isSecureContext?: unknown }).isSecureContext === 'boolean'
       ? Boolean((globalThis as { isSecureContext?: unknown }).isSecureContext)
       : true
 
@@ -60,15 +56,9 @@ export function getPrinterTransportSupport(env?: TransportSupportEnv): PrinterTr
         ? win.isSecureContext
         : globalSecure
 
-  const hasBluetooth =
-    typeof env?.hasBluetooth === 'boolean'
-      ? env.hasBluetooth
-      : Boolean(nav && 'bluetooth' in nav && nav.bluetooth)
+  const hasBluetooth = typeof env?.hasBluetooth === 'boolean' ? env.hasBluetooth : Boolean(nav && 'bluetooth' in nav && nav.bluetooth)
 
-  const hasSerial =
-    typeof env?.hasSerial === 'boolean'
-      ? env.hasSerial
-      : Boolean(nav && 'serial' in nav && nav.serial)
+  const hasSerial = typeof env?.hasSerial === 'boolean' ? env.hasSerial : Boolean(nav && 'serial' in nav && nav.serial)
 
   const bluetooth: TransportCapability = !isSecureContext
     ? { supported: false, reason: 'insecure-context' }
@@ -136,10 +126,7 @@ export function createEmptyPrinterTelemetry(): PrinterTelemetry {
   }
 }
 
-function arePrinterRfidSummariesEqual(
-  a: PrinterRfidSummary | null,
-  b: PrinterRfidSummary | null,
-): boolean {
+function arePrinterRfidSummariesEqual(a: PrinterRfidSummary | null, b: PrinterRfidSummary | null): boolean {
   if (a === b) return true
   if (!a || !b) return false
   return (
@@ -157,10 +144,7 @@ function arePrinterRfidSummariesEqual(
   )
 }
 
-function arePrinterTelemetryEqual(
-  a: PrinterTelemetry,
-  b: PrinterTelemetry,
-): boolean {
+function arePrinterTelemetryEqual(a: PrinterTelemetry, b: PrinterTelemetry): boolean {
   return (
     a.batteryPercent === b.batteryPercent &&
     a.heartbeatHealthy === b.heartbeatHealthy &&
@@ -192,8 +176,8 @@ export function normalizeBatteryPercent(source: BatterySourceLike | null | undef
     typeof source.chargeLevel === 'number' && Number.isFinite(source.chargeLevel)
       ? source.chargeLevel
       : typeof source.charge === 'number' && Number.isFinite(source.charge)
-      ? source.charge
-      : null
+        ? source.charge
+        : null
   if (legacyLevel === null) return null
   if (legacyLevel >= 0 && legacyLevel <= 4) {
     return Math.max(0, Math.min(100, Math.round(legacyLevel * 25)))
@@ -209,14 +193,11 @@ function isNonNegativeInteger(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0
 }
 
-export function normalizeCombinedRfidInfo(
-  raw: CombinedRfidInfo | RfidInfo | null | undefined,
-): PrinterRfidSummary | null {
+export function normalizeCombinedRfidInfo(raw: CombinedRfidInfo | RfidInfo | null | undefined): PrinterRfidSummary | null {
   if (!raw || typeof raw !== 'object') return null
   const combined = raw as CombinedRfidInfo & Partial<RfidInfo>
   const labelInfo: Partial<RfidInfo> | undefined =
-    combined.labelRfidInfo ??
-    ('tagPresent' in combined ? (combined as Partial<RfidInfo>) : undefined)
+    combined.labelRfidInfo ?? ('tagPresent' in combined ? (combined as Partial<RfidInfo>) : undefined)
   const paperInfo: Partial<PaperInfo> | undefined = combined.paperInfo
 
   if (!labelInfo && !paperInfo) return null
@@ -228,34 +209,23 @@ export function normalizeCombinedRfidInfo(
 
   const allPaper = isNonNegativeInteger(labelInfo?.allPaper) ? labelInfo.allPaper : undefined
   const usedPaper = isNonNegativeInteger(labelInfo?.usedPaper) ? labelInfo.usedPaper : undefined
-  const remainingPaper =
-    allPaper !== undefined && usedPaper !== undefined
-      ? Math.max(0, allPaper - usedPaper)
-      : undefined
+  const remainingPaper = allPaper !== undefined && usedPaper !== undefined ? Math.max(0, allPaper - usedPaper) : undefined
 
-  const rawConsumables =
-    isPositiveFiniteNumber(labelInfo?.consumablesType)
-      ? Math.round(labelInfo.consumablesType)
-      : isPositiveFiniteNumber(paperInfo?.paperType)
+  const rawConsumables = isPositiveFiniteNumber(labelInfo?.consumablesType)
+    ? Math.round(labelInfo.consumablesType)
+    : isPositiveFiniteNumber(paperInfo?.paperType)
       ? Math.round(paperInfo.paperType)
       : undefined
 
   const validPaperInfo = paperInfo && paperInfo.valid !== false ? paperInfo : undefined
-  const paperWidthMm = isPositiveFiniteNumber(validPaperInfo?.paperWidth)
-    ? Math.round(validPaperInfo.paperWidth * 10) / 10
-    : undefined
-  const paperHeightMm = isPositiveFiniteNumber(validPaperInfo?.paperHeight)
-    ? Math.round(validPaperInfo.paperHeight * 10) / 10
-    : undefined
+  const paperWidthMm = isPositiveFiniteNumber(validPaperInfo?.paperWidth) ? Math.round(validPaperInfo.paperWidth * 10) / 10 : undefined
+  const paperHeightMm = isPositiveFiniteNumber(validPaperInfo?.paperHeight) ? Math.round(validPaperInfo.paperHeight * 10) / 10 : undefined
 
   return {
     tagPresent: true,
     uuid: typeof labelInfo?.uuid === 'string' && labelInfo.uuid ? labelInfo.uuid : undefined,
     barCode: typeof labelInfo?.barCode === 'string' && labelInfo.barCode ? labelInfo.barCode : undefined,
-    serialNumber:
-      typeof labelInfo?.serialNumber === 'string' && labelInfo.serialNumber
-        ? labelInfo.serialNumber
-        : undefined,
+    serialNumber: typeof labelInfo?.serialNumber === 'string' && labelInfo.serialNumber ? labelInfo.serialNumber : undefined,
     allPaper,
     usedPaper,
     remainingPaper,
@@ -263,9 +233,7 @@ export function normalizeCombinedRfidInfo(
     paperWidthMm,
     paperHeightMm,
     paperDirection:
-      typeof validPaperInfo?.direction === 'number' && Number.isFinite(validPaperInfo.direction)
-        ? validPaperInfo.direction
-        : undefined,
+      typeof validPaperInfo?.direction === 'number' && Number.isFinite(validPaperInfo.direction) ? validPaperInfo.direction : undefined,
   }
 }
 
@@ -301,13 +269,8 @@ function getClientProtocol(client: NiimbotBluetoothClient | NiimbotSerialClient)
   return protocol
 }
 
-function encodeCanvasSingleColor(
-  canvas: HTMLCanvasElement,
-  printDirection: 'top' | 'left',
-): ReturnType<typeof ImageEncoder.encodeCanvas> {
-  const encodeFn = ImageEncoder.encodeCanvas as unknown as (
-    ...args: unknown[]
-  ) => ReturnType<typeof ImageEncoder.encodeCanvas>
+function encodeCanvasSingleColor(canvas: HTMLCanvasElement, printDirection: 'top' | 'left'): ReturnType<typeof ImageEncoder.encodeCanvas> {
+  const encodeFn = ImageEncoder.encodeCanvas as unknown as (...args: unknown[]) => ReturnType<typeof ImageEncoder.encodeCanvas>
   if (ImageEncoder.encodeCanvas.length === 2) {
     return encodeFn(canvas, printDirection)
   }
@@ -335,11 +298,7 @@ export class PrinterClientError extends Error {
   readonly code: PrinterClientErrorCode
   readonly details?: PrinterClientErrorDetails
 
-  constructor(
-    code: PrinterClientErrorCode,
-    message: string,
-    details?: PrinterClientErrorDetails,
-  ) {
+  constructor(code: PrinterClientErrorCode, message: string, details?: PrinterClientErrorDetails) {
     super(message)
     this.name = 'PrinterClientError'
     this.code = code
@@ -348,12 +307,7 @@ export class PrinterClientError extends Error {
 }
 
 export function isPrintCancelledError(error: unknown): boolean {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    'code' in error &&
-    (error as { code?: unknown }).code === 'PRINT_CANCELLED'
-  )
+  return typeof error === 'object' && error !== null && 'code' in error && (error as { code?: unknown }).code === 'PRINT_CANCELLED'
 }
 
 export type PrintProgressPhase = 'sending' | 'printing'
@@ -394,11 +348,7 @@ function isSamePrintProgress(left: PrintProgress, right: PrintProgress): boolean
   )
 }
 
-function removeClientListener(
-  emitter: EventEmitterLike,
-  event: string,
-  listener: (...args: unknown[]) => void,
-): void {
+function removeClientListener(emitter: EventEmitterLike, event: string, listener: (...args: unknown[]) => void): void {
   if (typeof emitter.off === 'function') {
     emitter.off(event, listener)
   } else if (typeof emitter.removeListener === 'function') {
@@ -421,7 +371,6 @@ export type PrintOptions = {
   offsetTransverseDots?: number
   offsetFeedDots?: number
 }
-
 
 export interface PrinterTransportFactories {
   createBluetoothClient?: () => NiimbotBluetoothClient
@@ -521,10 +470,7 @@ export class PrinterClient {
   }
 
   private updateTelemetry(patch: Partial<PrinterTelemetry>): void {
-    const nextRfid =
-      patch.rfid !== undefined
-        ? (patch.rfid ? { ...patch.rfid } : null)
-        : this.telemetry.rfid
+    const nextRfid = patch.rfid !== undefined ? (patch.rfid ? { ...patch.rfid } : null) : this.telemetry.rfid
     const candidate: PrinterTelemetry = {
       ...this.telemetry,
       ...patch,
@@ -550,10 +496,7 @@ export class PrinterClient {
     return this.activeType ? this.transports[this.activeType].client : null
   }
 
-  private isTransportCurrent(
-    type: ConnectionType,
-    client: TransportClient,
-  ): boolean {
+  private isTransportCurrent(type: ConnectionType, client: TransportClient): boolean {
     return this.transports[type].client === client
   }
 
@@ -561,15 +504,11 @@ export class PrinterClient {
     return this.getActiveClient() === client && client.isConnected()
   }
 
-  private isTransportHeartbeatActive(
-    client: NiimbotBluetoothClient | NiimbotSerialClient,
-  ): boolean {
+  private isTransportHeartbeatActive(client: NiimbotBluetoothClient | NiimbotSerialClient): boolean {
     return this.activeHeartbeatClient === client
   }
 
-  private startTransportHeartbeat(
-    client: NiimbotBluetoothClient | NiimbotSerialClient,
-  ): void {
+  private startTransportHeartbeat(client: NiimbotBluetoothClient | NiimbotSerialClient): void {
     const extras = client as unknown as TransportClientExtras
     if (typeof extras.startHeartbeat === 'function') {
       extras.startHeartbeat()
@@ -577,9 +516,7 @@ export class PrinterClient {
     }
   }
 
-  private stopTransportHeartbeat(
-    client: NiimbotBluetoothClient | NiimbotSerialClient,
-  ): void {
+  private stopTransportHeartbeat(client: NiimbotBluetoothClient | NiimbotSerialClient): void {
     const extras = client as unknown as TransportClientExtras
     extras.stopHeartbeat?.()
     if (this.activeHeartbeatClient === client) {
@@ -599,14 +536,8 @@ export class PrinterClient {
         typeof info.softwareVersion === 'string' && info.softwareVersion.trim()
           ? info.softwareVersion.trim()
           : this.telemetry.softwareVersion,
-      serialNumber:
-        typeof info.serial === 'string' && info.serial.trim()
-          ? info.serial.trim()
-          : this.telemetry.serialNumber,
-      modelId:
-        typeof info.modelId === 'number' && Number.isFinite(info.modelId)
-          ? info.modelId
-          : this.telemetry.modelId,
+      serialNumber: typeof info.serial === 'string' && info.serial.trim() ? info.serial.trim() : this.telemetry.serialNumber,
+      modelId: typeof info.modelId === 'number' && Number.isFinite(info.modelId) ? info.modelId : this.telemetry.modelId,
       batteryPercent: battery !== null ? battery : this.telemetry.batteryPercent,
     })
   }
@@ -618,10 +549,8 @@ export class PrinterClient {
       heartbeatHealthy: true,
       heartbeatFailedAttempts: 0,
       batteryPercent: battery !== null ? battery : this.telemetry.batteryPercent,
-      paperInserted:
-        typeof data.paperInserted === 'boolean' ? data.paperInserted : this.telemetry.paperInserted,
-      lidClosed:
-        typeof data.lidClosed === 'boolean' ? data.lidClosed : this.telemetry.lidClosed,
+      paperInserted: typeof data.paperInserted === 'boolean' ? data.paperInserted : this.telemetry.paperInserted,
+      lidClosed: typeof data.lidClosed === 'boolean' ? data.lidClosed : this.telemetry.lidClosed,
     })
   }
 
@@ -634,10 +563,7 @@ export class PrinterClient {
     })
   }
 
-  private attachClientListeners(
-    client: NiimbotBluetoothClient | NiimbotSerialClient,
-    type: ConnectionType,
-  ): () => void {
+  private attachClientListeners(client: NiimbotBluetoothClient | NiimbotSerialClient, type: ConnectionType): () => void {
     const emitter = client as unknown as EventEmitterLike
 
     const onPrinterInfoFetched = (rawEvent: unknown) => {
@@ -670,10 +596,7 @@ export class PrinterClient {
     const onRfidInfoFetched = (rawEvent: unknown) => {
       if (!this.isTransportCurrent(type, client)) return
       const evt = rawEvent as { info?: CombinedRfidInfo } | CombinedRfidInfo | undefined
-      const info =
-        evt && typeof evt === 'object' && 'info' in evt
-          ? evt.info
-          : (evt as CombinedRfidInfo | undefined)
+      const info = evt && typeof evt === 'object' && 'info' in evt ? evt.info : (evt as CombinedRfidInfo | undefined)
       this.applyRfidInfo(info)
     }
 
@@ -706,9 +629,7 @@ export class PrinterClient {
     }
   }
 
-  private seedInitialTelemetryAndStartHeartbeat(
-    client: NiimbotBluetoothClient | NiimbotSerialClient,
-  ): void {
+  private seedInitialTelemetryAndStartHeartbeat(client: NiimbotBluetoothClient | NiimbotSerialClient): void {
     const extras = client as unknown as TransportClientExtras
     if (typeof extras.getPrinterInfo === 'function') {
       try {
@@ -766,16 +687,11 @@ export class PrinterClient {
       const capability = support[type]
       if (!capability.supported) {
         if (capability.reason === 'insecure-context') {
-          throw new PrinterClientError(
-            'INSECURE_CONTEXT',
-            'Printer connection requires a secure HTTPS or localhost context',
-          )
+          throw new PrinterClientError('INSECURE_CONTEXT', 'Printer connection requires a secure HTTPS or localhost context')
         }
         throw new PrinterClientError(
           type === 'bluetooth' ? 'BLUETOOTH_UNSUPPORTED' : 'SERIAL_UNSUPPORTED',
-          type === 'bluetooth'
-            ? 'Web Bluetooth API is not supported in this browser'
-            : 'Web Serial API is not supported in this browser',
+          type === 'bluetooth' ? 'Web Bluetooth API is not supported in this browser' : 'Web Serial API is not supported in this browser'
         )
       }
     }
@@ -788,10 +704,7 @@ export class PrinterClient {
       await sameDisconnect
     }
     if (this.connectionGeneration !== generation) {
-      throw new PrinterClientError(
-        config.supersededErrorCode,
-        config.supersededErrorMessage,
-      )
+      throw new PrinterClientError(config.supersededErrorCode, config.supersededErrorMessage)
     }
 
     const peerDisconnect = this.disconnectTransport(config.peerType)
@@ -799,10 +712,7 @@ export class PrinterClient {
       await peerDisconnect
     }
     if (this.connectionGeneration !== generation) {
-      throw new PrinterClientError(
-        config.supersededErrorCode,
-        config.supersededErrorMessage,
-      )
+      throw new PrinterClientError(config.supersededErrorCode, config.supersededErrorMessage)
     }
 
     const slot = this.transports[type]
@@ -823,10 +733,7 @@ export class PrinterClient {
         detach()
         this.stopTransportHeartbeat(client)
         await client.disconnect().catch(() => undefined)
-        throw new PrinterClientError(
-          config.supersededErrorCode,
-          config.supersededErrorMessage,
-        )
+        throw new PrinterClientError(config.supersededErrorCode, config.supersededErrorMessage)
       }
       this.activeType = type
       this.deviceName = info.deviceName ?? config.defaultDeviceName
@@ -955,7 +862,11 @@ export class PrinterClient {
     }
 
     const printDirection = options.printDirection ?? 'top'
-    const { bitmap: workBitmap, width: workWidth, height: workHeight } = prepareB1PrintBitmap({
+    const {
+      bitmap: workBitmap,
+      width: workWidth,
+      height: workHeight,
+    } = prepareB1PrintBitmap({
       bitmap,
       width: bitmapWidth,
       height: bitmapHeight,
@@ -968,11 +879,10 @@ export class PrinterClient {
 
     const encoded = encodeCanvasSingleColor(canvas, printDirection)
     if (encoded.cols > B1_MAX_PRINT_WIDTH) {
-      throw new PrinterClientError(
-        'PRINT_WIDTH_EXCEEDED',
-        `B1 print width ${encoded.cols} exceeds ${B1_MAX_PRINT_WIDTH} dots`,
-        { widthDots: encoded.cols, maxWidthDots: B1_MAX_PRINT_WIDTH },
-      )
+      throw new PrinterClientError('PRINT_WIDTH_EXCEEDED', `B1 print width ${encoded.cols} exceeds ${B1_MAX_PRINT_WIDTH} dots`, {
+        widthDots: encoded.cols,
+        maxWidthDots: B1_MAX_PRINT_WIDTH,
+      })
     }
 
     if (execution?.signal?.aborted) {
@@ -1065,17 +975,13 @@ export class PrinterClient {
     const sendPacketsSequentially = async (
       packets: NiimbotPacket[],
       forceTimeout?: number,
-      onPacketDelivered?: (deliveredCount: number, totalCount: number) => void,
+      onPacketDelivered?: (deliveredCount: number, totalCount: number) => void
     ): Promise<void> => {
       let delivered = 0
       for (const packet of packets) {
         throwIfInterrupted()
         try {
-          await raceDisconnect(
-            forceTimeout === undefined
-              ? protocol.send(packet)
-              : protocol.send(packet, forceTimeout),
-          )
+          await raceDisconnect(forceTimeout === undefined ? protocol.send(packet) : protocol.send(packet, forceTimeout))
         } catch (error) {
           throwIfInterrupted()
           throw error
@@ -1137,10 +1043,7 @@ export class PrinterClient {
           const pageFeedProgress = clampPercent(status.pageFeedProgress)
           const currentPagePercent = clampPercent((pagePrintProgress + pageFeedProgress) / 2)
           const completedPages = Math.max(0, rawPage - 1)
-          const percent =
-            totalPages === 1
-              ? currentPagePercent
-              : clampPercent(((completedPages * 100) + currentPagePercent) / totalPages)
+          const percent = totalPages === 1 ? currentPagePercent : clampPercent((completedPages * 100 + currentPagePercent) / totalPages)
 
           emitProgress({
             phase: 'printing',
@@ -1229,13 +1132,7 @@ export class PrinterClient {
         } else {
           resolveTeardown()
         }
-        if (
-          printEnded &&
-          !printFailed &&
-          !cancelRequested &&
-          !disconnectRequested &&
-          this.isActiveConnectedClient(client)
-        ) {
+        if (printEnded && !printFailed && !cancelRequested && !disconnectRequested && this.isActiveConnectedClient(client)) {
           await this.refreshRfidInfo()
         }
         if (shouldResumeHeartbeat && this.isActiveConnectedClient(client)) {

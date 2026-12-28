@@ -13,12 +13,7 @@ export interface BasketItemPrintProgress {
 }
 
 function isBasketPrintCancelledError(error: unknown): boolean {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    'code' in error &&
-    (error as { code?: unknown }).code === 'PRINT_CANCELLED'
-  )
+  return typeof error === 'object' && error !== null && 'code' in error && (error as { code?: unknown }).code === 'PRINT_CANCELLED'
 }
 
 function normalizeBasketLabelType(value: unknown): B1LabelType {
@@ -29,11 +24,7 @@ function hasSameInlineCustomGeometry(profileA: string, profileB: string): boolea
   const parsedA = parseInlineCustomProfileId(profileA)
   const parsedB = parseInlineCustomProfileId(profileB)
   if (!parsedA || !parsedB) return false
-  return (
-    parsedA.widthMm === parsedB.widthMm &&
-    parsedA.heightMm === parsedB.heightMm &&
-    parsedA.printDirection === parsedB.printDirection
-  )
+  return parsedA.widthMm === parsedB.widthMm && parsedA.heightMm === parsedB.heightMm && parsedA.printDirection === parsedB.printDirection
 }
 
 export type BasketCompatibilityReason = 'material' | 'orientation' | 'media_type'
@@ -70,7 +61,11 @@ export type BasketCompatibilityResult =
 
 export function validateBasketCompatibility(
   existingItems: BasketItem[],
-  newItem: { labelProfile: string; displayOrientation: LabelDisplayOrientation; labelType?: number },
+  newItem: {
+    labelProfile: string
+    displayOrientation: LabelDisplayOrientation
+    labelType?: number
+  }
 ): BasketCompatibilityResult {
   if (existingItems.length === 0) {
     return { compatible: true }
@@ -79,9 +74,7 @@ export function validateBasketCompatibility(
   const base = existingItems[0]
   const baseLabelType = normalizeBasketLabelType(base.labelType)
   const newLabelType = normalizeBasketLabelType(newItem.labelType)
-  const sameMaterial =
-    newItem.labelProfile === base.labelProfile ||
-    hasSameInlineCustomGeometry(base.labelProfile, newItem.labelProfile)
+  const sameMaterial = newItem.labelProfile === base.labelProfile || hasSameInlineCustomGeometry(base.labelProfile, newItem.labelProfile)
 
   if (!sameMaterial) {
     return {
@@ -137,9 +130,7 @@ export function createBasketItem(params: {
       ? Math.round(params.offsetTransverseDots) || 0
       : 0
   const offsetFeedDots =
-    typeof params.offsetFeedDots === 'number' && Number.isFinite(params.offsetFeedDots)
-      ? Math.round(params.offsetFeedDots) || 0
-      : 0
+    typeof params.offsetFeedDots === 'number' && Number.isFinite(params.offsetFeedDots) ? Math.round(params.offsetFeedDots) || 0 : 0
 
   // Independent copy of bitmap and variable values
   const clonedBitmap = new Uint8Array(params.bitmap)
@@ -204,9 +195,7 @@ export async function prepareBasketItem(params: {
     w: rendered.w,
     h: rendered.h,
   }
-  const preflightWarnings = params.getPreflightWarnings
-    ? params.getPreflightWarnings(normalizedRendered)
-    : []
+  const preflightWarnings = params.getPreflightWarnings ? params.getPreflightWarnings(normalizedRendered) : []
 
   return createBasketItem({
     template: params.template,
@@ -266,18 +255,8 @@ export function getBasketSummary(items: BasketItem[]): BasketSummary {
   }
 }
 
-export function reorderBasketItems(
-  items: BasketItem[],
-  fromIndex: number,
-  toIndex: number,
-): BasketItem[] {
-  if (
-    fromIndex < 0 ||
-    fromIndex >= items.length ||
-    toIndex < 0 ||
-    toIndex >= items.length ||
-    fromIndex === toIndex
-  ) {
+export function reorderBasketItems(items: BasketItem[], fromIndex: number, toIndex: number): BasketItem[] {
+  if (fromIndex < 0 || fromIndex >= items.length || toIndex < 0 || toIndex >= items.length || fromIndex === toIndex) {
     return items
   }
 
@@ -312,20 +291,12 @@ export function resetBasketItemsForReprint(items: BasketItem[], itemIds?: string
   })
 }
 
-export function updateBasketItemQuantity(
-  items: BasketItem[],
-  id: string,
-  quantity: number,
-): BasketItem[] {
+export function updateBasketItemQuantity(items: BasketItem[], id: string, quantity: number): BasketItem[] {
   const validQty = Math.max(1, Math.min(1000, Math.floor(quantity)))
   return items.map((item) => (item.id === id ? { ...item, quantity: validQty } : item))
 }
 
-export function updateBasketItemDensity(
-  items: BasketItem[],
-  id: string,
-  density: number,
-): BasketItem[] {
+export function updateBasketItemDensity(items: BasketItem[], id: string, density: number): BasketItem[] {
   const validDensity = Math.max(1, Math.min(5, Math.floor(density)))
   return items.map((item) => (item.id === id ? { ...item, density: validDensity } : item))
 }
@@ -360,10 +331,7 @@ export async function executeBasketPrint(params: {
     }
   }
 
-  const updateItemAt = (
-    index: number,
-    patch: Partial<Pick<BasketItem, 'status' | 'errorMessage'>>,
-  ): BasketItem => {
+  const updateItemAt = (index: number, patch: Partial<Pick<BasketItem, 'status' | 'errorMessage'>>): BasketItem => {
     const updatedItem: BasketItem = {
       ...current[index],
       ...patch,

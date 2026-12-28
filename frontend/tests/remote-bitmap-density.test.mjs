@@ -53,7 +53,10 @@ test('App.tsx wraps remote bitmap atob in try/catch, sets pt-BR error, and forwa
   assert.equal(typeof ptBR.messages.remoteBitmapInvalidBase64, 'string')
   assert.ok(ptBR.messages.remoteBitmapInvalidBase64.length > 0)
 
-  assert.match(appSource, /try\s*\{[\s\S]*?atob\(event\.bitmap_b64\)[\s\S]*?\}\s*catch\s*\{[\s\S]*?setError\(ptBR\.messages\.remoteBitmapInvalidBase64\)/)
+  assert.match(
+    appSource,
+    /try\s*\{[\s\S]*?atob\(event\.bitmap_b64\)[\s\S]*?\}\s*catch\s*\{[\s\S]*?setError\(ptBR\.messages\.remoteBitmapInvalidBase64\)/
+  )
   assert.match(appSource, /density:\s*normalizeRemoteDensity\(event\.density\)/)
   assert.match(appSource, /initialDensity=\{remotePrintReview\?\.kind === 'bitmap' \? remotePrintReview\.density : undefined\}/)
 

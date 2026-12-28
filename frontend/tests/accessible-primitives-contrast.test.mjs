@@ -4,9 +4,13 @@ import { test } from 'node:test'
 
 function hexToRgb(hex) {
   const clean = hex.replace(/^#/, '')
-  const full = clean.length === 3
-    ? clean.split('').map((c) => c + c).join('')
-    : clean
+  const full =
+    clean.length === 3
+      ? clean
+          .split('')
+          .map((c) => c + c)
+          .join('')
+      : clean
   const num = Number.parseInt(full, 16)
   return [(num >> 16) & 255, (num >> 8) & 255, num & 255]
 }
@@ -33,9 +37,7 @@ test('Tailwind tokens: dark-surface ink tokens meet WCAG 2.1 AA (>= 4.5:1) and z
   const inkBlock = configSrc.match(/ink:\s*\{([\s\S]*?)\}/)
   assert.ok(inkBlock, 'tailwind.config.ts must define semantic ink color tokens')
 
-  const tokens = Object.fromEntries(
-    Array.from(inkBlock[1].matchAll(/(\w+):\s*'(#[0-9a-fA-F]{3,6})'/g)).map(([, k, v]) => [k, v])
-  )
+  const tokens = Object.fromEntries(Array.from(inkBlock[1].matchAll(/(\w+):\s*'(#[0-9a-fA-F]{3,6})'/g)).map(([, k, v]) => [k, v]))
 
   assert.ok(tokens.primary, 'ink.primary token must be defined')
   assert.ok(tokens.secondary, 'ink.secondary token must be defined')
@@ -45,10 +47,7 @@ test('Tailwind tokens: dark-surface ink tokens meet WCAG 2.1 AA (>= 4.5:1) and z
   for (const [tokenName, fgHex] of Object.entries(tokens)) {
     for (const bgHex of darkSurfaces) {
       const ratio = contrastRatio(fgHex, bgHex)
-      assert.ok(
-        ratio >= 4.5,
-        `ink.${tokenName} (${fgHex}) on ${bgHex} contrast ratio ${ratio.toFixed(2)}:1 must be >= 4.5:1`
-      )
+      assert.ok(ratio >= 4.5, `ink.${tokenName} (${fgHex}) on ${bgHex} contrast ratio ${ratio.toFixed(2)}:1 must be >= 4.5:1`)
     }
   }
 
@@ -111,7 +110,11 @@ test('Icon-only controls: AlignPanel (8), DocAlignPanel (6), and PrintBasketModa
 
   const basketSrc = await readFile(new URL('../src/components/printer/PrintBasketModal.tsx', import.meta.url), 'utf8')
   assert.match(basketSrc, /import \{ IconButton \} from '\.\.\/ui\/IconButton'/)
-  assert.equal((basketSrc.match(/<IconButton\b/g) ?? []).length, 6, 'PrintBasketModal should use IconButton for close + 5 row icon controls')
+  assert.equal(
+    (basketSrc.match(/<IconButton\b/g) ?? []).length,
+    6,
+    'PrintBasketModal should use IconButton for close + 5 row icon controls'
+  )
   assert.match(basketSrc, /aria-label=\{`Diminuir quantidade de \$\{item\.templateName\}`\}/)
   assert.match(basketSrc, /aria-label=\{`Aumentar quantidade de \$\{item\.templateName\}`\}/)
   assert.match(basketSrc, /aria-label=\{`Mover \$\{item\.templateName\} para cima`\}/)
@@ -129,7 +132,11 @@ test('Toggle groups: ToolSidebar, PropertiesPanel, and PrintDialog emit type="bu
   const propsSrc = await readFile(new URL('../src/components/designer/PropertiesPanel.tsx', import.meta.url), 'utf8')
   assert.match(propsSrc, /import \{ ToggleButton, ToggleButtonGroup \} from '\.\.\/ui\/ToggleButtonGroup'/)
   assert.equal((propsSrc.match(/<ToggleButton\b/g) ?? []).length, 2, 'PropertiesPanel must use ToggleButton for Bold and Italic')
-  assert.equal((propsSrc.match(/<ToggleButtonGroup\b/g) ?? []).length, 5, 'PropertiesPanel must use ToggleButtonGroup for align, heightMode, verticalAlign, QR errorCorrection, and ditherAlgorithm')
+  assert.equal(
+    (propsSrc.match(/<ToggleButtonGroup\b/g) ?? []).length,
+    5,
+    'PropertiesPanel must use ToggleButtonGroup for align, heightMode, verticalAlign, QR errorCorrection, and ditherAlgorithm'
+  )
 
   const printDialogSrc = await readFile(new URL('../src/components/printer/PrintDialog.tsx', import.meta.url), 'utf8')
   assert.match(printDialogSrc, /import \{ ToggleButtonGroup \} from '\.\.\/ui\/ToggleButtonGroup'/)
@@ -141,7 +148,11 @@ test('PrintBasketModal: replaces broken z-60 ConfirmOverlay and native confirm()
   assert.doesNotMatch(basketSrc, /\bz-60\b/, 'PrintBasketModal must not contain invalid z-60 class')
   assert.doesNotMatch(basketSrc, /\b(?:window\.)?confirm\s*\(/, 'PrintBasketModal must not call native confirm()')
   assert.match(basketSrc, /import \{ ConfirmDialog \} from '\.\.\/ui\/ConfirmDialog'/)
-  assert.equal((basketSrc.match(/<ConfirmDialog\b/g) ?? []).length, 2, 'PrintBasketModal must render ConfirmDialog for both print and clear actions')
+  assert.equal(
+    (basketSrc.match(/<ConfirmDialog\b/g) ?? []).length,
+    2,
+    'PrintBasketModal must render ConfirmDialog for both print and clear actions'
+  )
 })
 
 test('Localization: PropertiesPanel uses ptBR for empty-selection and multi-selection messages with no English strings', async () => {
@@ -162,9 +173,7 @@ test('Tailwind semantic contrast tokens: accent, border-control, and focus meet 
 
   const accentBlock = configSrc.match(/accent:\s*\{([\s\S]*?)\}/)
   assert.ok(accentBlock, 'tailwind.config.ts must define structured semantic accent tokens')
-  const accentTokens = Object.fromEntries(
-    Array.from(accentBlock[1].matchAll(/(\w+):\s*'(#[0-9a-fA-F]{3,6})'/g)).map(([, k, v]) => [k, v])
-  )
+  const accentTokens = Object.fromEntries(Array.from(accentBlock[1].matchAll(/(\w+):\s*'(#[0-9a-fA-F]{3,6})'/g)).map(([, k, v]) => [k, v]))
 
   assert.equal(accentTokens.DEFAULT, '#2563eb', 'accent.DEFAULT must be #2563eb')
   assert.equal(accentTokens.hover, '#1d4ed8', 'accent.hover must be #1d4ed8')
@@ -182,9 +191,7 @@ test('Tailwind semantic contrast tokens: accent, border-control, and focus meet 
   // Control border and focus ring tokens (>= 3.0:1 non-text contrast)
   const borderBlock = configSrc.match(/borderColor:\s*\{([\s\S]*?)\}/)
   assert.ok(borderBlock, 'tailwind.config.ts must define borderColor semantic tokens')
-  const borderTokens = Object.fromEntries(
-    Array.from(borderBlock[1].matchAll(/(\w+):\s*'(#[0-9a-fA-F]{3,6})'/g)).map(([, k, v]) => [k, v])
-  )
+  const borderTokens = Object.fromEntries(Array.from(borderBlock[1].matchAll(/(\w+):\s*'(#[0-9a-fA-F]{3,6})'/g)).map(([, k, v]) => [k, v]))
   assert.equal(borderTokens.control, '#808080', 'borderColor.control must be #808080')
   assert.equal(borderTokens.focus, '#60a5fa', 'borderColor.focus must be #60a5fa')
 
@@ -197,7 +204,11 @@ test('Tailwind semantic contrast tokens: accent, border-control, and focus meet 
 test('CodeMirror HtmlEditor: applies WCAG AA contrast overrides over oneDark (#282c34)', async () => {
   const htmlEditorSrc = await readFile(new URL('../src/components/designer/HtmlEditor.tsx', import.meta.url), 'utf8')
   assert.match(htmlEditorSrc, /Prec\.high\(editorLayoutTheme\)/, 'HtmlEditor must layer gutter theme with Prec.high')
-  assert.match(htmlEditorSrc, /Prec\.high\(syntaxHighlighting\(editorContrastHighlightStyle\)\)/, 'HtmlEditor must layer syntax highlight overrides with Prec.high')
+  assert.match(
+    htmlEditorSrc,
+    /Prec\.high\(syntaxHighlighting\(editorContrastHighlightStyle\)\)/,
+    'HtmlEditor must layer syntax highlight overrides with Prec.high'
+  )
   assert.match(htmlEditorSrc, /#9da5b4/, 'HtmlEditor gutters must use #9da5b4')
   assert.match(htmlEditorSrc, /#9aa2b1/, 'HtmlEditor comments must use #9aa2b1')
   assert.match(htmlEditorSrc, /#f07178/, 'HtmlEditor HTML tags must use #f07178')
@@ -207,4 +218,3 @@ test('CodeMirror HtmlEditor: applies WCAG AA contrast overrides over oneDark (#2
   assert.ok(contrastRatio('#9aa2b1', cmBg) >= 4.5, 'CodeMirror comment #9aa2b1 on #282c34 must be >= 4.5:1')
   assert.ok(contrastRatio('#f07178', cmBg) >= 4.5, 'CodeMirror tag #f07178 on #282c34 must be >= 4.5:1')
 })
-

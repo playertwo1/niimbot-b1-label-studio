@@ -21,22 +21,55 @@ export function NodeThumbnail({ node }: { node: NodeConfig }) {
         fontStyle={node.fontStyle.includes('italic') ? 'italic' : 'normal'}
         textAnchor={anchor}
       >
-        {lines.map((line, index) => <tspan key={`${node.id}-${index}`} x={textX} dy={index === 0 ? 0 : lineHeight}>{line}</tspan>)}
+        {lines.map((line, index) => (
+          <tspan key={`${node.id}-${index}`} x={textX} dy={index === 0 ? 0 : lineHeight}>
+            {line}
+          </tspan>
+        ))}
       </text>
     )
   }
   if (node.type === 'rect') {
-    return <rect x={node.x} y={node.y} width={node.width} height={node.height} fill={svgFill(node.fill)} stroke={node.stroke || '#000'} strokeWidth={node.strokeWidth || 1} />
+    return (
+      <rect
+        x={node.x}
+        y={node.y}
+        width={node.width}
+        height={node.height}
+        fill={svgFill(node.fill)}
+        stroke={node.stroke || '#000'}
+        strokeWidth={node.strokeWidth || 1}
+      />
+    )
   }
   if (node.type === 'circle') {
-    return <ellipse cx={node.x} cy={node.y} rx={node.radiusX} ry={node.radiusY} fill={svgFill(node.fill)} stroke={node.stroke || '#000'} strokeWidth={node.strokeWidth || 1} />
+    return (
+      <ellipse
+        cx={node.x}
+        cy={node.y}
+        rx={node.radiusX}
+        ry={node.radiusY}
+        fill={svgFill(node.fill)}
+        stroke={node.stroke || '#000'}
+        strokeWidth={node.strokeWidth || 1}
+      />
+    )
   }
   if (node.type === 'line') {
     const pairs: string[] = []
     for (let index = 0; index + 1 < node.points.length; index += 2) {
       pairs.push(`${node.x + node.points[index]},${node.y + node.points[index + 1]}`)
     }
-    return <polyline points={pairs.join(' ')} fill="none" stroke={node.stroke || '#000'} strokeWidth={node.strokeWidth || 1} strokeLinejoin="round" strokeLinecap="round" />
+    return (
+      <polyline
+        points={pairs.join(' ')}
+        fill="none"
+        stroke={node.stroke || '#000'}
+        strokeWidth={node.strokeWidth || 1}
+        strokeLinejoin="round"
+        strokeLinecap="round"
+      />
+    )
   }
   if (node.type === 'image' && node.src.startsWith('data:image/')) {
     return <image href={node.src} x={node.x} y={node.y} width={node.width} height={node.height} preserveAspectRatio="xMidYMid meet" />

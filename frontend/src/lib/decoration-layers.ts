@@ -13,16 +13,16 @@ export function isDecorationId(id: string): boolean {
 }
 
 /** Gera os nós de cada área (create recebe a largura e a altura) e os desloca para a posição dela. */
-export function placeInAreas(
-  areas: readonly LabelArea[],
-  create: (width: number, height: number) => NodeConfig[],
-): NodeConfig[] {
+export function placeInAreas(areas: readonly LabelArea[], create: (width: number, height: number) => NodeConfig[]): NodeConfig[] {
   return areas.flatMap((area) =>
-    create(area.width, area.height).map((node) => ({
-      ...node,
-      x: node.x + area.x,
-      y: node.y + area.y,
-    }) as NodeConfig),
+    create(area.width, area.height).map(
+      (node) =>
+        ({
+          ...node,
+          x: node.x + area.x,
+          y: node.y + area.y,
+        }) as NodeConfig
+    )
   )
 }
 
@@ -34,7 +34,7 @@ export function insertBackground(existing: readonly NodeConfig[], nodes: readonl
 /** Insere a moldura logo depois dos fundos e antes do resto do conteúdo. */
 export function insertFrame(existing: readonly NodeConfig[], nodes: readonly NodeConfig[]): NodeConfig[] {
   const framed = nodes.map((node) =>
-    node.id.startsWith(FRAME_ID_PREFIX) ? node : ({ ...node, id: `${FRAME_ID_PREFIX}${node.id}` } as NodeConfig),
+    node.id.startsWith(FRAME_ID_PREFIX) ? node : ({ ...node, id: `${FRAME_ID_PREFIX}${node.id}` } as NodeConfig)
   )
   let index = 0
   while (index < existing.length && isBackgroundId(existing[index].id)) index += 1

@@ -17,7 +17,10 @@ test('renders a 400x240 bitmap with only black and white', () => {
   assert.equal(width, 400)
   assert.equal(height, 240)
   assert.equal(bitmap.length, WIDTH * HEIGHT)
-  assert.deepEqual([...new Set(bitmap)].sort((a, b) => a - b), [0, 255])
+  assert.deepEqual(
+    [...new Set(bitmap)].sort((a, b) => a - b),
+    [0, 255]
+  )
 })
 
 test('window frame is on columns 8 and 391 and rows 0 and 239, with no ink in columns 7 and 392', () => {
@@ -43,8 +46,7 @@ test('mm ticks: row 1 has a tick every 8 px, row 8 only every 40 px', () => {
 
 test('QR fixture is drawn and no ink falls outside columns 8..391', () => {
   const modules = QRCode.create('B1 50x30 CAL').modules
-  const grid = Array.from({ length: modules.size }, (_, y) =>
-    Array.from({ length: modules.size }, (_, x) => modules.get(x, y)))
+  const grid = Array.from({ length: modules.size }, (_, y) => Array.from({ length: modules.size }, (_, x) => modules.get(x, y)))
   assert.equal(grid.length, 21)
   const withQr = calibration.renderB1Calibration(grid).bitmap
   assert.notDeepEqual(withQr, bitmap)

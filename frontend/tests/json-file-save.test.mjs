@@ -139,7 +139,7 @@ test('saveJsonFile writes formatted JSON via showSaveFilePicker when available',
       })
       assert.equal(createdBlobs.length, 0)
       assert.equal(createdLinks.length, 0)
-    },
+    }
   )
 })
 
@@ -153,11 +153,11 @@ test('saveJsonFile propagates AbortError without falling back to blob download',
     async ({ createdBlobs, createdLinks }) => {
       await assert.rejects(
         () => saveJsonFile({ a: 1 }, { filename: 'aborted.json', description: 'JSON file' }),
-        (err) => err instanceof DOMException && err.name === 'AbortError',
+        (err) => err instanceof DOMException && err.name === 'AbortError'
       )
       assert.equal(createdBlobs.length, 0)
       assert.equal(createdLinks.length, 0)
-    },
+    }
   )
 })
 
@@ -171,11 +171,11 @@ test('saveJsonFile propagates non-abort picker errors without falling back to bl
     async ({ createdBlobs, createdLinks }) => {
       await assert.rejects(
         () => saveJsonFile({ a: 1 }, { filename: 'failed.json', description: 'JSON file' }),
-        (err) => err instanceof Error && err.message === 'Disk full',
+        (err) => err instanceof Error && err.message === 'Disk full'
       )
       assert.equal(createdBlobs.length, 0)
       assert.equal(createdLinks.length, 0)
-    },
+    }
   )
 })
 
@@ -219,10 +219,13 @@ test('saveJsonFile falls back to blob download with 1000 ms URL revocation when 
 
 test('saveJsonFile guards undefined window and falls back to blob download', async () => {
   await withMockBrowserEnv({ hasWindow: false }, async ({ createdLinks, revokedUrls, scheduledTimers }) => {
-    const result = await saveJsonFile({ ok: true }, {
-      filename: 'no-window.json',
-      description: 'JSON file',
-    })
+    const result = await saveJsonFile(
+      { ok: true },
+      {
+        filename: 'no-window.json',
+        description: 'JSON file',
+      }
+    )
 
     assert.equal(result.method, 'download')
     assert.equal(result.filename, 'no-window.json')
@@ -265,7 +268,7 @@ test('downloadJsonFile always triggers direct blob download even when showSaveFi
       assert.deepEqual(revokedUrls, [])
       scheduledTimers[0].callback()
       assert.deepEqual(revokedUrls, ['blob:mock-1'])
-    },
+    }
   )
 })
 
@@ -304,7 +307,7 @@ test('downloadBackupPackage preserves signature, { filename, bytes } return shap
       assert.equal(seenDescription, 'Arquivo de Backup JSON')
       assert.deepEqual(Object.keys(result).sort(), ['bytes', 'filename'])
       assert.deepEqual(result, { filename: 'backup-test.json', bytes: expectedBytes })
-    },
+    }
   )
 
   await withMockBrowserEnv(
@@ -316,13 +319,10 @@ test('downloadBackupPackage preserves signature, { filename, bytes } return shap
     async ({ createdBlobs }) => {
       await assert.rejects(
         () => downloadBackupPackage(pkg, 'backup-cancel.json'),
-        (err) =>
-          err instanceof DOMException &&
-          err.name === 'AbortError' &&
-          err.message === 'Download cancelado pelo usuário.',
+        (err) => err instanceof DOMException && err.name === 'AbortError' && err.message === 'Download cancelado pelo usuário.'
       )
       assert.equal(createdBlobs.length, 0)
-    },
+    }
   )
 
   await withMockBrowserEnv({}, async ({ createdLinks, scheduledTimers, revokedUrls }) => {

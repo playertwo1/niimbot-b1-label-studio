@@ -50,9 +50,7 @@ function sanitizeOffsetDots(value: number | undefined): number {
  * Normalize optional or partial offset inputs into explicit finite integer dots,
  * defaulting missing or non-finite values to 0.
  */
-export function resolveB1CalibrationOffsets(
-  options?: B1PrepareOptions | null
-): B1CalibrationOffsets {
+export function resolveB1CalibrationOffsets(options?: B1PrepareOptions | null): B1CalibrationOffsets {
   return {
     offsetTransverseDots: sanitizeOffsetDots(options?.offsetTransverseDots),
     offsetFeedDots: sanitizeOffsetDots(options?.offsetFeedDots),
@@ -119,12 +117,7 @@ export function prepareBitmapForB1(
     throw new RangeError('Bitmap data length must match its dimensions')
   }
 
-  const { sourceStartX, sourceStartY, outputWidth, outputHeight } = getB1PrepareWindow(
-    width,
-    height,
-    printDirection,
-    options
-  )
+  const { sourceStartX, sourceStartY, outputWidth, outputHeight } = getB1PrepareWindow(width, height, printDirection, options)
   const output = new Uint8Array(outputWidth * outputHeight)
 
   for (let y = 0; y < outputHeight; y++) {
@@ -185,9 +178,11 @@ export function selectBitmapHalfForB1(
  * and optionally selects top/bottom half for double/cable labels.
  * Requires explicit calibration offsets so callers cannot silently omit them.
  */
-export function prepareB1PrintBitmap(
-  input: B1PrintPipelineInput
-): { bitmap: Uint8Array; width: number; height: number } {
+export function prepareB1PrintBitmap(input: B1PrintPipelineInput): {
+  bitmap: Uint8Array
+  width: number
+  height: number
+} {
   const { bitmap, width, height, printDirection, printHalf = 'both', calibration } = input
   const prepared = prepareBitmapForB1(bitmap, width, height, printDirection, calibration)
   if (printHalf === 'top' || printHalf === 'bottom') {
@@ -197,18 +192,16 @@ export function prepareB1PrintBitmap(
 }
 
 const BAYER_4X4 = [
-  [ 0,  8,  2, 10],
-  [12,  4, 14,  6],
-  [ 3, 11,  1,  9],
-  [15,  7, 13,  5],
+  [0, 8, 2, 10],
+  [12, 4, 14, 6],
+  [3, 11, 1, 9],
+  [15, 7, 13, 5],
 ]
 
 function applyFloydSteinberg(gray: Float32Array, canvasW: number, region: ImageDitherRegion): void {
   const { x: rx, y: ry, w, h, threshold } = region
   const sub = new Float32Array(w * h)
-  for (let row = 0; row < h; row++)
-    for (let col = 0; col < w; col++)
-      sub[row * w + col] = gray[(ry + row) * canvasW + (rx + col)]
+  for (let row = 0; row < h; row++) for (let col = 0; col < w; col++) sub[row * w + col] = gray[(ry + row) * canvasW + (rx + col)]
 
   for (let row = 0; row < h; row++) {
     for (let col = 0; col < w; col++) {
@@ -216,25 +209,21 @@ function applyFloydSteinberg(gray: Float32Array, canvasW: number, region: ImageD
       const neu = old < threshold ? 0 : 255
       sub[row * w + col] = neu
       const err = old - neu
-      if (col + 1 < w) sub[row * w + col + 1] += err * 7 / 16
+      if (col + 1 < w) sub[row * w + col + 1] += (err * 7) / 16
       if (row + 1 < h) {
-        if (col > 0) sub[(row + 1) * w + col - 1] += err * 3 / 16
-        sub[(row + 1) * w + col] += err * 5 / 16
+        if (col > 0) sub[(row + 1) * w + col - 1] += (err * 3) / 16
+        sub[(row + 1) * w + col] += (err * 5) / 16
         if (col + 1 < w) sub[(row + 1) * w + col + 1] += err / 16
       }
     }
   }
-  for (let row = 0; row < h; row++)
-    for (let col = 0; col < w; col++)
-      gray[(ry + row) * canvasW + (rx + col)] = sub[row * w + col]
+  for (let row = 0; row < h; row++) for (let col = 0; col < w; col++) gray[(ry + row) * canvasW + (rx + col)] = sub[row * w + col]
 }
 
 function applyAtkinson(gray: Float32Array, canvasW: number, region: ImageDitherRegion): void {
   const { x: rx, y: ry, w, h, threshold } = region
   const sub = new Float32Array(w * h)
-  for (let row = 0; row < h; row++)
-    for (let col = 0; col < w; col++)
-      sub[row * w + col] = gray[(ry + row) * canvasW + (rx + col)]
+  for (let row = 0; row < h; row++) for (let col = 0; col < w; col++) sub[row * w + col] = gray[(ry + row) * canvasW + (rx + col)]
 
   for (let row = 0; row < h; row++) {
     for (let col = 0; col < w; col++) {
@@ -253,9 +242,7 @@ function applyAtkinson(gray: Float32Array, canvasW: number, region: ImageDitherR
       spread(row + 2, col)
     }
   }
-  for (let row = 0; row < h; row++)
-    for (let col = 0; col < w; col++)
-      gray[(ry + row) * canvasW + (rx + col)] = sub[row * w + col]
+  for (let row = 0; row < h; row++) for (let col = 0; col < w; col++) gray[(ry + row) * canvasW + (rx + col)] = sub[row * w + col]
 }
 
 function applyOrdered(gray: Float32Array, canvasW: number, region: ImageDitherRegion): void {
@@ -264,7 +251,7 @@ function applyOrdered(gray: Float32Array, canvasW: number, region: ImageDitherRe
     for (let col = 0; col < w; col++) {
       const idx = (ry + row) * canvasW + (rx + col)
       const bayer = BAYER_4X4[row % 4][col % 4] / 16
-      gray[idx] = (gray[idx] / 255) > bayer ? 255 : 0
+      gray[idx] = gray[idx] / 255 > bayer ? 255 : 0
     }
   }
 }
@@ -294,10 +281,7 @@ export function canvasTo1BitBitmap(
   imageRegions: ImageDitherRegion[] = []
 ): { bitmap: Uint8Array; width: number; height: number } {
   let data: Uint8ClampedArray
-  const directCtx =
-    canvas.width === w && canvas.height === h
-      ? canvas.getContext('2d', { willReadFrequently: true })
-      : null
+  const directCtx = canvas.width === w && canvas.height === h ? canvas.getContext('2d', { willReadFrequently: true }) : null
 
   if (directCtx) {
     data = directCtx.getImageData(0, 0, w, h).data
@@ -359,25 +343,17 @@ export function canvasTo1BitBitmap(
       const rw = Math.min(w - rx, Math.round(region.w))
       const rh = Math.min(h - ry, Math.round(region.h))
       if (rw <= 0 || rh <= 0) continue
-      for (let row = 0; row < rh; row++)
-        for (let col = 0; col < rw; col++)
-          thresholdMap[(ry + row) * w + (rx + col)] = region.threshold
+      for (let row = 0; row < rh; row++) for (let col = 0; col < rw; col++) thresholdMap[(ry + row) * w + (rx + col)] = region.threshold
     }
-    for (let i = 0; i < pixelCount; i++)
-      bitmap[i] = gray[i] < thresholdMap[i] ? 0 : 255
+    for (let i = 0; i < pixelCount; i++) bitmap[i] = gray[i] < thresholdMap[i] ? 0 : 255
   } else {
-    for (let i = 0; i < pixelCount; i++)
-      bitmap[i] = gray[i] < 128 ? 0 : 255
+    for (let i = 0; i < pixelCount; i++) bitmap[i] = gray[i] < 128 ? 0 : 255
   }
 
   return { bitmap, width: w, height: h }
 }
 
-export function bitmapToImageData(
-  bitmap: Uint8Array,
-  width: number,
-  height: number
-): ImageData {
+export function bitmapToImageData(bitmap: Uint8Array, width: number, height: number): ImageData {
   const data = new Uint8ClampedArray(width * height * 4)
   for (let i = 0; i < width * height; i++) {
     const v = bitmap[i]
@@ -389,11 +365,7 @@ export function bitmapToImageData(
   return new ImageData(data, width, height)
 }
 
-export function bitmapToCanvas(
-  bitmap: Uint8Array,
-  width: number,
-  height: number
-): HTMLCanvasElement {
+export function bitmapToCanvas(bitmap: Uint8Array, width: number, height: number): HTMLCanvasElement {
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height

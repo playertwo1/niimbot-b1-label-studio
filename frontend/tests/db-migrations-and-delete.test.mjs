@@ -48,8 +48,12 @@ async function loadFreshDbModuleWithVersionSpy() {
   return {
     mod,
     getCalls: () => globalThis[spyKey],
-    resetCalls: () => { globalThis[spyKey] = 0 },
-    cleanup: () => { delete globalThis[spyKey] },
+    resetCalls: () => {
+      globalThis[spyKey] = 0
+    },
+    cleanup: () => {
+      delete globalThis[spyKey]
+    },
   }
 }
 
@@ -150,11 +154,7 @@ function createFakeIndexedDB({ initialVersion = 0, stores = {} } = {}) {
       mode === 'versionchange'
         ? []
         : activeTransactions
-            .filter(
-              (other) =>
-                (mode === 'readwrite' || other.mode === 'readwrite') &&
-                storeList.some((s) => other.stores.has(s)),
-            )
+            .filter((other) => (mode === 'readwrite' || other.mode === 'readwrite') && storeList.some((s) => other.stores.has(s)))
             .map((other) => other.done)
 
     let resolveDone
@@ -279,7 +279,10 @@ function createFakeIndexedDB({ initialVersion = 0, stores = {} } = {}) {
         metrics.getAllCalls[name] = (metrics.getAllCalls[name] ?? 0) + 1
         const req = makeReq()
         schedule(() => {
-          dispatchSuccess(req, Array.from(data.values(), (v) => structuredClone(v)))
+          dispatchSuccess(
+            req,
+            Array.from(data.values(), (v) => structuredClone(v))
+          )
         })
         return req
       },
@@ -522,7 +525,11 @@ function createFakeIndexedDB({ initialVersion = 0, stores = {} } = {}) {
         close() {},
         createObjectStore(storeName, opts = {}) {
           if (!storeDefs.has(storeName)) {
-            storeDefs.set(storeName, { keyPath: opts.keyPath ?? 'id', indexes: new Map(), indexOptions: new Map() })
+            storeDefs.set(storeName, {
+              keyPath: opts.keyPath ?? 'id',
+              indexes: new Map(),
+              indexOptions: new Map(),
+            })
             storeData.set(storeName, new Map())
           }
           return createObjectStore(storeName, req.transaction, (fn) => fn())
@@ -711,7 +718,7 @@ test('upgrade v1 → v10 executa apenas um cursor em templates e atualiza cada r
       assert.equal(t2.corner_style, 'rect')
       assert.equal(t2.category, 'Outros')
       assert.equal(t2.favorite, false)
-    },
+    }
   )
 })
 
@@ -748,7 +755,7 @@ test('upgrade v2 → v10 e v3 → v10 consolidam campos sem sobrescrever etapas 
       assert.equal(tpl.corner_style, 'rect')
       assert.equal(tpl.category, 'Outros')
       assert.equal(tpl.favorite, false)
-    },
+    }
   )
 
   await withFakeIndexedDB(
@@ -782,7 +789,7 @@ test('upgrade v2 → v10 e v3 → v10 consolidam campos sem sobrescrever etapas 
       assert.equal(tpl.corner_style, 'rounded')
       assert.equal(tpl.category, 'Outros')
       assert.equal(tpl.favorite, false)
-    },
+    }
   )
 })
 
@@ -798,17 +805,40 @@ test('upgrade v9 → v10 remove rascunhos e versões órfãos preservando regist
         drafts: {
           keyPath: 'id',
           rows: [
-            { id: 'tpl-alive', data: { name: 'Rascunho ativo' }, updated_at: '2026-10-26T10:00:00Z' },
-            { id: 'tpl-orphan', data: { name: 'Rascunho órfão' }, updated_at: '2026-10-26T10:00:00Z' },
+            {
+              id: 'tpl-alive',
+              data: { name: 'Rascunho ativo' },
+              updated_at: '2026-10-26T10:00:00Z',
+            },
+            {
+              id: 'tpl-orphan',
+              data: { name: 'Rascunho órfão' },
+              updated_at: '2026-10-26T10:00:00Z',
+            },
           ],
         },
         template_versions: {
           keyPath: 'id',
           indexes: { template_id: 'template_id', created_at: 'created_at' },
           rows: [
-            { id: 'v-alive-1', template_id: 'tpl-alive', version_number: 1, created_at: '2026-10-26T10:00:00Z' },
-            { id: 'v-orphan-1', template_id: 'tpl-orphan', version_number: 1, created_at: '2026-10-26T10:00:00Z' },
-            { id: 'v-orphan-2', template_id: 'tpl-orphan', version_number: 2, created_at: '2026-10-26T10:05:00Z' },
+            {
+              id: 'v-alive-1',
+              template_id: 'tpl-alive',
+              version_number: 1,
+              created_at: '2026-10-26T10:00:00Z',
+            },
+            {
+              id: 'v-orphan-1',
+              template_id: 'tpl-orphan',
+              version_number: 1,
+              created_at: '2026-10-26T10:00:00Z',
+            },
+            {
+              id: 'v-orphan-2',
+              template_id: 'tpl-orphan',
+              version_number: 2,
+              created_at: '2026-10-26T10:05:00Z',
+            },
           ],
         },
         print_history: {
@@ -829,17 +859,33 @@ test('upgrade v9 → v10 remove rascunhos e versões órfãos preservando regist
         },
         settings: { keyPath: 'key', rows: [] },
         personal_icons: { keyPath: 'id', rows: [] },
-        material_configs: { keyPath: 'id', indexes: { profile_id: 'profile_id', updated_at: 'updated_at' }, rows: [] },
+        material_configs: {
+          keyPath: 'id',
+          indexes: { profile_id: 'profile_id', updated_at: 'updated_at' },
+          rows: [],
+        },
       },
     },
     async (dbMod, env) => {
       const snapshot = await dbMod.getBackupSnapshot({ includePrintHistory: true })
-      assert.deepEqual(snapshot.templates.map((t) => t.id), ['tpl-alive'])
-      assert.deepEqual(snapshot.drafts.map((d) => d.id), ['tpl-alive'])
-      assert.deepEqual(snapshot.templateVersions.map((v) => v.id), ['v-alive-1'])
-      assert.deepEqual(snapshot.printHistory.map((h) => h.id), ['job-orphan'])
+      assert.deepEqual(
+        snapshot.templates.map((t) => t.id),
+        ['tpl-alive']
+      )
+      assert.deepEqual(
+        snapshot.drafts.map((d) => d.id),
+        ['tpl-alive']
+      )
+      assert.deepEqual(
+        snapshot.templateVersions.map((v) => v.id),
+        ['v-alive-1']
+      )
+      assert.deepEqual(
+        snapshot.printHistory.map((h) => h.id),
+        ['job-orphan']
+      )
       assert.equal(env.metrics.cursorOpens.templates ?? 0, 0)
-    },
+    }
   )
 })
 
@@ -858,17 +904,44 @@ test('deleteTemplate remove em cascata templates, drafts e template_versions pre
         drafts: {
           keyPath: 'id',
           rows: [
-            { id: 'tpl-del', data: { name: 'Rascunho excluir' }, updated_at: '2026-10-26T10:00:00Z' },
-            { id: 'tpl-keep', data: { name: 'Rascunho manter' }, updated_at: '2026-10-26T10:00:00Z' },
+            {
+              id: 'tpl-del',
+              data: { name: 'Rascunho excluir' },
+              updated_at: '2026-10-26T10:00:00Z',
+            },
+            {
+              id: 'tpl-keep',
+              data: { name: 'Rascunho manter' },
+              updated_at: '2026-10-26T10:00:00Z',
+            },
           ],
         },
         template_versions: {
           keyPath: 'id',
-          indexes: { template_id: 'template_id', created_at: 'created_at', template_id_version_number: ['template_id', 'version_number'] },
+          indexes: {
+            template_id: 'template_id',
+            created_at: 'created_at',
+            template_id_version_number: ['template_id', 'version_number'],
+          },
           rows: [
-            { id: 'v-del-1', template_id: 'tpl-del', version_number: 1, created_at: '2026-10-26T10:00:00Z' },
-            { id: 'v-del-2', template_id: 'tpl-del', version_number: 2, created_at: '2026-10-26T10:01:00Z' },
-            { id: 'v-keep-1', template_id: 'tpl-keep', version_number: 1, created_at: '2026-10-26T10:00:00Z' },
+            {
+              id: 'v-del-1',
+              template_id: 'tpl-del',
+              version_number: 1,
+              created_at: '2026-10-26T10:00:00Z',
+            },
+            {
+              id: 'v-del-2',
+              template_id: 'tpl-del',
+              version_number: 2,
+              created_at: '2026-10-26T10:01:00Z',
+            },
+            {
+              id: 'v-keep-1',
+              template_id: 'tpl-keep',
+              version_number: 1,
+              created_at: '2026-10-26T10:00:00Z',
+            },
           ],
         },
         print_history: {
@@ -889,7 +962,11 @@ test('deleteTemplate remove em cascata templates, drafts e template_versions pre
         },
         settings: { keyPath: 'key', rows: [] },
         personal_icons: { keyPath: 'id', rows: [] },
-        material_configs: { keyPath: 'id', indexes: { profile_id: 'profile_id', updated_at: 'updated_at' }, rows: [] },
+        material_configs: {
+          keyPath: 'id',
+          indexes: { profile_id: 'profile_id', updated_at: 'updated_at' },
+          rows: [],
+        },
       },
     },
     async (dbMod, env) => {
@@ -901,16 +978,28 @@ test('deleteTemplate remove em cascata templates, drafts e template_versions pre
           t.stores.length === 3 &&
           t.stores.includes('templates') &&
           t.stores.includes('drafts') &&
-          t.stores.includes('template_versions'),
+          t.stores.includes('template_versions')
       )
       assert.ok(deleteTx, 'deleteTemplate deve abrir uma única transação readwrite nos três stores')
 
       const snapshot = await dbMod.getBackupSnapshot({ includePrintHistory: true })
-      assert.deepEqual(snapshot.templates.map((t) => t.id), ['tpl-keep'])
-      assert.deepEqual(snapshot.drafts.map((d) => d.id), ['tpl-keep'])
-      assert.deepEqual(snapshot.templateVersions.map((v) => v.id), ['v-keep-1'])
-      assert.deepEqual(snapshot.printHistory.map((h) => h.id), ['job-del'])
-    },
+      assert.deepEqual(
+        snapshot.templates.map((t) => t.id),
+        ['tpl-keep']
+      )
+      assert.deepEqual(
+        snapshot.drafts.map((d) => d.id),
+        ['tpl-keep']
+      )
+      assert.deepEqual(
+        snapshot.templateVersions.map((v) => v.id),
+        ['v-keep-1']
+      )
+      assert.deepEqual(
+        snapshot.printHistory.map((h) => h.id),
+        ['job-del']
+      )
+    }
   )
 })
 
@@ -926,20 +1015,28 @@ test('deleteTemplate trata ausência de rascunho e zero versões como no-op sem 
         drafts: { keyPath: 'id', rows: [] },
         template_versions: {
           keyPath: 'id',
-          indexes: { template_id: 'template_id', created_at: 'created_at', template_id_version_number: ['template_id', 'version_number'] },
+          indexes: {
+            template_id: 'template_id',
+            created_at: 'created_at',
+            template_id_version_number: ['template_id', 'version_number'],
+          },
           rows: [],
         },
         print_history: { keyPath: 'id', indexes: { printed_at: 'printed_at' }, rows: [] },
         settings: { keyPath: 'key', rows: [] },
         personal_icons: { keyPath: 'id', rows: [] },
-        material_configs: { keyPath: 'id', indexes: { profile_id: 'profile_id', updated_at: 'updated_at' }, rows: [] },
+        material_configs: {
+          keyPath: 'id',
+          indexes: { profile_id: 'profile_id', updated_at: 'updated_at' },
+          rows: [],
+        },
       },
     },
     async (dbMod) => {
       await dbMod.deleteTemplate('tpl-bare')
       const remaining = await dbMod.listTemplates()
       assert.equal(remaining.length, 0)
-    },
+    }
   )
 })
 
@@ -952,13 +1049,21 @@ test('saveDraft executa leitura e escrita em uma única transação readwrite e 
         drafts: { keyPath: 'id', rows: [] },
         template_versions: {
           keyPath: 'id',
-          indexes: { template_id: 'template_id', created_at: 'created_at', template_id_version_number: ['template_id', 'version_number'] },
+          indexes: {
+            template_id: 'template_id',
+            created_at: 'created_at',
+            template_id_version_number: ['template_id', 'version_number'],
+          },
           rows: [],
         },
         print_history: { keyPath: 'id', indexes: { printed_at: 'printed_at' }, rows: [] },
         settings: { keyPath: 'key', rows: [] },
         personal_icons: { keyPath: 'id', rows: [] },
-        material_configs: { keyPath: 'id', indexes: { profile_id: 'profile_id', updated_at: 'updated_at' }, rows: [] },
+        material_configs: {
+          keyPath: 'id',
+          indexes: { profile_id: 'profile_id', updated_at: 'updated_at' },
+          rows: [],
+        },
       },
     },
     async (dbMod, env) => {
@@ -970,7 +1075,7 @@ test('saveDraft executa leitura e escrita em uma única transação readwrite e 
       assert.equal(saved.id, 'tpl-new')
       assert.deepEqual(saved.data, { label_profile: 'simple-50x30' })
       assert.equal(typeof saved.updated_at, 'string')
-    },
+    }
   )
 })
 
@@ -992,13 +1097,21 @@ test('saveDraft preserva ambos os patches quando chamadas concorrentes ocorrem n
         },
         template_versions: {
           keyPath: 'id',
-          indexes: { template_id: 'template_id', created_at: 'created_at', template_id_version_number: ['template_id', 'version_number'] },
+          indexes: {
+            template_id: 'template_id',
+            created_at: 'created_at',
+            template_id_version_number: ['template_id', 'version_number'],
+          },
           rows: [],
         },
         print_history: { keyPath: 'id', indexes: { printed_at: 'printed_at' }, rows: [] },
         settings: { keyPath: 'key', rows: [] },
         personal_icons: { keyPath: 'id', rows: [] },
-        material_configs: { keyPath: 'id', indexes: { profile_id: 'profile_id', updated_at: 'updated_at' }, rows: [] },
+        material_configs: {
+          keyPath: 'id',
+          indexes: { profile_id: 'profile_id', updated_at: 'updated_at' },
+          rows: [],
+        },
       },
     },
     async (dbMod, env) => {
@@ -1020,7 +1133,7 @@ test('saveDraft preserva ambos os patches quando chamadas concorrentes ocorrem n
         density: 4,
         mode: 'html',
       })
-    },
+    }
   )
 })
 
@@ -1044,11 +1157,23 @@ test('updateTemplate abre uma única transação readwrite e aborta rejeitando q
           ],
         },
         drafts: { keyPath: 'id', rows: [] },
-        template_versions: { keyPath: 'id', indexes: { template_id: 'template_id', created_at: 'created_at', template_id_version_number: ['template_id', 'version_number'] }, rows: [] },
+        template_versions: {
+          keyPath: 'id',
+          indexes: {
+            template_id: 'template_id',
+            created_at: 'created_at',
+            template_id_version_number: ['template_id', 'version_number'],
+          },
+          rows: [],
+        },
         print_history: { keyPath: 'id', indexes: { printed_at: 'printed_at' }, rows: [] },
         settings: { keyPath: 'key', rows: [] },
         personal_icons: { keyPath: 'id', rows: [] },
-        material_configs: { keyPath: 'id', indexes: { profile_id: 'profile_id', updated_at: 'updated_at' }, rows: [] },
+        material_configs: {
+          keyPath: 'id',
+          indexes: { profile_id: 'profile_id', updated_at: 'updated_at' },
+          rows: [],
+        },
       },
     },
     async (dbMod, env) => {
@@ -1061,12 +1186,9 @@ test('updateTemplate abre uma única transação readwrite e aborta rejeitando q
       assert.equal(updated.label_profile, 'simple-50x30')
 
       env.metrics.transactions.length = 0
-      await assert.rejects(
-        () => dbMod.updateTemplate('tpl-missing', { name: 'Inexistente' }),
-        /Template tpl-missing not found/,
-      )
+      await assert.rejects(() => dbMod.updateTemplate('tpl-missing', { name: 'Inexistente' }), /Template tpl-missing not found/)
       assert.deepEqual(env.metrics.transactions, [{ stores: ['templates'], mode: 'readwrite' }])
-    },
+    }
   )
 })
 
@@ -1092,11 +1214,23 @@ test('savePrintJob mantém exatamente os 200 registros mais recentes ordenados p
       stores: {
         templates: { keyPath: 'id', rows: [] },
         drafts: { keyPath: 'id', rows: [] },
-        template_versions: { keyPath: 'id', indexes: { template_id: 'template_id', created_at: 'created_at', template_id_version_number: ['template_id', 'version_number'] }, rows: [] },
+        template_versions: {
+          keyPath: 'id',
+          indexes: {
+            template_id: 'template_id',
+            created_at: 'created_at',
+            template_id_version_number: ['template_id', 'version_number'],
+          },
+          rows: [],
+        },
         print_history: { keyPath: 'id', indexes: { printed_at: 'printed_at' }, rows: [] },
         settings: { keyPath: 'key', rows: [] },
         personal_icons: { keyPath: 'id', rows: [] },
-        material_configs: { keyPath: 'id', indexes: { profile_id: 'profile_id', updated_at: 'updated_at' }, rows: [] },
+        material_configs: {
+          keyPath: 'id',
+          indexes: { profile_id: 'profile_id', updated_at: 'updated_at' },
+          rows: [],
+        },
       },
     },
     async (dbMod, env) => {
@@ -1122,7 +1256,7 @@ test('savePrintJob mantém exatamente os 200 registros mais recentes ordenados p
       const seqs = rows.map((r) => Number(r.variables_used.seq)).sort((a, b) => a - b)
       assert.equal(seqs[0], 5)
       assert.equal(seqs[seqs.length - 1], 204)
-    },
+    }
   )
 })
 
@@ -1133,7 +1267,15 @@ test('deletePrintJob e clearPrintHistory removem registros sem quebrar a pagina�
       stores: {
         templates: { keyPath: 'id', rows: [] },
         drafts: { keyPath: 'id', rows: [] },
-        template_versions: { keyPath: 'id', indexes: { template_id: 'template_id', created_at: 'created_at', template_id_version_number: ['template_id', 'version_number'] }, rows: [] },
+        template_versions: {
+          keyPath: 'id',
+          indexes: {
+            template_id: 'template_id',
+            created_at: 'created_at',
+            template_id_version_number: ['template_id', 'version_number'],
+          },
+          rows: [],
+        },
         print_history: {
           keyPath: 'id',
           indexes: { printed_at: 'printed_at' },
@@ -1141,24 +1283,34 @@ test('deletePrintJob e clearPrintHistory removem registros sem quebrar a pagina�
         },
         settings: { keyPath: 'key', rows: [] },
         personal_icons: { keyPath: 'id', rows: [] },
-        material_configs: { keyPath: 'id', indexes: { profile_id: 'profile_id', updated_at: 'updated_at' }, rows: [] },
+        material_configs: {
+          keyPath: 'id',
+          indexes: { profile_id: 'profile_id', updated_at: 'updated_at' },
+          rows: [],
+        },
       },
     },
     async (dbMod) => {
       const page1Before = await dbMod.getPrintHistory(1, 2)
       assert.equal(page1Before.total, 3)
-      assert.deepEqual(page1Before.items.map((j) => j.id), ['job-003', 'job-002'])
+      assert.deepEqual(
+        page1Before.items.map((j) => j.id),
+        ['job-003', 'job-002']
+      )
 
       await dbMod.deletePrintJob('job-002')
       const page1AfterDelete = await dbMod.getPrintHistory(1, 2)
       assert.equal(page1AfterDelete.total, 2)
-      assert.deepEqual(page1AfterDelete.items.map((j) => j.id), ['job-003', 'job-001'])
+      assert.deepEqual(
+        page1AfterDelete.items.map((j) => j.id),
+        ['job-003', 'job-001']
+      )
 
       await dbMod.clearPrintHistory()
       const page1AfterClear = await dbMod.getPrintHistory(1, 2)
       assert.equal(page1AfterClear.total, 0)
       assert.deepEqual(page1AfterClear.items, [])
-    },
+    }
   )
 })
 
@@ -1170,7 +1322,11 @@ test('upgrade v10 → v11 limita print_history a 200 registros e remove recovery
       stores: {
         templates: { keyPath: 'id', rows: [] },
         drafts: { keyPath: 'id', rows: [] },
-        template_versions: { keyPath: 'id', indexes: { template_id: 'template_id', created_at: 'created_at' }, rows: [] },
+        template_versions: {
+          keyPath: 'id',
+          indexes: { template_id: 'template_id', created_at: 'created_at' },
+          rows: [],
+        },
         print_history: {
           keyPath: 'id',
           indexes: { printed_at: 'printed_at' },
@@ -1184,7 +1340,11 @@ test('upgrade v10 → v11 limita print_history a 200 registros e remove recovery
           ],
         },
         personal_icons: { keyPath: 'id', rows: [] },
-        material_configs: { keyPath: 'id', indexes: { profile_id: 'profile_id', updated_at: 'updated_at' }, rows: [] },
+        material_configs: {
+          keyPath: 'id',
+          indexes: { profile_id: 'profile_id', updated_at: 'updated_at' },
+          rows: [],
+        },
       },
     },
     async (dbMod, env) => {
@@ -1199,9 +1359,15 @@ test('upgrade v10 → v11 limita print_history a 200 registros e remove recovery
       assert.equal(ids[ids.length - 1], 'job-229')
 
       const settingsRows = env.getRows('settings')
-      assert.equal(settingsRows.some((s) => s.key === 'recovery_backup_snapshot'), false)
-      assert.equal(settingsRows.some((s) => s.key === 'lastTemplateId' && s.value === 'tpl-1'), true)
-    },
+      assert.equal(
+        settingsRows.some((s) => s.key === 'recovery_backup_snapshot'),
+        false
+      )
+      assert.equal(
+        settingsRows.some((s) => s.key === 'lastTemplateId' && s.value === 'tpl-1'),
+        true
+      )
+    }
   )
 })
 
@@ -1212,7 +1378,15 @@ test('getBackupSnapshot com opções padrão chama count() e não chama getAll()
       stores: {
         templates: { keyPath: 'id', rows: [] },
         drafts: { keyPath: 'id', rows: [] },
-        template_versions: { keyPath: 'id', indexes: { template_id: 'template_id', created_at: 'created_at', template_id_version_number: ['template_id', 'version_number'] }, rows: [] },
+        template_versions: {
+          keyPath: 'id',
+          indexes: {
+            template_id: 'template_id',
+            created_at: 'created_at',
+            template_id_version_number: ['template_id', 'version_number'],
+          },
+          rows: [],
+        },
         print_history: {
           keyPath: 'id',
           indexes: { printed_at: 'printed_at' },
@@ -1220,7 +1394,11 @@ test('getBackupSnapshot com opções padrão chama count() e não chama getAll()
         },
         settings: { keyPath: 'key', rows: [] },
         personal_icons: { keyPath: 'id', rows: [] },
-        material_configs: { keyPath: 'id', indexes: { profile_id: 'profile_id', updated_at: 'updated_at' }, rows: [] },
+        material_configs: {
+          keyPath: 'id',
+          indexes: { profile_id: 'profile_id', updated_at: 'updated_at' },
+          rows: [],
+        },
       },
     },
     async (dbMod, env) => {
@@ -1234,7 +1412,7 @@ test('getBackupSnapshot com opções padrão chama count() e não chama getAll()
       assert.equal(fullSnap.printHistoryCount, 3)
       assert.equal(fullSnap.printHistory.length, 3)
       assert.equal(env.metrics.getAllCalls.print_history, 1)
-    },
+    }
   )
 })
 
@@ -1248,7 +1426,15 @@ test('executeDatabaseRestore em modo add-copies respeita o teto de 200 registros
       stores: {
         templates: { keyPath: 'id', rows: [] },
         drafts: { keyPath: 'id', rows: [] },
-        template_versions: { keyPath: 'id', indexes: { template_id: 'template_id', created_at: 'created_at', template_id_version_number: ['template_id', 'version_number'] }, rows: [] },
+        template_versions: {
+          keyPath: 'id',
+          indexes: {
+            template_id: 'template_id',
+            created_at: 'created_at',
+            template_id_version_number: ['template_id', 'version_number'],
+          },
+          rows: [],
+        },
         print_history: {
           keyPath: 'id',
           indexes: { printed_at: 'printed_at' },
@@ -1256,7 +1442,11 @@ test('executeDatabaseRestore em modo add-copies respeita o teto de 200 registros
         },
         settings: { keyPath: 'key', rows: [] },
         personal_icons: { keyPath: 'id', rows: [] },
-        material_configs: { keyPath: 'id', indexes: { profile_id: 'profile_id', updated_at: 'updated_at' }, rows: [] },
+        material_configs: {
+          keyPath: 'id',
+          indexes: { profile_id: 'profile_id', updated_at: 'updated_at' },
+          rows: [],
+        },
       },
     },
     async (dbMod, env) => {
@@ -1277,7 +1467,7 @@ test('executeDatabaseRestore em modo add-copies respeita o teto de 200 registros
       const ids = rows.map((r) => r.id).sort()
       assert.equal(ids[0], 'job-050')
       assert.equal(ids[ids.length - 1], 'job-249')
-    },
+    }
   )
 })
 
@@ -1305,9 +1495,7 @@ test('getBackupSnapshot prioriza customLabelProfiles do IndexedDB sobre localSto
     heightMm: 20,
   }
 
-  const storageMap = new Map([
-    ['niimbot-custom-label-profiles', JSON.stringify([staleProfile])],
-  ])
+  const storageMap = new Map([['niimbot-custom-label-profiles', JSON.stringify([staleProfile])]])
   const prevLocalStorage = globalThis.localStorage
   globalThis.localStorage = {
     getItem(key) {
@@ -1339,7 +1527,11 @@ test('getBackupSnapshot prioriza customLabelProfiles do IndexedDB sobre localSto
     print_history: { keyPath: 'id', indexes: { printed_at: 'printed_at' }, rows: [] },
     settings: { keyPath: 'key', rows: settingsRows },
     personal_icons: { keyPath: 'id', rows: [] },
-    material_configs: { keyPath: 'id', indexes: { profile_id: 'profile_id', updated_at: 'updated_at' }, rows: [] },
+    material_configs: {
+      keyPath: 'id',
+      indexes: { profile_id: 'profile_id', updated_at: 'updated_at' },
+      rows: [],
+    },
   })
 
   try {
@@ -1347,24 +1539,20 @@ test('getBackupSnapshot prioriza customLabelProfiles do IndexedDB sobre localSto
     await withFakeIndexedDB(
       {
         initialVersion: 12,
-        stores: baseStores([
-          { key: 'customLabelProfiles', value: JSON.stringify([restoredProfile]) },
-        ]),
+        stores: baseStores([{ key: 'customLabelProfiles', value: JSON.stringify([restoredProfile]) }]),
       },
       async (dbMod) => {
         const snap = await dbMod.getBackupSnapshot()
         assert.equal(snap.customLabelProfiles.length, 1)
         assert.equal(snap.customLabelProfiles[0].id, restoredProfile.id)
-      },
+      }
     )
 
     // 2. Replace restore writes '[]' to IndexedDB settings; snapshot must return [] despite stale localStorage
     await withFakeIndexedDB(
       {
         initialVersion: 12,
-        stores: baseStores([
-          { key: 'customLabelProfiles', value: JSON.stringify([restoredProfile]) },
-        ]),
+        stores: baseStores([{ key: 'customLabelProfiles', value: JSON.stringify([restoredProfile]) }]),
       },
       async (dbMod) => {
         await dbMod.executeDatabaseRestore({
@@ -1379,7 +1567,7 @@ test('getBackupSnapshot prioriza customLabelProfiles do IndexedDB sobre localSto
         })
         const snap = await dbMod.getBackupSnapshot()
         assert.deepEqual(snap.customLabelProfiles, [])
-      },
+      }
     )
 
     // 3. Fallback to localStorage when IndexedDB has no customLabelProfiles row
@@ -1392,7 +1580,7 @@ test('getBackupSnapshot prioriza customLabelProfiles do IndexedDB sobre localSto
         const snap = await dbMod.getBackupSnapshot()
         assert.equal(snap.customLabelProfiles.length, 1)
         assert.equal(snap.customLabelProfiles[0].id, staleProfile.id)
-      },
+      }
     )
 
     // 4. Fallback to localStorage when IndexedDB customLabelProfiles is malformed JSON or non-array
@@ -1405,7 +1593,7 @@ test('getBackupSnapshot prioriza customLabelProfiles do IndexedDB sobre localSto
         const snap = await dbMod.getBackupSnapshot()
         assert.equal(snap.customLabelProfiles.length, 1)
         assert.equal(snap.customLabelProfiles[0].id, staleProfile.id)
-      },
+      }
     )
 
     await withFakeIndexedDB(
@@ -1417,7 +1605,7 @@ test('getBackupSnapshot prioriza customLabelProfiles do IndexedDB sobre localSto
         const snap = await dbMod.getBackupSnapshot()
         assert.equal(snap.customLabelProfiles.length, 1)
         assert.equal(snap.customLabelProfiles[0].id, staleProfile.id)
-      },
+      }
     )
   } finally {
     if (prevLocalStorage === undefined) {
@@ -1476,21 +1664,18 @@ function makeTemplateVersionRow(templateId, versionNumber, overrides = {}) {
 
 test('upgrade v0 → v12 e v11 → v12 cria índice composto template_id_version_number sem perda de dados', async () => {
   // Fresh DB (v0 → v12)
-  await withFakeIndexedDB(
-    { initialVersion: 0, stores: {} },
-    async (dbMod, env) => {
-      const tpl = makeTemplateForVersion()
-      const created = await dbMod.createTemplateVersion(tpl, 'save')
-      assert.ok(created)
-      assert.equal(created.version_number, 1)
-      assert.equal(env.getVersion(), 12)
-      const idx = env.getIndexDef('template_versions', 'template_id_version_number')
-      assert.deepEqual(idx, {
-        keyPath: ['template_id', 'version_number'],
-        options: { unique: false },
-      })
-    },
-  )
+  await withFakeIndexedDB({ initialVersion: 0, stores: {} }, async (dbMod, env) => {
+    const tpl = makeTemplateForVersion()
+    const created = await dbMod.createTemplateVersion(tpl, 'save')
+    assert.ok(created)
+    assert.equal(created.version_number, 1)
+    assert.equal(env.getVersion(), 12)
+    const idx = env.getIndexDef('template_versions', 'template_id_version_number')
+    assert.deepEqual(idx, {
+      keyPath: ['template_id', 'version_number'],
+      options: { unique: false },
+    })
+  })
 
   // Existing v11 DB → v12
   await withFakeIndexedDB(
@@ -1502,15 +1687,16 @@ test('upgrade v0 → v12 e v11 → v12 cria índice composto template_id_version
         template_versions: {
           keyPath: 'id',
           indexes: { template_id: 'template_id', created_at: 'created_at' },
-          rows: [
-            makeTemplateVersionRow('tpl-vtest', 1),
-            makeTemplateVersionRow('tpl-vtest', 2),
-          ],
+          rows: [makeTemplateVersionRow('tpl-vtest', 1), makeTemplateVersionRow('tpl-vtest', 2)],
         },
         print_history: { keyPath: 'id', indexes: { printed_at: 'printed_at' }, rows: [] },
         settings: { keyPath: 'key', rows: [] },
         personal_icons: { keyPath: 'id', rows: [] },
-        material_configs: { keyPath: 'id', indexes: { profile_id: 'profile_id', updated_at: 'updated_at' }, rows: [] },
+        material_configs: {
+          keyPath: 'id',
+          indexes: { profile_id: 'profile_id', updated_at: 'updated_at' },
+          rows: [],
+        },
       },
     },
     async (dbMod, env) => {
@@ -1523,14 +1709,11 @@ test('upgrade v0 → v12 e v11 → v12 cria índice composto template_id_version
         options: { unique: false },
       })
 
-      const created = await dbMod.createTemplateVersion(
-        makeTemplateForVersion({ name: 'Etiqueta v3' }),
-        'save',
-      )
+      const created = await dbMod.createTemplateVersion(makeTemplateForVersion({ name: 'Etiqueta v3' }), 'save')
       assert.ok(created)
       assert.equal(created.version_number, 3)
       assert.equal(env.getRows('template_versions').length, 3)
-    },
+    }
   )
 })
 
@@ -1558,7 +1741,11 @@ test('createTemplateVersion deduplica conteúdo idêntico, incrementa versão e 
         print_history: { keyPath: 'id', indexes: { printed_at: 'printed_at' }, rows: [] },
         settings: { keyPath: 'key', rows: [] },
         personal_icons: { keyPath: 'id', rows: [] },
-        material_configs: { keyPath: 'id', indexes: { profile_id: 'profile_id', updated_at: 'updated_at' }, rows: [] },
+        material_configs: {
+          keyPath: 'id',
+          indexes: { profile_id: 'profile_id', updated_at: 'updated_at' },
+          rows: [],
+        },
       },
     },
     async (dbMod, env) => {
@@ -1587,7 +1774,7 @@ test('createTemplateVersion deduplica conteúdo idêntico, incrementa versão e 
       assert.equal(env.metrics.getAllCalls.template_versions ?? 0, 0)
       assert.equal(env.metrics.indexGetAllCalls.template_versions ?? 0, 0)
       assert.equal(env.metrics.indexCursorReads.template_versions, 1)
-    },
+    }
   )
 })
 
@@ -1624,7 +1811,11 @@ test('restoreTemplateVersion cria ou pula recuperação corretamente, avalia isS
       print_history: { keyPath: 'id', indexes: { printed_at: 'printed_at' }, rows: [] },
       settings: { keyPath: 'key', rows: [] },
       personal_icons: { keyPath: 'id', rows: [] },
-      material_configs: { keyPath: 'id', indexes: { profile_id: 'profile_id', updated_at: 'updated_at' }, rows: [] },
+      material_configs: {
+        keyPath: 'id',
+        indexes: { profile_id: 'profile_id', updated_at: 'updated_at' },
+        rows: [],
+      },
     },
   })
 
@@ -1662,10 +1853,7 @@ test('restoreTemplateVersion cria ou pula recuperação corretamente, avalia isS
     assert.equal(env.metrics.indexCursorReads.template_versions, 1)
 
     // Caso 3: versão inexistente rejeita com a mensagem esperada
-    await assert.rejects(
-      () => spy.mod.restoreTemplateVersion('tpl-vtest', 'vs-inexistente'),
-      /Versão vs-inexistente não encontrada\./,
-    )
+    await assert.rejects(() => spy.mod.restoreTemplateVersion('tpl-vtest', 'vs-inexistente'), /Versão vs-inexistente não encontrada\./)
   } finally {
     spy.cleanup()
     globalThis.indexedDB = previousIDB
@@ -1697,16 +1885,16 @@ test('deleteTemplateVersion da maior versão faz o próximo save e restore usare
             created_at: 'created_at',
             template_id_version_number: ['template_id', 'version_number'],
           },
-          rows: [
-            makeTemplateVersionRow('tpl-vtest', 1),
-            makeTemplateVersionRow('tpl-vtest', 2),
-            makeTemplateVersionRow('tpl-vtest', 3),
-          ],
+          rows: [makeTemplateVersionRow('tpl-vtest', 1), makeTemplateVersionRow('tpl-vtest', 2), makeTemplateVersionRow('tpl-vtest', 3)],
         },
         print_history: { keyPath: 'id', indexes: { printed_at: 'printed_at' }, rows: [] },
         settings: { keyPath: 'key', rows: [] },
         personal_icons: { keyPath: 'id', rows: [] },
-        material_configs: { keyPath: 'id', indexes: { profile_id: 'profile_id', updated_at: 'updated_at' }, rows: [] },
+        material_configs: {
+          keyPath: 'id',
+          indexes: { profile_id: 'profile_id', updated_at: 'updated_at' },
+          rows: [],
+        },
       },
     },
     async (dbMod) => {
@@ -1721,15 +1909,12 @@ test('deleteTemplateVersion da maior versão faz o próximo save e restore usare
           variable_text: 'codigo=V2',
           print_rows: [{ codigo: 'V2' }],
         }),
-        'save',
+        'save'
       )
       assert.equal(dup, null)
 
       // Próximo save alterado assume v3 (2 + 1)
-      const saved = await dbMod.createTemplateVersion(
-        makeTemplateForVersion({ name: 'Nova v3' }),
-        'save',
-      )
+      const saved = await dbMod.createTemplateVersion(makeTemplateForVersion({ name: 'Nova v3' }), 'save')
       assert.ok(saved)
       assert.equal(saved.version_number, 3)
 
@@ -1738,6 +1923,6 @@ test('deleteTemplateVersion da maior versão faz o próximo save e restore usare
       const restored = await dbMod.restoreTemplateVersion('tpl-vtest', 'vs-tpl-vtest-001')
       assert.equal(restored.newVersion.version_number, 3)
       assert.equal(restored.newVersion.reason, 'restore')
-    },
+    }
   )
 })

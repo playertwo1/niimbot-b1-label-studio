@@ -41,14 +41,7 @@ export interface PdfRasterizedResult {
 }
 
 export type PdfImportErrorCode =
-  | 'NOT_PDF'
-  | 'FILE_TOO_LARGE'
-  | 'EMPTY_FILE'
-  | 'PASSWORD_PROTECTED'
-  | 'INVALID_PDF'
-  | 'NO_PAGES'
-  | 'RENDER_FAILED'
-  | 'UNKNOWN'
+  'NOT_PDF' | 'FILE_TOO_LARGE' | 'EMPTY_FILE' | 'PASSWORD_PROTECTED' | 'INVALID_PDF' | 'NO_PAGES' | 'RENDER_FAILED' | 'UNKNOWN'
 
 export class PdfImportError extends Error {
   readonly code: PdfImportErrorCode
@@ -111,10 +104,7 @@ export function validatePdfFile(file: Pick<File, 'name' | 'type' | 'size'>): voi
     throw new PdfImportError('EMPTY_FILE', ptBR.pdfImport.errors.emptyFile)
   }
   if (file.size > MAX_PDF_FILE_BYTES) {
-    throw new PdfImportError(
-      'FILE_TOO_LARGE',
-      ptBR.pdfImport.errors.fileTooLarge(MAX_PDF_FILE_MB),
-    )
+    throw new PdfImportError('FILE_TOO_LARGE', ptBR.pdfImport.errors.fileTooLarge(MAX_PDF_FILE_MB))
   }
 }
 
@@ -150,7 +140,7 @@ export function computeSafePdfRenderScale(
   pageHeightPt: number,
   targetWidth: number,
   targetHeight: number,
-  maxDimension: number = MAX_PDF_RENDER_DIMENSION,
+  maxDimension: number = MAX_PDF_RENDER_DIMENSION
 ): number {
   const safePageW = Math.max(1, Number.isFinite(pageWidthPt) ? pageWidthPt : 1)
   const safePageH = Math.max(1, Number.isFinite(pageHeightPt) ? pageHeightPt : 1)
@@ -160,16 +150,8 @@ export function computeSafePdfRenderScale(
 
   // Aim for 2x supersampling relative to target label dimensions so barcodes and
   // small shipping text remain crisp after fit/crop scaling.
-  const desiredScale = Math.max(
-    (safeTargetW * 2) / safePageW,
-    (safeTargetH * 2) / safePageH,
-    1.5,
-  )
-  const memoryCappedScale = Math.min(
-    safeMaxDim / safePageW,
-    safeMaxDim / safePageH,
-    MAX_PDF_RENDER_SCALE,
-  )
+  const desiredScale = Math.max((safeTargetW * 2) / safePageW, (safeTargetH * 2) / safePageH, 1.5)
+  const memoryCappedScale = Math.min(safeMaxDim / safePageW, safeMaxDim / safePageH, MAX_PDF_RENDER_SCALE)
 
   return Math.max(0.25, Math.min(desiredScale, memoryCappedScale))
 }
@@ -184,7 +166,7 @@ export function computePdfCropProjection(
   targetWidth: number,
   targetHeight: number,
   fitMode: PdfFitMode,
-  crop?: NormalizedCropRect,
+  crop?: NormalizedCropRect
 ): PdfCropProjection {
   const swFull = Math.max(1, sourceWidth)
   const shFull = Math.max(1, sourceHeight)
@@ -242,7 +224,7 @@ export function applyThermalContrast(
   width: number,
   height: number,
   mode: PdfThermalContrastMode,
-  threshold: number = 176,
+  threshold: number = 176
 ): Uint8ClampedArray {
   const pixelCount = width * height
   if (rgba.length < pixelCount * 4 || width <= 0 || height <= 0) {
@@ -306,10 +288,7 @@ export function classifyPdfImportError(error: unknown): PdfImportError {
     return error
   }
 
-  const name =
-    error && typeof error === 'object' && 'name' in error && typeof error.name === 'string'
-      ? error.name
-      : ''
+  const name = error && typeof error === 'object' && 'name' in error && typeof error.name === 'string' ? error.name : ''
   const message =
     error && typeof error === 'object' && 'message' in error && typeof error.message === 'string'
       ? error.message
@@ -319,11 +298,7 @@ export function classifyPdfImportError(error: unknown): PdfImportError {
 
   const combined = `${name} ${message}`.toLowerCase()
 
-  if (
-    name === 'PasswordException' ||
-    combined.includes('password') ||
-    combined.includes('encrypted')
-  ) {
+  if (name === 'PasswordException' || combined.includes('password') || combined.includes('encrypted')) {
     return new PdfImportError('PASSWORD_PROTECTED', ptBR.pdfImport.errors.passwordProtected)
   }
 
@@ -348,11 +323,10 @@ export function classifyPdfImportError(error: unknown): PdfImportError {
 
 export interface LoadedPdfPage {
   getViewport: (params: { scale: number; rotation?: number }) => { width: number; height: number }
-  render: (params: {
-    canvas: HTMLCanvasElement
-    canvasContext: CanvasRenderingContext2D
-    viewport: { width: number; height: number }
-  }) => { promise: Promise<void>; cancel: () => void }
+  render: (params: { canvas: HTMLCanvasElement; canvasContext: CanvasRenderingContext2D; viewport: { width: number; height: number } }) => {
+    promise: Promise<void>
+    cancel: () => void
+  }
   cleanup?: () => void
 }
 
@@ -420,11 +394,9 @@ async function loadPdfJs(): Promise<PdfJsLoaderModule> {
  */
 export async function loadPdfDocumentFromBytes(
   bytes: ArrayBuffer,
-  signalOrOptions?: AbortSignal | LoadPdfDocumentOptions,
+  signalOrOptions?: AbortSignal | LoadPdfDocumentOptions
 ): Promise<LoadedPdfDocument> {
-  const options: LoadPdfDocumentOptions = isAbortSignalLike(signalOrOptions)
-    ? { signal: signalOrOptions }
-    : (signalOrOptions ?? {})
+  const options: LoadPdfDocumentOptions = isAbortSignalLike(signalOrOptions) ? { signal: signalOrOptions } : (signalOrOptions ?? {})
   const signal = options.signal
   const pdfJsLoader = options.loadPdfJs ?? loadPdfJs
 
@@ -522,11 +494,9 @@ export async function renderPdfPageToCanvas(
   rotation: PdfRotation,
   targetWidth: number,
   targetHeight: number,
-  signalOrOptions?: AbortSignal | RenderPdfPageOptions,
+  signalOrOptions?: AbortSignal | RenderPdfPageOptions
 ): Promise<HTMLCanvasElement> {
-  const options: RenderPdfPageOptions = isAbortSignalLike(signalOrOptions)
-    ? { signal: signalOrOptions }
-    : (signalOrOptions ?? {})
+  const options: RenderPdfPageOptions = isAbortSignalLike(signalOrOptions) ? { signal: signalOrOptions } : (signalOrOptions ?? {})
   const signal = options.signal
   const createCanvas = options.createCanvas ?? (() => document.createElement('canvas'))
 
@@ -592,12 +562,7 @@ export async function renderPdfPageToCanvas(
     }
 
     const baseViewport = page.getViewport({ scale: 1, rotation })
-    const scale = computeSafePdfRenderScale(
-      baseViewport.width,
-      baseViewport.height,
-      targetWidth,
-      targetHeight,
-    )
+    const scale = computeSafePdfRenderScale(baseViewport.width, baseViewport.height, targetWidth, targetHeight)
     const viewport = page.getViewport({ scale, rotation })
     const canvas = createCanvas()
     canvas.width = Math.max(1, Math.min(MAX_PDF_RENDER_DIMENSION, Math.round(viewport.width)))
@@ -662,7 +627,7 @@ export async function renderPdfPageToCanvas(
  */
 export function rasterizeRenderedPdfCanvasForLabel(
   sourceCanvas: HTMLCanvasElement,
-  options: Omit<PdfRasterizeOptions, 'rotation'>,
+  options: Omit<PdfRasterizeOptions, 'rotation'>
 ): PdfRasterizedResult {
   const width = Math.max(1, Math.min(MAX_PDF_OUTPUT_DIMENSION, Math.round(options.targetWidth)))
   const height = Math.max(1, Math.min(MAX_PDF_OUTPUT_DIMENSION, Math.round(options.targetHeight)))
@@ -681,26 +646,9 @@ export function rasterizeRenderedPdfCanvasForLabel(
   ctx.imageSmoothingEnabled = true
   ctx.imageSmoothingQuality = 'high'
 
-  const proj = computePdfCropProjection(
-    sourceCanvas.width,
-    sourceCanvas.height,
-    width,
-    height,
-    options.fitMode,
-    options.crop,
-  )
+  const proj = computePdfCropProjection(sourceCanvas.width, sourceCanvas.height, width, height, options.fitMode, options.crop)
 
-  ctx.drawImage(
-    sourceCanvas,
-    proj.sx,
-    proj.sy,
-    proj.sw,
-    proj.sh,
-    proj.dx,
-    proj.dy,
-    proj.dw,
-    proj.dh,
-  )
+  ctx.drawImage(sourceCanvas, proj.sx, proj.sy, proj.sw, proj.sh, proj.dx, proj.dy, proj.dw, proj.dh)
 
   const imageData = ctx.getImageData(0, 0, width, height)
   applyThermalContrast(imageData.data, width, height, options.contrastMode)

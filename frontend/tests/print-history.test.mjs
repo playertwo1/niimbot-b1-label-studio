@@ -3,11 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { ptBR } from '../src/i18n/pt-BR.ts'
 import { rgbaTo1BitBitmap, pngBase64To1BitBitmap } from '../src/lib/bitmap-utils.ts'
-import {
-  resolvePrintHistoryDisplay,
-  buildFallbackTemplateForPrintJob,
-  resolveLabelProfileLabel,
-} from '../src/lib/print-history.ts'
+import { resolvePrintHistoryDisplay, buildFallbackTemplateForPrintJob, resolveLabelProfileLabel } from '../src/lib/print-history.ts'
 import { createBackupPackage, validateBackupPackage } from '../src/lib/backup.ts'
 import { prepareRestorePayload } from '../src/lib/restore.ts'
 
@@ -64,13 +60,21 @@ test('ptBR.history expõe todas as novas chaves em português', () => {
 })
 
 test('resolvePrintHistoryDisplay prioriza nome vivo, depois snapshot, depois Modelo sem nome', () => {
-  const liveTemplate = makeTemplate({ id: 'tpl-live', name: 'Etiqueta Renomeada', label_profile: 'cable-40x30' })
+  const liveTemplate = makeTemplate({
+    id: 'tpl-live',
+    name: 'Etiqueta Renomeada',
+    label_profile: 'cable-40x30',
+  })
   const templatesById = new Map([[liveTemplate.id, liveTemplate]])
 
   // 1. Live template
   const liveDisplay = resolvePrintHistoryDisplay(
-    makeJob({ template_id: 'tpl-live', template_name: 'Nome Antigo', label_profile: 'simple-50x30' }),
-    templatesById,
+    makeJob({
+      template_id: 'tpl-live',
+      template_name: 'Nome Antigo',
+      label_profile: 'simple-50x30',
+    }),
+    templatesById
   )
   assert.equal(liveDisplay.templateName, 'Etiqueta Renomeada')
   assert.equal(liveDisplay.isDeleted, false)
@@ -79,8 +83,12 @@ test('resolvePrintHistoryDisplay prioriza nome vivo, depois snapshot, depois Mod
 
   // 2. Deleted template with snapshot + saved PNG
   const deletedWithPng = resolvePrintHistoryDisplay(
-    makeJob({ template_id: 'deadbeef1234', template_name: 'Etiqueta de Estoque', label_profile: 'double-30x15' }),
-    templatesById,
+    makeJob({
+      template_id: 'deadbeef1234',
+      template_name: 'Etiqueta de Estoque',
+      label_profile: 'double-30x15',
+    }),
+    templatesById
   )
   assert.equal(deletedWithPng.templateName, 'Etiqueta de Estoque')
   assert.equal(deletedWithPng.isDeleted, true)
@@ -96,7 +104,7 @@ test('resolvePrintHistoryDisplay prioriza nome vivo, depois snapshot, depois Mod
       bitmap_png_b64: null,
       variables_used: {},
     }),
-    templatesById,
+    templatesById
   )
   assert.equal(legacyOrphan.templateName, 'Modelo sem nome')
   assert.equal(legacyOrphan.isDeleted, true)
@@ -110,11 +118,17 @@ test('resolvePrintHistoryDisplay e buildFallbackTemplateForPrintJob filtram colu
     variables_used: { produto: 'Café Torrado', $times: '3', lote: 'L09' },
   })
   const display = resolvePrintHistoryDisplay(job, new Map())
-  assert.deepEqual(display.visibleVariables.map((v) => v.key), ['produto', 'lote'])
+  assert.deepEqual(
+    display.visibleVariables.map((v) => v.key),
+    ['produto', 'lote']
+  )
   assert.equal(display.overflowCount, 0)
 
   const { template: fallback } = buildFallbackTemplateForPrintJob(job, 384, 240)
-  assert.deepEqual(fallback.variables.map((v) => v.name), ['produto', 'lote'])
+  assert.deepEqual(
+    fallback.variables.map((v) => v.name),
+    ['produto', 'lote']
+  )
 })
 
 test('resolvePrintHistoryDisplay limita chips de variáveis a 3 e calcula overflow corretamente', () => {
@@ -129,7 +143,7 @@ test('resolvePrintHistoryDisplay limita chips de variáveis a 3 e calcula overfl
         peso: '250g',
       },
     }),
-    templatesById,
+    templatesById
   )
 
   assert.deepEqual(display.visibleVariables, [
@@ -146,21 +160,20 @@ test('buildFallbackTemplateForPrintJob resolve perfil, orientação retrato/pais
   const landscape = buildFallbackTemplateForPrintJob(
     makeJob({ template_name: 'Etiqueta Excluída', label_profile: 'simple-50x30' }),
     384,
-    240,
+    240
   )
   assert.equal(landscape.labelProfile.id, 'simple-50x30')
   assert.equal(landscape.template.name, 'Etiqueta Excluída')
   assert.equal(landscape.template.display_orientation, 'landscape')
   assert.deepEqual(
     landscape.template.variables.map((v) => [v.name, v.default]),
-    [['produto', 'Café Torrado'], ['lote', 'L2026-04']],
+    [
+      ['produto', 'Café Torrado'],
+      ['lote', 'L2026-04'],
+    ]
   )
 
-  const portrait = buildFallbackTemplateForPrintJob(
-    makeJob({ template_name: undefined, label_profile: 'cable-40x30' }),
-    240,
-    640,
-  )
+  const portrait = buildFallbackTemplateForPrintJob(makeJob({ template_name: undefined, label_profile: 'cable-40x30' }), 240, 640)
   assert.equal(portrait.labelProfile.id, 'cable-40x30')
   assert.equal(portrait.template.name, 'Modelo sem nome')
   assert.equal(portrait.template.display_orientation, 'portrait')
@@ -168,17 +181,11 @@ test('buildFallbackTemplateForPrintJob resolve perfil, orientação retrato/pais
 
 test('rgbaTo1BitBitmap converte pixels RGBA corretamente e pngBase64To1BitBitmap rejeita entrada inválida em português', async () => {
   // 2x1: black opaque pixel, transparent pixel (composited on white -> white)
-  const rgba = new Uint8ClampedArray([
-    0, 0, 0, 255,
-    0, 0, 0, 0,
-  ])
+  const rgba = new Uint8ClampedArray([0, 0, 0, 255, 0, 0, 0, 0])
   const bits = rgbaTo1BitBitmap(rgba, 2, 1)
   assert.deepEqual(Array.from(bits), [0, 255])
 
-  await assert.rejects(
-    () => pngBase64To1BitBitmap(''),
-    /Não foi possível decodificar a imagem salva/,
-  )
+  await assert.rejects(() => pngBase64To1BitBitmap(''), /Não foi possível decodificar a imagem salva/)
 })
 
 test('backup e restore preservam novos campos opcionais de printHistory e aceitam backups legados v1', () => {
@@ -221,15 +228,19 @@ test('backup e restore preservam novos campos opcionais de printHistory e aceita
   assert.equal(validated.data.printHistory?.[0].bitmap_height, 240)
   assert.equal(validated.data.printHistory?.[1].template_name, undefined)
 
-  const addCopies = prepareRestorePayload(validated.data, {
-    templates: [],
-    drafts: [],
-    personalIcons: [],
-    templateVersions: [],
-    materialConfigs: [],
-    settings: [],
-    printHistory: [],
-  }, { mode: 'add-copies', includePrintHistory: true, includeRelayUrl: false })
+  const addCopies = prepareRestorePayload(
+    validated.data,
+    {
+      templates: [],
+      drafts: [],
+      personalIcons: [],
+      templateVersions: [],
+      materialConfigs: [],
+      settings: [],
+      printHistory: [],
+    },
+    { mode: 'add-copies', includePrintHistory: true, includeRelayUrl: false }
+  )
 
   assert.equal(addCopies.printHistory?.length, 2)
   assert.equal(addCopies.printHistory?.[0].template_name, 'Etiqueta de Produto')
@@ -258,7 +269,10 @@ test('PrintHistory.tsx e App.tsx não exibem template_id cru e conectam retry, m
 
   // App.tsx snapshots metadata on both single and batch print and passes templates + onReprint
   const snapshotMatches = appSource.match(/template_name:\s*template\.name/g) ?? []
-  assert.ok(snapshotMatches.length >= 2, `Expected metadata snapshot in single + unified batch persistence, found ${snapshotMatches.length}`)
+  assert.ok(
+    snapshotMatches.length >= 2,
+    `Expected metadata snapshot in single + unified batch persistence, found ${snapshotMatches.length}`
+  )
   assert.match(appSource, /db\.savePrintJobs\(/)
   assert.match(appSource, /bitmap_width:\s*historyBitmap\.width/)
   assert.match(appSource, /bitmap_height:\s*historyBitmap\.height/)
