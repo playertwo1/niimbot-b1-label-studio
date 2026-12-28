@@ -25,7 +25,7 @@ test('TemplateGallery orders saved templates before starters, provides 3-option 
   assert.doesNotMatch(gallerySrc, /text-white\/90/)
   assert.match(
     gallerySrc,
-    /data-testid="gallery-source-filter"[\s\S]*?<span className=\{`text-\[10px\] \$\{active \? 'text-white' : 'text-ink-muted'\}`\}>\s*\(\{option\.count\}\)\s*<\/span>/,
+    /data-testid="gallery-source-filter"[\s\S]*?<span className=\{`text-\[10px\] \$\{active \? 'text-white' : 'text-ink-muted'\}`\}>\s*\(\{option\.count\}\)\s*<\/span>/
   )
 
   // Dynamic NEW_TEMPLATE_IDS.size in active filter summary (no hardcoded 4)

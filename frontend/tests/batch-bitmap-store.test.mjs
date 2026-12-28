@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { performance } from 'node:perf_hooks'
 import { test } from 'node:test'
 import { canPrintBatchReview, prepareBatchRows, resolveBatchRenderConcurrency } from '../src/lib/batch-render.ts'
 import { createPrintPreflightContext } from '../src/lib/print-preflight.ts'

@@ -26,10 +26,7 @@ import {
   type PdfRotation,
   type PdfThermalContrastMode,
 } from '../../lib/pdf-import'
-import {
-  createPdfImportSessionController,
-  type PdfImportSessionController,
-} from '../../lib/pdf-import-session'
+import { createPdfImportSessionController, type PdfImportSessionController } from '../../lib/pdf-import-session'
 
 export interface PdfImportModalProps {
   initialFile?: File | null
@@ -114,7 +111,7 @@ export function PdfImportModal({ initialFile = null, targetWidth, targetHeight, 
           },
         },
       }),
-    [],
+    []
   )
 
   const getActiveSession = useCallback(() => {
@@ -128,7 +125,7 @@ export function PdfImportModal({ initialFile = null, targetWidth, targetHeight, 
     (file: File) => {
       void getActiveSession().loadFile(file)
     },
-    [getActiveSession],
+    [getActiveSession]
   )
 
   useEffect(() => {

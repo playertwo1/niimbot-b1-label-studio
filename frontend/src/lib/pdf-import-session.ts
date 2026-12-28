@@ -44,7 +44,7 @@ export interface PdfImportSessionDependencies<TCanvas = HTMLCanvasElement> {
     rotation: PdfRotation,
     targetWidth: number,
     targetHeight: number,
-    signal?: AbortSignal,
+    signal?: AbortSignal
   ) => Promise<TCanvas>
 }
 
@@ -89,31 +89,16 @@ function safeAbort(controller: AbortController | null): void {
  * guards, AbortController cancellation, and safe disposal.
  */
 export function createPdfImportSessionController<TCanvas = HTMLCanvasElement>(
-  options: PdfImportSessionControllerOptions<TCanvas> = {},
+  options: PdfImportSessionControllerOptions<TCanvas> = {}
 ): PdfImportSessionController<TCanvas> {
   const callbacks = options.callbacks ?? {}
   const validateFile = options.dependencies?.validateFile ?? validatePdfFile
   const loadDocument =
-    options.dependencies?.loadDocument ??
-    ((bytes: ArrayBuffer, signal?: AbortSignal) => loadPdfDocumentFromBytes(bytes, signal))
+    options.dependencies?.loadDocument ?? ((bytes: ArrayBuffer, signal?: AbortSignal) => loadPdfDocumentFromBytes(bytes, signal))
   const renderPageFn =
     options.dependencies?.renderPage ??
-    ((
-      doc: LoadedPdfDocument,
-      pageNumber: number,
-      rotation: PdfRotation,
-      targetWidth: number,
-      targetHeight: number,
-      signal?: AbortSignal,
-    ) =>
-      renderPdfPageToCanvas(
-        doc,
-        pageNumber,
-        rotation,
-        targetWidth,
-        targetHeight,
-        signal,
-      ) as unknown as Promise<TCanvas>)
+    ((doc: LoadedPdfDocument, pageNumber: number, rotation: PdfRotation, targetWidth: number, targetHeight: number, signal?: AbortSignal) =>
+      renderPdfPageToCanvas(doc, pageNumber, rotation, targetWidth, targetHeight, signal) as unknown as Promise<TCanvas>)
 
   let activeDoc: LoadedPdfDocument | null = null
   let loadSeq = 0
@@ -179,12 +164,7 @@ export function createPdfImportSessionController<TCanvas = HTMLCanvasElement>(
         })
         return true
       } catch (error) {
-        if (
-          disposed ||
-          myLoadSeq !== loadSeq ||
-          controller?.signal.aborted ||
-          isPdfImportAbortError(error)
-        ) {
+        if (disposed || myLoadSeq !== loadSeq || controller?.signal.aborted || isPdfImportAbortError(error)) {
           return false
         }
         const pdfError = classifyPdfImportError(error)
@@ -224,31 +204,18 @@ export function createPdfImportSessionController<TCanvas = HTMLCanvasElement>(
           request.rotation,
           request.targetWidth,
           request.targetHeight,
-          controller.signal,
+          controller.signal
         )
-        if (
-          disposed ||
-          myRenderSeq !== renderSeq ||
-          controller.signal.aborted ||
-          activeDoc !== doc
-        ) {
+        if (disposed || myRenderSeq !== renderSeq || controller.signal.aborted || activeDoc !== doc) {
           return null
         }
         callbacks.onRenderSuccess?.(canvas)
         return canvas
       } catch (error) {
-        if (
-          disposed ||
-          myRenderSeq !== renderSeq ||
-          controller.signal.aborted ||
-          isPdfImportAbortError(error)
-        ) {
+        if (disposed || myRenderSeq !== renderSeq || controller.signal.aborted || isPdfImportAbortError(error)) {
           return null
         }
-        const pdfError =
-          error instanceof PdfImportError
-            ? error
-            : new PdfImportError('RENDER_FAILED', ptBR.pdfImport.errors.renderFailed)
+        const pdfError = error instanceof PdfImportError ? error : new PdfImportError('RENDER_FAILED', ptBR.pdfImport.errors.renderFailed)
         callbacks.onRenderError?.(pdfError.message, pdfError)
         return null
       } finally {

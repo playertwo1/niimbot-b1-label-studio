@@ -272,12 +272,8 @@ test('loadPdfDocumentFromBytes destroys loadingTask when loadingTask.promise rej
       }),
     (err) => {
       assert.equal(destroyCalls, 1, 'loadingTask.destroy() must be called before throwing')
-      return (
-        err instanceof PdfImportError &&
-        err.code === 'PASSWORD_PROTECTED' &&
-        err.message === ptBR.pdfImport.errors.passwordProtected
-      )
-    },
+      return err instanceof PdfImportError && err.code === 'PASSWORD_PROTECTED' && err.message === ptBR.pdfImport.errors.passwordProtected
+    }
   )
 })
 
@@ -298,7 +294,7 @@ test('loadPdfDocumentFromBytes destroys loadingTask on zero-page PDF and on Abor
           }),
         }),
       }),
-    (err) => err instanceof PdfImportError && err.code === 'NO_PAGES' && err.message === ptBR.pdfImport.errors.noPages,
+    (err) => err instanceof PdfImportError && err.code === 'NO_PAGES' && err.message === ptBR.pdfImport.errors.noPages
   )
   assert.equal(zeroPageDestroyCalls, 1)
 
@@ -326,7 +322,7 @@ test('loadPdfDocumentFromBytes destroys loadingTask on zero-page PDF and on Abor
 
   await assert.rejects(
     () => loadPromise,
-    (err) => err instanceof PdfImportAbortError && isPdfImportAbortError(err),
+    (err) => err instanceof PdfImportAbortError && isPdfImportAbortError(err)
   )
 
   const counts = getCounts()
@@ -372,7 +368,7 @@ test('renderPdfPageToCanvas calls renderTask.cancel() and page.cleanup() on abor
 
   await assert.rejects(
     () => renderPromise,
-    (err) => err instanceof PdfImportAbortError && !(err instanceof PdfImportError),
+    (err) => err instanceof PdfImportAbortError && !(err instanceof PdfImportError)
   )
 
   assert.equal(cancelCalls, 1, 'renderTask.cancel() must be called on abort')
@@ -397,7 +393,7 @@ test('renderPdfPageToCanvas calls renderTask.cancel() and page.cleanup() on abor
 
   await assert.rejects(
     () => renderPdfPageToCanvas(failingDoc, 1, 0, 400, 240, { createCanvas: createFakeCanvas }),
-    (err) => err instanceof PdfImportError && err.code === 'RENDER_FAILED' && err.message === ptBR.pdfImport.errors.renderFailed,
+    (err) => err instanceof PdfImportError && err.code === 'RENDER_FAILED' && err.message === ptBR.pdfImport.errors.renderFailed
   )
 })
 
@@ -704,10 +700,7 @@ test('session controller cancels superseded PDF.js render tasks on rapid page/ro
 })
 
 test('PdfImportModal delegates document loading, page rendering, and unmount cleanup to the session controller', async () => {
-  const modalSrc = await readFile(
-    new URL('../src/components/designer/PdfImportModal.tsx', import.meta.url),
-    'utf8',
-  )
+  const modalSrc = await readFile(new URL('../src/components/designer/PdfImportModal.tsx', import.meta.url), 'utf8')
   assert.match(modalSrc, /createPdfImportSessionController/)
   assert.match(modalSrc, /session\.dispose\(\)/)
   assert.match(modalSrc, /session\.renderPage\(/)

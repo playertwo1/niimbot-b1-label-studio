@@ -394,11 +394,9 @@ async function loadPdfJs(): Promise<PdfJsLoaderModule> {
  */
 export async function loadPdfDocumentFromBytes(
   bytes: ArrayBuffer,
-  signalOrOptions?: AbortSignal | LoadPdfDocumentOptions,
+  signalOrOptions?: AbortSignal | LoadPdfDocumentOptions
 ): Promise<LoadedPdfDocument> {
-  const options: LoadPdfDocumentOptions = isAbortSignalLike(signalOrOptions)
-    ? { signal: signalOrOptions }
-    : (signalOrOptions ?? {})
+  const options: LoadPdfDocumentOptions = isAbortSignalLike(signalOrOptions) ? { signal: signalOrOptions } : (signalOrOptions ?? {})
   const signal = options.signal
   const pdfJsLoader = options.loadPdfJs ?? loadPdfJs
 
@@ -498,9 +496,7 @@ export async function renderPdfPageToCanvas(
   targetHeight: number,
   signalOrOptions?: AbortSignal | RenderPdfPageOptions
 ): Promise<HTMLCanvasElement> {
-  const options: RenderPdfPageOptions = isAbortSignalLike(signalOrOptions)
-    ? { signal: signalOrOptions }
-    : (signalOrOptions ?? {})
+  const options: RenderPdfPageOptions = isAbortSignalLike(signalOrOptions) ? { signal: signalOrOptions } : (signalOrOptions ?? {})
   const signal = options.signal
   const createCanvas = options.createCanvas ?? (() => document.createElement('canvas'))
 
