@@ -8,7 +8,7 @@
 
 **Tech Stack:** React, TypeScript, Vite, Konva, IndexedDB e renderização B1 existentes.
 
-**Especificação:** NIIMBOT_B1_PADRAO_IA.md, requisitos E01–E04 e G5.0–G5.4 em docs/ROADMAP_G5_G7.md.
+**Especificação:** NIIMBOT_B1_PADRAO_IA.md, requisitos E01–E04 e G5.0–G5.4 em docs/arquivo/ROADMAP_G5_G7.md.
 
 ## Estado de entrada
 

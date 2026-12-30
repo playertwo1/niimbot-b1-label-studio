@@ -1,6 +1,6 @@
 # R1 — Inventário e oráculos de paridade (migração Rust)
 
-Data: 2026-12-01 · Subfase R1 do [ROADMAP §6](../ROADMAP.md#6-migração-completa-para-rust--r0-a-r6) · Spec [§12](../NIIMBOT_B1_PADRAO_IA.md#12-migração-para-rust--r0-a-r6).
+Data: 2026-12-01 · Subfase R1 do [ROADMAP §6](ROADMAP_G0_R6.md#6-migração-completa-para-rust--r0-a-r6) · Spec [§12](../../NIIMBOT_B1_PADRAO_IA.md#12-migração-para-rust--r0-a-r6).
 
 **Método e limite:** mapeamento feito por leitura da estrutura de arquivos, dos testes e dos relatórios `rust/docs/R*_RELATORIO.md`. "Coberto" significa que existe código/teste Rust correspondente; **não** significa paridade provada nem aceita. Itens `a verificar` não foram confirmados no código. Nenhuma impressão física foi feita. O aceite deste checkpoint é do usuário.
 

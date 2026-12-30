@@ -1,6 +1,6 @@
 # NIIMBOT B1 — Padrão Mestre de IA, Design e Impressão
 
-> **Versão:** 3.2 · **Data:** 02/12/2026 · **Status:** Migração para Rust encerrada (§12); entrega do pacote portátil do Windows com daemon. Anterior: Trilha completa G0–G10 implementada em código e aceita pelo usuário no software (169 testes PASS, typecheck/build PASS). Impressão física permanece sob controle e demanda do usuário ao operar a impressora real. Os modelos `Caixa` e `Cópia de Caixa` permanecem no IndexedDB conforme pedido. Evidências e limites em ROADMAP.md e docs/ROADMAP_G8_G10.md.
+> **Versão:** 3.2 · **Data:** 02/12/2026 · **Status:** Migração para Rust encerrada (§12); entrega do pacote portátil do Windows com daemon. Anterior: Trilha completa G0–G10 implementada em código e aceita pelo usuário no software (169 testes PASS, typecheck/build PASS). Impressão física permanece sob controle e demanda do usuário ao operar a impressora real. Os modelos `Caixa` e `Cópia de Caixa` permanecem no IndexedDB conforme pedido. Evidências e limites em ROADMAP.md e docs/arquivo/ROADMAP_G8_G10.md.
 > **Agentes-alvo:** OpenAI Codex, Claude Code e Google Antigravity.
 > **Projeto-base:** https://github.com/albznw/niimbot-label-designer (licença MIT).
 > **Objetivo:** evoluir o editor existente para criação de **ícones e etiquetas assistida por IA**, garantindo que o resultado realmente fique legível no **NIIMBOT B1**. Este documento é a fonte única de requisitos de produto e impressão.
@@ -293,7 +293,7 @@ Esta seção preserva a orientação inicial. Para retomar o projeto, consultar 
 
 ## 10. Evolução de uso diário — G5 a G7
 
-**Origem:** em 24/10/2026, o usuário pediu um roadmap com fases, subfases e checklists para as seis melhorias propostas e a correção da rota de impressão. O pedido autoriza o planejamento documental. A implementação de cada subfase e qualquer impressão física dependem de pedido próprio. Ordem e provas: [roadmap detalhado G5–G7](docs/ROADMAP_G5_G7.md).
+**Origem:** em 24/10/2026, o usuário pediu um roadmap com fases, subfases e checklists para as seis melhorias propostas e a correção da rota de impressão. O pedido autoriza o planejamento documental. A implementação de cada subfase e qualquer impressão física dependem de pedido próprio. Ordem e provas: [roadmap detalhado G5–G7](docs/arquivo/ROADMAP_G5_G7.md).
 
 ### 10.1 Requisitos de produto
 
@@ -350,7 +350,7 @@ Esta seção preserva a orientação inicial. Para retomar o projeto, consultar 
 
 ## 11. Ampliação planejada — G8 a G10
 
-**Origem:** em 24/10/2026, após receber as oito ideias adicionais, o usuário pediu que todas fossem acrescentadas ao roadmap. O pedido amplia o planejamento; execução de código e impressão seguem as regras dos §§1 e 10. Ordem, subfases e provas: [roadmap detalhado G8–G10](docs/ROADMAP_G8_G10.md). Aplicam-se os limites do §10.2, com as extensões explícitas abaixo.
+**Origem:** em 24/10/2026, após receber as oito ideias adicionais, o usuário pediu que todas fossem acrescentadas ao roadmap. O pedido amplia o planejamento; execução de código e impressão seguem as regras dos §§1 e 10. Ordem, subfases e provas: [roadmap detalhado G8–G10](docs/arquivo/ROADMAP_G8_G10.md). Aplicam-se os limites do §10.2, com as extensões explícitas abaixo.
 
 | ID | Requisito |
 |---|---|

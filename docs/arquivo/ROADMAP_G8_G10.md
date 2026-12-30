@@ -2,7 +2,7 @@
 
 Data de criação: 2026-10-26
 Status geral: G8, G9 e G10 concluídas e aceitas pelo usuário (2026-10-26).
-Referência principal: [NIIMBOT_B1_PADRAO_IA.md](NIIMBOT_B1_PADRAO_IA.md) (§11, E10–E17) e [ROADMAP.md](ROADMAP.md).
+Referência principal: [NIIMBOT_B1_PADRAO_IA.md](../../NIIMBOT_B1_PADRAO_IA.md) (§11, E10–E17) e [ROADMAP.md](../../ROADMAP.md).
 
 ---
 

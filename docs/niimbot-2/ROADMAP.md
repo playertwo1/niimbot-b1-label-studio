@@ -2,6 +2,8 @@
 Data: 2026-12-14 | Status: PROPOSTA / não implementado.
 Ler AGENTS.md, CLAUDE.md, NIIMBOT_B1_PADRAO_IA.md, ROADMAP.md e ESTUDO_UPSTREAM.md desta pasta. Este roadmap não altera nem substitui a fonte única de requisitos. Em conflito, bloquear e reportar. Preservar regras atuais, G0–G10 e Windows portátil.
 
+N2-05 é executada pela etapa Android: ver [docs/roadmap/ANDROID.md](../roadmap/ANDROID.md).
+
 | Etapa | Prioridade | Depende | Entregável |
 |---|---|---|---|
 | N2-01 | P0 | baseline | auditoria e adaptação NiimBlueLib |

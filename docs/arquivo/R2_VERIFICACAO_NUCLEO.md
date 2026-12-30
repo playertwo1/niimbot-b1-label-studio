@@ -1,6 +1,6 @@
 # R2 — Verificação do núcleo Rust contra os oráculos
 
-Datas: 2026-12-02 (medição) e 2026-12-02 (aperto de QR, código de barras e tolerância de texto, e fechamento a pedido do usuário). Subfase R2 do [ROADMAP §6](../ROADMAP.md#6-migração-completa-para-rust--r0-a-r6). Nenhuma impressão física.
+Datas: 2026-12-02 (medição) e 2026-12-02 (aperto de QR, código de barras e tolerância de texto, e fechamento a pedido do usuário). Subfase R2 do [ROADMAP §6](ROADMAP_G0_R6.md#6-migração-completa-para-rust--r0-a-r6). Nenhuma impressão física.
 
 ## Oráculo
 
