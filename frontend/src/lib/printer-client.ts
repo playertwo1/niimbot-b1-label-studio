@@ -1,5 +1,7 @@
+import { Capacitor } from '@capacitor/core'
 import {
   NiimbotBluetoothClient,
+  NiimbotCapacitorBleClient,
   NiimbotSerialClient,
   ImageEncoder,
   LabelType,
@@ -39,6 +41,7 @@ export interface TransportSupportEnv {
   isSecureContext?: boolean
   hasBluetooth?: boolean
   hasSerial?: boolean
+  isNativePlatform?: boolean
 }
 
 export function getPrinterTransportSupport(env?: TransportSupportEnv): PrinterTransportSupport {
@@ -55,6 +58,17 @@ export function getPrinterTransportSupport(env?: TransportSupportEnv): PrinterTr
       : typeof win?.isSecureContext === 'boolean'
         ? win.isSecureContext
         : globalSecure
+
+  const isNativePlatform = typeof env?.isNativePlatform === 'boolean' ? env.isNativePlatform : Capacitor.isNativePlatform()
+  if (isNativePlatform) {
+    // Native shell: BLE goes through the Capacitor plugin; Web Serial does not exist in the Android WebView.
+    return {
+      isSecureContext,
+      bluetooth: { supported: true, reason: null },
+      serial: { supported: false, reason: 'unsupported-api' },
+      anySupported: true,
+    }
+  }
 
   const hasBluetooth = typeof env?.hasBluetooth === 'boolean' ? env.hasBluetooth : Boolean(nav && 'bluetooth' in nav && nav.bluetooth)
 
@@ -260,7 +274,7 @@ interface TransportClientExtras {
   getRfidInfo?: () => CombinedRfidInfo
 }
 
-function getClientProtocol(client: NiimbotBluetoothClient | NiimbotSerialClient): ProtocolLike {
+function getClientProtocol(client: TransportClient): ProtocolLike {
   const extras = client as unknown as TransportClientExtras
   const protocol = extras.protocol ?? extras.abstraction
   if (!protocol) {
@@ -372,14 +386,19 @@ export type PrintOptions = {
   offsetFeedDots?: number
 }
 
+/** Native Android shell uses the Capacitor BLE plugin; the browser uses Web Bluetooth. */
+export function createDefaultBluetoothClient(): NiimbotBluetoothClient | NiimbotCapacitorBleClient {
+  return Capacitor.isNativePlatform() ? new NiimbotCapacitorBleClient() : new NiimbotBluetoothClient()
+}
+
 export interface PrinterTransportFactories {
-  createBluetoothClient?: () => NiimbotBluetoothClient
+  createBluetoothClient?: () => NiimbotBluetoothClient | NiimbotCapacitorBleClient
   createSerialClient?: () => NiimbotSerialClient
   statusPollIntervalMs?: number
   getTransportSupport?: () => PrinterTransportSupport
 }
 
-type TransportClient = NiimbotBluetoothClient | NiimbotSerialClient
+type TransportClient = NiimbotBluetoothClient | NiimbotCapacitorBleClient | NiimbotSerialClient
 
 interface TransportSlot {
   client: TransportClient | null
@@ -429,7 +448,7 @@ export class PrinterClient {
 
   constructor(factories: PrinterTransportFactories = {}) {
     this.createTransportClient = {
-      bluetooth: factories.createBluetoothClient ?? (() => new NiimbotBluetoothClient()),
+      bluetooth: factories.createBluetoothClient ?? createDefaultBluetoothClient,
       serial: factories.createSerialClient ?? (() => new NiimbotSerialClient()),
     }
     this.hasCustomFactory = {
@@ -504,11 +523,11 @@ export class PrinterClient {
     return this.getActiveClient() === client && client.isConnected()
   }
 
-  private isTransportHeartbeatActive(client: NiimbotBluetoothClient | NiimbotSerialClient): boolean {
+  private isTransportHeartbeatActive(client: TransportClient): boolean {
     return this.activeHeartbeatClient === client
   }
 
-  private startTransportHeartbeat(client: NiimbotBluetoothClient | NiimbotSerialClient): void {
+  private startTransportHeartbeat(client: TransportClient): void {
     const extras = client as unknown as TransportClientExtras
     if (typeof extras.startHeartbeat === 'function') {
       extras.startHeartbeat()
@@ -516,7 +535,7 @@ export class PrinterClient {
     }
   }
 
-  private stopTransportHeartbeat(client: NiimbotBluetoothClient | NiimbotSerialClient): void {
+  private stopTransportHeartbeat(client: TransportClient): void {
     const extras = client as unknown as TransportClientExtras
     extras.stopHeartbeat?.()
     if (this.activeHeartbeatClient === client) {
@@ -563,7 +582,7 @@ export class PrinterClient {
     })
   }
 
-  private attachClientListeners(client: NiimbotBluetoothClient | NiimbotSerialClient, type: ConnectionType): () => void {
+  private attachClientListeners(client: TransportClient, type: ConnectionType): () => void {
     const emitter = client as unknown as EventEmitterLike
 
     const onPrinterInfoFetched = (rawEvent: unknown) => {
@@ -629,7 +648,7 @@ export class PrinterClient {
     }
   }
 
-  private seedInitialTelemetryAndStartHeartbeat(client: NiimbotBluetoothClient | NiimbotSerialClient): void {
+  private seedInitialTelemetryAndStartHeartbeat(client: TransportClient): void {
     const extras = client as unknown as TransportClientExtras
     if (typeof extras.getPrinterInfo === 'function') {
       try {

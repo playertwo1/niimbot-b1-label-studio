@@ -568,6 +568,10 @@ export const ptBR = {
         `A largura da etiqueta (${widthDots} pontos) excede o limite de ${maxWidthDots} pontos da NIIMBOT B1.`,
       printWidthExceededGeneric: 'A largura da etiqueta excede o limite suportado pela NIIMBOT B1.',
       deviceSelectionCancelled: 'Seleção de dispositivo cancelada.',
+      bluetoothNotEnabled: 'O Bluetooth está desligado. Ligue o Bluetooth e tente novamente.',
+      nativePermissionDenied:
+        'Permissão de Bluetooth negada. Nas configurações do app no Android, permita "Dispositivos próximos" e tente novamente.',
+      incompatiblePrinter: 'Este dispositivo não é uma impressora NIIMBOT compatível. Escolha a NIIMBOT B1 e tente novamente.',
       connectionLost: 'Conexão com a impressora perdida. Reconecte e tente novamente.',
       printCancelled: 'Impressão cancelada pelo usuário.',
       insecureContext:

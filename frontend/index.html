@@ -15,7 +15,8 @@
       rel="stylesheet"
     />
     <script>
-      if ('serviceWorker' in navigator) {
+      // Inside the Capacitor Android shell the assets ship in the APK; a service worker would serve stale copies after an update.
+      if ('serviceWorker' in navigator && !window.Capacitor?.isNativePlatform?.()) {
         navigator.serviceWorker.register('/sw.js')
       }
     </script>

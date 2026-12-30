@@ -80,12 +80,27 @@ function mapKnownRawMessage(raw: string): string | null {
     return ptBR.errors.printer.notConnected
   }
 
+  // Raw messages from @mmote/niimbluelib (capacitor_ble_impl.js) and @capacitor-community/bluetooth-le (Android).
+  if (trimmed === 'Bluetooth is not enabled') {
+    return ptBR.errors.printer.bluetoothNotEnabled
+  }
+  if (trimmed === 'Permission denied.') {
+    return ptBR.errors.printer.nativePermissionDenied
+  }
+  if (trimmed === 'Unable to find suitable channel characteristic') {
+    return ptBR.errors.printer.incompatiblePrinter
+  }
+
   const widthMatch = trimmed.match(PRINT_WIDTH_REGEX)
   if (widthMatch) {
     return ptBR.errors.printer.printWidthExceeded(Number(widthMatch[1]), Number(widthMatch[2]))
   }
 
-  if (/user cancelled the requestDevice\(\) chooser/i.test(trimmed) || /no port selected by the user/i.test(trimmed)) {
+  if (
+    /user cancelled the requestDevice\(\) chooser/i.test(trimmed) ||
+    /no port selected by the user/i.test(trimmed) ||
+    trimmed === 'requestDevice cancelled.'
+  ) {
     return ptBR.errors.printer.deviceSelectionCancelled
   }
 

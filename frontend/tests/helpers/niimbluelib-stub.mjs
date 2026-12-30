@@ -54,3 +54,5 @@ export const ImageEncoder = {
     }
   },
 }
+
+export class NiimbotCapacitorBleClient {}
